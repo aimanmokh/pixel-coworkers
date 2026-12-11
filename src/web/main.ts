@@ -368,7 +368,7 @@ function renderIso(now: number, ws: WorldState): void {
     people,
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
-  });
+  }, Math.ceil(viewCols));
   const v = view();
   const cw = isoCropWidth(viewCols);
   const chh = isoCropHeight(viewCols);

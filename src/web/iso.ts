@@ -117,12 +117,12 @@ function floorSprite(x: number, y: number): string | null {
   return hasSprite('iso-floor-wood') ? 'iso-floor-wood' : null;
 }
 
-function drawFloor(ctx: CanvasRenderingContext2D): void {
+function drawFloor(ctx: CanvasRenderingContext2D, cols: number): void {
   for (let y = WALL_ROWS; y < ROWS - 1; y++) {
-    for (let x = 1; x < COLS - 1; x++) {
+    for (let x = 1; x < Math.min(cols, COLS - 1); x++) {
       const [tx, ty] = isoPoint(x, y);
       const sprite = floorSprite(x, y);
-      if (sprite && drawSprite(ctx, sprite, tx, ty, { frame: (x * 7 + y * 3) % 2 })) continue;
+      if (sprite && drawSprite(ctx, sprite, tx, ty, { frame: sprite === 'iso-floor-wood' ? 0 : 0 })) continue;
       ctx.beginPath();
       ctx.moveTo(tx, ty);
       ctx.lineTo(tx + HALF_W, ty + HALF_H);
@@ -144,8 +144,8 @@ function isWindow(x: number): boolean {
 }
 
 /** Back wall along x and left wall along y, drawn before everything else. */
-function drawWalls(ctx: CanvasRenderingContext2D, night: boolean): void {
-  for (let x = 1; x < COLS - 1; x++) {
+function drawWalls(ctx: CanvasRenderingContext2D, night: boolean, cols: number): void {
+  for (let x = 1; x < Math.min(cols, COLS - 1); x++) {
     const sprite = isWindow(x) ? 'iso-window-x' : 'iso-wall-x';
     const [tx, ty] = isoPoint(x, WALL_ROWS);
     if (hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: night ? 1 : 0 })) continue;
@@ -181,6 +181,13 @@ function furnitureItem(f: Furniture, w: WorldState): Item | null {
       const [ax, ay] = isoPoint(x, y);
       if (sprite && hasSprite(sprite)) {
         const frame = f.kind === 'desk' ? deskFrame(f.desk ?? 0, w) : f.kind === 'cabinet' && w.cabinetBusy ? 1 : undefined;
+        if (f.kind === 'cabinet') {
+          for (let i = 0; i < f.rect.h; i += 2) {
+            const [cx, cy] = isoPoint(x, y + i);
+            drawSprite(ctx, sprite, cx, cy, { frame: i === 0 ? (frame ?? 0) : 0 });
+          }
+          return;
+        }
         if (drawSprite(ctx, sprite, ax, ay, frame === undefined ? { t: w.t } : { frame })) return;
       }
       const block = BLOCKS[f.kind];
@@ -290,15 +297,15 @@ export interface IsoScene {
 }
 
 /** Render the whole office in isometric into `ctx` (an ISO_W x ISO_H canvas). */
-export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
+export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene, cols = COLS): void {
   ctx.fillStyle = '#14111b';
   ctx.fillRect(0, 0, ISO_W, ISO_H);
-  drawFloor(ctx);
-  drawWalls(ctx, isNight(w.hour));
+  drawFloor(ctx, cols);
+  drawWalls(ctx, isNight(w.hour), cols);
   const items: Item[] = [
-    ...FURNITURE.map((f) => furnitureItem(f, w)).filter((i): i is Item => i !== null),
+    ...FURNITURE.filter((f) => f.rect.x < cols).map((f) => furnitureItem(f, w)).filter((i): i is Item => i !== null),
     ...DESKS.map((d) => chairItem(d.seat.x, d.seat.y, true)),
-    ...[...MEETING_SEATS, ...ANNEX_SEATS].map((s) => chairItem(s.x, s.y, s.face === 'up')),
+    ...[...MEETING_SEATS, ...ANNEX_SEATS].filter((s) => s.x < cols).map((s) => chairItem(s.x, s.y, s.face === 'up')),
     ...dividerItems(),
     {
       depth: BOSS_SEAT.x + BOSS_SEAT.y + 0.8,
