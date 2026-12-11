@@ -13,7 +13,7 @@ const start = (id: string, kind: ToolKind, label = id): ToolStart => ({
   label,
   lines: [],
 });
-const end = (id: string, ok = true): AgentEvent => ({ t: 'tool_end', sid: 's', ts: 0, id, ok, output: [] });
+const end = (id: string, ok = true): Extract<AgentEvent, { t: 'tool_end' }> => ({ t: 'tool_end', sid: 's', ts: 0, id, ok, output: [] });
 
 /** Drive the director as the simulation would: arrive instantly at every new intent. */
 function step(d: Director, now: number): ReturnType<Director['update']> {
@@ -102,6 +102,13 @@ describe('Director', () => {
     expect(d.takeFlashes()).toEqual([]);
   });
 
+  it('shows a refusal as denied rather than a failure', () => {
+    const d = new Director();
+    d.push(start('a', 'edit'), 0);
+    d.push({ ...end('a', false), denied: true }, 10);
+    expect(d.takeFlashes().map((f) => f.kind)).toEqual(['denied']);
+  });
+
   it('speeds up when the backlog grows', () => {
     const d = new Director();
     expect(d.speed()).toBe(1);
@@ -138,6 +145,30 @@ describe('Director', () => {
     const kinds: ToolKind[] = ['read', 'edit'];
     for (let i = 0; i < 200; i++) d.push(start(`x${i}`, kinds[i % 2]!), 0);
     expect(d.backlog()).toBeLessThanOrEqual(40);
+  });
+
+  it('shows thinking, not idle, while the model is generating between events', () => {
+    const d = new Director();
+    d.push({ t: 'prompt', sid: 's', ts: 0, text: 'do it' }, 0);
+    expect(step(d, 0)?.act).toBe('note');
+    expect(step(d, 5000)?.act).toBe('think');
+    d.push(start('a', 'read'), 6000);
+    d.push(end('a'), 6100);
+    expect(step(d, 6100)?.act).toBe('read');
+    expect(step(d, 9000)?.act).toBe('think');
+    d.push({ t: 'say', sid: 's', ts: 0, text: 'Done.' }, 9100);
+    d.push({ t: 'turn_end', sid: 's', ts: 0 }, 9100);
+    expect(step(d, 10_000)?.act).toBe('speak');
+    expect(step(d, 20_000)?.act).toBe('report');
+    expect(step(d, 40_000)).toBeNull();
+  });
+
+  it('stops assuming the model is busy after a long silence', () => {
+    const d = new Director();
+    d.push({ t: 'prompt', sid: 's', ts: 0, text: 'x' }, 0);
+    step(d, 0);
+    expect(step(d, 5000)?.act).toBe('think');
+    expect(step(d, 20 * 60_000)).toBeNull();
   });
 
   it('keeps thinking going until something else happens', () => {

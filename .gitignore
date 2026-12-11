@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.log
 .env*
+extension/node_modules/
+extension/dist/
+extension/web/
+extension/*.vsix

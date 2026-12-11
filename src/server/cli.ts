@@ -44,6 +44,22 @@ function openBrowser(url: string): void {
   spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
 }
 
+const PORT_TRIES = 5;
+
+async function startOnFreePort<T>(base: number, start: (port: number) => Promise<T>): Promise<T> {
+  for (let i = 0; i < PORT_TRIES; i++) {
+    try {
+      const running = await start(base + i);
+      if (i > 0) process.stderr.write(`[bullpen] port ${base} is busy, using ${base + i} (hooks only reach ${base})\n`);
+      return running;
+    } catch (e: unknown) {
+      const busy = e instanceof Error && 'code' in e && e.code === 'EADDRINUSE';
+      if (!busy || i === PORT_TRIES - 1) throw e;
+    }
+  }
+  throw new Error('unreachable');
+}
+
 const HELP = `Bullpen - a living pixel office for your Claude Code sessions
 
 Usage:
@@ -64,7 +80,9 @@ async function main(): Promise<void> {
   if (argv[0] === 'uninstall-hooks') return void process.stdout.write(`${await uninstallHooks()}\n`);
   const source: EventSource = args.replay ? new ReplaySource(resolve(args.replay), args.speed) : new LiveSource(args.root);
   const hookSecret = await loadSecret(false);
-  const server = await startServer({ port: args.port, webRoot: join(projectDir, 'dist', 'web'), source, hookSecret });
+  const server = await startOnFreePort(args.port, (port) =>
+    startServer({ port, webRoot: join(projectDir, 'dist', 'web'), source, hookSecret }),
+  );
   const what = args.replay ? `replaying ${args.replay}` : `watching ${args.root}`;
   process.stderr.write(`\n  Bullpen is open (${what})\n  ${server.url}\n\n`);
   if (args.open) openBrowser(server.url);

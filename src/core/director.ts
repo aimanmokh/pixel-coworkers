@@ -53,7 +53,7 @@ export interface Intent {
   arrivedAt: number | null;
 }
 
-export type FlashKind = 'pass' | 'fail' | 'interrupt' | 'error';
+export type FlashKind = 'pass' | 'fail' | 'interrupt' | 'error' | 'denied';
 export interface Flash {
   readonly kind: FlashKind;
   readonly at: number;
@@ -90,6 +90,10 @@ const PERMISSION_AFTER: Partial<Record<Act, number>> = {
   mail: 9_000,
 };
 const SUSTAIN_MS = 30_000;
+/** After this long with no transcript activity, stop assuming the model is still generating. */
+const GENERATING_TIMEOUT_MS = 10 * 60_000;
+/** Events after which the model is producing its next step (the transcript only shows thinking once it ends). */
+const OPENS_GENERATION = new Set<AgentEvent['t']>(['prompt', 'say', 'thinking', 'tool_end']);
 /** Beyond this many queued actions, the oldest are dropped: we are too far behind to show them. */
 const MAX_QUEUE = 36;
 const TOOL_TIMEOUT_MS = 90_000;
@@ -147,6 +151,7 @@ export class Director {
   private active: Intent | null = null;
   private flashes: Flash[] = [];
   private confirmedWait = false;
+  private generatingSince: number | null = null;
 
   push(ev: AgentEvent, now: number): void {
     if (ev.t === 'waiting') {
@@ -154,7 +159,9 @@ export class Director {
       return;
     }
     this.confirmedWait = false;
-    if (ev.t === 'tool_end') return this.finishTool(ev.id, ev.ok, ev.output, now);
+    if (OPENS_GENERATION.has(ev.t)) this.generatingSince = now;
+    if (ev.t === 'turn_end' || ev.t === 'interrupt') this.generatingSince = null;
+    if (ev.t === 'tool_end') return this.finishTool(ev.id, ev.ok, ev.output, now, ev.denied === true);
     if (ev.t === 'interrupt') return this.interrupt(now);
     if (ev.t === 'api_error') return void this.flashes.push({ kind: 'error', at: now });
     const next = intentFor(ev, now);
@@ -176,17 +183,27 @@ export class Director {
   update(now: number): Intent | null {
     const a = this.active;
     if (!a) {
-      this.active = this.queue.shift() ?? null;
+      this.active = this.queue.shift() ?? this.impliedThinking(now);
       return this.active;
     }
     if (a.arrivedAt === null) return a;
     const held = now - a.arrivedAt >= a.minHold / this.speed();
     const toolsDone = [...a.pending.values()].every((since) => now - since > TOOL_TIMEOUT_MS);
-    const sustaining = a.act === 'think' && this.queue.length === 0 && now - a.arrivedAt < SUSTAIN_MS;
+    const thinkingOn = now - a.arrivedAt < SUSTAIN_MS || this.isGenerating(now);
+    const sustaining = a.act === 'think' && this.queue.length === 0 && thinkingOn;
     if (held && toolsDone && !sustaining) {
-      this.active = this.queue.shift() ?? null;
+      this.active = this.queue.shift() ?? this.impliedThinking(now);
     }
     return this.active;
+  }
+
+  /** True while a turn is open and the model is working on its next step. */
+  isGenerating(now: number): boolean {
+    return this.generatingSince !== null && now - this.generatingSince < GENERATING_TIMEOUT_MS;
+  }
+
+  private impliedThinking(now: number): Intent | null {
+    return this.isGenerating(now) ? makeIntent({ station: 'here', act: 'think', hold: 900 }, now) : null;
   }
 
   isWaiting(now: number): boolean {
@@ -226,12 +243,14 @@ export class Director {
     if (next.text) target.text = next.text;
   }
 
-  private finishTool(id: string, ok: boolean, output: readonly string[], now: number): void {
+  private finishTool(id: string, ok: boolean, output: readonly string[], now: number, denied: boolean): void {
     const owner = [this.active, ...this.queue].find((i) => i?.pending.has(id));
     if (!owner) return;
     owner.pending.delete(id);
     if (output.length > 0) owner.output = output;
-    if (!ok) {
+    if (denied) {
+      this.flashes.push({ kind: 'denied', at: now });
+    } else if (!ok) {
       owner.failed = true;
       this.flashes.push({ kind: 'fail', at: now });
     } else if (owner.act === 'bash' && TEST_CMD.test(owner.label)) {

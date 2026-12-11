@@ -87,7 +87,9 @@ export class LiveSource implements EventSource {
     const project = await readProjectName(path);
     const intro: AgentEvent = { t: 'session', sid, ts: mtime, project, lastActive: mtime };
     const secretIds = new Set<string>();
-    const tailer = await FileTailer.atEnd(path, (line) => this.relay(path, sid, parseLine(line, { secretIds }), emit));
+    const onLine = (line: string): void => this.relay(path, sid, parseLine(line, { secretIds }), emit);
+    const bornAfterStart = !this.firstScan && mtime >= this.startedAt;
+    const tailer = bornAfterStart ? FileTailer.atStart(path, onLine) : await FileTailer.atEnd(path, onLine);
     this.tracked.set(path, { tailer, intro, sessionDir: join(dirname(path), sid), lastSeen: Date.now() });
     emit(intro);
   }

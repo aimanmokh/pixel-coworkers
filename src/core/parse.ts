@@ -88,6 +88,8 @@ function contentOf(rec: Rec): unknown {
   return isRec(rec.message) ? rec.message.content : undefined;
 }
 
+const TURN_ENDING = new Set(['end_turn', 'max_tokens', 'stop_sequence', 'refusal']);
+
 function parseAssistant(rec: Rec, sid: string, ts: number): AgentEvent[] {
   if (rec.isApiErrorMessage === true) return [{ t: 'api_error', sid, ts }];
   const content = contentOf(rec);
@@ -102,7 +104,7 @@ function parseAssistant(rec: Rec, sid: string, ts: number): AgentEvent[] {
     return [];
   });
   const stop = isRec(rec.message) ? rec.message.stop_reason : undefined;
-  return stop === 'end_turn' ? [...events, { t: 'turn_end', sid, ts }] : events;
+  return typeof stop === 'string' && TURN_ENDING.has(stop) ? [...events, { t: 'turn_end', sid, ts }] : events;
 }
 
 function parseUser(rec: Rec, sid: string, ts: number): AgentEvent[] {
@@ -110,7 +112,8 @@ function parseUser(rec: Rec, sid: string, ts: number): AgentEvent[] {
   const content = contentOf(rec);
   const blocks = Array.isArray(content) ? content.filter(isRec) : [];
   const results = blocks.filter((b) => b.type === 'tool_result');
-  if (results.length > 0) return results.map((b) => toolEnd(b, sid, ts));
+  const denied = typeof rec.toolDenialKind === 'string' && rec.toolDenialKind !== '';
+  if (results.length > 0) return results.map((b) => toolEnd(b, sid, ts, denied));
 
   const origin = isRec(rec.origin) ? str(rec.origin.kind) : '';
   if (origin && origin !== 'human') return [];
@@ -140,14 +143,15 @@ function parseSystem(rec: Rec, sid: string, ts: number): AgentEvent[] {
   }
 }
 
-function toolEnd(b: Rec, sid: string, ts: number): AgentEvent {
+function toolEnd(b: Rec, sid: string, ts: number, denied: boolean): AgentEvent {
   return {
     t: 'tool_end',
     sid,
     ts,
     id: str(b.tool_use_id),
-    ok: b.is_error !== true,
+    ok: b.is_error !== true && !denied,
     output: outputTail(b.content),
+    ...(denied ? { denied: true } : {}),
   };
 }
 

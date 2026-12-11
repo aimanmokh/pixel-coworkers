@@ -1,0 +1,105 @@
+# Bullpen
+
+**A living pixel office for your Claude Code sessions.** Every agent gets a desk. When it reads files it walks to the cabinet, when it runs a command it goes to the terminal, when it needs you it raises its hand. Subagents walk in as new hires, work at the meeting table and bring their reports back.
+
+It is a toy first and a monitor second: pleasant to keep open on a second screen, and useful when you want to know at a glance who is working, who is stuck, and who is waiting on you.
+
+## What you see
+
+| In your session | In the office |
+|---|---|
+| You send a prompt | A note lands on the agent's desk and they read it |
+| Thinking | The agent swivels in their chair with a `…` bubble, for as long as the model is working |
+| Reply | Speech bubble with the real text |
+| `Read` / `Grep` / `Glob` | Walks to the filing cabinet (`×7` when it reads seven files in a row) |
+| `Edit` / `Write` | Types at their desk; the monitor card shows the real diff |
+| `Bash` | Goes to the terminal; the card shows the command and its output |
+| Tests pass / fail | Fist pump and a green ✓ / facepalm and a red ✗ |
+| `WebSearch` / `WebFetch` / skills | Bookshelf |
+| MCP tools | Calls another department from the phone desk |
+| Todo list | Written on the whiteboard, with a progress bar |
+| Subagents | New hires with their lead's lanyard. They sit round the meeting table, spill into the project room when there are more than ten, report back and leave |
+| `SendMessage` between agents | They walk over and talk |
+| Waiting for permission | Hand up, amber bubble, and the tab title says `(1) needs you` |
+| Context compaction | Files boxed up and carried to the archive |
+| Idle | Coffee break, then back to the desk, then asleep |
+
+The side panel lists who is on the floor and shows **progress** per session: tasks done and left, and how many hired agents have finished.
+
+## Quick start
+
+Requires Node 20+.
+
+```bash
+git clone <this repo> bullpen && cd bullpen
+npm install
+npm start          # watches your live Claude Code sessions and opens the browser
+npm run demo       # or: a scripted replay with three sessions and a 14-agent brainstorm
+```
+
+The server only listens on `127.0.0.1`. The page link includes a random token printed in your terminal.
+
+### Options
+
+```
+npm start -- --port 4317 --no-open
+npm start -- --replay path/to/session.jsonl --speed 2
+npm start -- install-hooks      # optional, see below
+npm start -- uninstall-hooks
+```
+
+## In Antigravity or VS Code
+
+```bash
+npm run build
+cd extension && npm install && npm run package
+```
+
+Then install `extension/bullpen.vsix` (Extensions view → `…` → *Install from VSIX*) and run **Bullpen: Open Office** from the command palette. The extension runs the same local server inside the editor.
+
+## Optional: instant "needs you"
+
+Out of the box Bullpen only **reads** your transcripts (`~/.claude/projects/**.jsonl`). It guesses that an agent is waiting for permission when a quick tool has not finished after a few seconds.
+
+`install-hooks` adds one HTTP hook to `~/.claude/settings.json` so Claude Code tells Bullpen when a permission prompt is open. It:
+
+- listens only to the `Notification` event, which cannot approve, deny or block anything;
+- sends a random secret from `~/.bullpen/hook-secret`, and the endpoint accepts loopback requests only;
+- backs up your settings first, and `uninstall-hooks` removes exactly what it added.
+
+## Privacy
+
+Everything stays on your machine; nothing is sent anywhere. Text is redacted before it reaches the screen:
+
+- API keys and tokens (Anthropic, OpenAI, AWS, GitHub, Slack, Stripe, Google, npm, JWTs), bearer and basic auth, credentials in URLs, `password=`/`token=` style values, env-style `KEY=value` lines, private key blocks, long base64 blobs, the local part of email addresses, and your home folder path;
+- anything read from, written to or `cat`-ed out of secret-looking files (`.env*`, `*.pem`, `id_rsa`, `credentials*`, `.npmrc`, …) is hidden entirely.
+
+**Stream-safe** mode (top right) also hides prompts, replies and code, for streaming or screenshots. Redaction is pattern based and cannot catch everything, so use stream-safe when other people are watching.
+
+## How it works
+
+```
+~/.claude/projects/**.jsonl ──tail──▶ parse + redact ──▶ WebSocket ──▶ Director ──▶ Canvas
+                (optional) Notification hook ──────────▶ (127.0.0.1)   (per agent)   (pixel office)
+```
+
+- `src/core/parse.ts` turns transcript lines into a small set of events. The format is undocumented, so unknown lines are ignored rather than trusted.
+- `src/core/director.ts` is the heart of it: it turns a bursty event stream into a calm, readable sequence. Bursts are merged into one trip, every action is held long enough to see, characters only leave a station once the real tool has finished, and a big backlog speeds everyone up.
+- `src/web/` draws the office with plain Canvas 2D. All art is drawn in code (see [ASSETS.md](ASSETS.md)).
+
+## Development
+
+```bash
+npm test           # vitest
+npm run typecheck
+npm run dev:web    # UI with hot reload (run `npm start -- --no-open` alongside it)
+npm run make-demo  # regenerate fixtures/demo.jsonl
+```
+
+## Not affiliated
+
+Bullpen is an independent project. It is not made by or affiliated with Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic and are used here only to describe compatibility.
+
+## License
+
+[MIT](LICENSE)

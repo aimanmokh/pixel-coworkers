@@ -1,0 +1,54 @@
+{
+  "name": "bullpen",
+  "displayName": "Bullpen",
+  "description": "A living pixel office: watch your Claude Code agents work, think, ask and hand in reports.",
+  "version": "0.1.0",
+  "publisher": "bullpen",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "claude",
+    "agents",
+    "pixel art",
+    "visualizer"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "bullpen.open",
+        "title": "Bullpen: Open Office"
+      },
+      {
+        "command": "bullpen.openInBrowser",
+        "title": "Bullpen: Open Office in Browser"
+      }
+    ],
+    "configuration": {
+      "title": "Bullpen",
+      "properties": {
+        "bullpen.port": {
+          "type": "number",
+          "default": 4317,
+          "description": "Local port for the Bullpen server (127.0.0.1 only)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "node build.mjs && vsce package --no-dependencies --allow-missing-repository --out bullpen.vsix"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.0"
+  },
+  "icon": "icon.png"
+}

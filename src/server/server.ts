@@ -74,16 +74,17 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     });
   });
 
-  opts.source.start(broadcast);
-
-  return listen(http, opts.port).then(() => ({
-    url: `http://127.0.0.1:${opts.port}/?token=${token}`,
-    close: () => {
-      opts.source.stop();
-      wss.close();
-      http.close();
-    },
-  }));
+  return listen(http, opts.port).then(() => {
+    opts.source.start(broadcast);
+    return {
+      url: `http://127.0.0.1:${opts.port}/?token=${token}`,
+      close: () => {
+        opts.source.stop();
+        wss.close();
+        http.close();
+      },
+    };
+  });
 }
 
 function send(ws: WebSocket, msg: ServerMessage): void {

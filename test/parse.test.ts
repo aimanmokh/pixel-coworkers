@@ -158,6 +158,22 @@ describe('parseLine', () => {
     expect(Date.now() - t0).toBeLessThan(500);
   });
 
+  it('marks a result the user refused as denied, not failed', () => {
+    const [ev] = parseLine(
+      line({
+        type: 'user',
+        toolDenialKind: 'user-rejected',
+        message: { content: [{ type: 'tool_result', tool_use_id: 't9', content: 'The user rejected this', is_error: true }] },
+      }),
+    );
+    expect(ev).toMatchObject({ t: 'tool_end', id: 't9', ok: false, denied: true });
+  });
+
+  it.each(['max_tokens', 'stop_sequence', 'refusal'])('ends the turn on stop_reason %s too', (reason) => {
+    const evs = parseLine(assistant({ type: 'text', text: 'partial' }, { stop_reason: reason }));
+    expect(evs.map((e) => e.t)).toEqual(['say', 'turn_end']);
+  });
+
   it('skips notifications that are not typed by a human', () => {
     const notif = line({ type: 'user', origin: { kind: 'task-notification' }, message: { content: 'done' } });
     expect(parseLine(notif)).toEqual([]);

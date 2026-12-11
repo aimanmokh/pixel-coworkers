@@ -43,6 +43,7 @@ function describe(ev: AgentEvent, safe: boolean): LogLine | null {
     case 'tool_start':
       return { tag: TOOL_TAG[ev.kind], text: ev.label || ev.tool, tone: ev.kind === 'ask' ? 'warn' : 'neutral' };
     case 'tool_end':
+      if (ev.denied) return { tag: 'DENY', text: 'you said no', tone: 'warn' };
       return ev.ok ? null : { tag: 'FAIL', text: ev.output.at(-1) ?? 'tool failed', tone: 'bad' };
     case 'turn_end':
       return { tag: 'DONE', text: 'turn finished', tone: 'good' };

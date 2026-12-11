@@ -52,7 +52,14 @@ export type AgentEvent =
       readonly label: string;
       readonly role: string;
     })
-  | (Base & { readonly t: 'tool_end'; readonly id: string; readonly ok: boolean; readonly output: readonly string[] })
+  | (Base & {
+      readonly t: 'tool_end';
+      readonly id: string;
+      readonly ok: boolean;
+      readonly output: readonly string[];
+      /** The user (or a permission rule) refused the call: not a failure of the work. */
+      readonly denied?: boolean;
+    })
   | (Base & { readonly t: 'turn_end' })
   | (Base & { readonly t: 'compact' })
   | (Base & { readonly t: 'api_error' });

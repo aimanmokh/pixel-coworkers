@@ -213,8 +213,8 @@ export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, no
       ctx.fillRect(x + Math.cos(a) * r, y + Math.sin(a) * r, 4 * d * (1 - t) + d, 4 * d * (1 - t) + d);
     }
   } else {
-    const glyph = { pass: '✓', fail: '✗', error: '!', interrupt: '■' }[e.kind];
-    const color = { pass: '#5fd38a', fail: '#ff6b6b', error: '#ffb547', interrupt: '#c9c3d6' }[e.kind];
+    const glyph = { pass: '✓', fail: '✗', error: '!', interrupt: '■', denied: '⊘' }[e.kind];
+    const color = { pass: '#5fd38a', fail: '#ff6b6b', error: '#ffb547', interrupt: '#c9c3d6', denied: '#ffb547' }[e.kind];
     const shake = e.kind === 'fail' ? Math.sin(age / 30) * 3 * d * (1 - t) : 0;
     ctx.font = font(v, 20, 800);
     ctx.fillStyle = INK;
