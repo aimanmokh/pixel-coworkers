@@ -17,7 +17,7 @@ describe('parseLine', () => {
     const [ev] = parseLine(line({ type: 'user', message: { content: 'fix the login bug' } }));
     expect(ev).toMatchObject({ t: 'prompt', sid: 's1', text: 'fix the login bug' });
     expect(parseLine(line({ type: 'user', isMeta: true, message: { content: 'x' } }))).toEqual([]);
-    expect(parseLine(line({ type: 'user', message: { content: '<command-name>/clear</command-name>' } }))).toEqual([]);
+    expect(parseLine(line({ type: 'user', message: { content: '<system-reminder>x</system-reminder>' } }))).toEqual([]);
   });
 
   it('parses interrupts', () => {
@@ -208,8 +208,76 @@ describe('parseLine', () => {
     expect([...parseLine(meta), ...parseLine(notif)]).toEqual([]);
   });
 
-  it('skips notifications that are not typed by a human', () => {
-    const notif = line({ type: 'user', origin: { kind: 'task-notification' }, message: { content: 'done' } });
-    expect(parseLine(notif)).toEqual([]);
+  it('keeps long replies (with paragraphs) for the full reply view', () => {
+    const body = `Fixed it.\n\n\n\nDetails:\n${'the cart total now applies coupons first. '.repeat(40)}`;
+    const [ev] = parseLine(assistant({ type: 'text', text: body }));
+    const text = ev?.t === 'say' ? ev.text : '';
+    expect(text.length).toBeGreaterThan(1500);
+    expect(text).toContain('Fixed it.\n\nDetails:');
+  });
+
+  it('keeps full bash commands and full outputs for the session view', () => {
+    const cmd = `npm run build && ${'echo step && '.repeat(20)}echo done`;
+    const [start] = parseLine(assistant({ type: 'tool_use', id: 'f1', name: 'Bash', input: { command: cmd } }));
+    expect(start?.t === 'tool_start' && start.detail).toBe(`$ ${cmd}`);
+    const output = Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n');
+    const [end] = parseLine(line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'f1', content: output }] } }));
+    expect(end?.t === 'tool_end' && end.full?.split('\n').length).toBe(200);
+    expect(end?.t === 'tool_end' && end.output).toHaveLength(4);
+  });
+
+  it('keeps the whole diff of an edit in the detail', () => {
+    const oldS = Array.from({ length: 30 }, (_, i) => `old ${i}`).join('\n');
+    const newS = Array.from({ length: 30 }, (_, i) => `new ${i}`).join('\n');
+    const [ev] = parseLine(assistant({ type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: '/w/a.ts', old_string: oldS, new_string: newS } }));
+    const detail = ev?.t === 'tool_start' ? (ev.detail ?? '') : '';
+    expect(detail).toContain('- old 29');
+    expect(detail).toContain('+ new 29');
+  });
+
+  it('never puts secret file contents in details or full output', () => {
+    const secretIds = new Set<string>();
+    const [ev] = parseLine(assistant({ type: 'tool_use', id: 's1', name: 'Write', input: { file_path: '.env', content: 'A=1' } }), { secretIds });
+    expect(ev?.t === 'tool_start' && ev.detail).toBe('.env\n[hidden: secret file]');
+    const [end] = parseLine(line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 's1', content: 'A=1' }] } }), { secretIds });
+    expect(end?.t === 'tool_end' && end.full).toBe('[hidden: secret file]');
+  });
+
+  it('keeps thinking text and how long it took, when Claude Code saved them', () => {
+    const rec = line({
+      type: 'assistant',
+      thinkingDurationMs: 12_400,
+      message: { content: [{ type: 'thinking', thinking: 'The coupon is applied after tax. Check total.ts first.' }] },
+    });
+    expect(parseLine(rec)[0]).toMatchObject({
+      t: 'thinking',
+      text: 'The coupon is applied after tax. Check total.ts first.',
+      durationMs: 12_400,
+    });
+    expect(parseLine(assistant({ type: 'thinking', thinking: '' }))[0]).toEqual({ t: 'thinking', sid: 's1', ts: expect.any(Number) });
+  });
+
+  it('turns background-task notifications and agent messages into notices', () => {
+    const notif = line({ type: 'user', origin: { kind: 'task-notification' }, message: { content: '<task-notification><summary>Agent "Research" finished</summary></task-notification>' } });
+    expect(parseLine(notif)[0]).toMatchObject({ t: 'notice', kind: 'task', text: 'Agent "Research" finished' });
+    const peer = line({ type: 'user', origin: { kind: 'peer' }, message: { content: 'Report: three ideas ready' } });
+    expect(parseLine(peer)[0]).toMatchObject({ t: 'notice', kind: 'peer', text: 'Report: three ideas ready' });
+  });
+
+  it('records slash commands as notices', () => {
+    const cmd = line({ type: 'user', message: { content: '<command-name>/clear</command-name><command-args></command-args>' } });
+    expect(parseLine(cmd)[0]).toMatchObject({ t: 'notice', kind: 'command', text: '/clear' });
+  });
+
+  it('mentions attached images in the prompt', () => {
+    const [ev] = parseLine(
+      line({ type: 'user', origin: { kind: 'human' }, message: { content: [{ type: 'image', source: {} }, { type: 'text', text: 'tengok' }] } }),
+    );
+    expect(ev).toMatchObject({ t: 'prompt', text: '[📷 image] tengok' });
+  });
+
+  it('treats browser automation as web work', () => {
+    const [ev] = parseLine(assistant({ type: 'tool_use', id: 'c1', name: 'mcp__claude-in-chrome__navigate', input: { url: 'https://example.com/a' } }));
+    expect(ev).toMatchObject({ kind: 'web' });
   });
 });

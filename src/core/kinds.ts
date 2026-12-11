@@ -33,6 +33,7 @@ const BY_NAME: Readonly<Record<string, ToolKind>> = {
 };
 
 export function toolKind(name: string): ToolKind {
+  if (/^mcp__.*(chrome|browser|playwright|puppeteer)/i.test(name)) return 'web';
   if (name.startsWith('mcp__')) return 'mcp';
   return BY_NAME[name] ?? 'other';
 }

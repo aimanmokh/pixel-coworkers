@@ -20,9 +20,17 @@ export interface Effect {
 }
 
 export interface Bubble {
-  readonly kind: 'speak' | 'note' | 'think' | 'ask' | 'zzz' | 'tag';
+  readonly kind: 'speak' | 'note' | 'think' | 'thought' | 'ask' | 'zzz' | 'tag' | 'reply';
   readonly text: string;
   readonly title?: string;
+  /** When set, the text is typed out from this moment over `typeMs`. */
+  readonly since?: number;
+  readonly typeMs?: number;
+}
+
+/** Typing speed for bubbles: ~35 chars/s, faster for long text so it finishes in time to read. */
+export function typingMs(text: string, holdMs: number): number {
+  return Math.min(text.length * 28, Math.max(700, holdMs * 0.55));
 }
 
 /** What a character needs from the rest of the office while it updates. */
@@ -85,6 +93,8 @@ export class Character {
   dir: Dir = 'up';
   seated = false;
   gone = false;
+  /** Last full reply this agent gave, for the click-to-read panel. */
+  lastReply = '';
   /** The session's AI title (lead agents only); shown instead of the folder name when known. */
   title: string | null = null;
   /** False for standing spots (aisles), where a hire works on their feet. */
@@ -143,6 +153,7 @@ export class Character {
 
   push(ev: AgentEvent, now: number): void {
     this.lastEventAt = now;
+    if (ev.t === 'say') this.lastReply = ev.text;
     this.director.push(ev, now);
   }
 
@@ -371,17 +382,22 @@ export class Character {
     const counted = i.count > 1 ? `${i.label}  ×${i.count}` : i.label;
     switch (i.act) {
       case 'speak':
-        return { kind: 'speak', text: i.text };
+        return { kind: 'speak', text: i.text, since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
       case 'note':
         return this.parent
           ? { kind: 'note', text: i.text, title: 'BRIEF FROM LEAD' }
           : { kind: 'tag', text: 'reading your note' };
       case 'message':
-        return { kind: 'speak', text: i.text };
+        return { kind: 'speak', text: i.text, since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
       case 'think':
-        return { kind: 'think', text: '' };
-      case 'report':
-        return { kind: 'speak', text: this.parent ? 'Report is ready.' : 'Done, boss.' };
+        return i.text
+          ? { kind: 'thought', text: i.text, title: 'THINKING', since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) }
+          : { kind: 'think', text: '' };
+      case 'report': {
+        const text = i.text || (this.parent ? 'Report is ready.' : 'Done.');
+        const title = this.parent ? `REPORT FROM ${this.displayName().toUpperCase().slice(0, 24)}` : 'REPLY';
+        return { kind: 'reply', text, title, since: i.arrivedAt ?? now, typeMs: typingMs(text, i.minHold) };
+      }
       case 'archive':
         return { kind: 'tag', text: 'Packing old context…' };
       case 'type':

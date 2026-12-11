@@ -53,7 +53,7 @@ export interface Intent {
   arrivedAt: number | null;
 }
 
-export type FlashKind = 'pass' | 'fail' | 'interrupt' | 'error' | 'denied';
+export type FlashKind = 'pass' | 'fail' | 'interrupt' | 'error' | 'denied' | 'ship';
 export interface Flash {
   readonly kind: FlashKind;
   readonly at: number;
@@ -97,6 +97,7 @@ const OPENS_GENERATION = new Set<AgentEvent['t']>(['prompt', 'say', 'thinking', 
 /** Beyond this many queued actions, the oldest are dropped: we are too far behind to show them. */
 const MAX_QUEUE = 36;
 const TOOL_TIMEOUT_MS = 90_000;
+const SHIP_CMD = /\bgit\s+(commit|push)\b/i;
 const TEST_CMD = /\b(test|tests|vitest|jest|pytest|phpunit|mocha|cargo test|go test|spec)\b/i;
 
 function makeIntent(spec: ActSpec, now: number, extra: Partial<Intent> = {}): Intent {
@@ -122,7 +123,9 @@ function intentFor(ev: AgentEvent, now: number): Intent | null {
     case 'prompt':
       return makeIntent({ station: 'desk', act: 'note', hold: 1500 }, now, { text: ev.text });
     case 'thinking':
-      return makeIntent({ station: 'here', act: 'think', hold: 900 }, now);
+      return makeIntent({ station: 'here', act: 'think', hold: ev.text ? Math.min(6000, 1200 + ev.text.length * 20) : 900 }, now, {
+        text: ev.text ?? '',
+      });
     case 'say': {
       const hold = Math.min(5000, Math.max(1600, 1000 + ev.text.length * 35));
       return makeIntent({ station: 'here', act: 'speak', hold }, now, { text: ev.text });
@@ -141,6 +144,8 @@ function intentFor(ev: AgentEvent, now: number): Intent | null {
       return makeIntent({ station: 'boss', act: 'report', hold: 1600 }, now);
     case 'compact':
       return makeIntent({ station: 'archive', act: 'archive', hold: 2200 }, now);
+    case 'notice':
+      return ev.kind === 'command' ? null : makeIntent({ station: 'mail', act: 'mail', hold: 1400 }, now, { label: ev.text });
     default:
       return null;
   }
@@ -152,6 +157,8 @@ export class Director {
   private flashes: Flash[] = [];
   private confirmedWait = false;
   private generatingSince: number | null = null;
+  /** The latest thing said this turn: read out in full at the boss desk when the turn ends. */
+  private lastSay = '';
 
   push(ev: AgentEvent, now: number): void {
     if (ev.t === 'waiting') {
@@ -164,6 +171,9 @@ export class Director {
     if (ev.t === 'tool_end') return this.finishTool(ev.id, ev.ok, ev.output, now, ev.denied === true);
     if (ev.t === 'interrupt') return this.interrupt(now);
     if (ev.t === 'api_error') return void this.flashes.push({ kind: 'error', at: now });
+    if (ev.t === 'say') this.lastSay = ev.text;
+    if (ev.t === 'prompt') this.lastSay = '';
+    if (ev.t === 'turn_end') return this.reportBack(now);
     const next = intentFor(ev, now);
     if (!next) return;
     const target = this.queue.at(-1) ?? this.active;
@@ -235,6 +245,20 @@ export class Director {
     return out;
   }
 
+  /** End of turn: walk to the boss and give the final reply (not said twice at the desk). */
+  private reportBack(now: number): void {
+    if (this.queue.at(-1)?.act === 'speak') this.queue.pop();
+    const text = this.lastSay;
+    this.lastSay = '';
+    const hold = Math.min(15_000, Math.max(1600, 1600 + text.length * 30));
+    const tail = this.queue.at(-1);
+    if (tail?.act === 'report') {
+      if (text) tail.text = text;
+      return;
+    }
+    this.queue.push(makeIntent({ station: 'boss', act: 'report', hold }, now, { text }));
+  }
+
   private merge(target: Intent, next: Intent): void {
     target.count += 1;
     next.pending.forEach((since, id) => target.pending.set(id, since));
@@ -253,6 +277,8 @@ export class Director {
     } else if (!ok) {
       owner.failed = true;
       this.flashes.push({ kind: 'fail', at: now });
+    } else if (owner.act === 'bash' && SHIP_CMD.test(owner.label)) {
+      this.flashes.push({ kind: 'ship', at: now });
     } else if (owner.act === 'bash' && TEST_CMD.test(owner.label)) {
       this.flashes.push({ kind: 'pass', at: now });
     }

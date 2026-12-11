@@ -33,7 +33,8 @@ export type AgentEvent =
   | (Base & { readonly t: 'title'; readonly title: string })
   | (Base & { readonly t: 'prompt'; readonly text: string })
   | (Base & { readonly t: 'interrupt' })
-  | (Base & { readonly t: 'thinking' })
+  /** A thinking block. Claude Code saves the text only for some blocks (never for subagents). */
+  | (Base & { readonly t: 'thinking'; readonly text?: string; readonly durationMs?: number })
   | (Base & { readonly t: 'say'; readonly text: string })
   | (Base & {
       readonly t: 'tool_start';
@@ -44,8 +45,12 @@ export type AgentEvent =
       readonly lines: readonly DiffLine[];
       /** Recipient agent id or name, for messages between agents. */
       readonly target?: string;
+      /** Everything about the call worth reading in full (command, whole diff, prompt…), redacted. */
+      readonly detail?: string;
     })
   | (Base & { readonly t: 'todos'; readonly items: readonly TodoItem[] })
+  /** Things that arrive in the chat without a tool call: background task reports, agent messages, slash commands. */
+  | (Base & { readonly t: 'notice'; readonly kind: 'task' | 'peer' | 'command'; readonly text: string })
   /** From the optional Notification hook: Claude is definitely waiting on the user. */
   | (Base & { readonly t: 'waiting'; readonly reason: 'permission' | 'input' })
   | (Base & {
@@ -61,6 +66,8 @@ export type AgentEvent =
       readonly output: readonly string[];
       /** The user (or a permission rule) refused the call: not a failure of the work. */
       readonly denied?: boolean;
+      /** The whole result text (capped, redacted) for the session view. */
+      readonly full?: string;
     })
   | (Base & { readonly t: 'turn_end' })
   | (Base & { readonly t: 'compact' })

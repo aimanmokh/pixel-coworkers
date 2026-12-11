@@ -23,6 +23,16 @@
     <main>
       <section class="stage-wrap" aria-label="Office">
         <canvas id="stage"></canvas>
+        <aside id="drawer" class="drawer" hidden aria-label="Session record">
+          <header>
+            <div>
+              <b data-drawer-title></b>
+              <span data-drawer-sub></span>
+            </div>
+            <button type="button" data-drawer-close aria-label="Close">×</button>
+          </header>
+          <ol data-drawer-list></ol>
+        </aside>
         <div id="empty" class="empty">
           <p class="big">The office is quiet.</p>
           <p>Start a Claude Code session and your agent will walk in.<br />Or run <code>npm run demo</code> to watch a replay.</p>

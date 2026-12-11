@@ -45,6 +45,8 @@ function describe(ev: AgentEvent, safe: boolean): LogLine | null {
     case 'tool_end':
       if (ev.denied) return { tag: 'DENY', text: 'you said no', tone: 'warn' };
       return ev.ok ? null : { tag: 'FAIL', text: ev.output.at(-1) ?? 'tool failed', tone: 'bad' };
+    case 'notice':
+      return { tag: ev.kind === 'task' ? 'MAIL' : ev.kind === 'peer' ? 'MSG' : 'CMD', text: hide(ev.text), tone: 'neutral' };
     case 'turn_end':
       return { tag: 'DONE', text: 'turn finished', tone: 'good' };
     case 'compact':
@@ -113,6 +115,8 @@ export function renderRoster(list: HTMLElement, chars: readonly Character[], ove
     const { text, waiting } = statusOf(ch, now);
     const li = document.createElement('li');
     li.className = [waiting ? 'waiting' : '', ch.isSubagent() ? 'sub' : ''].join(' ').trim();
+    li.dataset.sid = ch.sid;
+    li.title = 'Click to read everything this agent did';
     const chip = document.createElement('span');
     chip.className = 'chip';
     chip.style.background = ch.palette.shirt;

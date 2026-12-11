@@ -109,6 +109,19 @@ describe('Director', () => {
     expect(d.takeFlashes().map((f) => f.kind)).toEqual(['denied']);
   });
 
+  it('celebrates a successful git commit or push as shipped', () => {
+    const d = new Director();
+    d.push({ ...start('g', 'bash'), label: '$ git commit -m "fix: cart"' }, 0);
+    d.push(end('g', true), 10);
+    expect(d.takeFlashes().map((f) => f.kind)).toEqual(['ship']);
+  });
+
+  it('collects mail when a background task reports in', () => {
+    const d = new Director();
+    d.push({ t: 'notice', sid: 's', ts: 0, kind: 'task', text: 'Agent finished' }, 0);
+    expect(step(d, 0)).toMatchObject({ act: 'mail', station: 'mail', label: 'Agent finished' });
+  });
+
   it('speeds up when the backlog grows', () => {
     const d = new Director();
     expect(d.speed()).toBe(1);
@@ -158,8 +171,7 @@ describe('Director', () => {
     expect(step(d, 9000)?.act).toBe('think');
     d.push({ t: 'say', sid: 's', ts: 0, text: 'Done.' }, 9100);
     d.push({ t: 'turn_end', sid: 's', ts: 0 }, 9100);
-    expect(step(d, 10_000)?.act).toBe('speak');
-    expect(step(d, 20_000)?.act).toBe('report');
+    expect(step(d, 10_000)).toMatchObject({ act: 'report', text: 'Done.' });
     expect(step(d, 40_000)).toBeNull();
   });
 
@@ -169,6 +181,21 @@ describe('Director', () => {
     step(d, 0);
     expect(step(d, 5000)?.act).toBe('think');
     expect(step(d, 20 * 60_000)).toBeNull();
+  });
+
+  it('reads the final reply out at the boss desk instead of a canned line', () => {
+    const d = new Director();
+    d.push({ t: 'say', sid: 's', ts: 0, text: 'All 24 tests pass now.' }, 0);
+    d.push({ t: 'turn_end', sid: 's', ts: 0 }, 0);
+    expect(d.backlog()).toBe(1);
+    expect(step(d, 0)).toMatchObject({ act: 'report', station: 'boss', text: 'All 24 tests pass now.' });
+  });
+
+  it('holds a long reply long enough to read', () => {
+    const d = new Director();
+    d.push({ t: 'say', sid: 's', ts: 0, text: 'word '.repeat(120) }, 0);
+    d.push({ t: 'turn_end', sid: 's', ts: 0 }, 0);
+    expect(step(d, 0)?.minHold).toBeGreaterThan(6000);
   });
 
   it('keeps thinking going until something else happens', () => {

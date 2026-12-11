@@ -36,6 +36,26 @@ export function redact(text: string): string {
   }
 }
 
+/**
+ * Redact text of any length (up to `max` characters): it is processed in
+ * line-aligned chunks so every part is checked, not just the start.
+ */
+export function redactLong(text: string, max: number): string {
+  const capped = text.length > max ? text.slice(0, max) : text;
+  const parts: string[] = [];
+  for (let i = 0; i < capped.length; ) {
+    let end = Math.min(capped.length, i + REDACT_LIMIT);
+    if (end < capped.length) {
+      const newline = capped.lastIndexOf('\n', end - 1);
+      if (newline > i) end = newline + 1;
+    }
+    parts.push(redact(capped.slice(i, end)));
+    i = end;
+  }
+  const body = parts.join('');
+  return text.length > max ? `${body}\n… [truncated ${text.length - max} more characters]` : body;
+}
+
 const SECRET_FILES: readonly RegExp[] = [
   /^\.env(\..*)?$/i,
   /^id_(rsa|dsa|ecdsa|ed25519)/i,

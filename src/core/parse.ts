@@ -1,5 +1,5 @@
 import { toolKind } from './kinds';
-import { isSecretPath, redact, REDACT_LIMIT } from './redact';
+import { isSecretPath, redact, REDACT_LIMIT, redactLong } from './redact';
 import type { AgentEvent, DiffLine, TodoItem, TodoStatus } from './types';
 
 /**
@@ -17,6 +17,17 @@ const OUTPUT_TAIL = 4;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const MAX_REPLY = 4000;
+/** Replies keep their paragraphs (for the full reply view); everything else is one line. */
+const cleanReply = (s: string): string =>
+  clip(
+    redact(s.slice(0, REDACT_LIMIT))
+      .replace(/\r/g, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim(),
+    MAX_REPLY,
+  );
 const clean = (s: string, n = MAX_TEXT): string => clip(redact(s.slice(0, REDACT_LIMIT)).replace(/\s+/g, ' ').trim(), n);
 const basename = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
@@ -31,7 +42,10 @@ export interface ParseOptions {
 }
 
 const SECRET_IN_COMMAND = /(^|[\s/'"])(\.env(\.[\w-]+)?|id_(rsa|dsa|ecdsa|ed25519)|[\w-]+\.(pem|key|p12|pfx)|credentials[\w.-]*|\.npmrc|\.netrc)(?=$|[\s'"])/i;
-const HIDDEN_OUTPUT: readonly string[] = ['[hidden: secret file]'];
+const HIDDEN_TEXT = '[hidden: secret file]';
+const HIDDEN_OUTPUT: readonly string[] = [HIDDEN_TEXT];
+const MAX_FULL = 20_000;
+const MAX_DETAIL = 20_000;
 
 export function parseLine(raw: string, opts: ParseOptions = {}): AgentEvent[] {
   let rec: unknown;
@@ -86,7 +100,7 @@ function hideSecrets(events: AgentEvent[], secretIds: Set<string> | undefined): 
   return events.map((ev) => {
     if (ev.t !== 'tool_end' || !secretIds.has(ev.id)) return ev;
     secretIds.delete(ev.id);
-    return { ...ev, output: HIDDEN_OUTPUT };
+    return { ...ev, output: HIDDEN_OUTPUT, full: HIDDEN_TEXT };
   });
 }
 
@@ -101,9 +115,9 @@ function parseAssistant(rec: Rec, sid: string, ts: number): AgentEvent[] {
   const content = contentOf(rec);
   const blocks = Array.isArray(content) ? content.filter(isRec) : [];
   const events = blocks.flatMap((b): AgentEvent[] => {
-    if (b.type === 'thinking' || b.type === 'redacted_thinking') return [{ t: 'thinking', sid, ts }];
+    if (b.type === 'thinking' || b.type === 'redacted_thinking') return [thinkingEvent(b, rec, sid, ts)];
     if (b.type === 'text') {
-      const text = clean(str(b.text));
+      const text = cleanReply(str(b.text));
       return text ? [{ t: 'say', sid, ts, text }] : [];
     }
     if (b.type === 'tool_use') return [toolStart(b, sid, ts), ...todoEvents(b, sid, ts)];
@@ -111,6 +125,12 @@ function parseAssistant(rec: Rec, sid: string, ts: number): AgentEvent[] {
   });
   const stop = isRec(rec.message) ? rec.message.stop_reason : undefined;
   return typeof stop === 'string' && TURN_ENDING.has(stop) ? [...events, { t: 'turn_end', sid, ts }] : events;
+}
+
+function thinkingEvent(b: Rec, rec: Rec, sid: string, ts: number): AgentEvent {
+  const text = redactLong(str(b.thinking), MAX_FULL).trim();
+  const duration = typeof rec.thinkingDurationMs === 'number' && rec.thinkingDurationMs > 0 ? rec.thinkingDurationMs : 0;
+  return { t: 'thinking', sid, ts, ...(text ? { text } : {}), ...(duration ? { durationMs: duration } : {}) };
 }
 
 function parseUser(rec: Rec, sid: string, ts: number): AgentEvent[] {
@@ -122,9 +142,23 @@ function parseUser(rec: Rec, sid: string, ts: number): AgentEvent[] {
   if (results.length > 0) return results.map((b) => toolEnd(b, sid, ts, denied));
 
   const origin = isRec(rec.origin) ? str(rec.origin.kind) : '';
+  if (origin === 'task-notification') return noticeEvents('task', textOf(content), sid, ts);
+  if (origin === 'peer') return noticeEvents('peer', textOf(content), sid, ts);
   if (origin && origin !== 'human') return [];
-  return promptEvents(textOf(content), sid, ts);
+  const images = blocks.filter((b) => b.type === 'image').length;
+  const text = textOf(content);
+  return promptEvents(images > 0 ? `${imageTag(images)} ${text}` : text, sid, ts);
 }
+
+const imageTag = (n: number): string => (n === 1 ? '[📷 image]' : `[📷 ${n} images]`);
+
+function noticeEvents(kind: 'task' | 'peer', text: string, sid: string, ts: number): AgentEvent[] {
+  const summary = /<summary>([\s\S]*?)<\/summary>/.exec(text)?.[1];
+  const body = clean((summary ?? text).replace(TAGGED_BLOCK_OPEN, ' '), 400);
+  return body ? [{ t: 'notice', sid, ts, kind, text: body }] : [];
+}
+
+const TAGGED_BLOCK_OPEN = /<\/?[A-Za-z][\w-]*(?:\s[^>]*)?>/g;
 
 function textOf(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -152,6 +186,11 @@ const MAX_PROMPT_SCAN = 60_000;
 function promptEvents(text: string, sid: string, ts: number): AgentEvent[] {
   const raw = text.trim();
   if (raw.startsWith('[Request interrupted')) return [{ t: 'interrupt', sid, ts }];
+  const command = /<command-name>([^<]+)<\/command-name>/.exec(raw)?.[1]?.trim();
+  if (command) {
+    const args = /<command-args>([^<]*)<\/command-args>/.exec(raw)?.[1]?.trim() ?? '';
+    return [{ t: 'notice', sid, ts, kind: 'command', text: clean(args ? `${command} ${args}` : command, 200) }];
+  }
   const human = raw.slice(0, MAX_PROMPT_SCAN).replace(TAGGED_BLOCK, '').trim();
   if (!human || human.startsWith('<')) return [];
   return [{ t: 'prompt', sid, ts, text: clean(human) }];
@@ -178,8 +217,19 @@ function toolEnd(b: Rec, sid: string, ts: number, denied: boolean): AgentEvent {
     id: str(b.tool_use_id),
     ok: b.is_error !== true && !denied,
     output: outputTail(b.content),
+    full: fullOutput(b.content),
     ...(denied ? { denied: true } : {}),
   };
+}
+
+function fullOutput(content: unknown): string {
+  const text = Array.isArray(content)
+    ? content
+        .filter(isRec)
+        .map((c) => (c.type === 'image' ? '[image]' : str(c.text)))
+        .join('\n')
+    : str(content);
+  return redactLong(text.replace(/\x1b\[[0-9;]*m/g, '').replace(/\r(?!\n)/g, '\n'), MAX_FULL).trimEnd();
 }
 
 function outputTail(content: unknown): string[] {
@@ -200,6 +250,7 @@ function toolStart(b: Rec, sid: string, ts: number): AgentEvent {
   const input = isRec(b.input) ? b.input : {};
   const { label, lines } = describeTool(tool, input);
   const target = tool === 'SendMessage' ? clean(str(input.to), 80) : '';
+  const detail = detailFor(tool, input);
   return {
     t: 'tool_start',
     sid,
@@ -210,7 +261,72 @@ function toolStart(b: Rec, sid: string, ts: number): AgentEvent {
     label: clean(label, MAX_LINE),
     lines,
     ...(target ? { target } : {}),
+    ...(detail ? { detail } : {}),
   };
+}
+
+const s = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** The full, readable version of a tool call for the session view. */
+function detailFor(tool: string, input: Rec): string {
+  const file = s(input.file_path) || s(input.notebook_path);
+  const path = file ? redact(file) : '';
+  if (file && isSecretPath(file)) return `${path}\n${HIDDEN_TEXT}`;
+  const join = (...parts: string[]): string => parts.filter((p) => p.trim() !== '').join('\n');
+  const raw = ((): string => {
+    switch (tool) {
+      case 'Bash':
+      case 'PowerShell':
+        return `$ ${s(input.command)}`;
+      case 'Edit':
+        return join(path, diffAll(s(input.old_string), s(input.new_string)));
+      case 'MultiEdit':
+        return join(path, ...(Array.isArray(input.edits) ? input.edits.filter(isRec).map((e) => diffAll(s(e.old_string), s(e.new_string))) : []));
+      case 'Write':
+        return join(path, s(input.content));
+      case 'Read':
+        return join(path, input.offset !== undefined ? `from line ${String(input.offset)}` : '');
+      case 'Grep':
+        return join(`grep "${s(input.pattern)}"`, s(input.path), s(input.glob));
+      case 'Glob':
+        return join(s(input.pattern), s(input.path));
+      case 'WebSearch':
+        return s(input.query);
+      case 'WebFetch':
+        return join(s(input.url), s(input.prompt));
+      case 'Agent':
+      case 'Task':
+        return join(s(input.description), s(input.subagent_type) ? `(${s(input.subagent_type)})` : '', s(input.prompt));
+      case 'SendMessage':
+        return join(`to ${s(input.to)}`, s(input.message) || s(input.summary));
+      case 'Skill':
+        return join(s(input.skill), s(input.args));
+      case 'TodoWrite':
+        return Array.isArray(input.todos)
+          ? input.todos
+              .filter(isRec)
+              .map((t) => `${t.status === 'completed' ? '[x]' : t.status === 'in_progress' ? '[>]' : '[ ]'} ${s(t.content)}`)
+              .join('\n')
+          : '';
+      default:
+        return JSON.stringify(input, null, 2) ?? '';
+    }
+  })();
+  return redactLong(raw, MAX_DETAIL).trimEnd();
+}
+
+/** The whole change as - / + lines (common leading and trailing lines dropped). */
+function diffAll(oldText: string, newText: string): string {
+  const a = oldText.split(/\r?\n/);
+  const b = newText.split(/\r?\n/);
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  return [
+    ...a.slice(head, a.length - tail).map((l) => `- ${l}`),
+    ...b.slice(head, b.length - tail).map((l) => `+ ${l}`),
+  ].join('\n');
 }
 
 const STATUSES: readonly TodoStatus[] = ['pending', 'in_progress', 'completed'];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSecretPath, redact } from '../src/core/redact';
+import { isSecretPath, redact, redactLong } from '../src/core/redact';
 
 describe('redact', () => {
   it.each([
@@ -43,6 +43,21 @@ describe('redact', () => {
   it('leaves ordinary code alone', () => {
     const code = 'const total = items.reduce((a, b) => a + b, 0);';
     expect(redact(code)).toBe(code);
+  });
+});
+
+describe('redactLong', () => {
+  it('redacts secrets anywhere in long text, not just the first chunk', () => {
+    const filler = 'ok line\n'.repeat(3000);
+    const out = redactLong(`${filler}token=supersecretvalue123\n${filler}`, 100_000);
+    expect(out).not.toContain('supersecretvalue123');
+    expect(out.length).toBeGreaterThan(40_000);
+  });
+
+  it('caps the length and says so', () => {
+    const out = redactLong('a line\n'.repeat(10_000), 1000);
+    expect(out.length).toBeLessThan(1100);
+    expect(out).toMatch(/truncated/);
   });
 });
 

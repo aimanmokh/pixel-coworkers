@@ -65,46 +65,91 @@ function headAnchor(v: View, ch: Anchor): [number, number] {
   return toScreen(v, ch.x, ch.y - (ch.seated ? 21 : 25));
 }
 
+interface BubbleLayout {
+  readonly max: number;
+  readonly lines: number;
+  readonly size: number;
+}
+
+const LAYOUT: Readonly<Record<'speak' | 'note' | 'ask' | 'tag' | 'reply' | 'thought', BubbleLayout>> = {
+  thought: { max: 34, lines: 4, size: 11 },
+  tag: { max: 30, lines: 1, size: 10.5 },
+  speak: { max: 30, lines: 3, size: 11.5 },
+  ask: { max: 28, lines: 3, size: 11.5 },
+  note: { max: 34, lines: 4, size: 11.5 },
+  reply: { max: 42, lines: 7, size: 11.5 },
+};
+
+const HEADER_INK: Readonly<Record<string, string>> = { note: '#8a6d1f', reply: '#3f6fb8', thought: '#7a62b8' };
+
+/** How many characters of a typed-out bubble are visible right now (all, if it isn't typing). */
+function revealed(b: Bubble, total: number, now: number): number {
+  if (b.since === undefined) return total;
+  const ms = Math.max(1, b.typeMs ?? total * 28);
+  return Math.floor(total * Math.min(1, Math.max(0, (now - b.since) / ms)));
+}
+
 export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, b: Bubble, now: number, safe: boolean): void {
   const [hx, hy] = headAnchor(v, ch);
   const d = v.dpr;
   if (b.kind === 'zzz') return drawZzz(ctx, v, hx, hy, now);
   if (b.kind === 'think') return drawThink(ctx, v, hx, hy, now);
 
-  const text = safe && (b.kind === 'speak' || b.kind === 'note') ? '…' : b.text;
-  const max = b.kind === 'tag' ? 30 : 28;
-  const lines = wrap(text, max, b.kind === 'tag' ? 1 : 3);
+  const layout = LAYOUT[b.kind];
+  const hidden = safe && (b.kind === 'speak' || b.kind === 'note' || b.kind === 'reply' || b.kind === 'thought');
+  const lines = wrap(hidden ? '…' : b.text, layout.max, layout.lines);
   if (lines.length === 0) return;
-  const size = b.kind === 'tag' ? 10.5 : 11.5;
+  const clipped = !hidden && b.kind === 'reply' && (lines.at(-1)?.endsWith('…') ?? false);
+  const size = layout.size;
   ctx.font = font(v, size, b.kind === 'ask' ? 700 : 400);
   const lh = Math.round(size * 1.35 * d);
   const pad = Math.round(6 * d);
-  const header = b.kind === 'note' ? lh : 0;
-  const title = b.title ?? 'NOTE FROM YOU';
-  const w = Math.max(...lines.map((l) => ctx.measureText(l).width), b.kind === 'note' ? ctx.measureText(title).width : 0) + pad * 2;
-  const h = lines.length * lh + pad * 2 + header;
+  const header = b.title ? lh : 0;
+  const footer = clipped ? lh : 0;
+  const fullW = Math.max(...lines.map((l) => ctx.measureText(l).width), b.title ? ctx.measureText(b.title).width : 0);
+  const w = fullW + pad * 2;
+  const h = lines.length * lh + pad * 2 + header + footer;
   const pulse = b.kind === 'ask' ? Math.round(Math.sin(now / 160) * 2 * d) : 0;
   const x = Math.round(Math.min(Math.max(hx - w / 2, 4 * d), v.width - w - 4 * d));
-  const y = Math.round(hy - h - 10 * d - pulse);
+  const y = Math.round(Math.max(4 * d, hy - h - 10 * d - pulse));
 
-  const fill = b.kind === 'note' ? C.note : b.kind === 'ask' ? C.ask : b.kind === 'tag' ? C.tagBg : C.paper;
+  const fill = b.kind === 'note' ? C.note : b.kind === 'ask' ? C.ask : b.kind === 'tag' ? C.tagBg : b.kind === 'thought' ? '#efeafb' : C.paper;
   panel(ctx, x, y, w, h, fill, INK, Math.round(2 * d));
-  ctx.fillStyle = fill;
-  ctx.fillRect(hx - 3 * d, y + h, 6 * d, 4 * d);
-  ctx.fillStyle = INK;
-  ctx.fillRect(hx - 5 * d, y + h, 2 * d, 4 * d);
-  ctx.fillRect(hx + 3 * d, y + h, 2 * d, 4 * d);
-  ctx.fillRect(hx - 3 * d, y + h + 4 * d, 6 * d, 2 * d);
+  if (y + h < hy) {
+    ctx.fillStyle = fill;
+    ctx.fillRect(hx - 3 * d, y + h, 6 * d, 4 * d);
+    ctx.fillStyle = INK;
+    ctx.fillRect(hx - 5 * d, y + h, 2 * d, 4 * d);
+    ctx.fillRect(hx + 3 * d, y + h, 2 * d, 4 * d);
+    ctx.fillRect(hx - 3 * d, y + h + 4 * d, 6 * d, 2 * d);
+  }
 
   ctx.textBaseline = 'top';
-  if (header) {
+  if (b.title) {
     ctx.font = font(v, 9, 700);
-    ctx.fillStyle = '#8a6d1f';
-    ctx.fillText(title, x + pad, y + pad);
-    ctx.font = font(v, size);
+    ctx.fillStyle = HEADER_INK[b.kind] ?? '#6f6a7d';
+    ctx.fillText(b.title, x + pad, y + pad);
   }
+  ctx.font = font(v, size, b.kind === 'ask' ? 700 : 400);
   ctx.fillStyle = b.kind === 'tag' ? C.tagText : INK;
-  lines.forEach((l, i) => ctx.fillText(l, x + pad, y + pad + header + i * lh));
+  const total = lines.reduce((n, l) => n + l.length, 0);
+  let left = revealed(b, total, now);
+  const cursor = { x: 0, y: 0, on: false };
+  lines.forEach((l, i) => {
+    const shown = l.slice(0, Math.max(0, left));
+    left -= l.length;
+    const ty = y + pad + header + i * lh;
+    ctx.fillText(shown, x + pad, ty);
+    if (shown.length < l.length && !cursor.on) Object.assign(cursor, { x: x + pad + ctx.measureText(shown).width, y: ty, on: true });
+  });
+  if (cursor.on && Math.floor(now / 260) % 2 === 0) {
+    ctx.fillRect(cursor.x + d, cursor.y + d, Math.max(2, 2 * d), lh - 3 * d);
+  }
+  if (footer && left >= 0) {
+    ctx.font = font(v, 9, 700);
+    ctx.fillStyle = '#8a8496';
+    ctx.fillText('CLICK TO READ THE FULL REPLY', x + pad, y + pad + header + lines.length * lh + 2 * d);
+  }
 }
 
 function drawThink(ctx: CanvasRenderingContext2D, v: View, hx: number, hy: number, now: number): void {
@@ -217,8 +262,8 @@ export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, no
       ctx.fillRect(x + Math.cos(a) * r, y + Math.sin(a) * r, 4 * d * (1 - t) + d, 4 * d * (1 - t) + d);
     }
   } else {
-    const glyph = { pass: '✓', fail: '✗', error: '!', interrupt: '■', denied: '⊘' }[e.kind];
-    const color = { pass: '#5fd38a', fail: '#ff6b6b', error: '#ffb547', interrupt: '#c9c3d6', denied: '#ffb547' }[e.kind];
+    const glyph = { pass: '✓', fail: '✗', error: '!', interrupt: '■', denied: '⊘', ship: '⇪' }[e.kind];
+    const color = { pass: '#5fd38a', fail: '#ff6b6b', error: '#ffb547', interrupt: '#c9c3d6', denied: '#ffb547', ship: '#7fb3ff' }[e.kind];
     const shake = e.kind === 'fail' ? Math.sin(age / 30) * 3 * d * (1 - t) : 0;
     ctx.font = font(v, 20, 800);
     ctx.fillStyle = INK;
