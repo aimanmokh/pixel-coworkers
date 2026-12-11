@@ -70,7 +70,11 @@ export interface Card {
   readonly failed: boolean;
 }
 
-type IdlePhase = 'arrive' | 'hang' | 'return' | 'sit' | 'coffee' | 'sleep' | 'leave';
+type IdlePhase = 'arrive' | 'hang' | 'return' | 'sit' | 'coffee' | 'sleep' | 'lunch' | 'leave';
+
+const LUNCH_AFTER_IDLE_MS = 5 * 60_000;
+const LUNCH_LENGTH_MS = 45 * 60_000;
+const isLunchtime = (d: Date): boolean => d.getHours() * 60 + d.getMinutes() >= 12 * 60 && d.getHours() * 60 + d.getMinutes() < 13 * 60 + 30;
 
 const STRETCH_EVERY_MS = 25 * 60_000;
 
@@ -150,6 +154,7 @@ export class Character {
       this.seated = true;
       this.idlePhase = 'sleep';
       this.coatHung = true;
+      this.bootedAt = -1;
     } else if (!parent) {
       this.idlePhase = 'arrive';
     }
@@ -157,6 +162,8 @@ export class Character {
 
   /** Leads hang their coat on the rack by the door when they arrive; it stays there while they are in. */
   coatHung = false;
+  /** When this worker first sat down at their desk and switched the monitor on. */
+  private bootedAt = 0;
   private hangAt = 0;
   private lastStretchAt = 0;
 
@@ -196,7 +203,7 @@ export class Character {
   }
 
   update(dt: number, now: number, sim: SimContext): void {
-    if (this.isHidden(now)) return;
+    if (now < this.hiddenUntil) return;
     this.takeFlashes(now);
     const intent = this.director.update(now);
     if (intent !== this.intent) this.retarget(intent, now, sim);
@@ -229,6 +236,23 @@ export class Character {
     this.pauseUntil = now + 700;
   }
 
+  /** Only leads, only at real lunchtime, only after a real idle spell, and once a day. */
+  private goesToLunch(now: number): boolean {
+    if (this.parent || now - this.idleSince < LUNCH_AFTER_IDLE_MS) return false;
+    const d = new Date();
+    return isLunchtime(d) && this.lastLunchDay !== d.toDateString();
+  }
+
+  /** Back through the door from lunch. */
+  private comeBack(): void {
+    this.away = false;
+    this.tile = DOOR;
+    ({ x: this.x, y: this.y } = feet(DOOR));
+    this.path = [];
+    this.dest = null;
+    this.seated = false;
+  }
+
   /** Jolted awake by a new task: a start, a "!" and straight to work. */
   private wakeUp(now: number): void {
     this.reaction = { arms: 'raise', until: now + 650, bounce: true };
@@ -238,8 +262,28 @@ export class Character {
   /** Not on screen yet: hires walk in one after another, not all at once. */
   hiddenUntil = 0;
 
+  /** Monitor state for this worker's desk: off until they first sit, then a short boot. */
+  monitorBoot(now: number): number {
+    if (this.bootedAt === 0) return 0;
+    if (this.bootedAt < 0) return 1;
+    return Math.min(1, (now - this.bootedAt) / 1600);
+  }
+
+  failStreak(): number {
+    return this.director.failStreak();
+  }
+
   isHidden(now: number): boolean {
-    return now < this.hiddenUntil;
+    return now < this.hiddenUntil || this.away;
+  }
+
+  /** Out of the office (lunch): not drawn, but still listening for work. */
+  private away = false;
+  private awaySince = 0;
+  private lastLunchDay = '';
+
+  isAway(): boolean {
+    return this.away;
   }
 
   /** Celebrate a colleague's win with a short cheer. */
@@ -276,6 +320,7 @@ export class Character {
       return;
     }
     this.worked = true;
+    if (this.away) this.comeBack();
     if (!this.parent) this.coatHung = true;
     if (intent.station === 'here') return;
     if (intent.station === 'desk') return this.goTo(this.seat(), this.homeSeated, now);
@@ -367,6 +412,7 @@ export class Character {
       this.dir = this.dest.face;
       this.seated = this.dest.seated;
       this.dest = null;
+      if (this.seated && this.desk !== null && this.bootedAt === 0) this.bootedAt = now;
     }
     if (this.intent && this.intent.arrivedAt === null && !this.queuedFor) this.director.arrive(now);
   }
@@ -408,7 +454,21 @@ export class Character {
           this.idlePhase = 'return';
         }
         return;
+      case 'lunch':
+        if (!this.away) {
+          this.away = true;
+          this.awaySince = now;
+        } else if (now - this.awaySince > LUNCH_LENGTH_MS) {
+          this.comeBack();
+          this.idlePhase = 'return';
+        }
+        return;
       case 'sit':
+        if (this.goesToLunch(now)) {
+          this.idlePhase = 'lunch';
+          this.lastLunchDay = new Date().toDateString();
+          return this.goTo({ ...DOOR, face: 'down' }, false, now);
+        }
         if (now - this.bornAt > STRETCH_EVERY_MS && now - this.lastStretchAt > STRETCH_EVERY_MS) {
           this.lastStretchAt = now;
           this.reaction = { arms: 'cheer', until: now + 1400, bounce: false };

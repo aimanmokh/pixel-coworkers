@@ -1,4 +1,5 @@
 import { DESKS, TILE } from '../core/office';
+import type { BubbleLayout } from '../core/layout';
 import { pageAt, paginate, REPLY_LINES, REPLY_WIDTH } from '../core/text';
 import type { TodoItem } from '../core/types';
 import { BOARD } from './world';
@@ -66,13 +67,13 @@ function headAnchor(v: View, ch: Anchor): [number, number] {
   return toScreen(v, ch.x, ch.y - (ch.seated ? 21 : 25));
 }
 
-interface BubbleLayout {
+interface BubbleShape {
   readonly max: number;
   readonly lines: number;
   readonly size: number;
 }
 
-const LAYOUT: Readonly<Record<'speak' | 'note' | 'ask' | 'tag' | 'reply' | 'thought', BubbleLayout>> = {
+const LAYOUT: Readonly<Record<'speak' | 'note' | 'ask' | 'tag' | 'reply' | 'thought', BubbleShape>> = {
   thought: { max: 34, lines: 4, size: 11 },
   tag: { max: 30, lines: 1, size: 10.5 },
   speak: { max: 30, lines: 3, size: 11.5 },
@@ -104,20 +105,31 @@ function revealed(b: Bubble, total: number, now: number): number {
   return Math.floor(total * Math.min(1, Math.max(0, (now - b.since) / ms)));
 }
 
-export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, b: Bubble, now: number, safe: boolean): void {
+/** Bubbles that must always show; the rest give way when the room is crowded. */
+const MUST_SHOW = new Set<Bubble['kind']>(['ask', 'reply', 'note']);
+
+export function drawBubble(
+  ctx: CanvasRenderingContext2D,
+  v: View,
+  ch: Anchor,
+  b: Bubble,
+  now: number,
+  safe: boolean,
+  layout?: BubbleLayout,
+): void {
   const [hx, hy] = headAnchor(v, ch);
   const d = v.dpr;
   if (b.kind === 'zzz') return drawZzz(ctx, v, hx, hy, now);
-  if (b.kind === 'think') return drawThink(ctx, v, hx, hy, now, b.text);
+  if (b.kind === 'think') return drawThink(ctx, v, hx, hy, now, b.text, layout);
 
-  const layout = LAYOUT[b.kind];
+  const shape = LAYOUT[b.kind];
   const hidden = safe && (b.kind === 'speak' || b.kind === 'note' || b.kind === 'reply' || b.kind === 'thought');
   const paged = !hidden && b.kind === 'reply' ? replyPage(b, now) : null;
-  const lines = paged ? paged.lines : wrap(hidden ? '…' : b.text, layout.max, layout.lines);
+  const lines = paged ? paged.lines : wrap(hidden ? '…' : b.text, shape.max, shape.lines);
   if (lines.length === 0) return;
   const clipped = false;
   if (paged) b = { ...b, title: paged.title };
-  const size = layout.size;
+  const size = shape.size;
   ctx.font = font(v, size, b.kind === 'ask' ? 700 : 400);
   const lh = Math.round(size * 1.35 * d);
   const pad = Math.round(6 * d);
@@ -127,12 +139,25 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, b
   const w = fullW + pad * 2;
   const h = lines.length * lh + pad * 2 + header + footer;
   const pulse = b.kind === 'ask' ? Math.round(Math.sin(now / 160) * 2 * d) : 0;
-  const x = Math.round(Math.min(Math.max(hx - w / 2, 4 * d), v.width - w - 4 * d));
-  const y = Math.round(Math.max(4 * d, hy - h - 10 * d - pulse));
+  const wantX = Math.round(Math.min(Math.max(hx - w / 2, 4 * d), v.width - w - 4 * d));
+  const wantY = Math.round(Math.max(4 * d, hy - h - 10 * d - pulse));
+  const spot = layout ? layout.place({ x: wantX - 3 * d, y: wantY - 3 * d, w: w + 6 * d, h: h + 6 * d }, 0, MUST_SHOW.has(b.kind)) : { x: wantX - 3 * d, y: wantY - 3 * d };
+  if (!spot) return;
+  const x = spot.x + 3 * d;
+  const y = spot.y + 3 * d;
+  const lifted = y < wantY - 2 * d;
+  if (lifted) {
+    ctx.strokeStyle = 'rgba(27,22,34,0.75)';
+    ctx.lineWidth = Math.max(1, d);
+    ctx.beginPath();
+    ctx.moveTo(Math.min(Math.max(hx, x + 4 * d), x + w - 4 * d), y + h + 2 * d);
+    ctx.lineTo(hx, hy - 6 * d);
+    ctx.stroke();
+  }
 
   const fill = b.kind === 'note' ? C.note : b.kind === 'ask' ? C.ask : b.kind === 'tag' ? C.tagBg : b.kind === 'thought' ? '#efeafb' : C.paper;
   panel(ctx, x, y, w, h, fill, INK, Math.round(2 * d));
-  if (y + h < hy) {
+  if (!lifted && y + h < hy) {
     ctx.fillStyle = fill;
     ctx.fillRect(hx - 3 * d, y + h, 6 * d, 4 * d);
     ctx.fillStyle = INK;
@@ -169,12 +194,13 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, b
   }
 }
 
-function drawThink(ctx: CanvasRenderingContext2D, v: View, hx: number, hy: number, now: number, timer = ''): void {
+function drawThink(ctx: CanvasRenderingContext2D, v: View, hx: number, hy: number, now: number, timer = '', layout?: BubbleLayout): void {
   const d = v.dpr;
   const w = 34 * d;
   const h = 16 * d;
   const x = hx + 2 * d;
   const y = hy - h - 14 * d;
+  if (layout && !layout.place({ x, y, w: w + 26 * d, h }, 0, false)) return;
   panel(ctx, x, y, w, h, C.paper, INK, 2 * d);
   ctx.fillStyle = C.paper;
   ctx.fillRect(hx, hy - 10 * d, 4 * d, 4 * d);

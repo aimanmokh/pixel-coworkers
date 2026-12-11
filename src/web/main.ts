@@ -15,6 +15,7 @@ import {
   type Slot,
 } from '../core/office';
 import { History } from '../core/history';
+import { BubbleLayout } from '../core/layout';
 import { Progress } from '../core/progress';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { Reservations } from '../core/reservations';
@@ -198,6 +199,22 @@ function bossLook(all: readonly Character[]): 'down' | 'left' | 'right' {
 }
 
 const NEIGHBOUR_PX = 5 * TILE;
+const LISTEN_PX = 4 * TILE;
+const LISTENERS = 3;
+const TALKING = new Set(['speak', 'message', 'report']);
+
+/** When someone talks, the people around them turn to listen. */
+function listen(now: number): void {
+  const visible = [...chars.values()].filter((c) => !c.isHidden(now));
+  for (const speaker of visible) {
+    if (!TALKING.has(speaker.act() ?? '') || speaker.intent?.arrivedAt === null) continue;
+    visible
+      .filter((o) => o !== speaker && Math.hypot(o.x - speaker.x, o.y - speaker.y) <= LISTEN_PX && !TALKING.has(o.act() ?? ''))
+      .sort((a, b) => Math.hypot(a.x - speaker.x, a.y - speaker.y) - Math.hypot(b.x - speaker.x, b.y - speaker.y))
+      .slice(0, LISTENERS)
+      .forEach((o) => o.lookAt(speaker.x, speaker.y, 300, now));
+  }
+}
 
 /** Colleagues notice each other: a glance at someone who just failed, a cheer for a win. */
 function reactToColleague(source: Character, e: Effect, now: number): void {
@@ -224,7 +241,10 @@ function worldState(now: number): WorldState {
     const act = c.act();
     if (act === 'note') notes.add(c.desk);
     const coding = act === 'type' && c.intent?.arrivedAt !== null;
-    screens.set(c.desk, coding ? { mode: 'code', lines: c.intent?.lines ?? [] } : { mode: c.isAsleep() ? 'off' : 'idle', lines: [] });
+    const boot = c.monitorBoot(now);
+    if (boot === 0) screens.set(c.desk, { mode: 'off', lines: [] });
+    else if (boot < 1) screens.set(c.desk, { mode: 'boot', lines: [], boot });
+    else screens.set(c.desk, coding ? { mode: 'code', lines: c.intent?.lines ?? [] } : { mode: c.isAsleep() ? 'off' : 'idle', lines: [] });
   }
   const boardSid = progress.latestTodoSession();
   const d = new Date();
@@ -242,6 +262,7 @@ function worldState(now: number): WorldState {
     annexInUse: annexInUse(),
     bossLook: bossLook(all),
     coats: all.filter((c) => !c.isSubagent() && c.coatHung).map((c) => c.palette.shirt),
+    deskPapers: new Map(all.filter((c) => c.desk !== null).map((c) => [c.desk!, c.failStreak()] as const)),
     busyDesks: new Set(all.filter((c) => c.desk !== null && c.act() !== null).map((c) => c.desk!)),
     bossPapers: handedIn + all.filter((c) => !c.isSubagent()).reduce((n, c) => n + c.reportsHandedIn, 0),
   };
@@ -285,6 +306,18 @@ function render(now: number, ws: WorldState): void {
   ctx.restore();
 }
 
+/** Who gets a spot first when bubbles compete for space. */
+const BUBBLE_PRIORITY: Readonly<Record<string, number>> = {
+  ask: 0,
+  reply: 1,
+  note: 2,
+  speak: 3,
+  thought: 4,
+  think: 5,
+  tag: 6,
+  zzz: 7,
+};
+
 function drawOverlay(now: number, v: View, ws: WorldState): void {
   const boardSid = progress.latestTodoSession();
   if (boardSid) drawBoard(ctx, v, ws.boardTodos, chars.get(boardSid)?.displayName() ?? 'plan');
@@ -296,20 +329,22 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
   list.forEach((c) => {
     if (!c.isSubagent() || c === hovered) drawLabel(ctx, v, c, c === hovered);
   });
-  list.forEach((c) => {
-    const b = c.bubble(now);
-    const crowdNoise = b?.kind === 'tag' && c.isSubagent() && c !== hovered;
-    if (b && !crowdNoise) drawBubble(ctx, v, c, b, now, safe);
-  });
-  if (overflow.size > 0) {
-    const door = { x: DOOR.x * TILE + 16, y: DOOR.y * TILE + 14, seated: false };
-    drawBubble(ctx, v, door, { kind: 'tag', text: `+${overflow.size} waiting outside` }, now, safe);
-  }
+  const layout = new BubbleLayout(3 * v.dpr);
   if (bossLine && now < bossLine.until) {
     const to = bossLine.to.length > 22 ? `${bossLine.to.slice(0, 21)}…` : bossLine.to;
     const typeMs = typingMs(bossLine.text, bossLine.until - bossLine.since);
     const note = { kind: 'note', text: bossLine.text, title: `YOU → ${to.toUpperCase()}`, since: bossLine.since, typeMs } as const;
-    drawBubble(ctx, v, BOSS, note, now, safe);
+    drawBubble(ctx, v, BOSS, note, now, safe, layout);
+  }
+  list
+    .map((c) => ({ c, b: c.bubble(now) }))
+    .filter((x): x is { c: Character; b: NonNullable<typeof x.b> } => x.b !== null)
+    .filter(({ c, b }) => !(b.kind === 'tag' && c.isSubagent() && c !== hovered))
+    .sort((p, q) => (BUBBLE_PRIORITY[p.b.kind] ?? 9) - (BUBBLE_PRIORITY[q.b.kind] ?? 9))
+    .forEach(({ c, b }) => drawBubble(ctx, v, c, b, now, safe, layout));
+  if (overflow.size > 0) {
+    const door = { x: DOOR.x * TILE + 16, y: DOOR.y * TILE + 14, seated: false };
+    drawBubble(ctx, v, door, { kind: 'tag', text: `+${overflow.size} waiting outside` }, now, safe);
   }
   for (let i = effects.length - 1; i >= 0; i--) {
     if (!drawEffect(ctx, v, effects[i]!, now)) effects.splice(i, 1);
@@ -325,6 +360,7 @@ function step(dt: number, now: number): void {
     if (effects.length > 120) effects.splice(0, effects.length - 120);
     if (c.gone) leave(c, now);
   }
+  listen(now);
   const targetCols = annexInUse() ? COLS : MAIN_COLS;
   viewCols += (targetCols - viewCols) * Math.min(1, dt * 2.5);
   if (Math.abs(targetCols - viewCols) < 0.05) viewCols = targetCols;

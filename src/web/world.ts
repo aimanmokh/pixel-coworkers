@@ -21,11 +21,13 @@ import { drawChairBack, drawPerson, BOSS_PALETTE, hashString } from './person';
 
 /** Everything in the room that is not a coworker: floor, walls, furniture, light. */
 
-export type ScreenMode = 'off' | 'idle' | 'code' | 'term';
+export type ScreenMode = 'off' | 'boot' | 'idle' | 'code' | 'term';
 
 export interface Screen {
   readonly mode: ScreenMode;
   readonly lines: readonly DiffLine[];
+  /** 0..1 while the monitor is booting. */
+  readonly boot?: number;
 }
 
 export interface WorldState {
@@ -48,6 +50,8 @@ export interface WorldState {
   readonly coats: readonly string[];
   /** Desks whose owner is at work right now (for desk lamps at night). */
   readonly busyDesks: ReadonlySet<number>;
+  /** Crumpled paper on a desk: one ball per consecutive real failure. */
+  readonly deskPapers: ReadonlyMap<number, number>;
 }
 
 export interface Drawable {
@@ -300,6 +304,12 @@ function drawDesk(ctx: CanvasRenderingContext2D, X: number, Y: number, index: nu
   const lampOn = isNight(w.hour) && w.busyDesks.has(index);
   box(ctx, X + 4, Y - 2, 2, 5, '#3a3346', false);
   box(ctx, X + 2, Y - 5, 6, 3, lampOn ? '#ffd27a' : '#6b6380');
+  const balls = Math.min(6, w.deskPapers.get(index) ?? 0);
+  for (let i = 0; i < balls; i++) {
+    const bx = X + 28 + (i % 3) * 3 + (i > 2 ? 1 : 0);
+    const by = Y + 2 + (i > 2 ? 3 : 0);
+    box(ctx, bx, by, 3, 3, i % 2 === 0 ? '#f4efe1' : '#dcd5c3');
+  }
   if (w.notes.has(index)) {
     box(ctx, X + 5, Y + 4, 7, 6, '#f4efe1');
     ctx.fillStyle = '#9b97a6';
@@ -312,6 +322,19 @@ function drawScreen(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
   const mode = s?.mode ?? 'off';
   ctx.fillStyle = mode === 'off' ? '#151320' : mode === 'term' ? '#0f1a14' : '#1a2336';
   ctx.fillRect(x, y, w, h);
+  if (mode === 'boot') {
+    const p = s?.boot ?? 0;
+    ctx.fillStyle = p < 0.35 ? '#0b0a12' : '#1a2336';
+    ctx.fillRect(x, y, w, h);
+    if (p >= 0.35) {
+      ctx.fillStyle = '#2b3b57';
+      ctx.fillRect(x + 2, y + h - 3, w - 4, 1);
+      ctx.fillStyle = '#7fb3ff';
+      ctx.fillRect(x + 2, y + h - 3, Math.round((w - 4) * Math.min(1, (p - 0.35) / 0.65)), 1);
+      ctx.fillRect(x + Math.floor(w / 2) - 1, y + 2, 2, 2);
+    }
+    return;
+  }
   if (mode === 'idle') {
     ctx.fillStyle = '#3d5a80';
     ctx.fillRect(x + 2 + Math.floor((t / 400) % (w - 5)), y + 3, 2, 2);
