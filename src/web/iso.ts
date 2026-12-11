@@ -1,5 +1,6 @@
 import { ANNEX_DOOR_ROWS, BOSS_SEAT, COLS, DESKS, FURNITURE, MAIN_COLS, MEETING_SEATS, ANNEX_SEATS, ROWS, TILE, WALL_ROWS, WINDOWS, type Furniture, type FurnitureKind } from '../core/office';
-import { drawSprite, hasSprite, type Recolor } from './atlas';
+import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
+import { SPRITES } from './sprites/index';
 import { drawBody, personRecolor } from './body';
 import { BOSS_PALETTE } from './person';
 import type { Character } from './character';
@@ -241,6 +242,26 @@ function dividerItems(): Item[] {
 
 type IsoView = 'se' | 'ne';
 
+/** Where the code-drawn face sits on the "se" sprites: 6 px up from the top-down face rows... */
+const FACE_DY = -6;
+/** ...plus the per-frame body bob from the iso people sheet. */
+const FACE_BOB: Readonly<Record<string, readonly number[]>> = {
+  'iso-person-idle-se': [0, 1],
+  'iso-person-walk-se': [1, 0, 1, 0],
+  'iso-person-sit-idle-se': [3, 4],
+  'iso-person-raise-hand-se': [0, 0],
+  'iso-person-cheer-se': [1, -1, 0],
+  'iso-person-carry-se': [1, 0, 1, 0],
+  'iso-person-phone-se': [0, 0],
+  'iso-person-think-se': [0, 0],
+};
+
+function timedFrame(name: string, now: number): number {
+  const s = SPRITES.get(name);
+  const n = s?.frames.length ?? 1;
+  return s?.fps ? Math.floor((now / 1000) * s.fps) % n : 0;
+}
+
 function isoFacing(p: Pose): { view: IsoView; flip: boolean } {
   switch (p.dir) {
     case 'up':
@@ -280,12 +301,14 @@ export function drawIsoPerson(ctx: CanvasRenderingContext2D, c: Character, p: Po
     return;
   }
   const lift = p.moving ? 0 : p.lift;
-  drawSprite(ctx, name, x, y - lift, { t: now, frame: p.moving ? p.step : undefined, flip, recolor, recolorKey: c.sid });
+  const frame = p.moving ? p.step % Math.max(1, frameCount(name)) : timedFrame(name, now);
+  drawSprite(ctx, name, x, y - lift, { frame, flip, recolor, recolorKey: c.sid });
   if (view === 'se' && !p.headDown) {
+    const bob = FACE_BOB[name]?.[frame] ?? 0;
     for (const [fx, fy, w, h, color] of frontFace(p.face ?? 'neutral', p.blink, 0)) {
-      const ox = flip ? -(fx + 1) - w + 1 : fx + 1;
+      const ox = flip ? -(fx + 1) - w : fx + 1;
       ctx.fillStyle = color;
-      ctx.fillRect(Math.round(x) + ox, Math.round(y) - lift + fy - 5, w, h);
+      ctx.fillRect(Math.round(x) + ox, Math.round(y) - lift + fy + FACE_DY + bob, w, h);
     }
   }
 }
