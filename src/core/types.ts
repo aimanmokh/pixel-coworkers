@@ -1,0 +1,47 @@
+export type ToolKind =
+  | 'read'
+  | 'edit'
+  | 'bash'
+  | 'web'
+  | 'plan'
+  | 'agent'
+  | 'skill'
+  | 'mcp'
+  | 'ask'
+  | 'other';
+
+export interface DiffLine {
+  readonly sign: '+' | '-' | ' ';
+  readonly text: string;
+}
+
+interface Base {
+  readonly sid: string;
+  readonly ts: number;
+}
+
+export type AgentEvent =
+  | (Base & { readonly t: 'session'; readonly project: string; readonly lastActive: number })
+  | (Base & { readonly t: 'prompt'; readonly text: string })
+  | (Base & { readonly t: 'interrupt' })
+  | (Base & { readonly t: 'thinking' })
+  | (Base & { readonly t: 'say'; readonly text: string })
+  | (Base & {
+      readonly t: 'tool_start';
+      readonly id: string;
+      readonly tool: string;
+      readonly kind: ToolKind;
+      readonly label: string;
+      readonly lines: readonly DiffLine[];
+    })
+  | (Base & { readonly t: 'tool_end'; readonly id: string; readonly ok: boolean; readonly output: readonly string[] })
+  | (Base & { readonly t: 'turn_end' })
+  | (Base & { readonly t: 'compact' })
+  | (Base & { readonly t: 'api_error' });
+
+export type EventType = AgentEvent['t'];
+
+/** Messages the server sends to the browser. */
+export type ServerMessage =
+  | { readonly type: 'hello'; readonly mode: 'live' | 'replay'; readonly sessions: readonly AgentEvent[] }
+  | { readonly type: 'event'; readonly event: AgentEvent };

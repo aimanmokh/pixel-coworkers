@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { parseLine } from '../src/core/parse';
+
+const base = { sessionId: 's1', timestamp: '2026-12-11T10:00:00.000Z', cwd: '/w/shop' };
+const line = (o: object): string => JSON.stringify({ ...base, ...o });
+const assistant = (block: object, extra: object = {}): string =>
+  line({ type: 'assistant', message: { content: [block], ...extra } });
+
+describe('parseLine', () => {
+  it('ignores garbage, attachments and sidechain lines', () => {
+    expect(parseLine('{not json')).toEqual([]);
+    expect(parseLine(line({ type: 'attachment', attachment: { type: 'hook_success' } }))).toEqual([]);
+    expect(parseLine(line({ type: 'user', isSidechain: true, message: { content: 'hi' } }))).toEqual([]);
+  });
+
+  it('parses a human prompt and skips meta/command lines', () => {
+    const [ev] = parseLine(line({ type: 'user', message: { content: 'fix the login bug' } }));
+    expect(ev).toMatchObject({ t: 'prompt', sid: 's1', text: 'fix the login bug' });
+    expect(parseLine(line({ type: 'user', isMeta: true, message: { content: 'x' } }))).toEqual([]);
+    expect(parseLine(line({ type: 'user', message: { content: '<command-name>/clear</command-name>' } }))).toEqual([]);
+  });
+
+  it('parses interrupts', () => {
+    const [ev] = parseLine(line({ type: 'user', message: { content: '[Request interrupted by user]' } }));
+    expect(ev?.t).toBe('interrupt');
+  });
+
+  it('parses thinking, text and end of turn', () => {
+    expect(parseLine(assistant({ type: 'thinking', thinking: '' }))[0]?.t).toBe('thinking');
+    const evs = parseLine(assistant({ type: 'text', text: 'All done.' }, { stop_reason: 'end_turn' }));
+    expect(evs.map((e) => e.t)).toEqual(['say', 'turn_end']);
+  });
+
+  it('maps tools to kinds and labels', () => {
+    const read = parseLine(assistant({ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/w/shop/src/cart.ts' } }));
+    expect(read[0]).toMatchObject({ t: 'tool_start', id: 't1', kind: 'read', label: 'cart.ts' });
+
+    const bash = parseLine(assistant({ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'npm test' } }));
+    expect(bash[0]).toMatchObject({ kind: 'bash', label: '$ npm test' });
+
+    const mcp = parseLine(assistant({ type: 'tool_use', id: 't3', name: 'mcp__figma__get_screenshot', input: {} }));
+    expect(mcp[0]).toMatchObject({ kind: 'mcp', label: 'figma › get_screenshot' });
+  });
+
+  it('builds a trimmed diff for Edit', () => {
+    const [ev] = parseLine(
+      assistant({
+        type: 'tool_use',
+        id: 't4',
+        name: 'Edit',
+        input: { file_path: 'a.ts', old_string: 'keep\nold line\nkeep2', new_string: 'keep\nnew line\nkeep2' },
+      }),
+    );
+    expect(ev?.t === 'tool_start' && ev.lines).toEqual([
+      { sign: '-', text: 'old line' },
+      { sign: '+', text: 'new line' },
+    ]);
+  });
+
+  it('hides content of secret files', () => {
+    const [ev] = parseLine(
+      assistant({ type: 'tool_use', id: 't5', name: 'Write', input: { file_path: '.env', content: 'A=1\nB=2' } }),
+    );
+    expect(ev?.t === 'tool_start' && ev.lines).toEqual([{ sign: ' ', text: '[hidden: secret file]' }]);
+  });
+
+  it('redacts secrets in commands', () => {
+    const [ev] = parseLine(
+      assistant({ type: 'tool_use', id: 't6', name: 'Bash', input: { command: 'curl -H "Authorization: Bearer abcdefghijklmnop1234" x' } }),
+    );
+    expect(ev?.t === 'tool_start' && ev.label).toContain('[token]');
+  });
+
+  it('parses tool results with success, failure and output tail', () => {
+    const evs = parseLine(
+      line({
+        type: 'user',
+        message: {
+          content: [
+            { type: 'tool_result', tool_use_id: 't2', content: 'a\nb\nc\nd\ne\n', is_error: true },
+            { type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: 'ok' }] },
+          ],
+        },
+      }),
+    );
+    expect(evs[0]).toMatchObject({ t: 'tool_end', id: 't2', ok: false, output: ['b', 'c', 'd', 'e'] });
+    expect(evs[1]).toMatchObject({ t: 'tool_end', id: 't1', ok: true });
+  });
+
+  it('parses compaction and api errors', () => {
+    expect(parseLine(line({ type: 'system', subtype: 'compact_boundary' }))[0]?.t).toBe('compact');
+    expect(parseLine(line({ type: 'system', subtype: 'api_error' }))[0]?.t).toBe('api_error');
+    expect(parseLine(line({ type: 'assistant', isApiErrorMessage: true, message: { content: [] } }))[0]?.t).toBe('api_error');
+  });
+
+  it('skips notifications that are not typed by a human', () => {
+    const notif = line({ type: 'user', origin: { kind: 'task-notification' }, message: { content: 'done' } });
+    expect(parseLine(notif)).toEqual([]);
+  });
+});

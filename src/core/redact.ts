@@ -1,0 +1,45 @@
+/**
+ * Secret redaction applied at ingest, before any text reaches the screen.
+ * Regexes cannot catch everything; anything from a secret-looking file is hidden entirely.
+ */
+const RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[private-key]'],
+  [/\bsk-ant-[A-Za-z0-9_-]{20,}/g, '[key]'],
+  [/\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}/g, '[key]'],
+  [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, '[key]'],
+  [/\bgh[pousr]_[A-Za-z0-9]{36,}\b/g, '[key]'],
+  [/\bgithub_pat_[A-Za-z0-9_]{40,}/g, '[key]'],
+  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, '[key]'],
+  [/\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/g, '[key]'],
+  [/\bAIza[0-9A-Za-z_-]{35}/g, '[key]'],
+  [/\bnpm_[A-Za-z0-9]{36}/g, '[key]'],
+  [/\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+/g, '[jwt]'],
+  [/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{16,}/gi, '$1 [token]'],
+  [/(:\/\/)[^/\s:@]+:[^/\s@]+@/g, '$1[cred]@'],
+  [/\b([\w.-]*(?:password|passwd|secret|token|api[_-]?key|credential)[\w.-]*\s*[:=]\s*["']?)[^\s"']{6,}/gi, '$1[redacted]'],
+  [/\b([\w+-])[\w.+-]*@([\w-]+\.[\w.-]*[A-Za-z])/g, '$1***@$2'],
+  [/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"']+/gi, '~'],
+  [/\/(?:home|Users)\/[^/\s"']+/g, '~'],
+];
+
+export function redact(text: string): string {
+  try {
+    return RULES.reduce((acc, [re, repl]) => acc.replace(re, repl), text);
+  } catch {
+    return '[redacted: error]';
+  }
+}
+
+const SECRET_FILES: readonly RegExp[] = [
+  /^\.env(\..*)?$/i,
+  /^id_(rsa|dsa|ecdsa|ed25519)/i,
+  /\.(pem|key|p12|pfx|keystore)$/i,
+  /^credentials/i,
+  /^\.(npmrc|netrc|pypirc|pgpass)$/i,
+  /^secrets?\./i,
+];
+
+export function isSecretPath(path: string): boolean {
+  const name = path.split(/[\\/]/).pop() ?? '';
+  return SECRET_FILES.some((re) => re.test(name));
+}

@@ -1,0 +1,230 @@
+import { DESKS, TILE } from '../core/office';
+import type { Bubble, Card, Character, Effect } from './character';
+
+/** Crisp, screen-resolution layer over the pixel world: words, cards and sparks. */
+
+export interface View {
+  readonly scale: number;
+  readonly ox: number;
+  readonly oy: number;
+  readonly dpr: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const MONO = '"Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace';
+const INK = '#1b1622';
+const C = {
+  paper: '#fffdf6',
+  note: '#fff1b8',
+  ask: '#ffb547',
+  tagBg: 'rgba(27,22,34,0.86)',
+  tagText: '#f4efe1',
+  add: '#7ee2a0',
+  del: '#ff8a8a',
+  ctx: '#a9b4c8',
+  term: '#8ff0b0',
+  cardBg: 'rgba(18,16,28,0.94)',
+};
+
+const toScreen = (v: View, x: number, y: number): [number, number] => [v.ox + x * v.scale, v.oy + y * v.scale];
+const font = (v: View, size: number, weight = 400): string => `${weight} ${Math.round(size * v.dpr)}px ${MONO}`;
+
+function wrap(text: string, max: number, lines: number): string[] {
+  const words = text.split(/\s+/);
+  const out: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length > max && cur) {
+      out.push(cur);
+      cur = w;
+    } else cur = next;
+    if (out.length === lines) break;
+  }
+  if (out.length < lines && cur) out.push(cur);
+  const truncated = out.join(' ').length < text.length - 1;
+  if (truncated && out.length > 0) out[out.length - 1] = `${out[out.length - 1]!.slice(0, max - 1)}…`;
+  return out.map((l) => (l.length > max ? `${l.slice(0, max - 1)}…` : l));
+}
+
+function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, border: string, b: number): void {
+  ctx.fillStyle = border;
+  ctx.fillRect(x - b, y, w + 2 * b, h);
+  ctx.fillRect(x, y - b, w, h + 2 * b);
+  ctx.fillStyle = fill;
+  ctx.fillRect(x, y, w, h);
+}
+
+function headAnchor(v: View, ch: Character): [number, number] {
+  return toScreen(v, ch.x, ch.y - (ch.seated ? 21 : 25));
+}
+
+export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Character, b: Bubble, now: number, safe: boolean): void {
+  const [hx, hy] = headAnchor(v, ch);
+  const d = v.dpr;
+  if (b.kind === 'zzz') return drawZzz(ctx, v, hx, hy, now);
+  if (b.kind === 'think') return drawThink(ctx, v, hx, hy, now);
+
+  const text = safe && (b.kind === 'speak' || b.kind === 'note') ? '…' : b.text;
+  const max = b.kind === 'tag' ? 30 : 28;
+  const lines = wrap(text, max, b.kind === 'tag' ? 1 : 3);
+  if (lines.length === 0) return;
+  const size = b.kind === 'tag' ? 10.5 : 11.5;
+  ctx.font = font(v, size, b.kind === 'ask' ? 700 : 400);
+  const lh = Math.round(size * 1.35 * d);
+  const pad = Math.round(6 * d);
+  const header = b.kind === 'note' ? lh : 0;
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width), b.kind === 'note' ? ctx.measureText('NOTE FROM YOU').width : 0) + pad * 2;
+  const h = lines.length * lh + pad * 2 + header;
+  const pulse = b.kind === 'ask' ? Math.round(Math.sin(now / 160) * 2 * d) : 0;
+  const x = Math.round(Math.min(Math.max(hx - w / 2, 4 * d), v.width - w - 4 * d));
+  const y = Math.round(hy - h - 10 * d - pulse);
+
+  const fill = b.kind === 'note' ? C.note : b.kind === 'ask' ? C.ask : b.kind === 'tag' ? C.tagBg : C.paper;
+  panel(ctx, x, y, w, h, fill, INK, Math.round(2 * d));
+  ctx.fillStyle = fill;
+  ctx.fillRect(hx - 3 * d, y + h, 6 * d, 4 * d);
+  ctx.fillStyle = INK;
+  ctx.fillRect(hx - 5 * d, y + h, 2 * d, 4 * d);
+  ctx.fillRect(hx + 3 * d, y + h, 2 * d, 4 * d);
+  ctx.fillRect(hx - 3 * d, y + h + 4 * d, 6 * d, 2 * d);
+
+  ctx.textBaseline = 'top';
+  if (header) {
+    ctx.font = font(v, 9, 700);
+    ctx.fillStyle = '#8a6d1f';
+    ctx.fillText('NOTE FROM YOU', x + pad, y + pad);
+    ctx.font = font(v, size);
+  }
+  ctx.fillStyle = b.kind === 'tag' ? C.tagText : INK;
+  lines.forEach((l, i) => ctx.fillText(l, x + pad, y + pad + header + i * lh));
+}
+
+function drawThink(ctx: CanvasRenderingContext2D, v: View, hx: number, hy: number, now: number): void {
+  const d = v.dpr;
+  const w = 34 * d;
+  const h = 16 * d;
+  const x = hx + 2 * d;
+  const y = hy - h - 14 * d;
+  panel(ctx, x, y, w, h, C.paper, INK, 2 * d);
+  ctx.fillStyle = C.paper;
+  ctx.fillRect(hx, hy - 10 * d, 4 * d, 4 * d);
+  ctx.fillRect(hx - 3 * d, hy - 5 * d, 2 * d, 2 * d);
+  const lit = Math.floor(now / 300) % 4;
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = i < lit ? INK : '#c9c3d6';
+    ctx.fillRect(x + 7 * d + i * 8 * d, y + 7 * d, 3 * d, 3 * d);
+  }
+}
+
+function drawZzz(ctx: CanvasRenderingContext2D, v: View, hx: number, hy: number, now: number): void {
+  ctx.textBaseline = 'alphabetic';
+  for (let i = 0; i < 3; i++) {
+    const t = ((now / 1400 + i / 3) % 1 + 1) % 1;
+    ctx.globalAlpha = 1 - t;
+    ctx.font = font(v, 9 + i * 3, 700);
+    ctx.fillStyle = '#d8d2ff';
+    ctx.fillText('z', hx + (6 + t * 14) * v.dpr, hy - t * 26 * v.dpr);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function cardAnchor(v: View, ch: Character, card: Card): [number, number] {
+  if (card.kind === 'term') return toScreen(v, 2 * TILE + 6, 10 * TILE);
+  const desk = DESKS[ch.desk]!;
+  return toScreen(v, desk.seat.x * TILE + 8, desk.rect.y * TILE - 12);
+}
+
+export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, card: Card, now: number, safe: boolean): void {
+  const d = v.dpr;
+  const lh = Math.round(13 * d);
+  const pad = Math.round(7 * d);
+  const width = Math.round(250 * d);
+  const body =
+    card.kind === 'code'
+      ? card.lines.slice(0, 7).map((l) => ({ text: `${l.sign} ${l.text}`, color: l.sign === '+' ? C.add : l.sign === '-' ? C.del : C.ctx }))
+      : [{ text: card.title, color: '#ffffff' }, ...card.output.slice(-4).map((t) => ({ text: t, color: card.failed ? C.del : C.term }))];
+  const rows = body.length > 0 ? body : [{ text: card.kind === 'code' ? '(writing…)' : '', color: C.ctx }];
+  const h = pad * 2 + lh + rows.length * lh;
+  const [ax, ay] = cardAnchor(v, ch, card);
+  const x = Math.round(card.kind === 'term' ? ax : Math.min(Math.max(ax - width / 2, 4 * d), v.width - width - 4 * d));
+  const y = Math.round(card.kind === 'term' ? ay - h / 2 : ay - h - 4 * d);
+
+  panel(ctx, x, y, width, h, C.cardBg, card.failed ? '#ff6b6b' : ch.palette.shirt, Math.round(2 * d));
+  ctx.textBaseline = 'top';
+  ctx.font = font(v, 10, 700);
+  ctx.fillStyle = ch.palette.shirt;
+  const title = card.kind === 'code' ? `EDIT  ${card.title}` : 'TERMINAL';
+  ctx.fillText(title.length > 34 ? `${title.slice(0, 33)}…` : title, x + pad, y + pad);
+  ctx.font = font(v, 10.5);
+  const maxChars = Math.floor((width - pad * 2) / ctx.measureText('m').width);
+  rows.forEach((r, i) => {
+    ctx.fillStyle = r.color;
+    const text = safe ? greek(r.text) : r.text;
+    ctx.fillText(text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text, x + pad, y + pad + lh + i * lh);
+  });
+  if (card.kind === 'term' && Math.floor(now / 500) % 2 === 0) {
+    ctx.fillStyle = C.term;
+    ctx.fillRect(x + pad, y + h - pad - 3 * d, 7 * d, 2 * d);
+  }
+}
+
+const greek = (s: string): string => s.replace(/[^\s+\-$]/g, '▪');
+
+export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character, highlight: boolean): void {
+  const [x, y] = toScreen(v, ch.x, ch.y + 2);
+  const d = v.dpr;
+  ctx.font = font(v, 9.5, 700);
+  ctx.textBaseline = 'top';
+  const text = ch.project.length > 16 ? `${ch.project.slice(0, 15)}…` : ch.project;
+  const w = ctx.measureText(text).width + 14 * d;
+  const bx = Math.round(x - w / 2);
+  ctx.globalAlpha = highlight ? 1 : 0.82;
+  ctx.fillStyle = 'rgba(27,22,34,0.85)';
+  ctx.fillRect(bx, y, w, 14 * d);
+  ctx.fillStyle = ch.palette.shirt;
+  ctx.fillRect(bx + 4 * d, y + 5 * d, 4 * d, 4 * d);
+  ctx.fillStyle = '#f4efe1';
+  ctx.fillText(text, bx + 11 * d, y + 2 * d);
+  ctx.globalAlpha = 1;
+}
+
+const EFFECT_MS = 1100;
+
+export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, now: number): boolean {
+  const age = now - e.born;
+  if (age > EFFECT_MS) return false;
+  const t = age / EFFECT_MS;
+  const [x, y] = toScreen(v, e.x, e.y);
+  const d = v.dpr;
+  ctx.globalAlpha = 1 - t;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  if (e.kind === 'puff') {
+    ctx.fillStyle = '#e9e4f2';
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const r = (4 + t * 14) * d;
+      ctx.fillRect(x + Math.cos(a) * r, y + Math.sin(a) * r, 4 * d * (1 - t) + d, 4 * d * (1 - t) + d);
+    }
+  } else {
+    const glyph = { pass: '✓', fail: '✗', error: '!', interrupt: '■' }[e.kind];
+    const color = { pass: '#5fd38a', fail: '#ff6b6b', error: '#ffb547', interrupt: '#c9c3d6' }[e.kind];
+    const shake = e.kind === 'fail' ? Math.sin(age / 30) * 3 * d * (1 - t) : 0;
+    ctx.font = font(v, 20, 800);
+    ctx.fillStyle = INK;
+    ctx.fillText(glyph, x + shake + 2 * d, y - t * 18 * d + 2 * d);
+    ctx.fillStyle = color;
+    ctx.fillText(glyph, x + shake, y - t * 18 * d);
+    if (e.kind === 'pass') {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + t * 2;
+        ctx.fillRect(x + Math.cos(a) * (10 + t * 22) * d, y + Math.sin(a) * (10 + t * 22) * d, 3 * d, 3 * d);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'left';
+  return true;
+}

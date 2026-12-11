@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { Director } from '../src/core/director';
+import type { AgentEvent, ToolKind } from '../src/core/types';
+
+type ToolStart = Extract<AgentEvent, { t: 'tool_start' }>;
+const start = (id: string, kind: ToolKind, label = id): ToolStart => ({
+  t: 'tool_start',
+  sid: 's',
+  ts: 0,
+  id,
+  tool: kind,
+  kind,
+  label,
+  lines: [],
+});
+const end = (id: string, ok = true): AgentEvent => ({ t: 'tool_end', sid: 's', ts: 0, id, ok, output: [] });
+
+/** Drive the director as the simulation would: arrive instantly at every new intent. */
+function step(d: Director, now: number): ReturnType<Director['update']> {
+  const cur = d.update(now);
+  if (cur && cur.arrivedAt === null) d.arrive(now);
+  return d.update(now);
+}
+
+describe('Director', () => {
+  it('coalesces a burst of reads into one cabinet trip', () => {
+    const d = new Director();
+    ['a', 'b', 'c'].forEach((id) => d.push(start(id, 'read'), 0));
+    expect(d.backlog()).toBe(1);
+    expect(step(d, 0)).toMatchObject({ act: 'read', station: 'cabinet', count: 3 });
+  });
+
+  it('holds an action for its minimum time even if the tool finished instantly', () => {
+    const d = new Director();
+    d.push(start('a', 'read'), 0);
+    d.push(end('a'), 1);
+    d.push(start('b', 'edit'), 2);
+    expect(step(d, 2)?.act).toBe('read');
+    expect(step(d, 300)?.act).toBe('read');
+    expect(step(d, 5000)?.act).toBe('type');
+  });
+
+  it('stays at a station until the real tool finishes', () => {
+    const d = new Director();
+    d.push(start('a', 'bash'), 0);
+    d.push(start('b', 'edit'), 10);
+    expect(step(d, 0)?.act).toBe('bash');
+    expect(step(d, 4000)?.act).toBe('bash');
+    d.push(end('a'), 4100);
+    expect(step(d, 4200)?.act).toBe('type');
+  });
+
+  it('flags a probable permission wait when a quick tool hangs', () => {
+    const d = new Director();
+    d.push(start('a', 'edit'), 0);
+    step(d, 0);
+    expect(d.isWaiting(1000)).toBe(false);
+    expect(d.isWaiting(4000)).toBe(true);
+    d.push(end('a'), 4100);
+    expect(d.isWaiting(4200)).toBe(false);
+  });
+
+  it('never flags long-running bash as a permission wait', () => {
+    const d = new Director();
+    d.push(start('a', 'bash'), 0);
+    step(d, 0);
+    expect(d.isWaiting(20_000)).toBe(false);
+  });
+
+  it('treats AskUserQuestion as waiting immediately', () => {
+    const d = new Director();
+    d.push(start('q', 'ask'), 0);
+    step(d, 0);
+    expect(d.isWaiting(10)).toBe(true);
+  });
+
+  it('records pass/fail flashes', () => {
+    const d = new Director();
+    d.push({ ...start('a', 'bash'), label: '$ npm test' }, 0);
+    d.push(end('a', true), 10);
+    d.push(start('b', 'edit'), 20);
+    d.push(end('b', false), 30);
+    expect(d.takeFlashes().map((f) => f.kind)).toEqual(['pass', 'fail']);
+    expect(d.takeFlashes()).toEqual([]);
+  });
+
+  it('speeds up when the backlog grows', () => {
+    const d = new Director();
+    expect(d.speed()).toBe(1);
+    const kinds: ToolKind[] = ['read', 'edit', 'bash', 'web', 'read', 'edit'];
+    kinds.forEach((k, i) => d.push(start(`x${i}`, k), 0));
+    expect(d.speed()).toBeGreaterThan(2);
+  });
+
+  it('clears the queue on interrupt', () => {
+    const d = new Director();
+    d.push(start('a', 'read'), 0);
+    d.push(start('b', 'edit'), 0);
+    d.push({ t: 'interrupt', sid: 's', ts: 0 }, 1);
+    expect(d.update(2)).toBeNull();
+    expect(d.takeFlashes().map((f) => f.kind)).toEqual(['interrupt']);
+  });
+
+  it('keeps thinking going until something else happens', () => {
+    const d = new Director();
+    d.push({ t: 'thinking', sid: 's', ts: 0 }, 0);
+    expect(step(d, 0)?.act).toBe('think');
+    expect(step(d, 8000)?.act).toBe('think');
+    d.push(start('a', 'read'), 8000);
+    expect(step(d, 8001)?.act).toBe('read');
+  });
+});

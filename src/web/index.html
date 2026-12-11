@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bullpen</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect x='1' y='2' width='5' height='5' fill='%23ffb547'/%3E%3Crect x='6' y='3' width='1' height='3' fill='%23ffb547'/%3E%3Crect x='2' y='0' width='1' height='1' fill='%23fff'/%3E%3Crect x='4' y='1' width='1' height='1' fill='%23fff'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <span class="name">Bullpen</span>
+        <span class="tagline">your agents, at work</span>
+      </div>
+      <div class="status"><span id="dot" data-state="connecting"></span><span id="mode">connecting…</span></div>
+      <label class="toggle" title="Hide prompts, replies and code on screen (for streaming or screenshots)">
+        <input type="checkbox" id="safe" />
+        <span class="track"><span class="knob"></span></span>
+        Stream-safe
+      </label>
+    </header>
+    <main>
+      <section class="stage-wrap" aria-label="Office">
+        <canvas id="stage"></canvas>
+        <div id="empty" class="empty">
+          <p class="big">The office is quiet.</p>
+          <p>Start a Claude Code session and your agent will walk in.<br />Or run <code>npm run demo</code> to watch a replay.</p>
+        </div>
+      </section>
+      <aside class="side">
+        <h2>On the floor</h2>
+        <ul id="roster" class="roster"></ul>
+        <h2>Activity</h2>
+        <ol id="log" class="log"></ol>
+      </aside>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,210 @@
+import type { AgentEvent, DiffLine, ToolKind } from './types';
+
+/**
+ * Turns a bursty stream of real events into a calm, readable sequence of
+ * intents for one character. Animation is a lossy summary of the truth:
+ * bursts are coalesced, every action is held long enough to see, and the
+ * character only leaves a station once the real tool has finished.
+ */
+
+export type StationId = 'desk' | 'cabinet' | 'terminal' | 'shelf' | 'board' | 'boss' | 'mail' | 'archive' | 'here';
+
+export type Act =
+  | 'read'
+  | 'type'
+  | 'bash'
+  | 'browse'
+  | 'plan'
+  | 'delegate'
+  | 'skill'
+  | 'mail'
+  | 'ask'
+  | 'other'
+  | 'think'
+  | 'note'
+  | 'speak'
+  | 'report'
+  | 'archive';
+
+export interface Intent {
+  readonly station: StationId;
+  readonly act: Act;
+  label: string;
+  lines: readonly DiffLine[];
+  output: readonly string[];
+  text: string;
+  count: number;
+  failed: boolean;
+  readonly minHold: number;
+  readonly pending: Map<string, number>;
+  arrivedAt: number | null;
+}
+
+export type FlashKind = 'pass' | 'fail' | 'interrupt' | 'error';
+export interface Flash {
+  readonly kind: FlashKind;
+  readonly at: number;
+}
+
+interface ActSpec {
+  readonly station: StationId;
+  readonly act: Act;
+  readonly hold: number;
+}
+
+const BY_KIND: Readonly<Record<ToolKind, ActSpec>> = {
+  read: { station: 'cabinet', act: 'read', hold: 900 },
+  edit: { station: 'desk', act: 'type', hold: 1400 },
+  bash: { station: 'terminal', act: 'bash', hold: 1200 },
+  web: { station: 'shelf', act: 'browse', hold: 1200 },
+  plan: { station: 'board', act: 'plan', hold: 1300 },
+  agent: { station: 'board', act: 'delegate', hold: 1300 },
+  skill: { station: 'shelf', act: 'skill', hold: 1000 },
+  mcp: { station: 'mail', act: 'mail', hold: 1200 },
+  ask: { station: 'boss', act: 'ask', hold: 1000 },
+  other: { station: 'here', act: 'other', hold: 700 },
+};
+
+const MERGEABLE = new Set<Act>(['read', 'type', 'browse', 'skill', 'mail', 'think', 'report', 'plan', 'bash']);
+const WAITABLE = new Set<Act>(['read', 'type', 'browse', 'skill', 'mail', 'plan', 'other']);
+const SUSTAIN_MS = 30_000;
+const TOOL_TIMEOUT_MS = 90_000;
+const PERMISSION_AFTER_MS = 3_000;
+const TEST_CMD = /\b(test|tests|vitest|jest|pytest|phpunit|mocha|cargo test|go test|spec)\b/i;
+
+function makeIntent(spec: ActSpec, now: number, extra: Partial<Intent> = {}): Intent {
+  return {
+    station: spec.station,
+    act: spec.act,
+    label: '',
+    lines: [],
+    output: [],
+    text: '',
+    count: 1,
+    failed: false,
+    minHold: spec.hold,
+    pending: new Map(),
+    arrivedAt: null,
+    ...extra,
+  };
+}
+
+function intentFor(ev: AgentEvent, now: number): Intent | null {
+  switch (ev.t) {
+    case 'prompt':
+      return makeIntent({ station: 'desk', act: 'note', hold: 1500 }, now, { text: ev.text });
+    case 'thinking':
+      return makeIntent({ station: 'here', act: 'think', hold: 900 }, now);
+    case 'say': {
+      const hold = Math.min(5000, Math.max(1600, 1000 + ev.text.length * 35));
+      return makeIntent({ station: 'here', act: 'speak', hold }, now, { text: ev.text });
+    }
+    case 'tool_start':
+      return makeIntent(BY_KIND[ev.kind], now, {
+        label: ev.label,
+        lines: ev.lines,
+        pending: new Map([[ev.id, now]]),
+      });
+    case 'turn_end':
+      return makeIntent({ station: 'boss', act: 'report', hold: 1600 }, now);
+    case 'compact':
+      return makeIntent({ station: 'archive', act: 'archive', hold: 2200 }, now);
+    default:
+      return null;
+  }
+}
+
+export class Director {
+  private queue: Intent[] = [];
+  private active: Intent | null = null;
+  private flashes: Flash[] = [];
+
+  push(ev: AgentEvent, now: number): void {
+    if (ev.t === 'tool_end') return this.finishTool(ev.id, ev.ok, ev.output, now);
+    if (ev.t === 'interrupt') return this.interrupt(now);
+    if (ev.t === 'api_error') return void this.flashes.push({ kind: 'error', at: now });
+    const next = intentFor(ev, now);
+    if (!next) return;
+    const target = this.queue.at(-1) ?? this.active;
+    if (target && target.act === next.act && MERGEABLE.has(next.act)) {
+      this.merge(target, next);
+    } else {
+      this.queue.push(next);
+    }
+  }
+
+  /** Called by the simulation when the character reaches the active intent's station. */
+  arrive(now: number): void {
+    if (this.active && this.active.arrivedAt === null) this.active.arrivedAt = now;
+  }
+
+  update(now: number): Intent | null {
+    const a = this.active;
+    if (!a) {
+      this.active = this.queue.shift() ?? null;
+      return this.active;
+    }
+    if (a.arrivedAt === null) return a;
+    const held = now - a.arrivedAt >= a.minHold / this.speed();
+    const toolsDone = [...a.pending.values()].every((since) => now - since > TOOL_TIMEOUT_MS);
+    const sustaining = a.act === 'think' && this.queue.length === 0 && now - a.arrivedAt < SUSTAIN_MS;
+    if (held && toolsDone && !sustaining) {
+      this.active = this.queue.shift() ?? null;
+    }
+    return this.active;
+  }
+
+  isWaiting(now: number): boolean {
+    const a = this.active;
+    if (!a || a.pending.size === 0) return false;
+    if (a.act === 'ask') return true;
+    if (!WAITABLE.has(a.act)) return false;
+    return [...a.pending.values()].some((since) => now - since > PERMISSION_AFTER_MS);
+  }
+
+  /** Playback speed multiplier: the bigger the backlog, the faster we catch up. */
+  speed(): number {
+    const n = this.queue.length;
+    if (n <= 1) return 1;
+    if (n <= 3) return 1.5;
+    if (n <= 6) return 2.2;
+    return 3.5;
+  }
+
+  backlog(): number {
+    return this.queue.length + (this.active ? 1 : 0);
+  }
+
+  takeFlashes(): Flash[] {
+    const out = this.flashes;
+    this.flashes = [];
+    return out;
+  }
+
+  private merge(target: Intent, next: Intent): void {
+    target.count += 1;
+    next.pending.forEach((since, id) => target.pending.set(id, since));
+    if (next.label) target.label = next.label;
+    if (next.lines.length > 0) target.lines = next.lines;
+    if (next.text) target.text = next.text;
+  }
+
+  private finishTool(id: string, ok: boolean, output: readonly string[], now: number): void {
+    const owner = [this.active, ...this.queue].find((i) => i?.pending.has(id));
+    if (!owner) return;
+    owner.pending.delete(id);
+    if (output.length > 0) owner.output = output;
+    if (!ok) {
+      owner.failed = true;
+      this.flashes.push({ kind: 'fail', at: now });
+    } else if (owner.act === 'bash' && TEST_CMD.test(owner.label)) {
+      this.flashes.push({ kind: 'pass', at: now });
+    }
+  }
+
+  private interrupt(now: number): void {
+    this.queue = [];
+    this.active = null;
+    this.flashes.push({ kind: 'interrupt', at: now });
+  }
+}

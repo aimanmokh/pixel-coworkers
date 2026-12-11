@@ -1,0 +1,103 @@
+import type { StationId } from './director';
+import type { Grid, Tile } from './path';
+
+/** The office floor plan, in 16px tiles. Pure data so it can be tested headless. */
+
+export const TILE = 16;
+export const COLS = 30;
+export const ROWS = 17;
+export const WALL_ROWS = 2;
+
+export type Dir = 'up' | 'down' | 'left' | 'right';
+
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+export interface Slot extends Tile {
+  readonly face: Dir;
+}
+
+export type FurnitureKind =
+  | 'shelf'
+  | 'cabinet'
+  | 'terminal'
+  | 'rack'
+  | 'desk'
+  | 'bossDesk'
+  | 'bossChair'
+  | 'glass'
+  | 'archive'
+  | 'mail'
+  | 'coffee'
+  | 'plant';
+
+export interface Furniture {
+  readonly kind: FurnitureKind;
+  readonly rect: Rect;
+  readonly desk?: number;
+}
+
+export interface Desk {
+  readonly rect: Rect;
+  readonly seat: Slot;
+}
+
+const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
+const slot = (x: number, y: number, face: Dir): Slot => ({ x, y, face });
+
+export const DESKS: readonly Desk[] = [6, 11].flatMap((row) =>
+  [7, 12, 17].map((col) => ({ rect: r(col, row, 3, 1), seat: slot(col + 1, row + 1, 'up') })),
+);
+
+export const FURNITURE: readonly Furniture[] = [
+  { kind: 'shelf', rect: r(2, 2, 4, 1) },
+  { kind: 'cabinet', rect: r(1, 5, 1, 4) },
+  { kind: 'plant', rect: r(1, 9, 1, 1) },
+  { kind: 'terminal', rect: r(1, 11, 1, 2) },
+  { kind: 'rack', rect: r(1, 13, 1, 2) },
+  { kind: 'plant', rect: r(7, 2, 1, 1) },
+  { kind: 'plant', rect: r(20, 2, 1, 1) },
+  { kind: 'glass', rect: r(22, 2, 1, 4) },
+  { kind: 'bossChair', rect: r(25, 3, 1, 1) },
+  { kind: 'bossDesk', rect: r(24, 4, 3, 1) },
+  { kind: 'plant', rect: r(28, 10, 1, 1) },
+  { kind: 'archive', rect: r(5, 15, 3, 1) },
+  { kind: 'mail', rect: r(20, 15, 2, 1) },
+  { kind: 'coffee', rect: r(25, 15, 4, 1) },
+  ...DESKS.map((d, i) => ({ kind: 'desk' as const, rect: d.rect, desk: i })),
+];
+
+export type SlotStation = Exclude<StationId, 'desk' | 'here'> | 'coffee';
+
+export const SLOTS: Readonly<Record<SlotStation, readonly Slot[]>> = {
+  cabinet: [slot(2, 6, 'left'), slot(2, 7, 'left'), slot(2, 5, 'left'), slot(2, 8, 'left')],
+  terminal: [slot(2, 11, 'left'), slot(2, 12, 'left')],
+  shelf: [slot(3, 3, 'up'), slot(4, 3, 'up'), slot(2, 3, 'up'), slot(5, 3, 'up')],
+  board: [slot(11, 2, 'up'), slot(9, 2, 'up'), slot(13, 2, 'up')],
+  boss: [slot(25, 5, 'up'), slot(24, 5, 'up'), slot(26, 5, 'up')],
+  mail: [slot(20, 14, 'down'), slot(21, 14, 'down')],
+  archive: [slot(6, 14, 'down'), slot(5, 14, 'down'), slot(7, 14, 'down')],
+  coffee: [slot(27, 14, 'down'), slot(26, 14, 'down')],
+};
+
+export const DOOR: Tile = { x: 14, y: 15 };
+export const BOSS_SEAT: Tile = { x: 25, y: 3 };
+export const WHITEBOARD: Rect = r(9, 0, 5, 2);
+export const WINDOWS: readonly Rect[] = [r(16, 0, 3, 2), r(23, 0, 2, 2), r(26, 0, 2, 2)];
+
+const footprint = new Set<number>(
+  FURNITURE.flatMap(({ rect }) =>
+    Array.from({ length: rect.w * rect.h }, (_, i) => (rect.y + Math.floor(i / rect.w)) * COLS + rect.x + (i % rect.w)),
+  ),
+);
+
+export const GRID: Grid = {
+  w: COLS,
+  h: ROWS,
+  blocked: (x, y) =>
+    x <= 0 || x >= COLS - 1 || y < WALL_ROWS || y >= ROWS - 1 || footprint.has(y * COLS + x),
+};
