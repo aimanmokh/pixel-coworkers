@@ -60,6 +60,14 @@ describe('Director', () => {
     expect(d.isWaiting(4200)).toBe(false);
   });
 
+  it('gives slow web research longer before suspecting a permission wait', () => {
+    const d = new Director();
+    d.push(start('w', 'web'), 0);
+    step(d, 0);
+    expect(d.isWaiting(5000)).toBe(false);
+    expect(d.isWaiting(10_000)).toBe(true);
+  });
+
   it('never flags long-running bash as a permission wait', () => {
     const d = new Director();
     d.push(start('a', 'bash'), 0);
@@ -99,6 +107,20 @@ describe('Director', () => {
     d.push({ t: 'interrupt', sid: 's', ts: 0 }, 1);
     expect(d.update(2)).toBeNull();
     expect(d.takeFlashes().map((f) => f.kind)).toEqual(['interrupt']);
+  });
+
+  it('briefs a subagent in place and does not wait for it to finish', () => {
+    const d = new Director();
+    d.push({ ...start('a', 'agent', 'Draft copy'), tool: 'Agent' }, 0);
+    d.push(start('b', 'edit'), 10);
+    expect(step(d, 10)).toMatchObject({ act: 'delegate', station: 'here' });
+    expect(step(d, 5000)?.act).toBe('type');
+  });
+
+  it('walks over to a peer for SendMessage', () => {
+    const d = new Director();
+    d.push({ ...start('m', 'agent', 'use MYR'), tool: 'SendMessage', target: 'ag7' }, 0);
+    expect(step(d, 0)).toMatchObject({ act: 'message', station: 'peer', target: 'ag7', text: 'use MYR' });
   });
 
   it('keeps thinking going until something else happens', () => {

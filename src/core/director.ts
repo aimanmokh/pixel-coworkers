@@ -7,7 +7,17 @@ import type { AgentEvent, DiffLine, ToolKind } from './types';
  * character only leaves a station once the real tool has finished.
  */
 
-export type StationId = 'desk' | 'cabinet' | 'terminal' | 'shelf' | 'board' | 'boss' | 'mail' | 'archive' | 'here';
+export type StationId =
+  | 'desk'
+  | 'cabinet'
+  | 'terminal'
+  | 'shelf'
+  | 'board'
+  | 'boss'
+  | 'mail'
+  | 'archive'
+  | 'peer'
+  | 'here';
 
 export type Act =
   | 'read'
@@ -16,6 +26,7 @@ export type Act =
   | 'browse'
   | 'plan'
   | 'delegate'
+  | 'message'
   | 'skill'
   | 'mail'
   | 'ask'
@@ -33,6 +44,8 @@ export interface Intent {
   lines: readonly DiffLine[];
   output: readonly string[];
   text: string;
+  /** For 'peer' intents: the agent id or name to walk over to. */
+  target: string;
   count: number;
   failed: boolean;
   readonly minHold: number;
@@ -58,18 +71,26 @@ const BY_KIND: Readonly<Record<ToolKind, ActSpec>> = {
   bash: { station: 'terminal', act: 'bash', hold: 1200 },
   web: { station: 'shelf', act: 'browse', hold: 1200 },
   plan: { station: 'board', act: 'plan', hold: 1300 },
-  agent: { station: 'board', act: 'delegate', hold: 1300 },
+  agent: { station: 'here', act: 'delegate', hold: 1300 },
   skill: { station: 'shelf', act: 'skill', hold: 1000 },
   mcp: { station: 'mail', act: 'mail', hold: 1200 },
   ask: { station: 'boss', act: 'ask', hold: 1000 },
   other: { station: 'here', act: 'other', hold: 700 },
 };
 
-const MERGEABLE = new Set<Act>(['read', 'type', 'browse', 'skill', 'mail', 'think', 'report', 'plan', 'bash']);
-const WAITABLE = new Set<Act>(['read', 'type', 'browse', 'skill', 'mail', 'plan', 'other']);
+const MERGEABLE = new Set<Act>(['read', 'type', 'browse', 'skill', 'mail', 'think', 'report', 'plan', 'bash', 'delegate']);
+/** How long a tool may run before we suspect it is waiting on a permission prompt. Slow-by-nature tools get longer. */
+const PERMISSION_AFTER: Partial<Record<Act, number>> = {
+  read: 3_000,
+  type: 3_000,
+  plan: 3_000,
+  skill: 4_000,
+  other: 5_000,
+  browse: 9_000,
+  mail: 9_000,
+};
 const SUSTAIN_MS = 30_000;
 const TOOL_TIMEOUT_MS = 90_000;
-const PERMISSION_AFTER_MS = 3_000;
 const TEST_CMD = /\b(test|tests|vitest|jest|pytest|phpunit|mocha|cargo test|go test|spec)\b/i;
 
 function makeIntent(spec: ActSpec, now: number, extra: Partial<Intent> = {}): Intent {
@@ -80,6 +101,7 @@ function makeIntent(spec: ActSpec, now: number, extra: Partial<Intent> = {}): In
     lines: [],
     output: [],
     text: '',
+    target: '',
     count: 1,
     failed: false,
     minHold: spec.hold,
@@ -100,6 +122,10 @@ function intentFor(ev: AgentEvent, now: number): Intent | null {
       return makeIntent({ station: 'here', act: 'speak', hold }, now, { text: ev.text });
     }
     case 'tool_start':
+      if (ev.tool === 'SendMessage') {
+        return makeIntent({ station: 'peer', act: 'message', hold: 1800 }, now, { text: ev.label, target: ev.target ?? '' });
+      }
+      if (ev.kind === 'agent') return makeIntent(BY_KIND.agent, now, { label: ev.label });
       return makeIntent(BY_KIND[ev.kind], now, {
         label: ev.label,
         lines: ev.lines,
@@ -158,8 +184,9 @@ export class Director {
     const a = this.active;
     if (!a || a.pending.size === 0) return false;
     if (a.act === 'ask') return true;
-    if (!WAITABLE.has(a.act)) return false;
-    return [...a.pending.values()].some((since) => now - since > PERMISSION_AFTER_MS);
+    const after = PERMISSION_AFTER[a.act];
+    if (after === undefined) return false;
+    return [...a.pending.values()].some((since) => now - since > after);
   }
 
   /** Playback speed multiplier: the bigger the backlog, the faster we catch up. */

@@ -1,6 +1,6 @@
 import { toolKind } from './kinds';
 import { isSecretPath, redact } from './redact';
-import type { AgentEvent, DiffLine } from './types';
+import type { AgentEvent, DiffLine, TodoItem, TodoStatus } from './types';
 
 /**
  * Turns one Claude Code transcript line into zero or more AgentEvents.
@@ -20,15 +20,22 @@ const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n -
 const clean = (s: string, n = MAX_TEXT): string => clip(redact(s).replace(/\s+/g, ' ').trim(), n);
 const basename = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
-export function parseLine(raw: string): AgentEvent[] {
+export interface ParseOptions {
+  /** Accept subagent (sidechain) lines; their events are keyed by agentId. */
+  readonly sidechain?: boolean;
+}
+
+export function parseLine(raw: string, opts: ParseOptions = {}): AgentEvent[] {
   let rec: unknown;
   try {
     rec = JSON.parse(raw);
   } catch {
     return [];
   }
-  if (!isRec(rec) || rec.isSidechain === true) return [];
-  const sid = str(rec.sessionId);
+  if (!isRec(rec)) return [];
+  const side = rec.isSidechain === true;
+  if (side && !opts.sidechain) return [];
+  const sid = side ? str(rec.agentId) : str(rec.sessionId);
   if (!sid) return [];
   const parsed = Date.parse(str(rec.timestamp));
   const ts = Number.isNaN(parsed) ? 0 : parsed;
@@ -59,7 +66,7 @@ function parseAssistant(rec: Rec, sid: string, ts: number): AgentEvent[] {
       const text = clean(str(b.text));
       return text ? [{ t: 'say', sid, ts, text }] : [];
     }
-    if (b.type === 'tool_use') return [toolStart(b, sid, ts)];
+    if (b.type === 'tool_use') return [toolStart(b, sid, ts), ...todoEvents(b, sid, ts)];
     return [];
   });
   const stop = isRec(rec.message) ? rec.message.stop_reason : undefined;
@@ -128,7 +135,30 @@ function toolStart(b: Rec, sid: string, ts: number): AgentEvent {
   const tool = str(b.name);
   const input = isRec(b.input) ? b.input : {};
   const { label, lines } = describeTool(tool, input);
-  return { t: 'tool_start', sid, ts, id: str(b.id), tool, kind: toolKind(tool), label: clean(label, MAX_LINE), lines };
+  const target = tool === 'SendMessage' ? str(input.to) : '';
+  return {
+    t: 'tool_start',
+    sid,
+    ts,
+    id: str(b.id),
+    tool,
+    kind: toolKind(tool),
+    label: clean(label, MAX_LINE),
+    lines,
+    ...(target ? { target } : {}),
+  };
+}
+
+const STATUSES: readonly TodoStatus[] = ['pending', 'in_progress', 'completed'];
+
+function todoEvents(b: Rec, sid: string, ts: number): AgentEvent[] {
+  const input = isRec(b.input) ? b.input : {};
+  if (b.name !== 'TodoWrite' || !Array.isArray(input.todos)) return [];
+  const items: TodoItem[] = input.todos.filter(isRec).map((t) => ({
+    text: clean(str(t.content) || str(t.activeForm), MAX_LINE),
+    status: STATUSES.find((s) => s === t.status) ?? 'pending',
+  }));
+  return [{ t: 'todos', sid, ts, items }];
 }
 
 interface Description {
@@ -166,6 +196,10 @@ function describeTool(tool: string, input: Rec): Description {
     case 'Agent':
     case 'Task':
       return { label: str(input.description) || 'subagent', lines: [] };
+    case 'SendMessage':
+      return { label: str(input.summary) || str(input.message).split('\n')[0] || 'message', lines: [] };
+    case 'Workflow':
+      return { label: str(input.name) || 'workflow', lines: [] };
     case 'Skill':
       return { label: str(input.skill), lines: [] };
     case 'ToolSearch':

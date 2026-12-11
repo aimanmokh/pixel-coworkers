@@ -32,12 +32,46 @@ function session(sid: string, cwd: string, offset: number) {
       push(doneAt, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: result, is_error: isError }] } });
     },
     compact: (at: number) => push(at, { type: 'system', subtype: 'compact_boundary' }),
+    todos: (at: number, items: ReadonlyArray<readonly [string, string]>) => {
+      const id = `toolu_demo_${++toolSeq}`;
+      const todos = items.map(([content, status]) => ({ content, status, activeForm: content }));
+      push(at, { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'TodoWrite', input: { todos } }] } });
+      push(at + 0.2, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+    },
+    raw: push,
+  };
+}
+
+/** A subagent transcript line: same session, flagged as a sidechain of `agentId`. */
+function sub(parent: ReturnType<typeof session>, agentId: string, label: string, role: string) {
+  let first = true;
+  const line = (at: number, l: Line): void => {
+    const hint = first ? { demoLabel: label, demoRole: role } : {};
+    first = false;
+    parent.raw(at, { isSidechain: true, agentId, ...hint, ...l });
+  };
+  return {
+    brief: (at: number, text: string) => line(at, { type: 'user', message: { role: 'user', content: text } }),
+    think: (at: number) => line(at, { type: 'assistant', message: { content: [{ type: 'thinking', thinking: '' }] } }),
+    tool: (at: number, name: string, input: Line, doneAt: number) => {
+      const id = `toolu_demo_${++toolSeq}`;
+      line(at, { type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+      line(doneAt, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+    },
+    report: (at: number, text: string) =>
+      line(at, { type: 'assistant', message: { content: [{ type: 'text', text }], stop_reason: 'end_turn' } }),
   };
 }
 
 const a = session('demo-shop-api', '/work/shop-api', 0);
 a.prompt(0, 'Checkout total is wrong when a coupon is applied. Fix it and make sure the tests pass.');
 a.think(1);
+a.todos(2, [
+  ['Find coupon bug', 'in_progress'],
+  ['Apply discount before tax', 'pending'],
+  ['Fix rounding helper', 'pending'],
+  ['All cart tests green', 'pending'],
+]);
 a.say(3, 'Let me look at how the cart computes totals.');
 a.tool(4, 'Read', { file_path: '/work/shop-api/src/cart/total.ts' }, 4.2, 'export function total(...)');
 a.tool(4.3, 'Read', { file_path: '/work/shop-api/src/cart/coupon.ts' }, 4.5, 'export function applyCoupon(...)');
@@ -122,7 +156,65 @@ b.tool(33, 'Bash', { command: 'npm run build' }, 36, '> vite build\n✓ 142 modu
 b.compact(37);
 b.say(39, 'Pricing section is live with three tiers, shown in MYR as you chose.', true);
 
-const lines = [...a.out, ...b.out].sort((x, y) => x.at - y.at).map((t) => JSON.stringify(t.line));
+const c = session('demo-growth', '/work/growth-plan', 4);
+c.prompt(0, 'Brainstorm ways to grow signups. Use a team of agents, one angle each, then merge the best ideas.');
+c.think(1);
+c.todos(3, [
+  ['Brief 14 research agents', 'in_progress'],
+  ['Collect their reports', 'pending'],
+  ['Merge into a shortlist', 'pending'],
+]);
+const ANGLES: ReadonlyArray<readonly [string, string, string]> = [
+  ['Pricing experiments', 'general-purpose', 'WebSearch'],
+  ['Onboarding friction', 'Explore', 'Read'],
+  ['Referral loops', 'general-purpose', 'WebSearch'],
+  ['SEO quick wins', 'general-purpose', 'WebFetch'],
+  ['Competitor teardown', 'general-purpose', 'WebSearch'],
+  ['Landing copy review', 'code-reviewer', 'Read'],
+  ['Signup funnel data', 'general-purpose', 'Bash'],
+  ['Email nurture ideas', 'general-purpose', 'WebSearch'],
+  ['Community channels', 'general-purpose', 'WebSearch'],
+  ['Free tier limits', 'Plan', 'Read'],
+  ['Mobile signup UX', 'Explore', 'Grep'],
+  ['Partnership leads', 'general-purpose', 'WebSearch'],
+  ['Devil\'s advocate', 'general-purpose', 'Read'],
+  ['Launch timing', 'general-purpose', 'WebSearch'],
+];
+ANGLES.forEach(([label, role, tool], i) => {
+  const at = 5 + i * 0.35;
+  c.tool(at, 'Agent', { description: label, subagent_type: role, prompt: '...', run_in_background: true }, at + 0.1, 'launched');
+  const s = sub(c, `demo-agent-${i + 1}`, label, role);
+  const t0 = at + 0.5;
+  s.brief(t0, `Research angle: ${label}. Report three concrete ideas.`);
+  s.think(t0 + 1.5);
+  const input: Line =
+    tool === 'Bash' ? { command: 'node scripts/funnel.js --last 30d' } : tool.startsWith('Web') ? { query: `${label} saas 2026`, url: 'https://example.com' } : { file_path: '/work/growth-plan/notes.md', pattern: 'signup' };
+  const work = t0 + 3 + (i % 4);
+  s.tool(work, tool, input, work + (tool.startsWith('Web') ? 2.5 : tool === 'Bash' ? 3 : 0.6));
+  s.think(t0 + 8 + (i % 3));
+  s.report(t0 + 12 + i * 0.9, `${label}: three ideas ready, best one first.`);
+});
+c.tool(12, 'SendMessage', { to: 'demo-agent-7', summary: 'Use last 30 days only', message: '...' }, 12.3, 'sent');
+c.todos(14, [
+  ['Brief 14 research agents', 'completed'],
+  ['Collect their reports', 'in_progress'],
+  ['Merge into a shortlist', 'pending'],
+]);
+c.think(20);
+c.todos(32, [
+  ['Brief 14 research agents', 'completed'],
+  ['Collect their reports', 'completed'],
+  ['Merge into a shortlist', 'in_progress'],
+]);
+c.tool(33, 'Write', { file_path: '/work/growth-plan/shortlist.md', content: '# Shortlist\n1. Referral credit\n2. Shorter signup form\n3. Free tier: 3 projects' }, 34, 'ok');
+c.todos(35, [
+  ['Brief 14 research agents', 'completed'],
+  ['Collect their reports', 'completed'],
+  ['Merge into a shortlist', 'completed'],
+]);
+c.say(36, 'Shortlist ready: referral credit, a shorter signup form, and a 3-project free tier.', true);
+
+const lines = [...a.out, ...b.out, ...c.out].sort((x, y) => x.at - y.at).map((t) => JSON.stringify(t.line));
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'demo.jsonl');
 writeFileSync(out, `${lines.join('\n')}\n`);
 process.stdout.write(`wrote ${lines.length} lines to ${out}\n`);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_SEAT, DESKS, DOOR, GRID, SLOTS } from '../src/core/office';
+import { AISLE_SPOTS, ANNEX_SEATS, BOSS_SEAT, DESKS, DOOR, GRID, MEETING_SEATS, SLOTS } from '../src/core/office';
 import { findPath } from '../src/core/path';
 
-const allSpots = [...Object.values(SLOTS).flat(), ...DESKS.map((d) => d.seat)];
+const allSpots = [...Object.values(SLOTS).flat(), ...DESKS.map((d) => d.seat), ...MEETING_SEATS, ...AISLE_SPOTS, ...ANNEX_SEATS];
 
 describe('office layout', () => {
   it('has six desks with unique seats', () => {
@@ -16,6 +16,12 @@ describe('office layout', () => {
 
   it('can reach every slot and seat from the door', () => {
     for (const s of allSpots) expect(findPath(GRID, DOOR, s), `${s.x},${s.y}`).not.toBeNull();
+  });
+
+  it('seats at least 40 hired subagents on chairs, all on distinct tiles', () => {
+    expect(MEETING_SEATS.length + ANNEX_SEATS.length).toBeGreaterThanOrEqual(40);
+    const spots = [...MEETING_SEATS, ...ANNEX_SEATS, ...AISLE_SPOTS];
+    expect(new Set(spots.map((s) => `${s.x},${s.y}`)).size).toBe(spots.length);
   });
 
   it('blocks the boss chair so agents never sit in it', () => {

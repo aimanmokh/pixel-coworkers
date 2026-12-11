@@ -15,6 +15,13 @@ export interface DiffLine {
   readonly text: string;
 }
 
+export type TodoStatus = 'pending' | 'in_progress' | 'completed';
+
+export interface TodoItem {
+  readonly text: string;
+  readonly status: TodoStatus;
+}
+
 interface Base {
   readonly sid: string;
   readonly ts: number;
@@ -33,6 +40,15 @@ export type AgentEvent =
       readonly kind: ToolKind;
       readonly label: string;
       readonly lines: readonly DiffLine[];
+      /** Recipient agent id or name, for messages between agents. */
+      readonly target?: string;
+    })
+  | (Base & { readonly t: 'todos'; readonly items: readonly TodoItem[] })
+  | (Base & {
+      readonly t: 'subagent_start';
+      readonly parent: string;
+      readonly label: string;
+      readonly role: string;
     })
   | (Base & { readonly t: 'tool_end'; readonly id: string; readonly ok: boolean; readonly output: readonly string[] })
   | (Base & { readonly t: 'turn_end' })

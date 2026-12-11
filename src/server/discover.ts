@@ -1,4 +1,4 @@
-import { open, readdir, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 export interface SessionFile {
@@ -27,6 +27,49 @@ async function listJsonl(dir: string): Promise<SessionFile[]> {
     }),
   );
   return stats.filter((s): s is SessionFile => s !== null);
+}
+
+export interface SubagentFile {
+  readonly path: string;
+  readonly agentId: string;
+  readonly role: string;
+  readonly label: string;
+  readonly mtime: number;
+}
+
+const AGENT_FILE = /^agent-(.+)\.jsonl$/;
+const MAX_DEPTH = 3;
+
+/** Subagent transcripts under <sessionDir>/subagents, including Workflow runs. */
+export async function listSubagentFiles(sessionDir: string): Promise<SubagentFile[]> {
+  return walkAgents(join(sessionDir, 'subagents'), 0);
+}
+
+async function walkAgents(dir: string, depth: number): Promise<SubagentFile[]> {
+  if (depth > MAX_DEPTH) return [];
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const results = await Promise.all(
+    entries.map(async (e): Promise<SubagentFile[]> => {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) return walkAgents(path, depth + 1);
+      const agentId = AGENT_FILE.exec(e.name)?.[1];
+      if (!e.isFile() || !agentId) return [];
+      const [s, meta] = await Promise.all([stat(path).catch(() => null), readMeta(join(dir, `agent-${agentId}.meta.json`))]);
+      return s ? [{ path, agentId, mtime: s.mtimeMs, ...meta }] : [];
+    }),
+  );
+  return results.flat();
+}
+
+async function readMeta(path: string): Promise<{ role: string; label: string }> {
+  try {
+    const data: unknown = JSON.parse(await readFile(path, 'utf8'));
+    const rec = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
+    const text = (v: unknown, fallback: string): string => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : fallback);
+    return { role: text(rec.agentType, 'agent'), label: text(rec.description, 'subagent') };
+  } catch {
+    return { role: 'agent', label: 'subagent' };
+  }
 }
 
 const TAIL_BYTES = 256 * 1024;

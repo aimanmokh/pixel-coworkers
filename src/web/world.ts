@@ -1,6 +1,23 @@
-import type { DiffLine } from '../core/types';
-import { COLS, DESKS, FURNITURE, ROWS, TILE, WALL_ROWS, WHITEBOARD, WINDOWS, type Furniture, type Rect } from '../core/office';
-import { drawPerson, BOSS_PALETTE, hashString } from './person';
+import type { DiffLine, TodoItem } from '../core/types';
+import {
+  ANNEX,
+  ANNEX_DOOR_ROWS,
+  ANNEX_SEATS,
+  COLS,
+  DESKS,
+  FURNITURE,
+  MAIN_COLS,
+  MEETING_SEATS,
+  ROWS,
+  TILE,
+  WALL_ROWS,
+  WHITEBOARD,
+  WINDOWS,
+  type Furniture,
+  type Rect,
+  type Slot,
+} from '../core/office';
+import { drawChairBack, drawPerson, BOSS_PALETTE, hashString } from './person';
 
 /** Everything in the room that is not a coworker: floor, walls, furniture, light. */
 
@@ -18,10 +35,11 @@ export interface WorldState {
   readonly notes: ReadonlySet<number>;
   readonly terminalBusy: boolean;
   readonly cabinetBusy: boolean;
-  readonly boardLines: readonly DiffLine[];
+  readonly boardTodos: readonly TodoItem[];
   readonly archived: number;
   readonly coffeeBusy: boolean;
   readonly mailBusy: boolean;
+  readonly annexInUse: boolean;
 }
 
 export interface Drawable {
@@ -55,12 +73,17 @@ export function drawBackground(ctx: CanvasRenderingContext2D, w: WorldState): vo
   drawFloor(ctx);
   drawRugs(ctx);
   drawWalls(ctx, w);
-  drawWhiteboard(ctx, w.boardLines);
+  drawWhiteboard(ctx, w.boardTodos);
 }
 
 function drawFloor(ctx: CanvasRenderingContext2D): void {
   for (let y = WALL_ROWS; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
+      if (x >= MAIN_COLS) {
+        ctx.fillStyle = (x * 3 + y) % 5 === 0 ? '#5d6377' : '#585e72';
+        ctx.fillRect(px(x), px(y), TILE, TILE);
+        continue;
+      }
       ctx.fillStyle = (x + y) % 2 === 0 ? '#b88a5f' : '#b3855b';
       ctx.fillRect(px(x), px(y), TILE, TILE);
       ctx.fillStyle = '#9d7150';
@@ -97,10 +120,31 @@ function drawWalls(ctx: CanvasRenderingContext2D, w: WorldState): void {
   ctx.fillRect(0, 0, 6, px(ROWS));
   ctx.fillRect(px(COLS) - 6, 0, 6, px(ROWS));
   ctx.fillRect(0, px(ROWS - 1) + 10, px(COLS), 6);
+  drawDivider(ctx);
   ctx.fillStyle = '#6d5641';
   ctx.fillRect(px(14), px(ROWS - 1) + 10, px(2), 6);
   ctx.fillStyle = '#c9a66b';
   ctx.fillRect(px(14) + 2, px(ROWS - 1) + 6, px(2) - 4, 4);
+}
+
+function drawDivider(ctx: CanvasRenderingContext2D): void {
+  const x = px(MAIN_COLS - 1) + 4;
+  ctx.fillStyle = '#3a3346';
+  ctx.fillRect(x + 3, 0, 2, px(WALL_ROWS));
+  for (let y = WALL_ROWS; y < ROWS - 1; y++) {
+    if (ANNEX_DOOR_ROWS.includes(y)) continue;
+    ctx.fillStyle = '#3a3346';
+    ctx.fillRect(x, px(y), 8, TILE);
+    ctx.fillStyle = '#4c4566';
+    ctx.fillRect(x, px(y), 8, 1);
+  }
+  const top = px(ANNEX_DOOR_ROWS[0]!);
+  ctx.fillStyle = '#c9a66b';
+  ctx.fillRect(x, top - 2, 8, 2);
+  ctx.fillRect(x, top + px(ANNEX_DOOR_ROWS.length), 8, 2);
+  box(ctx, px(ANNEX.x) + 4, 8, 30, 9, '#2f3557');
+  ctx.fillStyle = '#ffb547';
+  for (let i = 0; i < 6; i++) ctx.fillRect(px(ANNEX.x) + 7 + i * 4, 12, 2, 1);
 }
 
 function drawWindow(ctx: CanvasRenderingContext2D, r: Rect, w: WorldState): void {
@@ -122,16 +166,26 @@ function drawWindow(ctx: CanvasRenderingContext2D, r: Rect, w: WorldState): void
   ctx.fillRect(x + Math.floor(wd / 2) - 1, y, 2, h);
 }
 
-function drawWhiteboard(ctx: CanvasRenderingContext2D, lines: readonly DiffLine[]): void {
-  const x = px(WHITEBOARD.x) + 4;
-  const y = 5;
-  const w = px(WHITEBOARD.w) - 8;
-  const h = px(WHITEBOARD.h) - 11;
+export const BOARD = { x: px(WHITEBOARD.x) + 4, y: 5, w: px(WHITEBOARD.w) - 8, h: px(WHITEBOARD.h) - 11 } as const;
+
+function drawWhiteboard(ctx: CanvasRenderingContext2D, todos: readonly TodoItem[]): void {
+  const { x, y, w, h } = BOARD;
   box(ctx, x, y, w, h, '#f7f6f0');
   ctx.fillStyle = '#9aa0ad';
   ctx.fillRect(x, y + h, w, 2);
-  const rows = lines.length > 0 ? lines.slice(0, 5) : SCRIBBLES;
-  rows.forEach((l, i) => {
+  ctx.fillStyle = '#e4574e';
+  ctx.fillRect(x + w - 10, y + h, 3, 1);
+  ctx.fillStyle = '#3f8fd8';
+  ctx.fillRect(x + w - 6, y + h, 3, 1);
+  if (todos.length > 0) {
+    const done = todos.filter((t) => t.status === 'completed').length;
+    ctx.fillStyle = '#d9dde6';
+    ctx.fillRect(x + 3, y + h - 4, w - 6, 2);
+    ctx.fillStyle = '#3f9d5d';
+    ctx.fillRect(x + 3, y + h - 4, Math.round(((w - 6) * done) / todos.length), 2);
+    return;
+  }
+  SCRIBBLES.forEach((l, i) => {
     ctx.fillStyle = l.sign === '+' ? '#3f9d5d' : '#4467b8';
     ctx.fillRect(x + 4, y + 4 + i * 4, 2, 2);
     ctx.fillStyle = l.sign === '+' ? '#9fc9ab' : '#5c6b8e';
@@ -146,7 +200,30 @@ const SCRIBBLES: readonly DiffLine[] = [
 ];
 
 export function furnitureDrawables(w: WorldState): Drawable[] {
-  return FURNITURE.map((f) => ({ sortY: px(f.rect.y + f.rect.h) - 1, draw: (ctx) => drawFurniture(ctx, f, w) }));
+  const pieces = FURNITURE.map((f) => ({ sortY: px(f.rect.y + f.rect.h) - 1, draw: (ctx: CanvasRenderingContext2D) => drawFurniture(ctx, f, w) }));
+  const chairs = [...MEETING_SEATS, ...ANNEX_SEATS].map((s) => chairDrawable(s));
+  return [...pieces, ...chairs];
+}
+
+/** Chairs sit behind whoever uses them, except back-facing ones which sit in front. */
+function chairDrawable(s: Slot): Drawable {
+  const x = px(s.x) + 8;
+  const y = px(s.y) + 14;
+  if (s.face === 'up') return { sortY: y + 0.5, draw: (ctx) => drawChairBack(ctx, x, y) };
+  return {
+    sortY: y - 0.5,
+    draw: (ctx) => {
+      if (s.face === 'down') {
+        box(ctx, x - 6, y - 25, 12, 14, '#3b3550');
+        ctx.fillStyle = '#4c4566';
+        ctx.fillRect(x - 6, y - 25, 12, 2);
+        return;
+      }
+      const bx = s.face === 'right' ? x - 7 : x + 5;
+      box(ctx, bx, y - 20, 2, 16, '#3b3550');
+      box(ctx, x - 5, y - 7, 10, 4, '#3b3550');
+    },
+  };
 }
 
 function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
@@ -186,6 +263,10 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
       return drawMail(ctx, X, Y, w.mailBusy, w.t);
     case 'coffee':
       return drawCoffee(ctx, X, Y, w.t, w.coffeeBusy);
+    case 'table':
+      return drawMeetingTable(ctx, X, Y);
+    case 'bench':
+      return drawBench(ctx, X, Y, px(f.rect.w));
   }
 }
 
@@ -311,6 +392,35 @@ function drawBossDesk(ctx: CanvasRenderingContext2D, X: number, Y: number): void
   box(ctx, X + 38, Y + 1, 6, 4, '#f4efe1');
 }
 
+function drawMeetingTable(ctx: CanvasRenderingContext2D, X: number, Y: number): void {
+  box(ctx, X + 2, Y + 1, 44, 24, '#a77850');
+  ctx.fillStyle = '#b98a5f';
+  ctx.fillRect(X + 2, Y + 1, 44, 2);
+  box(ctx, X + 2, Y + 25, 44, 4, '#7e573a', false);
+  box(ctx, X + 7, Y + 6, 8, 6, '#f4efe1');
+  box(ctx, X + 30, Y + 12, 9, 6, '#f4efe1');
+  ctx.fillStyle = '#9b97a6';
+  ctx.fillRect(X + 8, Y + 8, 6, 1);
+  ctx.fillRect(X + 31, Y + 14, 7, 1);
+  box(ctx, X + 20, Y + 9, 8, 5, '#2a2633');
+  ctx.fillStyle = '#3d5a80';
+  ctx.fillRect(X + 21, Y + 10, 6, 3);
+  box(ctx, X + 38, Y + 4, 3, 3, '#e4574e');
+}
+
+function drawBench(ctx: CanvasRenderingContext2D, X: number, Y: number, w: number): void {
+  box(ctx, X + 1, Y + 1, w - 2, 11, '#8d6b4a');
+  ctx.fillStyle = '#9e7b57';
+  ctx.fillRect(X + 1, Y + 1, w - 2, 2);
+  box(ctx, X + 1, Y + 12, w - 2, 3, '#6b4f36', false);
+  for (let i = 0; i < 6; i++) {
+    const lx = X + i * 32 + 3;
+    box(ctx, lx, Y + 3, 10, 4, '#2a2633');
+    ctx.fillStyle = '#3d5a80';
+    ctx.fillRect(lx + 1, Y + 4, 8, 2);
+  }
+}
+
 function drawArchive(ctx: CanvasRenderingContext2D, X: number, Y: number, archived: number): void {
   const n = Math.min(6, 2 + archived);
   for (let i = 0; i < n; i++) {
@@ -351,6 +461,10 @@ function drawCoffee(ctx: CanvasRenderingContext2D, X: number, Y: number, t: numb
 
 /** Night tint plus warm pools of light from active screens and lamps. */
 export function drawLighting(ctx: CanvasRenderingContext2D, w: WorldState): void {
+  if (!w.annexInUse) {
+    ctx.fillStyle = 'rgba(10,9,22,0.62)';
+    ctx.fillRect(px(ANNEX.x), 0, px(COLS - ANNEX.x), px(ROWS));
+  }
   if (!isNight(w.hour)) {
     ctx.fillStyle = 'rgba(255,236,190,0.07)';
     for (const win of WINDOWS) {

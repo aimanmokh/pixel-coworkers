@@ -93,6 +93,44 @@ describe('parseLine', () => {
     expect(parseLine(line({ type: 'assistant', isApiErrorMessage: true, message: { content: [] } }))[0]?.t).toBe('api_error');
   });
 
+  it('reads subagent lines only when asked, keyed by agent id', () => {
+    const side = line({ type: 'user', isSidechain: true, agentId: 'ag7', message: { content: 'Draft pricing copy' } });
+    expect(parseLine(side)).toEqual([]);
+    expect(parseLine(side, { sidechain: true })[0]).toMatchObject({ t: 'prompt', sid: 'ag7', text: 'Draft pricing copy' });
+  });
+
+  it('captures who SendMessage is addressed to', () => {
+    const [ev] = parseLine(
+      assistant({ type: 'tool_use', id: 'm1', name: 'SendMessage', input: { to: 'ag7', summary: 'use MYR prices', message: 'long' } }),
+    );
+    expect(ev).toMatchObject({ t: 'tool_start', kind: 'agent', label: 'use MYR prices', target: 'ag7' });
+  });
+
+  it('emits the todo list with statuses for TodoWrite', () => {
+    const evs = parseLine(
+      assistant({
+        type: 'tool_use',
+        id: 'td',
+        name: 'TodoWrite',
+        input: {
+          todos: [
+            { content: 'Find bug', status: 'completed' },
+            { content: 'Fix it', status: 'in_progress' },
+            { content: 'Ship', status: 'pending' },
+          ],
+        },
+      }),
+    );
+    expect(evs.map((e) => e.t)).toEqual(['tool_start', 'todos']);
+    expect(evs[1]).toMatchObject({
+      items: [
+        { text: 'Find bug', status: 'completed' },
+        { text: 'Fix it', status: 'in_progress' },
+        { text: 'Ship', status: 'pending' },
+      ],
+    });
+  });
+
   it('skips notifications that are not typed by a human', () => {
     const notif = line({ type: 'user', origin: { kind: 'task-notification' }, message: { content: 'done' } });
     expect(parseLine(notif)).toEqual([]);

@@ -1,4 +1,5 @@
-import type { AgentEvent, ToolKind } from '../core/types';
+import type { Count, MemberState, Progress } from '../core/progress';
+import type { AgentEvent, TodoItem, ToolKind } from '../core/types';
 import type { Character } from './character';
 
 /** Side panel: who is on the team right now, and a running activity log. */
@@ -29,6 +30,12 @@ function describe(ev: AgentEvent, safe: boolean): LogLine | null {
   switch (ev.t) {
     case 'session':
       return { tag: 'JOIN', text: `${ev.project} clocked in`, tone: 'neutral' };
+    case 'subagent_start':
+      return { tag: 'HIRE', text: `${ev.role}: ${hide(ev.label)}`, tone: 'neutral' };
+    case 'todos': {
+      const done = ev.items.filter((i) => i.status === 'completed').length;
+      return { tag: 'PLAN', text: `${done}/${ev.items.length} tasks done`, tone: done === ev.items.length ? 'good' : 'neutral' };
+    }
     case 'prompt':
       return { tag: 'NOTE', text: hide(ev.text), tone: 'you' };
     case 'say':
@@ -78,7 +85,8 @@ const ACT_WORDS: Readonly<Record<string, string>> = {
   browse: 'researching',
   skill: 'reading a manual',
   plan: 'planning',
-  delegate: 'delegating',
+  delegate: 'briefing helpers',
+  message: 'talking to a teammate',
   mail: 'calling another team',
   ask: 'asking you',
   think: 'thinking',
@@ -102,7 +110,7 @@ export function renderRoster(list: HTMLElement, chars: readonly Character[], ove
   const items = chars.map((ch) => {
     const { text, waiting } = statusOf(ch, now);
     const li = document.createElement('li');
-    if (waiting) li.className = 'waiting';
+    li.className = [waiting ? 'waiting' : '', ch.isSubagent() ? 'sub' : ''].join(' ').trim();
     const chip = document.createElement('span');
     chip.className = 'chip';
     chip.style.background = ch.palette.shirt;
@@ -121,4 +129,62 @@ export function renderRoster(list: HTMLElement, chars: readonly Character[], ove
     items.push(li);
   }
   list.replaceChildren(...items);
+}
+
+const TODO_GLYPH: Readonly<Record<TodoItem['status'], string>> = { completed: '✓', in_progress: '▶', pending: '○' };
+const MEMBER_GLYPH: Readonly<Record<MemberState, string>> = { done: '✓', working: '▶', failed: '✗' };
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function bar(label: string, count: Count): HTMLElement {
+  const row = el('div', 'bar-row');
+  const pct = count.total === 0 ? 0 : Math.round((count.done / count.total) * 100);
+  const track = el('div', 'bar');
+  const fill = el('i', pct === 100 ? 'full' : '');
+  fill.style.width = `${pct}%`;
+  track.append(fill);
+  row.append(el('span', 'bar-label', label), track, el('span', 'bar-count', `${count.done}/${count.total}`));
+  return row;
+}
+
+function item(glyph: string, state: string, text: string, note = ''): HTMLElement {
+  const li = el('li', `st-${state}`);
+  li.append(el('span', 'glyph', glyph), el('span', 'what', text));
+  if (note) li.append(el('span', 'note', note));
+  return li;
+}
+
+/** Per lead session: its todo list and the helpers it hired, with done/left counts. */
+export function renderProgress(root: HTMLElement, leads: readonly Character[], progress: Progress, safe: boolean): void {
+  const blocks = leads.flatMap((lead) => {
+    const todos = progress.todoList(lead.sid);
+    const team = progress.team(lead.sid);
+    if (todos.length === 0 && team.length === 0) return [];
+    const block = el('section', 'prog');
+    const head = el('header', '');
+    const chip = el('span', 'chip');
+    chip.style.background = lead.palette.shirt;
+    head.append(chip, el('b', '', lead.project));
+    block.append(head);
+    if (todos.length > 0) {
+      block.append(bar('Tasks', progress.todoCount(lead.sid)));
+      const ul = el('ul', 'items');
+      todos.forEach((t) => ul.append(item(TODO_GLYPH[t.status], t.status, safe ? '…' : t.text)));
+      block.append(ul);
+    }
+    if (team.length > 0) {
+      block.append(bar('Agents', progress.teamCount(lead.sid)));
+      const ul = el('ul', 'items');
+      team.forEach((m) => ul.append(item(MEMBER_GLYPH[m.state], m.state, safe ? '…' : m.label, m.role)));
+      block.append(ul);
+    }
+    return [block];
+  });
+  root.replaceChildren(...blocks);
+  root.hidden = blocks.length === 0;
 }

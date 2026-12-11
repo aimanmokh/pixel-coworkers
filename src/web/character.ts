@@ -1,5 +1,5 @@
 import { Director, type Act, type FlashKind, type Intent } from '../core/director';
-import { DESKS, DOOR, GRID, SLOTS, TILE, type Dir, type Slot, type SlotStation } from '../core/office';
+import { DOOR, GRID, SLOTS, TILE, type Dir, type Slot, type SlotStation } from '../core/office';
 import { findPath, type Tile } from '../core/path';
 import type { AgentEvent } from '../core/types';
 import { hashString, paletteFor, type Arms, type Palette, type Pose } from './person';
@@ -22,6 +22,14 @@ export interface Effect {
 export interface Bubble {
   readonly kind: 'speak' | 'note' | 'think' | 'ask' | 'zzz' | 'tag';
   readonly text: string;
+  readonly title?: string;
+}
+
+/** What a character needs from the rest of the office while it updates. */
+export interface SimContext {
+  readonly res: Reservations;
+  readonly live: boolean;
+  locate(idOrName: string): Character | undefined;
 }
 
 export interface Card {
@@ -58,6 +66,14 @@ export class Reservations {
 }
 
 const key = (t: Tile): string => `${t.x},${t.y}`;
+const SUBAGENT_LINGER_MS = 1_500;
+const SUBAGENT_GIVE_UP_MS = 90_000;
+const NEIGHBOURS: ReadonlyArray<readonly [number, number, Dir]> = [
+  [-1, 0, 'right'],
+  [1, 0, 'left'],
+  [0, 1, 'up'],
+  [0, -1, 'down'],
+];
 const feet = (t: Tile): { x: number; y: number } => ({ x: t.x * TILE + 8, y: t.y * TILE + 14 });
 
 export class Character {
@@ -69,6 +85,8 @@ export class Character {
   dir: Dir = 'up';
   seated = false;
   gone = false;
+  /** False for standing spots (aisles), where a hire works on their feet. */
+  homeSeated = true;
   intent: Intent | null = null;
   lastEventAt: number;
 
@@ -81,14 +99,21 @@ export class Character {
   private phaseAt: number;
   private hadCoffee = false;
   private reaction: Reaction | null = null;
+  private worked = false;
+  private readonly bornAt: number;
 
   constructor(
     readonly sid: string,
     public project: string,
-    readonly desk: number,
+    readonly home: Slot,
+    readonly desk: number | null,
     now: number,
     asleep: boolean,
+    readonly parent: string | null = null,
+    readonly role = '',
+    public badge: string | null = null,
   ) {
+    this.bornAt = now;
     this.palette = paletteFor(sid);
     this.lastEventAt = now;
     this.idleSince = asleep ? now - SLEEP_AFTER_MS : now;
@@ -103,7 +128,11 @@ export class Character {
   }
 
   seat(): Slot {
-    return DESKS[this.desk]!.seat;
+    return this.home;
+  }
+
+  currentTile(): Tile {
+    return this.tile;
   }
 
   push(ev: AgentEvent, now: number): void {
@@ -127,27 +156,42 @@ export class Character {
     return !this.intent && this.idlePhase === 'coffee' && this.arrived();
   }
 
-  update(dt: number, now: number, res: Reservations, live: boolean): void {
+  update(dt: number, now: number, sim: SimContext): void {
     this.takeFlashes(now);
     const intent = this.director.update(now);
-    if (intent !== this.intent) this.retarget(intent, now, res);
+    if (intent !== this.intent) this.retarget(intent, now, sim);
     this.walk(dt);
     if (this.path.length === 0) this.settle(now);
-    if (!this.intent) this.idle(now, res, live);
+    if (!this.intent) this.idle(now, sim);
   }
 
-  private retarget(intent: Intent | null, now: number, res: Reservations): void {
+  private retarget(intent: Intent | null, now: number, sim: SimContext): void {
     this.intent = intent;
-    res.release(this.sid);
+    sim.res.release(this.sid);
     if (!intent) {
       this.idleSince = now;
       this.idlePhase = 'return';
       this.hadCoffee = false;
       return;
     }
+    this.worked = true;
     if (intent.station === 'here') return;
-    if (intent.station === 'desk') return this.goTo(this.seat(), true, now);
-    this.goTo(res.claim(intent.station, this.sid), false, now);
+    if (intent.station === 'desk') return this.goTo(this.seat(), this.homeSeated, now);
+    if (intent.station === 'peer') return this.goNear(sim.locate(intent.target), now);
+    if (intent.act === 'report' && this.parent) return this.goNear(sim.locate(this.parent), now);
+    this.goTo(sim.res.claim(intent.station, this.sid), false, now);
+  }
+
+  /** Walk up to another coworker and face them; stay put if they are not in the office. */
+  private goNear(other: Character | undefined, now: number): void {
+    if (!other || other === this) return;
+    const t = other.currentTile();
+    const spots = NEIGHBOURS.map(([dx, dy, face]) => ({ x: t.x + dx, y: t.y + dy, face })).filter(
+      (s) => !GRID.blocked(s.x, s.y),
+    );
+    const dist = (s: Tile): number => Math.abs(s.x - this.tile.x) + Math.abs(s.y - this.tile.y);
+    const best = spots.sort((a, b) => dist(a) - dist(b))[0];
+    if (best) this.goTo(best, false, now);
   }
 
   private goTo(slot: Slot, seatedOnArrival: boolean, now: number): void {
@@ -203,13 +247,18 @@ export class Character {
     if (this.intent && this.intent.arrivedAt === null) this.director.arrive(now);
   }
 
-  private idle(now: number, res: Reservations, live: boolean): void {
+  private idle(now: number, sim: SimContext): void {
     if (!this.arrived()) return;
+    const res = sim.res;
     if (this.idlePhase === 'leave') {
       this.gone = true;
       return;
     }
-    if (live && now - this.lastEventAt > LEAVE_AFTER_MS) {
+    if (this.parent && this.subagentFinished(now)) {
+      this.idlePhase = 'leave';
+      return this.goTo({ ...DOOR, face: 'down' }, false, now);
+    }
+    if (sim.live && now - this.lastEventAt > LEAVE_AFTER_MS) {
       this.idlePhase = 'leave';
       return this.goTo({ ...DOOR, face: 'down' }, false, now);
     }
@@ -217,7 +266,7 @@ export class Character {
       case 'return':
         this.idlePhase = 'sit';
         this.phaseAt = now;
-        return this.goTo(this.seat(), true, now);
+        return this.goTo(this.seat(), this.homeSeated, now);
       case 'sit':
         if (!this.hadCoffee && now - this.phaseAt > COFFEE_AFTER_MS) {
           this.idlePhase = 'coffee';
@@ -236,6 +285,15 @@ export class Character {
       default:
         return;
     }
+  }
+
+  private subagentFinished(now: number): boolean {
+    if (this.worked) return now - this.idleSince > SUBAGENT_LINGER_MS;
+    return now - this.bornAt > SUBAGENT_GIVE_UP_MS;
+  }
+
+  isSubagent(): boolean {
+    return this.parent !== null;
   }
 
   private takeFlashes(now: number): void {
@@ -285,7 +343,8 @@ export class Character {
       browse: 'reach',
       skill: 'hold',
       plan: 'write',
-      delegate: 'write',
+      delegate: 'hold',
+      message: 'down',
       mail: 'phone',
       ask: 'raise',
       think: this.seated ? 'down' : 'chin',
@@ -308,11 +367,13 @@ export class Character {
       case 'speak':
         return { kind: 'speak', text: i.text };
       case 'note':
-        return { kind: 'note', text: i.text };
+        return { kind: 'note', text: i.text, title: this.parent ? 'BRIEF FROM LEAD' : 'NOTE FROM YOU' };
+      case 'message':
+        return { kind: 'speak', text: i.text };
       case 'think':
         return { kind: 'think', text: '' };
       case 'report':
-        return { kind: 'speak', text: 'Done, boss.' };
+        return { kind: 'speak', text: this.parent ? 'Report is ready.' : 'Done, boss.' };
       case 'archive':
         return { kind: 'tag', text: 'Packing old context…' };
       case 'type':

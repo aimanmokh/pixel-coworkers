@@ -212,13 +212,29 @@ export function personParts(p: Pose, c: Palette): Part[] {
   return p.dir === 'left' ? mirror(ordered) : ordered;
 }
 
-export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, p: Pose, c: Palette): void {
+function lanyard(p: Pose, color: string): Part[] {
+  if (p.dir === 'up') return [];
+  const side = p.dir === 'left' || p.dir === 'right';
+  return side
+    ? [[0, -13, 1, 4, color, false], [0, -10, 2, 2, color, false]]
+    : [[-2, -13, 1, 3, color, false], [1, -13, 1, 3, color, false], [-1, -11, 2, 2, color, false]];
+}
+
+export function drawPerson(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  p: Pose,
+  c: Palette,
+  badge: string | null = null,
+): void {
   const ox = Math.round(x);
   const oy = Math.round(y) + (p.seated ? 3 : 0) - p.lift;
   ctx.fillStyle = 'rgba(20,14,30,0.28)';
   ctx.fillRect(Math.round(x) - 5, Math.round(y) - 1, 10, 2);
   ctx.fillRect(Math.round(x) - 4, Math.round(y), 8, 1);
-  const parts = personParts(p, c);
+  const body = personParts(p, c);
+  const parts = badge ? [...body, ...(p.dir === 'left' ? mirror(lanyard(p, badge)) : lanyard(p, badge))] : body;
   ctx.fillStyle = OUTLINE;
   for (const [px, py, w, h, , outline] of parts) {
     if (outline !== false) ctx.fillRect(ox + px - 1, oy + py - 1, w + 2, h + 2);

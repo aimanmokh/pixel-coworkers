@@ -4,7 +4,9 @@ import type { Grid, Tile } from './path';
 /** The office floor plan, in 16px tiles. Pure data so it can be tested headless. */
 
 export const TILE = 16;
-export const COLS = 30;
+/** The main office is 30 tiles wide; the project room annex extends it to the right. */
+export const MAIN_COLS = 30;
+export const COLS = 44;
 export const ROWS = 17;
 export const WALL_ROWS = 2;
 
@@ -33,6 +35,8 @@ export type FurnitureKind =
   | 'archive'
   | 'mail'
   | 'coffee'
+  | 'table'
+  | 'bench'
   | 'plant';
 
 export interface Furniture {
@@ -64,19 +68,39 @@ export const FURNITURE: readonly Furniture[] = [
   { kind: 'glass', rect: r(22, 2, 1, 4) },
   { kind: 'bossChair', rect: r(25, 3, 1, 1) },
   { kind: 'bossDesk', rect: r(24, 4, 3, 1) },
-  { kind: 'plant', rect: r(28, 10, 1, 1) },
+  { kind: 'plant', rect: r(28, 13, 1, 1) },
+  { kind: 'table', rect: r(24, 10, 3, 2) },
   { kind: 'archive', rect: r(5, 15, 3, 1) },
   { kind: 'mail', rect: r(20, 15, 2, 1) },
   { kind: 'coffee', rect: r(25, 15, 4, 1) },
   ...DESKS.map((d, i) => ({ kind: 'desk' as const, rect: d.rect, desk: i })),
+  ...[4, 8, 12].map((y) => ({ kind: 'bench' as const, rect: r(31, y, 11, 1) })),
 ];
 
-export type SlotStation = Exclude<StationId, 'desk' | 'here'> | 'coffee';
+export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee';
 
 export const SLOTS: Readonly<Record<SlotStation, readonly Slot[]>> = {
-  cabinet: [slot(2, 6, 'left'), slot(2, 7, 'left'), slot(2, 5, 'left'), slot(2, 8, 'left')],
-  terminal: [slot(2, 11, 'left'), slot(2, 12, 'left')],
-  shelf: [slot(3, 3, 'up'), slot(4, 3, 'up'), slot(2, 3, 'up'), slot(5, 3, 'up')],
+  cabinet: [
+    slot(2, 6, 'left'),
+    slot(2, 7, 'left'),
+    slot(2, 5, 'left'),
+    slot(2, 8, 'left'),
+    slot(3, 6, 'left'),
+    slot(3, 7, 'left'),
+    slot(3, 5, 'left'),
+    slot(3, 8, 'left'),
+  ],
+  terminal: [slot(2, 11, 'left'), slot(2, 12, 'left'), slot(3, 11, 'left'), slot(3, 12, 'left')],
+  shelf: [
+    slot(3, 3, 'up'),
+    slot(4, 3, 'up'),
+    slot(2, 3, 'up'),
+    slot(5, 3, 'up'),
+    slot(3, 4, 'up'),
+    slot(4, 4, 'up'),
+    slot(2, 4, 'up'),
+    slot(5, 4, 'up'),
+  ],
   board: [slot(11, 2, 'up'), slot(9, 2, 'up'), slot(13, 2, 'up')],
   boss: [slot(25, 5, 'up'), slot(24, 5, 'up'), slot(26, 5, 'up')],
   mail: [slot(20, 14, 'down'), slot(21, 14, 'down')],
@@ -84,9 +108,36 @@ export const SLOTS: Readonly<Record<SlotStation, readonly Slot[]>> = {
   coffee: [slot(27, 14, 'down'), slot(26, 14, 'down')],
 };
 
+/** Where hired subagents sit: round the meeting table first, then standing in the aisles. */
+export const MEETING_SEATS: readonly Slot[] = [
+  slot(24, 9, 'down'),
+  slot(25, 9, 'down'),
+  slot(26, 9, 'down'),
+  slot(24, 12, 'up'),
+  slot(25, 12, 'up'),
+  slot(26, 12, 'up'),
+  slot(23, 10, 'right'),
+  slot(23, 11, 'right'),
+  slot(27, 10, 'left'),
+  slot(27, 11, 'left'),
+];
+
+export const AISLE_SPOTS: readonly Slot[] = [
+  ...[8, 10, 12, 14, 16, 18, 20].map((x) => slot(x, 9, 'down')),
+  ...[9, 11, 13, 15, 17, 19].map((x) => slot(x, 4, 'down')),
+  ...[9, 11, 13, 15, 17, 19].map((x) => slot(x, 14, 'up')),
+];
+
+/** Project room: three long benches with chairs on both sides. */
+export const ANNEX: Rect = r(30, 2, 13, 14);
+export const ANNEX_DOOR_ROWS: readonly number[] = [8, 9];
+export const ANNEX_SEATS: readonly Slot[] = [4, 8, 12].flatMap((ty) =>
+  [31, 33, 35, 37, 39, 41].flatMap((x) => [slot(x, ty - 1, 'down'), slot(x, ty + 1, 'up')]),
+);
+
 export const DOOR: Tile = { x: 14, y: 15 };
 export const BOSS_SEAT: Tile = { x: 25, y: 3 };
-export const WHITEBOARD: Rect = r(9, 0, 5, 2);
+export const WHITEBOARD: Rect = r(8, 0, 7, 2);
 export const WINDOWS: readonly Rect[] = [r(16, 0, 3, 2), r(23, 0, 2, 2), r(26, 0, 2, 2)];
 
 const footprint = new Set<number>(
@@ -99,5 +150,10 @@ export const GRID: Grid = {
   w: COLS,
   h: ROWS,
   blocked: (x, y) =>
-    x <= 0 || x >= COLS - 1 || y < WALL_ROWS || y >= ROWS - 1 || footprint.has(y * COLS + x),
+    x <= 0 ||
+    x >= COLS - 1 ||
+    y < WALL_ROWS ||
+    y >= ROWS - 1 ||
+    (x === MAIN_COLS - 1 && !ANNEX_DOOR_ROWS.includes(y)) ||
+    footprint.has(y * COLS + x),
 };

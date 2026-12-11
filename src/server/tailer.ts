@@ -25,6 +25,10 @@ export class FileTailer {
     return new FileTailer(path, size, onLine);
   }
 
+  static atStart(path: string, onLine: (line: string) => void): FileTailer {
+    return new FileTailer(path, 0, onLine);
+  }
+
   async poll(): Promise<void> {
     if (this.busy) return;
     this.busy = true;

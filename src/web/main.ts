@@ -1,9 +1,10 @@
-import { COLS, DESKS, ROWS, TILE } from '../core/office';
-import type { AgentEvent, DiffLine, ServerMessage } from '../core/types';
-import { Character, Reservations, type Effect } from './character';
+import { AISLE_SPOTS, ANNEX, ANNEX_SEATS, COLS, DESKS, MAIN_COLS, MEETING_SEATS, ROWS, TILE, type Slot } from '../core/office';
+import { Progress } from '../core/progress';
+import type { AgentEvent, ServerMessage } from '../core/types';
+import { Character, Reservations, type Effect, type SimContext } from './character';
 import { connect, type ConnState } from './net';
-import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
-import { appendLog, renderRoster, statusOf } from './panel';
+import { drawBoard, drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
+import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { drawPerson } from './person';
 import { drawBackground, drawLighting, furnitureDrawables, type Drawable, type Screen, type WorldState } from './world';
 import './style.css';
@@ -11,6 +12,8 @@ import './style.css';
 const WORLD_W = COLS * TILE;
 const WORLD_H = ROWS * TILE;
 const ASLEEP_IF_QUIET_MS = 10 * 60_000;
+const HIRE_SPOTS: readonly Slot[] = [...MEETING_SEATS, ...ANNEX_SEATS, ...AISLE_SPOTS];
+const SEATED_SPOTS = new Set([...MEETING_SEATS, ...ANNEX_SEATS]);
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -27,6 +30,7 @@ const wctx = world.getContext('2d')!;
 const ui = {
   log: $('log'),
   roster: $('roster'),
+  progress: $('progress'),
   dot: $('dot'),
   mode: $('mode'),
   empty: $('empty'),
@@ -35,12 +39,19 @@ const ui = {
 
 const chars = new Map<string, Character>();
 const overflow = new Set<string>();
-const reservations = new Reservations();
+const progress = new Progress();
 const effects: Effect[] = [];
+const sim: SimContext = {
+  res: new Reservations(),
+  get live() {
+    return mode === 'live';
+  },
+  locate: (idOrName) => chars.get(idOrName) ?? [...chars.values()].find((c) => c.project === idOrName),
+};
 let mode: 'live' | 'replay' = 'live';
-let boardLines: readonly DiffLine[] = [];
 let archived = 0;
 let hovered: Character | null = null;
+let viewCols = MAIN_COLS;
 let safe = localStorage.getItem('bullpen.safe') === '1';
 ui.safe.checked = safe;
 ui.safe.addEventListener('change', () => {
@@ -54,7 +65,12 @@ function freeDesk(): number | null {
   return i >= 0 ? i : null;
 }
 
-function ensureChar(sid: string, project: string, lastActive: number, now: number): Character | undefined {
+function freeHireSpot(): Slot | null {
+  const taken = new Set([...chars.values()].map((c) => c.home));
+  return HIRE_SPOTS.find((s) => !taken.has(s)) ?? null;
+}
+
+function ensureLead(sid: string, project: string, lastActive: number, now: number): Character | undefined {
   const existing = chars.get(sid);
   if (existing) {
     if (project !== 'session') existing.project = project;
@@ -67,24 +83,39 @@ function ensureChar(sid: string, project: string, lastActive: number, now: numbe
   }
   overflow.delete(sid);
   const asleep = mode === 'live' && Date.now() - lastActive > ASLEEP_IF_QUIET_MS;
-  const ch = new Character(sid, project, desk, now, asleep);
+  const ch = new Character(sid, project, DESKS[desk]!.seat, desk, now, asleep);
   chars.set(sid, ch);
   return ch;
 }
 
+function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Character | undefined {
+  const existing = chars.get(ev.sid);
+  if (existing) return existing;
+  const spot = freeHireSpot();
+  if (!spot) {
+    overflow.add(ev.sid);
+    return undefined;
+  }
+  const lead = chars.get(ev.parent);
+  const ch = new Character(ev.sid, ev.label, spot, null, now, false, ev.parent, ev.role, lead?.palette.shirt ?? '#f4efe1');
+  ch.homeSeated = SEATED_SPOTS.has(spot);
+  chars.set(ev.sid, ch);
+  return ch;
+}
+
 function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
-  if (ev.t === 'session') {
+  progress.apply(ev, now);
+  if (ev.t === 'session' || ev.t === 'subagent_start') {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
-    const ch = ensureChar(ev.sid, ev.project, ev.lastActive, now);
+    const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now) : hire(ev, now);
     if (isNew && log && ch) appendLog(ui.log, ev, ch, safe);
     return;
   }
-  const ch = ensureChar(ev.sid, 'session', Date.now(), now);
+  const ch = chars.get(ev.sid);
   if (!ch) return;
   ch.push(ev, now);
   if (ev.t === 'compact') archived += 1;
-  if (ev.t === 'tool_start' && ev.kind === 'plan' && ev.lines.length > 0) boardLines = ev.lines;
-  if (log) appendLog(ui.log, ev, ch, safe);
+  if (log && ev.t !== 'thinking') appendLog(ui.log, ev, ch, safe);
 }
 
 function onMessage(m: ServerMessage): void {
@@ -108,17 +139,23 @@ function onState(s: ConnState): void {
   ui.mode.textContent = labels[s];
 }
 
+function annexInUse(): boolean {
+  return [...chars.values()].some((c) => c.home.x >= ANNEX.x || c.x >= ANNEX.x * TILE);
+}
+
 function worldState(now: number): WorldState {
   const screens = new Map<number, Screen>();
   const notes = new Set<number>();
   const all = [...chars.values()];
   const busyAt = (act: string): boolean => all.some((c) => c.act() === act && c.intent?.arrivedAt !== null);
   for (const c of all) {
+    if (c.desk === null) continue;
     const act = c.act();
     if (act === 'note') notes.add(c.desk);
     const coding = act === 'type' && c.intent?.arrivedAt !== null;
     screens.set(c.desk, coding ? { mode: 'code', lines: c.intent?.lines ?? [] } : { mode: c.isAsleep() ? 'off' : 'idle', lines: [] });
   }
+  const boardSid = progress.latestTodoSession();
   const d = new Date();
   return {
     t: now,
@@ -129,54 +166,95 @@ function worldState(now: number): WorldState {
     cabinetBusy: busyAt('read'),
     mailBusy: busyAt('mail'),
     coffeeBusy: all.some((c) => c.isAtCoffee()),
-    boardLines,
+    boardTodos: boardSid ? progress.todoList(boardSid) : [],
     archived,
+    annexInUse: annexInUse(),
   };
 }
 
+/** The camera frames the main office, and eases out to include the project room when it is in use. */
 function view(): View {
   const dpr = window.devicePixelRatio || 1;
-  const fit = Math.min(stage.width / WORLD_W, stage.height / WORLD_H);
+  const fit = Math.min(stage.width / (viewCols * TILE), stage.height / WORLD_H);
   const scale = Math.max(1, Math.floor(fit * 2) / 2);
   return {
     dpr,
     scale,
     width: stage.width,
     height: stage.height,
-    ox: Math.floor((stage.width - WORLD_W * scale) / 2),
+    ox: Math.floor((stage.width - viewCols * TILE * scale) / 2),
     oy: Math.floor((stage.height - WORLD_H * scale) / 2),
   };
 }
 
-function render(now: number): void {
-  const ws = worldState(now);
+function render(now: number, ws: WorldState): void {
   drawBackground(wctx, ws);
   const people: Drawable[] = [...chars.values()].map((c) => ({
     sortY: c.y,
-    draw: (g) => drawPerson(g, c.x, c.y, c.pose(now), c.palette),
+    draw: (g) => drawPerson(g, c.x, c.y, c.pose(now), c.palette, c.badge),
   }));
   [...furnitureDrawables(ws), ...people].sort((a, b) => a.sortY - b.sortY).forEach((d) => d.draw(wctx));
   drawLighting(wctx, ws);
 
   const v = view();
+  const srcW = Math.min(WORLD_W, Math.ceil(viewCols * TILE));
   ctx.fillStyle = '#14111b';
   ctx.fillRect(0, 0, stage.width, stage.height);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(world, v.ox, v.oy, WORLD_W * v.scale, WORLD_H * v.scale);
+  ctx.drawImage(world, 0, 0, srcW, WORLD_H, v.ox, v.oy, srcW * v.scale, WORLD_H * v.scale);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(v.ox, v.oy, srcW * v.scale, WORLD_H * v.scale);
+  ctx.clip();
+  drawOverlay(now, v, ws);
+  ctx.restore();
+}
 
+function drawOverlay(now: number, v: View, ws: WorldState): void {
+  const boardSid = progress.latestTodoSession();
+  if (boardSid) drawBoard(ctx, v, ws.boardTodos, chars.get(boardSid)?.project ?? 'plan');
   const list = [...chars.values()];
   list.forEach((c) => {
     const card = c.card();
     if (card) drawCard(ctx, v, c, card, now, safe);
   });
-  list.forEach((c) => drawLabel(ctx, v, c, c === hovered));
+  list.forEach((c) => {
+    if (!c.isSubagent() || c === hovered) drawLabel(ctx, v, c, c === hovered);
+  });
   list.forEach((c) => {
     const b = c.bubble(now);
-    if (b) drawBubble(ctx, v, c, b, now, safe);
+    const crowdNoise = b?.kind === 'tag' && c.isSubagent() && c !== hovered;
+    if (b && !crowdNoise) drawBubble(ctx, v, c, b, now, safe);
   });
   for (let i = effects.length - 1; i >= 0; i--) {
     if (!drawEffect(ctx, v, effects[i]!, now)) effects.splice(i, 1);
   }
+}
+
+function step(dt: number, now: number): void {
+  for (const c of chars.values()) {
+    c.update(dt, now, sim);
+    effects.push(...c.effects.splice(0));
+    if (c.gone) {
+      chars.delete(c.sid);
+      sim.res.release(c.sid);
+    }
+  }
+  const targetCols = annexInUse() ? COLS : MAIN_COLS;
+  viewCols += (targetCols - viewCols) * Math.min(1, dt * 2.5);
+  if (Math.abs(targetCols - viewCols) < 0.05) viewCols = targetCols;
+}
+
+function refreshPanel(now: number): void {
+  const list = [...chars.values()];
+  const leads = list.filter((c) => !c.isSubagent());
+  const ordered = leads.flatMap((l) => [l, ...list.filter((c) => c.parent === l.sid)]);
+  const orphans = list.filter((c) => c.isSubagent() && !chars.has(c.parent!));
+  renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now);
+  renderProgress(ui.progress, leads, progress, safe);
+  ui.empty.hidden = list.length > 0;
+  const waiting = list.filter((c) => statusOf(c, now).waiting).length;
+  document.title = waiting > 0 ? `(${waiting}) needs you · Bullpen` : 'Bullpen';
 }
 
 let last = performance.now();
@@ -184,22 +262,11 @@ let lastPanel = 0;
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  for (const c of chars.values()) {
-    c.update(dt, now, reservations, mode === 'live');
-    effects.push(...c.effects.splice(0));
-    if (c.gone) {
-      chars.delete(c.sid);
-      reservations.release(c.sid);
-    }
-  }
-  render(now);
+  step(dt, now);
+  render(now, worldState(now));
   if (now - lastPanel > 400) {
     lastPanel = now;
-    const list = [...chars.values()];
-    renderRoster(ui.roster, list, overflow.size, now);
-    ui.empty.hidden = list.length > 0;
-    const waiting = list.filter((c) => statusOf(c, now).waiting).length;
-    document.title = waiting > 0 ? `(${waiting}) needs you · Bullpen` : 'Bullpen';
+    refreshPanel(now);
   }
   requestAnimationFrame(frame);
 }
@@ -220,10 +287,12 @@ stage.addEventListener('mousemove', (e) => {
   const wy = ((e.clientY - r.top) * v.dpr - v.oy) / v.scale;
   hovered = [...chars.values()].find((c) => Math.abs(c.x - wx) < 7 && wy > c.y - 26 && wy < c.y + 4) ?? null;
   stage.style.cursor = hovered ? 'pointer' : 'default';
-  stage.title = hovered ? `${hovered.project}: ${statusOf(hovered, performance.now()).text}` : '';
+  const role = hovered?.role ? ` (${hovered.role})` : '';
+  stage.title = hovered ? `${hovered.project}${role}: ${statusOf(hovered, performance.now()).text}` : '';
 });
 
 window.addEventListener('resize', resize);
 resize();
 connect(onMessage, onState);
 requestAnimationFrame(frame);
+

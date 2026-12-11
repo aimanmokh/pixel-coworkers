@@ -1,4 +1,6 @@
 import { DESKS, TILE } from '../core/office';
+import type { TodoItem } from '../core/types';
+import { BOARD } from './world';
 import type { Bubble, Card, Character, Effect } from './character';
 
 /** Crisp, screen-resolution layer over the pixel world: words, cards and sparks. */
@@ -75,7 +77,8 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Character
   const lh = Math.round(size * 1.35 * d);
   const pad = Math.round(6 * d);
   const header = b.kind === 'note' ? lh : 0;
-  const w = Math.max(...lines.map((l) => ctx.measureText(l).width), b.kind === 'note' ? ctx.measureText('NOTE FROM YOU').width : 0) + pad * 2;
+  const title = b.title ?? 'NOTE FROM YOU';
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width), b.kind === 'note' ? ctx.measureText(title).width : 0) + pad * 2;
   const h = lines.length * lh + pad * 2 + header;
   const pulse = b.kind === 'ask' ? Math.round(Math.sin(now / 160) * 2 * d) : 0;
   const x = Math.round(Math.min(Math.max(hx - w / 2, 4 * d), v.width - w - 4 * d));
@@ -94,7 +97,7 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Character
   if (header) {
     ctx.font = font(v, 9, 700);
     ctx.fillStyle = '#8a6d1f';
-    ctx.fillText('NOTE FROM YOU', x + pad, y + pad);
+    ctx.fillText(title, x + pad, y + pad);
     ctx.font = font(v, size);
   }
   ctx.fillStyle = b.kind === 'tag' ? C.tagText : INK;
@@ -132,6 +135,7 @@ function drawZzz(ctx: CanvasRenderingContext2D, v: View, hx: number, hy: number,
 
 function cardAnchor(v: View, ch: Character, card: Card): [number, number] {
   if (card.kind === 'term') return toScreen(v, 2 * TILE + 6, 10 * TILE);
+  if (ch.desk === null) return headAnchor(v, ch);
   const desk = DESKS[ch.desk]!;
   return toScreen(v, desk.seat.x * TILE + 8, desk.rect.y * TILE - 12);
 }
@@ -227,4 +231,42 @@ export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, no
   ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
   return true;
+}
+
+const TODO_ICON: Readonly<Record<TodoItem['status'], readonly [string, string]>> = {
+  completed: ['✓', '#3f9d5d'],
+  in_progress: ['▶', '#c47f22'],
+  pending: ['○', '#8a8496'],
+};
+
+const ORDER: Readonly<Record<TodoItem['status'], number>> = { in_progress: 0, pending: 1, completed: 2 };
+
+/** The real todo list, written legibly on the whiteboard. */
+export function drawBoard(ctx: CanvasRenderingContext2D, v: View, todos: readonly TodoItem[], owner: string): void {
+  if (todos.length === 0) return;
+  const d = v.dpr;
+  const [x, y] = toScreen(v, BOARD.x, BOARD.y);
+  const w = BOARD.w * v.scale;
+  const h = (BOARD.h - 5) * v.scale;
+  const pad = Math.round(4 * d);
+  const size = Math.max(8, Math.min(11, v.scale * 3.2));
+  const lh = Math.round(size * 1.25 * d);
+  const done = todos.filter((t) => t.status === 'completed').length;
+
+  ctx.textBaseline = 'top';
+  ctx.font = font(v, size - 1, 700);
+  ctx.fillStyle = '#3a3346';
+  ctx.fillText(`${owner.toUpperCase()}  ${done}/${todos.length}`, x + pad, y + pad);
+  ctx.font = font(v, size);
+  const rows = Math.max(0, Math.floor((h - pad - lh) / lh));
+  const shown = [...todos].sort((a, b) => ORDER[a.status] - ORDER[b.status]).slice(0, rows);
+  const maxChars = Math.max(4, Math.floor((w - pad * 3) / ctx.measureText('m').width) - 2);
+  shown.forEach((t, i) => {
+    const [icon, color] = TODO_ICON[t.status];
+    const ty = y + pad + lh * (i + 1);
+    ctx.fillStyle = color;
+    ctx.fillText(icon, x + pad, ty);
+    ctx.fillStyle = t.status === 'completed' ? '#8a8496' : '#2b2533';
+    ctx.fillText(t.text.length > maxChars ? `${t.text.slice(0, maxChars - 1)}…` : t.text, x + pad + lh, ty);
+  });
 }
