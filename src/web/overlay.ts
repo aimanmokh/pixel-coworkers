@@ -8,6 +8,8 @@ import type { Bubble, Card, Character, Effect } from './character';
 /** Crisp, screen-resolution layer over the pixel world: words, cards and sparks. */
 
 export interface View {
+  /** Maps top-down world pixels to the drawn canvas (isometric view); identity when absent. */
+  readonly project?: (x: number, y: number) => readonly [number, number];
   readonly scale: number;
   readonly ox: number;
   readonly oy: number;
@@ -31,7 +33,11 @@ const C = {
   cardBg: 'rgba(18,16,28,0.94)',
 };
 
-const toScreen = (v: View, x: number, y: number): [number, number] => [v.ox + x * v.scale, v.oy + y * v.scale];
+/** Screen position of a ground point (x, y), raised `lift` world pixels straight up. */
+const toScreen = (v: View, x: number, y: number, lift = 0): [number, number] => {
+  const [px, py] = v.project ? v.project(x, y) : [x, y];
+  return [v.ox + px * v.scale, v.oy + (py - lift) * v.scale];
+};
 const font = (v: View, size: number, weight = 400): string => `${weight} ${Math.round(size * v.dpr)}px ${MONO}`;
 
 function wrap(text: string, max: number, lines: number): string[] {
@@ -64,7 +70,7 @@ function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 export type Anchor = Pick<Character, 'x' | 'y' | 'seated'>;
 
 function headAnchor(v: View, ch: Anchor): [number, number] {
-  return toScreen(v, ch.x, ch.y - (ch.seated ? 21 : 25));
+  return toScreen(v, ch.x, ch.y, ch.seated ? 21 : 25);
 }
 
 interface BubbleShape {
@@ -234,7 +240,7 @@ function cardAnchor(v: View, ch: Character, card: Card): [number, number] {
   if (card.kind === 'term') return toScreen(v, 2 * TILE + 6, 10 * TILE);
   if (ch.desk === null) return headAnchor(v, ch);
   const desk = DESKS[ch.desk]!;
-  return toScreen(v, desk.seat.x * TILE + 8, desk.rect.y * TILE - 12);
+  return toScreen(v, desk.seat.x * TILE + 8, desk.rect.y * TILE, 12);
 }
 
 export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, card: Card, now: number, safe: boolean): void {
@@ -274,7 +280,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
 const greek = (s: string): string => s.replace(/[^\s+\-$]/g, '▪');
 
 export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character, highlight: boolean): void {
-  const [x, y] = toScreen(v, ch.x, ch.y + 2);
+  const [x, y] = toScreen(v, ch.x, ch.y, -2);
   const d = v.dpr;
   ctx.font = font(v, 9.5, 700);
   ctx.textBaseline = 'top';
@@ -298,7 +304,7 @@ export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, no
   const age = now - e.born;
   if (age > EFFECT_MS) return false;
   const t = age / EFFECT_MS;
-  const [x, y] = toScreen(v, e.x, e.y);
+  const [x, y] = toScreen(v, e.x, e.y + 26, 26);
   const d = v.dpr;
   ctx.globalAlpha = 1 - t;
   ctx.textBaseline = 'middle';

@@ -28,6 +28,7 @@ import { drawBoard, drawBubble, drawCard, drawEffect, drawLabel, type View } fro
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { drawPerson } from './person';
 import { drawBody } from './body';
+import { drawIsoWorld, isoCropHeight, isoCropWidth, ISO_H, ISO_W, projectWorld } from './iso';
 import { drawBackground, drawLighting, furnitureDrawables, type Drawable, type Screen, type WorldState } from './world';
 import './style.css';
 
@@ -49,6 +50,10 @@ const world = document.createElement('canvas');
 world.width = WORLD_W;
 world.height = WORLD_H;
 const wctx = world.getContext('2d')!;
+const isoCanvas = document.createElement('canvas');
+isoCanvas.width = ISO_W;
+isoCanvas.height = ISO_H;
+const ictx = isoCanvas.getContext('2d')!;
 const ui = {
   log: $('log'),
   roster: $('roster'),
@@ -57,7 +62,14 @@ const ui = {
   mode: $('mode'),
   empty: $('empty'),
   safe: $<HTMLInputElement>('safe'),
+  iso: $<HTMLInputElement>('iso'),
 };
+let isoView = localStorage.getItem('bullpen.iso') === '1';
+ui.iso.checked = isoView;
+ui.iso.addEventListener('change', () => {
+  isoView = ui.iso.checked;
+  localStorage.setItem('bullpen.iso', isoView ? '1' : '0');
+});
 
 const chars = new Map<string, Character>();
 /** Sessions waiting for a desk or seat, with the intro needed to seat them later. */
@@ -323,6 +335,21 @@ function worldState(now: number): WorldState {
 /** The camera frames the main office, and eases out to include the project room when it is in use. */
 function view(): View {
   const dpr = window.devicePixelRatio || 1;
+  if (isoView) {
+    const cw = isoCropWidth(viewCols);
+    const ch = isoCropHeight(viewCols);
+    const fit = Math.min(stage.width / cw, stage.height / ch);
+    const scale = fit >= 1 ? Math.floor(fit * 2) / 2 : Math.max(0.25, Math.floor(fit * 8) / 8);
+    return {
+      dpr,
+      scale,
+      width: stage.width,
+      height: stage.height,
+      ox: Math.floor((stage.width - cw * scale) / 2),
+      oy: Math.floor((stage.height - ch * scale) / 2),
+      project: projectWorld,
+    };
+  }
   const fit = Math.min(stage.width / (viewCols * TILE), stage.height / WORLD_H);
   const scale = fit >= 1 ? Math.floor(fit * 2) / 2 : Math.max(0.25, Math.floor(fit * 8) / 8);
   return {
@@ -335,7 +362,25 @@ function view(): View {
   };
 }
 
+function renderIso(now: number, ws: WorldState): void {
+  const people = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({ c, pose: c.pose(now) }));
+  drawIsoWorld(ictx, ws, {
+    people,
+    now,
+    drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
+  });
+  const v = view();
+  const cw = isoCropWidth(viewCols);
+  const chh = isoCropHeight(viewCols);
+  ctx.fillStyle = '#14111b';
+  ctx.fillRect(0, 0, stage.width, stage.height);
+  ctx.imageSmoothingEnabled = v.scale < 1;
+  ctx.drawImage(isoCanvas, 0, 0, cw, chh, v.ox, v.oy, cw * v.scale, chh * v.scale);
+  drawOverlay(now, v, ws);
+}
+
 function render(now: number, ws: WorldState): void {
+  if (isoView) return renderIso(now, ws);
   drawBackground(wctx, ws);
   const people: Drawable[] = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({
     sortY: c.y,
@@ -375,7 +420,7 @@ const BUBBLE_PRIORITY: Readonly<Record<string, number>> = {
 
 function drawOverlay(now: number, v: View, ws: WorldState): void {
   const boardSid = progress.latestTodoSession();
-  if (boardSid) drawBoard(ctx, v, ws.boardTodos, chars.get(boardSid)?.displayName() ?? 'plan');
+  if (boardSid && !v.project) drawBoard(ctx, v, ws.boardTodos, chars.get(boardSid)?.displayName() ?? 'plan');
   const list = [...chars.values()].filter((c) => !c.isHidden(now));
   list.forEach((c) => {
     const card = c.card();
@@ -477,7 +522,11 @@ stage.addEventListener('mousemove', (e) => {
   const r = stage.getBoundingClientRect();
   const wx = ((e.clientX - r.left) * v.dpr - v.ox) / v.scale;
   const wy = ((e.clientY - r.top) * v.dpr - v.oy) / v.scale;
-  hovered = [...chars.values()].find((c) => Math.abs(c.x - wx) < 7 && wy > c.y - 26 && wy < c.y + 4) ?? null;
+  hovered =
+    [...chars.values()].find((c) => {
+      const [fx, fy] = v.project ? v.project(c.x, c.y) : [c.x, c.y];
+      return Math.abs(fx - wx) < 8 && wy > fy - 28 && wy < fy + 4;
+    }) ?? null;
   stage.style.cursor = hovered ? 'pointer' : 'default';
   const role = hovered?.role ? ` (${hovered.role})` : '';
   const where = hovered?.title ? ` · ${hovered.project}` : '';
