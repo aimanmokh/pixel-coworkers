@@ -6,3 +6,4 @@ extension/node_modules/
 extension/dist/
 extension/web/
 extension/*.vsix
+assets-preview/
