@@ -64,7 +64,7 @@ const ui = {
   safe: $<HTMLInputElement>('safe'),
   iso: $<HTMLInputElement>('iso'),
 };
-let isoView = localStorage.getItem('bullpen.iso') === '1';
+let isoView = localStorage.getItem('bullpen.iso') !== '0';
 ui.iso.checked = isoView;
 ui.iso.addEventListener('change', () => {
   isoView = ui.iso.checked;
