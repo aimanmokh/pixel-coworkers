@@ -68,6 +68,16 @@ describe('Director', () => {
     expect(d.isWaiting(10_000)).toBe(true);
   });
 
+  it('trusts an explicit waiting signal until the next real event', () => {
+    const d = new Director();
+    d.push(start('a', 'bash'), 0);
+    step(d, 0);
+    d.push({ t: 'waiting', sid: 's', ts: 0, reason: 'permission' }, 100);
+    expect(d.isWaiting(200)).toBe(true);
+    d.push(end('a'), 300);
+    expect(d.isWaiting(400)).toBe(false);
+  });
+
   it('never flags long-running bash as a permission wait', () => {
     const d = new Director();
     d.push(start('a', 'bash'), 0);
@@ -121,6 +131,13 @@ describe('Director', () => {
     const d = new Director();
     d.push({ ...start('m', 'agent', 'use MYR'), tool: 'SendMessage', target: 'ag7' }, 0);
     expect(step(d, 0)).toMatchObject({ act: 'message', station: 'peer', target: 'ag7', text: 'use MYR' });
+  });
+
+  it('caps the backlog so a hidden tab cannot pile up work forever', () => {
+    const d = new Director();
+    const kinds: ToolKind[] = ['read', 'edit'];
+    for (let i = 0; i < 200; i++) d.push(start(`x${i}`, kinds[i % 2]!), 0);
+    expect(d.backlog()).toBeLessThanOrEqual(40);
   });
 
   it('keeps thinking going until something else happens', () => {

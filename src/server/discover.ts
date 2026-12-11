@@ -1,5 +1,6 @@
 import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { redact } from '../core/redact';
 
 export interface SessionFile {
   readonly path: string;
@@ -65,7 +66,8 @@ async function readMeta(path: string): Promise<{ role: string; label: string }> 
   try {
     const data: unknown = JSON.parse(await readFile(path, 'utf8'));
     const rec = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
-    const text = (v: unknown, fallback: string): string => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : fallback);
+    const text = (v: unknown, fallback: string): string =>
+      typeof v === 'string' && v.trim() ? redact(v.trim().slice(0, 80)) : fallback;
     return { role: text(rec.agentType, 'agent'), label: text(rec.description, 'subagent') };
   } catch {
     return { role: 'agent', label: 'subagent' };
@@ -97,5 +99,6 @@ export function projectFromText(text: string): string | null {
   const raw = matches.at(-1)?.[1];
   if (!raw) return null;
   const cwd = raw.replace(/\\\\/g, '\\');
-  return cwd.split(/[\\/]/).filter(Boolean).pop() ?? null;
+  const name = cwd.split(/[\\/]/).filter(Boolean).pop();
+  return name ? redact(name).slice(0, 60) : null;
 }

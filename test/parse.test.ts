@@ -131,6 +131,33 @@ describe('parseLine', () => {
     });
   });
 
+  it('hides the output of a tool that read a secret file', () => {
+    const secretIds = new Set<string>();
+    parseLine(assistant({ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/app/.env' } }), { secretIds });
+    parseLine(assistant({ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'cat ~/.ssh/id_rsa' } }), { secretIds });
+    const result = (id: string): string =>
+      line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'FOO_KEY=abc123xyz' }] } });
+    expect(parseLine(result('r1'), { secretIds })[0]).toMatchObject({ output: ['[hidden: secret file]'] });
+    expect(parseLine(result('b1'), { secretIds })[0]).toMatchObject({ output: ['[hidden: secret file]'] });
+  });
+
+  it('masks env-style assignments and multi-line private keys in output', () => {
+    const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\nQyNTUxOQAAACD\n-----END OPENSSH PRIVATE KEY-----';
+    const evs = parseLine(
+      line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', content: `STRIPE_KEY=abc123xyz\n${pem}` }] } }),
+    );
+    const out = evs[0]?.t === 'tool_end' ? evs[0].output.join('\n') : '';
+    expect(out).not.toContain('abc123xyz');
+    expect(out).not.toContain('b3BlbnNzaC1rZXktdjEAAAAA');
+  });
+
+  it('survives absurdly long lines quickly', () => {
+    const huge = 'a.'.repeat(400_000);
+    const t0 = Date.now();
+    parseLine(assistant({ type: 'tool_use', id: 'z', name: 'Bash', input: { command: huge } }));
+    expect(Date.now() - t0).toBeLessThan(500);
+  });
+
   it('skips notifications that are not typed by a human', () => {
     const notif = line({ type: 'user', origin: { kind: 'task-notification' }, message: { content: 'done' } });
     expect(parseLine(notif)).toEqual([]);

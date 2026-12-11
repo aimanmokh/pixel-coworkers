@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
-import type { ServerMessage } from '../core/types';
+import type { AgentEvent, ServerMessage } from '../core/types';
+import { HOOK_PATH, hookEventFromBody } from './hooks';
 import type { EventSource } from './sources';
 
 const TYPES: Readonly<Record<string, string>> = {
@@ -17,10 +18,9 @@ const TYPES: Readonly<Record<string, string>> = {
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy':
-    "default-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+    "default-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self' vscode-webview:",
 };
 
 export interface RunningServer {
@@ -32,14 +32,27 @@ export interface ServerOptions {
   readonly port: number;
   readonly webRoot: string;
   readonly source: EventSource;
+  /** Shared secret expected on hook POSTs; null disables the hook endpoint. */
+  readonly hookSecret: string | null;
 }
+
+const MAX_HOOK_BODY = 64 * 1024;
 
 /** Local-only server: static UI plus a token-protected WebSocket event stream. */
 export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const token = randomBytes(12).toString('hex');
   const root = resolve(opts.webRoot);
-  const http = createServer((req, res) => void serveStatic(root, req, res));
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const broadcast = (event: AgentEvent): void => {
+    const msg: ServerMessage = { type: 'event', event };
+    wss.clients.forEach((ws) => send(ws, msg));
+  };
+  const http = createServer((req, res) => {
+    const handled =
+      req.url?.startsWith(HOOK_PATH) === true ? receiveHook(req, res, opts.hookSecret, broadcast) : serveStatic(root, req, res);
+    handled.catch(() => reply(res, 500, 'Server error'));
+  });
+  http.on('clientError', (_err, socket) => socket.destroy());
   const allowedOrigins = new Set([
     `http://127.0.0.1:${opts.port}`,
     `http://localhost:${opts.port}`,
@@ -56,14 +69,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      ws.on('error', () => ws.terminate());
       send(ws, { type: 'hello', mode: opts.source.mode, sessions: opts.source.sessions() });
     });
   });
 
-  opts.source.start((event) => {
-    const msg: ServerMessage = { type: 'event', event };
-    wss.clients.forEach((ws) => send(ws, msg));
-  });
+  opts.source.start(broadcast);
 
   return listen(http, opts.port).then(() => ({
     url: `http://127.0.0.1:${opts.port}/?token=${token}`,
@@ -86,8 +97,46 @@ function listen(http: Server, port: number): Promise<void> {
   });
 }
 
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/** Notification hook endpoint: loopback only, secret header, no browser origins, tiny bodies, empty reply. */
+async function receiveHook(
+  req: IncomingMessage,
+  res: ServerResponse,
+  secret: string | null,
+  emit: (ev: AgentEvent) => void,
+): Promise<void> {
+  const fromLoopback = LOOPBACK.has(req.socket.remoteAddress ?? '');
+  const authorized = secret !== null && req.headers['x-bullpen-secret'] === secret;
+  if (req.method !== 'POST' || !fromLoopback || !authorized || req.headers.origin) return reply(res, 403, 'Forbidden');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_HOOK_BODY) return reply(res, 413, 'Too large');
+    chunks.push(chunk as Buffer);
+  }
+  try {
+    const ev = hookEventFromBody(JSON.parse(Buffer.concat(chunks).toString('utf8')), Date.now());
+    if (ev) emit(ev);
+  } catch {
+    return reply(res, 400, 'Bad JSON');
+  }
+  res.writeHead(204);
+  res.end();
+}
+
+function decodePath(url: string | undefined): string | null {
+  try {
+    return decodeURIComponent(new URL(url ?? '/', 'http://x').pathname);
+  } catch {
+    return null;
+  }
+}
+
 async function serveStatic(root: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+  const pathname = decodePath(req.url);
+  if (pathname === null) return reply(res, 400, 'Bad request');
   const rel = pathname === '/' ? 'index.html' : normalize(pathname).replace(/^[\\/]+/, '');
   const file = resolve(join(root, rel));
   if (file !== root && !file.startsWith(root + sep)) return reply(res, 403, 'Forbidden');

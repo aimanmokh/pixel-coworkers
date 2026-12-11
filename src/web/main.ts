@@ -38,7 +38,8 @@ const ui = {
 };
 
 const chars = new Map<string, Character>();
-const overflow = new Set<string>();
+/** Sessions waiting for a desk or seat, with the intro needed to seat them later. */
+const overflow = new Map<string, AgentEvent>();
 const progress = new Progress();
 const effects: Effect[] = [];
 const sim: SimContext = {
@@ -78,7 +79,7 @@ function ensureLead(sid: string, project: string, lastActive: number, now: numbe
   }
   const desk = freeDesk();
   if (desk === null) {
-    overflow.add(sid);
+    overflow.set(sid, { t: 'session', sid, ts: now, project, lastActive });
     return undefined;
   }
   overflow.delete(sid);
@@ -93,9 +94,10 @@ function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Ch
   if (existing) return existing;
   const spot = freeHireSpot();
   if (!spot) {
-    overflow.add(ev.sid);
+    overflow.set(ev.sid, ev);
     return undefined;
   }
+  overflow.delete(ev.sid);
   const lead = chars.get(ev.parent);
   const ch = new Character(ev.sid, ev.label, spot, null, now, false, ev.parent, ev.role, lead?.palette.shirt ?? '#f4efe1');
   ch.homeSeated = SEATED_SPOTS.has(spot);
@@ -235,14 +237,23 @@ function step(dt: number, now: number): void {
   for (const c of chars.values()) {
     c.update(dt, now, sim);
     effects.push(...c.effects.splice(0));
-    if (c.gone) {
-      chars.delete(c.sid);
-      sim.res.release(c.sid);
-    }
+    if (effects.length > 120) effects.splice(0, effects.length - 120);
+    if (c.gone) leave(c, now);
   }
   const targetCols = annexInUse() ? COLS : MAIN_COLS;
   viewCols += (targetCols - viewCols) * Math.min(1, dt * 2.5);
   if (Math.abs(targetCols - viewCols) < 0.05) viewCols = targetCols;
+}
+
+function leave(c: Character, now: number): void {
+  chars.delete(c.sid);
+  sim.res.release(c.sid);
+  if (!c.isSubagent()) progress.forget(c.sid);
+  const waiting = [...overflow.values()].find((ev) => (ev.t === 'session') === !c.isSubagent());
+  if (waiting) {
+    overflow.delete(waiting.sid);
+    handleEvent(waiting, now, false);
+  }
 }
 
 function refreshPanel(now: number): void {

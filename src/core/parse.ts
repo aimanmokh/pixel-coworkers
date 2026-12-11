@@ -1,5 +1,5 @@
 import { toolKind } from './kinds';
-import { isSecretPath, redact } from './redact';
+import { isSecretPath, redact, REDACT_LIMIT } from './redact';
 import type { AgentEvent, DiffLine, TodoItem, TodoStatus } from './types';
 
 /**
@@ -17,13 +17,21 @@ const OUTPUT_TAIL = 4;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-const clean = (s: string, n = MAX_TEXT): string => clip(redact(s).replace(/\s+/g, ' ').trim(), n);
+const clean = (s: string, n = MAX_TEXT): string => clip(redact(s.slice(0, REDACT_LIMIT)).replace(/\s+/g, ' ').trim(), n);
 const basename = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
 export interface ParseOptions {
   /** Accept subagent (sidechain) lines; their events are keyed by agentId. */
   readonly sidechain?: boolean;
+  /**
+   * Per-stream memory of tool calls that touched secret files, so their
+   * results are hidden too. Pass the same Set for every line of one file.
+   */
+  readonly secretIds?: Set<string>;
 }
+
+const SECRET_IN_COMMAND = /(^|[\s/'"])(\.env(\.[\w-]+)?|id_(rsa|dsa|ecdsa|ed25519)|[\w-]+\.(pem|key|p12|pfx)|credentials[\w.-]*|\.npmrc|\.netrc)(?=$|[\s'"])/i;
+const HIDDEN_OUTPUT: readonly string[] = ['[hidden: secret file]'];
 
 export function parseLine(raw: string, opts: ParseOptions = {}): AgentEvent[] {
   let rec: unknown;
@@ -42,14 +50,38 @@ export function parseLine(raw: string, opts: ParseOptions = {}): AgentEvent[] {
 
   switch (rec.type) {
     case 'assistant':
-      return parseAssistant(rec, sid, ts);
+      return remember(parseAssistant(rec, sid, ts), rec, opts.secretIds);
     case 'user':
-      return parseUser(rec, sid, ts);
+      return hideSecrets(parseUser(rec, sid, ts), opts.secretIds);
     case 'system':
       return parseSystem(rec, sid, ts);
     default:
       return [];
   }
+}
+
+function touchesSecret(input: Rec): boolean {
+  const file = str(input.file_path) || str(input.notebook_path) || str(input.path);
+  return (file !== '' && isSecretPath(file)) || SECRET_IN_COMMAND.test(str(input.command).slice(0, 2000));
+}
+
+function remember(events: AgentEvent[], rec: Rec, secretIds: Set<string> | undefined): AgentEvent[] {
+  if (!secretIds) return events;
+  const content = contentOf(rec);
+  const blocks = Array.isArray(content) ? content.filter(isRec) : [];
+  for (const b of blocks) {
+    if (b.type === 'tool_use' && isRec(b.input) && touchesSecret(b.input)) secretIds.add(str(b.id));
+  }
+  return events;
+}
+
+function hideSecrets(events: AgentEvent[], secretIds: Set<string> | undefined): AgentEvent[] {
+  if (!secretIds || secretIds.size === 0) return events;
+  return events.map((ev) => {
+    if (ev.t !== 'tool_end' || !secretIds.has(ev.id)) return ev;
+    secretIds.delete(ev.id);
+    return { ...ev, output: HIDDEN_OUTPUT };
+  });
 }
 
 function contentOf(rec: Rec): unknown {
@@ -123,19 +155,20 @@ function outputTail(content: unknown): string[] {
   const text = Array.isArray(content)
     ? content.filter(isRec).map((c) => str(c.text)).join('\n')
     : str(content);
-  return text
+  const tail = text.length > REDACT_LIMIT ? text.slice(-REDACT_LIMIT) : text;
+  return redact(tail)
     .split(/\r?\n/)
     .map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trimEnd())
     .filter((l) => l.trim() !== '')
     .slice(-OUTPUT_TAIL)
-    .map((l) => clip(redact(l), MAX_LINE));
+    .map((l) => clip(l, MAX_LINE));
 }
 
 function toolStart(b: Rec, sid: string, ts: number): AgentEvent {
   const tool = str(b.name);
   const input = isRec(b.input) ? b.input : {};
   const { label, lines } = describeTool(tool, input);
-  const target = tool === 'SendMessage' ? str(input.to) : '';
+  const target = tool === 'SendMessage' ? clean(str(input.to), 80) : '';
   return {
     t: 'tool_start',
     sid,
@@ -245,8 +278,9 @@ function todoLines(todos: unknown): readonly DiffLine[] {
     .map((t) => ({ sign: t.status === 'completed' ? '+' : ' ', text: clean(str(t.content), MAX_LINE) }));
 }
 
-const toLines = (s: string): string[] => s.split(/\r?\n/);
-const line = (sign: DiffLine['sign'], text: string): DiffLine => ({ sign, text: clip(redact(text), MAX_LINE) });
+/** Redact the whole block first, so multi-line secrets (private keys) are caught before splitting. */
+const toLines = (s: string): string[] => redact(s).split(/\r?\n/);
+const line = (sign: DiffLine['sign'], text: string): DiffLine => ({ sign, text: clip(text, MAX_LINE) });
 
 function addedLines(content: string): readonly DiffLine[] {
   return toLines(content).slice(0, MAX_DIFF_LINES).map((l) => line('+', l));

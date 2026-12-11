@@ -16,15 +16,21 @@ const RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+/g, '[jwt]'],
   [/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{16,}/gi, '$1 [token]'],
   [/(:\/\/)[^/\s:@]+:[^/\s@]+@/g, '$1[cred]@'],
-  [/\b([\w.-]*(?:password|passwd|secret|token|api[_-]?key|credential)[\w.-]*\s*[:=]\s*["']?)[^\s"']{6,}/gi, '$1[redacted]'],
-  [/\b([\w+-])[\w.+-]*@([\w-]+\.[\w.-]*[A-Za-z])/g, '$1***@$2'],
+  [/\b([\w.-]{0,40}(?:password|passwd|secret|token|api[_-]?key|credential)[\w.-]{0,40}\s*[:=]\s*["']?)[^\s"']{6,}/gi, '$1[redacted]'],
+  [/^(\s*(?:export\s+)?[A-Z][A-Z0-9_]{2,40}\s*=\s*["']?)[^\s"']{4,}/gm, '$1[redacted]'],
+  [/^[A-Za-z0-9+/=]{40,}$/gm, '[redacted:blob]'],
+  [/\b([\w+-])[\w.+-]{0,63}@([\w-]{1,63}\.[\w.-]{0,190}[A-Za-z])/g, '$1***@$2'],
   [/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"']+/gi, '~'],
   [/\/(?:home|Users)\/[^/\s"']+/g, '~'],
 ];
 
+/** Longest text ever redacted in one go; anything beyond is cut first so regexes stay fast. */
+export const REDACT_LIMIT = 8_000;
+
 export function redact(text: string): string {
   try {
-    return RULES.reduce((acc, [re, repl]) => acc.replace(re, repl), text);
+    const capped = text.length > REDACT_LIMIT ? text.slice(0, REDACT_LIMIT) : text;
+    return RULES.reduce((acc, [re, repl]) => acc.replace(re, repl), capped);
   } catch {
     return '[redacted: error]';
   }

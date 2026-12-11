@@ -26,6 +26,16 @@ describe('Progress', () => {
     expect(p.team('s')[0]?.state).toBe('failed');
   });
 
+  it('forgets a session that left the office', () => {
+    const p = new Progress();
+    p.apply({ t: 'todos', sid: 's', ts: 0, items: [{ text: 'a', status: 'pending' }] }, 1);
+    p.apply({ t: 'subagent_start', sid: 'a1', ts: 0, parent: 's', label: 'x', role: 'agent' }, 1);
+    p.forget('s');
+    expect(p.todoList('s')).toEqual([]);
+    expect(p.team('s')).toEqual([]);
+    expect(p.latestTodoSession()).toBeNull();
+  });
+
   it('remembers which session changed its plan most recently', () => {
     const p = new Progress();
     p.apply({ t: 'todos', sid: 'x', ts: 0, items: [{ text: 'a', status: 'pending' }] }, 1);

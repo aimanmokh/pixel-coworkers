@@ -77,6 +77,12 @@ export class Progress {
     return best;
   }
 
+  forget(sid: string): void {
+    this.todos.delete(sid);
+    for (const id of this.teams.get(sid)?.keys() ?? []) this.parentOf.delete(id);
+    this.teams.delete(sid);
+  }
+
   /** Drop finished team rosters once nobody is working, so old brainstorms don't pile up. */
   clearFinishedTeam(sid: string): void {
     const team = this.teams.get(sid);

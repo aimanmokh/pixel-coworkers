@@ -90,6 +90,8 @@ const PERMISSION_AFTER: Partial<Record<Act, number>> = {
   mail: 9_000,
 };
 const SUSTAIN_MS = 30_000;
+/** Beyond this many queued actions, the oldest are dropped: we are too far behind to show them. */
+const MAX_QUEUE = 36;
 const TOOL_TIMEOUT_MS = 90_000;
 const TEST_CMD = /\b(test|tests|vitest|jest|pytest|phpunit|mocha|cargo test|go test|spec)\b/i;
 
@@ -144,8 +146,14 @@ export class Director {
   private queue: Intent[] = [];
   private active: Intent | null = null;
   private flashes: Flash[] = [];
+  private confirmedWait = false;
 
   push(ev: AgentEvent, now: number): void {
+    if (ev.t === 'waiting') {
+      this.confirmedWait = true;
+      return;
+    }
+    this.confirmedWait = false;
     if (ev.t === 'tool_end') return this.finishTool(ev.id, ev.ok, ev.output, now);
     if (ev.t === 'interrupt') return this.interrupt(now);
     if (ev.t === 'api_error') return void this.flashes.push({ kind: 'error', at: now });
@@ -156,6 +164,7 @@ export class Director {
       this.merge(target, next);
     } else {
       this.queue.push(next);
+      if (this.queue.length > MAX_QUEUE) this.queue.splice(0, this.queue.length - MAX_QUEUE);
     }
   }
 
@@ -181,6 +190,7 @@ export class Director {
   }
 
   isWaiting(now: number): boolean {
+    if (this.confirmedWait) return true;
     const a = this.active;
     if (!a || a.pending.size === 0) return false;
     if (a.act === 'ask') return true;

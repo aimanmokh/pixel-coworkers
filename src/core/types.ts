@@ -44,6 +44,8 @@ export type AgentEvent =
       readonly target?: string;
     })
   | (Base & { readonly t: 'todos'; readonly items: readonly TodoItem[] })
+  /** From the optional Notification hook: Claude is definitely waiting on the user. */
+  | (Base & { readonly t: 'waiting'; readonly reason: 'permission' | 'input' })
   | (Base & {
       readonly t: 'subagent_start';
       readonly parent: string;

@@ -57,7 +57,8 @@ export class FileTailer {
 
   private consume(chunk: string): void {
     const parts = (this.remainder + chunk).split('\n');
-    this.remainder = parts.pop() ?? '';
+    const rest = parts.pop() ?? '';
+    this.remainder = rest.length > MAX_READ ? '' : rest;
     for (const part of parts) {
       const line = part.trim();
       if (line) this.onLine(line);

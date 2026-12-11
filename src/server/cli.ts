@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installHooks, loadSecret, uninstallHooks } from './hooks';
 import { startServer } from './server';
 import { LiveSource, ReplaySource, type EventSource } from './sources';
 
@@ -43,10 +44,27 @@ function openBrowser(url: string): void {
   spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
 }
 
+const HELP = `Bullpen - a living pixel office for your Claude Code sessions
+
+Usage:
+  bullpen                    watch your live sessions (opens the browser)
+  bullpen --demo             replay the built-in demo
+  bullpen --replay <file>    replay a transcript (.jsonl)
+  bullpen install-hooks      opt in: instant "needs you" signals via a Notification hook
+  bullpen uninstall-hooks    remove that hook again
+
+Options: --port <n> (default 4317)  --speed <x>  --root <dir>  --no-open
+`;
+
 async function main(): Promise<void> {
-  const args = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  if (argv.includes('--help') || argv.includes('-h')) return void process.stdout.write(HELP);
+  const args = parseArgs(argv);
+  if (argv[0] === 'install-hooks') return void process.stdout.write(`${await installHooks(args.port)}\n`);
+  if (argv[0] === 'uninstall-hooks') return void process.stdout.write(`${await uninstallHooks()}\n`);
   const source: EventSource = args.replay ? new ReplaySource(resolve(args.replay), args.speed) : new LiveSource(args.root);
-  const server = await startServer({ port: args.port, webRoot: join(projectDir, 'dist', 'web'), source });
+  const hookSecret = await loadSecret(false);
+  const server = await startServer({ port: args.port, webRoot: join(projectDir, 'dist', 'web'), source, hookSecret });
   const what = args.replay ? `replaying ${args.replay}` : `watching ${args.root}`;
   process.stderr.write(`\n  Bullpen is open (${what})\n  ${server.url}\n\n`);
   if (args.open) openBrowser(server.url);

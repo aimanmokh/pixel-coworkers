@@ -26,6 +26,7 @@ interface Tracked {
 }
 
 const SUBAGENT_RECENT_MS = 2 * 60_000;
+const SESSION_FORGET_MS = 45 * 60_000;
 const SUBAGENT_FORGET_MS = 3 * 60_000;
 
 /** Follows every recently active Claude Code session, and the subagents they spawn. */
@@ -35,6 +36,11 @@ export class LiveSource implements EventSource {
   private timers: NodeJS.Timeout[] = [];
   private readonly startedAt = Date.now();
   private firstScan = true;
+  private scanning = false;
+  /** Paths being set up right now, so overlapping scans never follow a file twice. */
+  private claimed = new Set<string>();
+  /** Finished subagents, never re-followed (and never replayed from the start). */
+  private retired = new Set<string>();
 
   constructor(
     private readonly root: string,
@@ -57,12 +63,15 @@ export class LiveSource implements EventSource {
   }
 
   private async scan(emit: Emit): Promise<void> {
+    if (this.scanning) return;
+    this.scanning = true;
     try {
       const files = await listSessionFiles(this.root);
       const cutoff = Math.min(Date.now() - this.activeWindowMs, this.startedAt);
       for (const f of files) {
-        if (this.tracked.has(f.path) || f.mtime < cutoff) continue;
-        await this.trackSession(f.path, f.sid, f.mtime, emit);
+        if (this.tracked.has(f.path) || this.claimed.has(f.path) || f.mtime < cutoff) continue;
+        this.claimed.add(f.path);
+        await this.trackSession(f.path, f.sid, f.mtime, emit).finally(() => this.claimed.delete(f.path));
       }
       this.forgetQuietSubagents();
       await this.scanSubagents(emit);
@@ -70,13 +79,15 @@ export class LiveSource implements EventSource {
       log(`scan failed: ${String(e)}`);
     } finally {
       this.firstScan = false;
+      this.scanning = false;
     }
   }
 
   private async trackSession(path: string, sid: string, mtime: number, emit: Emit): Promise<void> {
     const project = await readProjectName(path);
     const intro: AgentEvent = { t: 'session', sid, ts: mtime, project, lastActive: mtime };
-    const tailer = await FileTailer.atEnd(path, (line) => this.relay(path, sid, parseLine(line), emit));
+    const secretIds = new Set<string>();
+    const tailer = await FileTailer.atEnd(path, (line) => this.relay(path, sid, parseLine(line, { secretIds }), emit));
     this.tracked.set(path, { tailer, intro, sessionDir: join(dirname(path), sid), lastSeen: Date.now() });
     emit(intro);
   }
@@ -86,7 +97,9 @@ export class LiveSource implements EventSource {
     for (const s of sessions) {
       const subs = await listSubagentFiles(s.sessionDir!);
       for (const f of subs) {
-        if (this.tracked.has(f.path) || f.mtime < Date.now() - SUBAGENT_RECENT_MS) continue;
+        const known = this.tracked.has(f.path) || this.claimed.has(f.path) || this.retired.has(f.path);
+        if (known || f.mtime < Date.now() - SUBAGENT_RECENT_MS) continue;
+        this.claimed.add(f.path);
         this.trackSubagent(f, s.intro.sid, emit);
       }
     }
@@ -94,21 +107,34 @@ export class LiveSource implements EventSource {
 
   private forgetQuietSubagents(): void {
     for (const [path, t] of this.tracked) {
-      if (t.intro.t === 'subagent_start' && Date.now() - t.lastSeen > SUBAGENT_FORGET_MS) this.tracked.delete(path);
+      const quiet = Date.now() - t.lastSeen;
+      const isSub = t.intro.t === 'subagent_start';
+      if (isSub && quiet > SUBAGENT_FORGET_MS) {
+        this.tracked.delete(path);
+        this.retired.add(path);
+      } else if (!isSub && quiet > SESSION_FORGET_MS) {
+        this.tracked.delete(path);
+      }
     }
   }
 
   private trackSubagent(f: SubagentFile, parent: string, emit: Emit): void {
     const intro: AgentEvent = { t: 'subagent_start', sid: f.agentId, ts: Date.now(), parent, label: f.label, role: f.role };
-    const onLine = (line: string): void => this.relay(f.path, f.agentId, parseLine(line, { sidechain: true }), emit);
+    const secretIds = new Set<string>();
+    const onLine = (line: string): void =>
+      this.relay(f.path, f.agentId, parseLine(line, { sidechain: true, secretIds }), emit);
     const fresh = !this.firstScan;
     const tailer = fresh ? FileTailer.atStart(f.path, onLine) : null;
     const register = (t: FileTailer): void => {
+      this.claimed.delete(f.path);
       this.tracked.set(f.path, { tailer: t, intro, sessionDir: null, lastSeen: Date.now() });
       emit(intro);
     };
     if (tailer) return register(tailer);
-    void FileTailer.atEnd(f.path, onLine).then(register, (e: unknown) => log(`cannot follow subagent: ${String(e)}`));
+    void FileTailer.atEnd(f.path, onLine).then(register, (e: unknown) => {
+      this.claimed.delete(f.path);
+      log(`cannot follow subagent: ${String(e)}`);
+    });
   }
 
   private relay(path: string, sid: string, events: AgentEvent[], emit: Emit): void {
@@ -167,11 +193,12 @@ export class ReplaySource implements EventSource {
     const now = Date.now();
     const projects = new Map<string, string>();
     const hired = new Set<string>();
+    const secretIds = new Set<string>();
     const events: AgentEvent[] = [];
     for (const l of lines) {
       const sid = /"sessionId":"([^"]+)"/.exec(l)?.[1] ?? '';
       if (sid && !projects.has(sid)) projects.set(sid, projectFromText(l) ?? 'session');
-      const parsed = parseLine(l, { sidechain: true });
+      const parsed = parseLine(l, { sidechain: true, secretIds });
       const agentId = /"isSidechain":true/.test(l) ? /"agentId":"([^"]+)"/.exec(l)?.[1] : undefined;
       if (agentId && !hired.has(agentId) && parsed[0]) {
         hired.add(agentId);

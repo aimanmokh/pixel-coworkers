@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { HOOK_PATH, hookEventFromBody, withHook, withoutHook } from '../src/server/hooks';
+
+const url = `http://127.0.0.1:4317${HOOK_PATH}`;
+
+describe('withHook / withoutHook', () => {
+  it('adds a Notification http hook without touching other settings', () => {
+    const before = { model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'say done' }] }] } };
+    const after = withHook(before, url, 'sekret');
+    expect(after.model).toBe('opus');
+    expect(after.hooks.Stop).toEqual(before.hooks.Stop);
+    const group = after.hooks.Notification?.[0];
+    expect(group?.matcher).toContain('permission_prompt');
+    expect(group?.hooks[0]).toMatchObject({ type: 'http', url, headers: { 'X-Bullpen-Secret': 'sekret' } });
+    expect(before.hooks).not.toHaveProperty('Notification');
+  });
+
+  it('is idempotent', () => {
+    const once = withHook({}, url, 's');
+    expect(withHook(once, url, 's')).toEqual(once);
+  });
+
+  it('never registers on events that can approve or block actions', () => {
+    const after = withHook({}, url, 's');
+    expect(Object.keys(after.hooks)).toEqual(['Notification']);
+  });
+
+  it('removes only its own entries and drops empty events', () => {
+    const mine = withHook({ hooks: { Notification: [{ hooks: [{ type: 'command', command: 'beep' }] }] } }, url, 's');
+    const cleaned = withoutHook(mine);
+    expect(cleaned.hooks?.Notification).toEqual([{ hooks: [{ type: 'command', command: 'beep' }] }]);
+    expect(withoutHook(withHook({}, url, 's'))).toEqual({});
+  });
+});
+
+describe('hookEventFromBody', () => {
+  it('turns a permission prompt into a waiting event for the session', () => {
+    const ev = hookEventFromBody({ session_id: 's1', hook_event_name: 'Notification', notification_type: 'permission_prompt' }, 10);
+    expect(ev).toEqual({ t: 'waiting', sid: 's1', ts: 10, reason: 'permission' });
+  });
+
+  it('targets the subagent when agent_id is present, without the agent- prefix', () => {
+    const ev = hookEventFromBody({ session_id: 's1', agent_id: 'agent-ab12', notification_type: 'agent_needs_input' }, 10);
+    expect(ev).toMatchObject({ sid: 'ab12', reason: 'input' });
+  });
+
+  it('ignores other notifications and malformed bodies', () => {
+    expect(hookEventFromBody({ session_id: 's1', notification_type: 'auth_success' }, 1)).toBeNull();
+    expect(hookEventFromBody('nope', 1)).toBeNull();
+    expect(hookEventFromBody({ notification_type: 'permission_prompt' }, 1)).toBeNull();
+  });
+});
