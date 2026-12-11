@@ -50,6 +50,27 @@ function html(url: string, cspSource: string): string {
 </head><body><iframe src="${url}" title="Bullpen office"></iframe></body></html>`;
 }
 
+/** The office as a tab in the bottom panel, next to Terminal. */
+class OfficeViewProvider implements vscode.WebviewViewProvider {
+  constructor(private readonly context: vscode.ExtensionContext) {}
+
+  async resolveWebviewView(view: vscode.WebviewView): Promise<void> {
+    view.webview.options = { enableScripts: false };
+    view.webview.html = loading();
+    try {
+      const server = await ensureServer(this.context);
+      view.webview.html = html(server.url, view.webview.cspSource);
+    } catch (e: unknown) {
+      view.webview.html = loading(`Bullpen could not start: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+}
+
+function loading(message = 'Opening the office…'): string {
+  const safe = message.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';"><style>body{margin:0;display:grid;place-items:center;height:100vh;background:#14111b;color:#8f87a3;font:12px monospace}</style></head><body>${safe}</body></html>`;
+}
+
 async function openPanel(context: vscode.ExtensionContext): Promise<void> {
   try {
     const server = await ensureServer(context);
@@ -80,7 +101,11 @@ async function openInBrowser(context: vscode.ExtensionContext): Promise<void> {
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
-    vscode.commands.registerCommand('bullpen.open', () => openPanel(context)),
+    vscode.window.registerWebviewViewProvider('bullpen.office', new OfficeViewProvider(context), {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.commands.registerCommand('bullpen.open', () => vscode.commands.executeCommand('bullpen.office.focus')),
+    vscode.commands.registerCommand('bullpen.openEditor', () => openPanel(context)),
     vscode.commands.registerCommand('bullpen.openInBrowser', () => openInBrowser(context)),
     { dispose: () => void running?.then((s) => s.close()) },
   );

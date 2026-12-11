@@ -178,7 +178,7 @@ function worldState(now: number): WorldState {
 function view(): View {
   const dpr = window.devicePixelRatio || 1;
   const fit = Math.min(stage.width / (viewCols * TILE), stage.height / WORLD_H);
-  const scale = Math.max(1, Math.floor(fit * 2) / 2);
+  const scale = fit >= 1 ? Math.floor(fit * 2) / 2 : Math.max(0.25, Math.floor(fit * 8) / 8);
   return {
     dpr,
     scale,
@@ -202,7 +202,7 @@ function render(now: number, ws: WorldState): void {
   const srcW = Math.min(WORLD_W, Math.ceil(viewCols * TILE));
   ctx.fillStyle = '#14111b';
   ctx.fillRect(0, 0, stage.width, stage.height);
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = v.scale < 1;
   ctx.drawImage(world, 0, 0, srcW, WORLD_H, v.ox, v.oy, srcW * v.scale, WORLD_H * v.scale);
   ctx.save();
   ctx.beginPath();

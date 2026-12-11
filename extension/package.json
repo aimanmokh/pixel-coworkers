@@ -2,7 +2,7 @@
   "name": "bullpen",
   "displayName": "Bullpen",
   "description": "A living pixel office: watch your Claude Code agents work, think, ask and hand in reports.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "bullpen",
   "license": "MIT",
   "engines": {
@@ -26,6 +26,10 @@
         "title": "Bullpen: Open Office"
       },
       {
+        "command": "bullpen.openEditor",
+        "title": "Bullpen: Open Office in Editor Tab"
+      },
+      {
         "command": "bullpen.openInBrowser",
         "title": "Bullpen: Open Office in Browser"
       }
@@ -39,6 +43,24 @@
           "description": "Local port for the Bullpen server (127.0.0.1 only)."
         }
       }
+    },
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "bullpen-panel",
+          "title": "Bullpen",
+          "icon": "icon.png"
+        }
+      ]
+    },
+    "views": {
+      "bullpen-panel": [
+        {
+          "type": "webview",
+          "id": "bullpen.office",
+          "name": "Office"
+        }
+      ]
     }
   },
   "scripts": {

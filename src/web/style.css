@@ -462,3 +462,32 @@ code {
     opacity: 0.35;
   }
 }
+
+/* Short panels (e.g. the editor's bottom panel): drop the header, slim the sidebar. */
+@media (max-height: 480px) {
+  body {
+    grid-template-rows: 1fr;
+  }
+  .bar {
+    display: none;
+  }
+  main {
+    grid-template-columns: 1fr 250px;
+    grid-template-rows: 1fr;
+  }
+  .side {
+    border-top: 0;
+    border-left: 2px solid var(--line);
+  }
+  .side h2 {
+    padding: 8px 12px 4px;
+  }
+  .roster li {
+    padding: 3px 6px;
+  }
+  .empty {
+    inset: auto 0 8px 0;
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+}

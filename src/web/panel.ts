@@ -101,6 +101,7 @@ const ACT_WORDS: Readonly<Record<string, string>> = {
 export function statusOf(ch: Character, now: number): { text: string; waiting: boolean } {
   if (ch.isWaiting(now)) return { text: 'needs you', waiting: true };
   const act = ch.act();
+  if (act === 'note' && ch.isSubagent()) return { text: 'reading the brief', waiting: false };
   if (act) return { text: ACT_WORDS[act] ?? 'working', waiting: false };
   if (ch.isAsleep()) return { text: 'asleep', waiting: false };
   if (ch.isAtCoffee()) return { text: 'coffee break', waiting: false };
