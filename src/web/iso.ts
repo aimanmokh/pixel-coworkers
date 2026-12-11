@@ -1,54 +1,21 @@
-import { ANNEX_DOOR_ROWS, BOSS_SEAT, COLS, DESKS, FURNITURE, MAIN_COLS, MEETING_SEATS, ANNEX_SEATS, ROWS, TILE, WALL_ROWS, WINDOWS, type Furniture, type FurnitureKind } from '../core/office';
-import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
-import { SPRITES } from './sprites/index';
+import { BOSS_SEAT, DESKS, FURNITURE, MEETING_SEATS, BENCH_SEATS, TILE, type Furniture, type FurnitureKind } from '../core/office';
+import { drawSprite, hasSprite } from './atlas';
 import { drawBody, personRecolor } from './body';
-import { BOSS_PALETTE } from './person';
 import type { Character } from './character';
-import { frontFace } from './face';
-import type { Palette, Pose } from './person';
+import { drawIsoPerson } from './iso-person';
+import { drawBox, isoPoint, ISO_H, ISO_W, type Block, type Item } from './iso-proj';
+import { drawGround, drawGroundFloor, drawNightGlow, drawSky, outsideItems } from './iso-outside';
+import { drawFloor, drawWallDecor, drawWalls, liftItems, LiftDoors, sillItems } from './iso-shell';
+import { BOSS_PALETTE, type Pose } from './person';
 import { isNight, type WorldState } from './world';
 
+export { ISO_H, ISO_W, isoPoint, projectWorld } from './iso-proj';
+
 /**
- * Isometric view of the same office: the grid, characters and furniture are
- * unchanged; only the drawing is projected 2:1. Grid +x goes screen
- * down-right, +y goes down-left. Sprites prefixed "iso-" are used when they
- * exist; otherwise objects are drawn as shaded blocks.
+ * Isometric view of Bullpen Tower: sky and street, the closed ground floor,
+ * and the open office floor above it. The grid, characters and furniture are
+ * the same as the plan in core/office; only the drawing is projected 2:1.
  */
-
-const HALF_W = 16;
-const HALF_H = 8;
-const WALL_H = 40;
-const ORIGIN_X = ROWS * HALF_W;
-const ORIGIN_Y = WALL_H + 6;
-
-export const ISO_W = (COLS + ROWS) * HALF_W;
-export const ISO_H = ORIGIN_Y + (COLS + ROWS) * HALF_H + 8;
-
-/** Screen position (in the iso canvas) of grid point (tx, ty). */
-export function isoPoint(tx: number, ty: number): [number, number] {
-  return [ORIGIN_X + (tx - ty) * HALF_W, ORIGIN_Y + (tx + ty) * HALF_H];
-}
-
-/** Top-down world pixels (as characters store them) to the iso canvas. */
-export function projectWorld(x: number, y: number): [number, number] {
-  return isoPoint(x / TILE, (y - 6) / TILE);
-}
-
-/** Width of the iso canvas region that shows the first `cols` columns. */
-export function isoCropWidth(cols: number): number {
-  return (ROWS + cols) * HALF_W;
-}
-
-export function isoCropHeight(cols: number): number {
-  return ORIGIN_Y + (cols + ROWS) * HALF_H + 8;
-}
-
-interface Block {
-  readonly top: string;
-  readonly left: string;
-  readonly right: string;
-  readonly height: number;
-}
 
 const BLOCKS: Partial<Record<FurnitureKind, Block>> = {
   desk: { top: '#c99a68', left: '#a87850', right: '#7e573a', height: 12 },
@@ -68,6 +35,9 @@ const BLOCKS: Partial<Record<FurnitureKind, Block>> = {
   printer: { top: '#e2ded6', left: '#d4d0c8', right: '#a8a49c', height: 12 },
   easel: { top: '#f7f6f0', left: '#d9cfb8', right: '#b5a88c', height: 26 },
   glass: { top: '#cfe9f3', left: '#a8d4e4', right: '#8bbfd3', height: 30 },
+  sofa: { top: '#4f6ea8', left: '#3f5a8c', right: '#30466e', height: 12 },
+  fridge: { top: '#e8ecef', left: '#cfd5da', right: '#aab2ba', height: 34 },
+  cooler: { top: '#cfe9f3', left: '#a8d4e4', right: '#8bbfd3', height: 24 },
 };
 
 const ISO_SPRITE: Partial<Record<FurnitureKind, string>> = {
@@ -79,141 +49,92 @@ const ISO_SPRITE: Partial<Record<FurnitureKind, string>> = {
   table: 'iso-meeting-table',
   coffee: 'iso-coffee-counter',
   shelf: 'iso-bookshelf',
+  archive: 'iso-archive',
+  mail: 'iso-mail',
+  terminal: 'iso-terminal',
+  coatrack: 'iso-coatrack',
+  kiosk: 'iso-kiosk',
+  printer: 'iso-printer',
+  easel: 'iso-easel',
+  sofa: 'iso-sofa',
+  fridge: 'iso-fridge',
+  cooler: 'iso-water-cooler',
+  dogbed: 'iso-dog-bed',
 };
-
-function poly(ctx: CanvasRenderingContext2D, pts: ReadonlyArray<readonly [number, number]>, fill: string): void {
-  ctx.beginPath();
-  pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(27,22,34,0.9)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-}
-
-/** A shaded box over a w x h footprint at (x, y), `height` px tall. */
-function drawBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, b: Block): void {
-  const lift = (p: [number, number]): [number, number] => [p[0], p[1] - b.height];
-  const a = isoPoint(x, y);
-  const bx = isoPoint(x + w, y);
-  const c = isoPoint(x + w, y + h);
-  const d = isoPoint(x, y + h);
-  poly(ctx, [d, c, lift(c), lift(d)], b.left);
-  poly(ctx, [bx, c, lift(c), lift(bx)], b.right);
-  poly(ctx, [lift(a), lift(bx), lift(c), lift(d)], b.top);
-}
-
-function floorColour(x: number, y: number): string {
-  if (x >= MAIN_COLS) return (x + y) % 2 === 0 ? '#5d6377' : '#585e72';
-  if (x >= 23 && y < 8) return (x + y) % 2 === 0 ? '#7a4f63' : '#714a5c';
-  if (x >= 6 && x < 21 && y >= 5 && y < 14) return (x + y) % 2 === 0 ? '#58697f' : '#53647a';
-  return (x + y) % 2 === 0 ? '#c4956a' : '#bb8d62';
-}
-
-function floorSprite(x: number, y: number): string | null {
-  if (x >= MAIN_COLS) return hasSprite('iso-floor-carpet') ? 'iso-floor-carpet' : null;
-  if (x >= 23 && y < 8) return hasSprite('iso-floor-carpet-b') ? 'iso-floor-carpet-b' : null;
-  if (x >= 6 && x < 21 && y >= 5 && y < 14) return hasSprite('iso-floor-carpet') ? 'iso-floor-carpet' : null;
-  return hasSprite('iso-floor-wood') ? 'iso-floor-wood' : null;
-}
-
-function drawFloor(ctx: CanvasRenderingContext2D, cols: number): void {
-  for (let y = WALL_ROWS; y < ROWS - 1; y++) {
-    for (let x = 1; x < Math.min(cols, COLS - 1); x++) {
-      const [tx, ty] = isoPoint(x, y);
-      const sprite = floorSprite(x, y);
-      if (sprite && drawSprite(ctx, sprite, tx, ty, { frame: sprite === 'iso-floor-wood' ? 0 : 0 })) continue;
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(tx + HALF_W, ty + HALF_H);
-      ctx.lineTo(tx, ty + 2 * HALF_H);
-      ctx.lineTo(tx - HALF_W, ty + HALF_H);
-      ctx.closePath();
-      ctx.fillStyle = floorColour(x, y);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.08)';
-      ctx.stroke();
-    }
-  }
-}
-
-const WALL: Block = { top: '#3a3346', left: '#e8dac0', right: '#d6c6a8', height: WALL_H };
-
-function isWindow(x: number): boolean {
-  return WINDOWS.some((w) => x >= w.x && x < w.x + w.w);
-}
-
-/** Back wall along x and left wall along y, drawn before everything else. */
-function drawWalls(ctx: CanvasRenderingContext2D, night: boolean, cols: number): void {
-  for (let x = 1; x < Math.min(cols, COLS - 1); x++) {
-    const sprite = isWindow(x) ? 'iso-window-x' : 'iso-wall-x';
-    const [tx, ty] = isoPoint(x, WALL_ROWS);
-    if (hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: night ? 1 : 0 })) continue;
-    const a = isoPoint(x, WALL_ROWS);
-    const b = isoPoint(x + 1, WALL_ROWS);
-    poly(ctx, [a, b, [b[0], b[1] - WALL_H], [a[0], a[1] - WALL_H]], x % 2 === 0 ? WALL.left : '#e2d3b8');
-    if (isWindow(x)) {
-      poly(ctx, [[a[0] + 3, a[1] - 30], [b[0] - 3, b[1] - 30], [b[0] - 3, b[1] - 12], [a[0] + 3, a[1] - 12]], night ? '#1c2448' : '#8fcdee');
-    }
-  }
-  for (let y = WALL_ROWS; y < ROWS - 1; y++) {
-    const [tx, ty] = isoPoint(1, y);
-    if (hasSprite('iso-wall-y') && drawSprite(ctx, 'iso-wall-y', tx, ty)) continue;
-    const a = isoPoint(1, y);
-    const b = isoPoint(1, y + 1);
-    poly(ctx, [a, b, [b[0], b[1] - WALL_H], [a[0], a[1] - WALL_H]], y % 2 === 0 ? WALL.right : '#cdbd9f');
-  }
-}
-
-interface Item {
-  readonly depth: number;
-  draw(ctx: CanvasRenderingContext2D): void;
-}
-
-function furnitureItem(f: Furniture, w: WorldState): Item | null {
-  if (f.kind === 'bossChair') return null;
-  const { x, y, w: fw, h: fh } = f.rect;
-  const depth = x + fw - 1 + y + fh - 1 + 0.9;
-  const sprite = ISO_SPRITE[f.kind];
-  return {
-    depth,
-    draw: (ctx) => {
-      const [ax, ay] = isoPoint(x, y);
-      if (sprite && hasSprite(sprite)) {
-        const frame = f.kind === 'desk' ? deskFrame(f.desk ?? 0, w) : f.kind === 'cabinet' && w.cabinetBusy ? 1 : undefined;
-        if (f.kind === 'cabinet') {
-          for (let i = 0; i < f.rect.h; i += 2) {
-            const [cx, cy] = isoPoint(x, y + i);
-            drawSprite(ctx, sprite, cx, cy, { frame: i === 0 ? (frame ?? 0) : 0 });
-          }
-          return;
-        }
-        if (drawSprite(ctx, sprite, ax, ay, frame === undefined ? { t: w.t } : { frame })) return;
-      }
-      const block = BLOCKS[f.kind];
-      if (!block) return;
-      drawBox(ctx, x, y, fw, fh, block);
-      if (f.kind === 'desk') drawMonitorBlock(ctx, f, w);
-    },
-  };
-}
 
 function deskFrame(index: number, w: WorldState): number {
   const mode = w.screens.get(index)?.mode ?? 'off';
   return mode === 'code' || mode === 'term' ? 2 : mode === 'off' ? 0 : 1;
 }
 
-function drawMonitorBlock(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
-  const seat = DESKS[f.desk ?? 0]!.seat;
-  const [mx, my] = isoPoint(seat.x + 0.5, f.rect.y + 0.3);
-  const mode = w.screens.get(f.desk ?? 0)?.mode ?? 'off';
-  ctx.fillStyle = '#1b1622';
-  ctx.fillRect(mx - 7, my - 26, 14, 11);
-  ctx.fillStyle = mode === 'code' ? '#3a5f8a' : mode === 'term' ? '#1f4a33' : mode === 'off' ? '#151320' : '#2b3b57';
-  ctx.fillRect(mx - 6, my - 25, 12, 9);
-  ctx.fillStyle = '#2a2633';
-  ctx.fillRect(mx - 1, my - 15, 2, 3);
+/** Which frame a stateful prop shows; undefined lets the sprite animate on its own clock. */
+function stateFrame(f: Furniture, w: WorldState): number | undefined {
+  switch (f.kind) {
+    case 'desk':
+      return deskFrame(f.desk ?? 0, w);
+    case 'terminal':
+      return w.terminalBusy ? 2 : 1;
+    case 'mail':
+      return w.mailBusy ? 1 : 0;
+    case 'archive':
+      return w.archived > 0 && w.t % 20_000 < 2_000 ? 1 : 0;
+    case 'coatrack':
+      return Math.min(2, w.coats.length);
+    case 'kiosk':
+      return w.kioskBusy ? 1 : 0;
+    case 'printer':
+      return w.printBusy ? 1 + (Math.floor(w.t / 700) % 2) : 0;
+    case 'easel':
+      return w.studioBusy ? 2 : 1;
+    case 'fridge':
+    case 'sofa':
+      return 0;
+    default:
+      return undefined;
+  }
+}
+
+/** Repeating segments (glass along y, bench along x): first, middle and last pieces. */
+function drawSegments(ctx: CanvasRenderingContext2D, f: Furniture, sprite: string): void {
+  const { x, y, w, h } = f.rect;
+  const n = f.kind === 'bench' ? w : h;
+  for (let i = 0; i < n; i++) {
+    const [sx, sy] = f.kind === 'bench' ? isoPoint(x + i, y) : isoPoint(x, y + i);
+    drawSprite(ctx, sprite, sx, sy, { frame: i === 0 ? 1 : i === n - 1 ? 2 : 0 });
+  }
+}
+
+function drawDogBed(ctx: CanvasRenderingContext2D, f: Furniture, t: number): void {
+  const [x, y] = isoPoint(f.rect.x, f.rect.y);
+  drawSprite(ctx, 'iso-dog-bed', x, y);
+  if (hasSprite('iso-dog-sleep')) drawSprite(ctx, 'iso-dog-sleep', x, y + 8, { t });
+}
+
+function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
+  const { x, y, w: fw, h: fh } = f.rect;
+  const sprite = f.kind === 'glass' ? 'iso-glass' : f.kind === 'bench' ? 'iso-bench' : ISO_SPRITE[f.kind];
+  if (sprite && hasSprite(sprite)) {
+    if (f.kind === 'glass' || f.kind === 'bench') return drawSegments(ctx, f, sprite);
+    if (f.kind === 'dogbed') return drawDogBed(ctx, f, w.t);
+    if (f.kind === 'cabinet') {
+      for (let i = 0; i < fh; i += 2) {
+        const [cx, cy] = isoPoint(x, y + i);
+        drawSprite(ctx, sprite, cx, cy, { frame: i === 0 && w.cabinetBusy ? 1 : 0 });
+      }
+      return;
+    }
+    const [ax, ay] = isoPoint(x, y);
+    const frame = stateFrame(f, w);
+    if (drawSprite(ctx, sprite, ax, ay, frame === undefined ? { t: w.t } : { frame })) return;
+  }
+  const block = BLOCKS[f.kind];
+  if (block) drawBox(ctx, x, y, fw, fh, block);
+}
+
+function furnitureItem(f: Furniture, w: WorldState): Item | null {
+  if (f.kind === 'bossChair') return null;
+  const { x, y, w: fw, h: fh } = f.rect;
+  return { depth: x + fw - 1 + y + fh - 1 + 0.9, draw: (ctx) => drawFurniture(ctx, f, w) };
 }
 
 function chairItem(x: number, y: number, back: boolean): Item {
@@ -231,86 +152,19 @@ function chairItem(x: number, y: number, back: boolean): Item {
   };
 }
 
-function dividerItems(): Item[] {
-  const items: Item[] = [];
-  for (let y = WALL_ROWS; y < ROWS - 1; y++) {
-    if (ANNEX_DOOR_ROWS.includes(y)) continue;
-    items.push({ depth: MAIN_COLS - 1 + y + 0.95, draw: (ctx) => drawBox(ctx, MAIN_COLS - 1 + 0.3, y, 0.4, 1, { ...WALL, height: 34 }) });
-  }
-  return items;
-}
-
-type IsoView = 'se' | 'ne';
-
-/** Where the code-drawn face sits on the "se" sprites: 6 px up from the top-down face rows... */
-const FACE_DY = -6;
-/** ...plus the per-frame body bob from the iso people sheet. */
-const FACE_BOB: Readonly<Record<string, readonly number[]>> = {
-  'iso-person-idle-se': [0, 1],
-  'iso-person-walk-se': [1, 0, 1, 0],
-  'iso-person-sit-idle-se': [3, 4],
-  'iso-person-raise-hand-se': [0, 0],
-  'iso-person-cheer-se': [1, -1, 0],
-  'iso-person-carry-se': [1, 0, 1, 0],
-  'iso-person-phone-se': [0, 0],
-  'iso-person-think-se': [0, 0],
-};
-
-function timedFrame(name: string, now: number): number {
-  const s = SPRITES.get(name);
-  const n = s?.frames.length ?? 1;
-  return s?.fps ? Math.floor((now / 1000) * s.fps) % n : 0;
-}
-
-function isoFacing(p: Pose): { view: IsoView; flip: boolean } {
-  switch (p.dir) {
-    case 'up':
-      return { view: 'ne', flip: false };
-    case 'left':
-      return { view: 'ne', flip: true };
-    case 'down':
-      return { view: 'se', flip: true };
-    default:
-      return { view: 'se', flip: false };
-  }
-}
-
-function isoBodyName(p: Pose, view: IsoView): string {
-  if (p.moving) return (p.arms === 'box' || p.arms === 'hold') && view === 'se' ? 'iso-person-carry-se' : `iso-person-walk-${view}`;
-  if (p.seated) return p.dir === 'up' ? 'iso-person-sit-type-ne' : 'iso-person-sit-idle-se';
-  const byArms: Partial<Record<string, string>> = {
-    raise: 'iso-person-raise-hand-se',
-    cheer: 'iso-person-cheer-se',
-    phone: 'iso-person-phone-se',
-    chin: 'iso-person-think-se',
-    facepalm: 'iso-person-think-se',
+function bossItem(w: WorldState): Item {
+  return {
+    depth: BOSS_SEAT.x + BOSS_SEAT.y + 0.8,
+    draw: (g) => {
+      const [x, y] = isoPoint(BOSS_SEAT.x + 0.5, BOSS_SEAT.y + 0.5);
+      if (hasSprite('iso-person-sit-idle-se')) {
+        drawSprite(g, 'iso-person-sit-idle-se', x, y, { t: w.t, flip: w.bossLook !== 'right', recolor: personRecolor(BOSS_PALETTE), recolorKey: 'boss' });
+        return;
+      }
+      const pose: Pose = { dir: 'down', step: 0, seated: true, arms: 'down', frame: 0, headDown: false, lift: 0, blink: w.t % 4000 < 150 };
+      drawBody(g, x, y, pose, BOSS_PALETTE, { key: 'boss', t: w.t, badge: null });
+    },
   };
-  return (view === 'se' && byArms[p.arms]) || `iso-person-idle-${view}`;
-}
-
-/** Draw a person at the iso position of their feet. Falls back to the top-down sprite sheet. */
-export function drawIsoPerson(ctx: CanvasRenderingContext2D, c: Character, p: Pose, now: number, drawFallback: (x: number, y: number) => void): void {
-  const [x, y] = projectWorld(c.x, c.y);
-  ctx.fillStyle = 'rgba(20,14,30,0.28)';
-  ctx.fillRect(Math.round(x) - 6, Math.round(y) - 1, 12, 3);
-  const { view, flip } = isoFacing(p);
-  const name = isoBodyName(p, view);
-  const recolor: Recolor = personRecolor(c.palette as Palette);
-  if (!hasSprite(name)) {
-    drawFallback(x, y);
-    return;
-  }
-  const lift = p.moving ? 0 : p.lift;
-  const frame = p.moving ? p.step % Math.max(1, frameCount(name)) : timedFrame(name, now);
-  drawSprite(ctx, name, x, y - lift, { frame, flip, recolor, recolorKey: c.sid });
-  if (view === 'se' && !p.headDown) {
-    const bob = FACE_BOB[name]?.[frame] ?? 0;
-    for (const [fx, fy, w, h, color] of frontFace(p.face ?? 'neutral', p.blink, 0)) {
-      const ox = flip ? -(fx + 1) - w : fx + 1;
-      ctx.fillStyle = color;
-      ctx.fillRect(Math.round(x) + ox, Math.round(y) - lift + fy + FACE_DY + bob, w, h);
-    }
-  }
 }
 
 export interface IsoScene {
@@ -319,37 +173,51 @@ export interface IsoScene {
   drawPerson(ctx: CanvasRenderingContext2D, c: Character, pose: Pose, x: number, y: number): void;
 }
 
-/** Render the whole office in isometric into `ctx` (an ISO_W x ISO_H canvas). */
-export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene, cols = COLS): void {
-  ctx.fillStyle = '#14111b';
-  ctx.fillRect(0, 0, ISO_W, ISO_H);
-  drawFloor(ctx, cols);
-  drawWalls(ctx, isNight(w.hour), cols);
-  const items: Item[] = [
-    ...FURNITURE.filter((f) => f.rect.x < cols).map((f) => furnitureItem(f, w)).filter((i): i is Item => i !== null),
+const doors = new LiftDoors();
+let lastFrame = 0;
+
+const tileOf = (c: Character): [number, number] => [c.x / TILE, (c.y - 6) / TILE];
+const nearLift = (c: Character): boolean => {
+  const [x, y] = tileOf(c);
+  return x >= 37.5 && y >= 2.5 && y <= 6.5;
+};
+const inMeeting = (c: Character): boolean => {
+  const [x, y] = tileOf(c);
+  return x >= 26 && x < 34 && y >= 3 && y < 7;
+};
+
+function officeItems(w: WorldState, scene: IsoScene): Item[] {
+  return [
+    ...FURNITURE.map((f) => furnitureItem(f, w)).filter((i): i is Item => i !== null),
     ...DESKS.map((d) => chairItem(d.seat.x, d.seat.y, true)),
-    ...[...MEETING_SEATS, ...ANNEX_SEATS].filter((s) => s.x < cols).map((s) => chairItem(s.x, s.y, s.face === 'up')),
-    ...dividerItems(),
-    {
-      depth: BOSS_SEAT.x + BOSS_SEAT.y + 0.8,
-      draw: (g: CanvasRenderingContext2D) => {
-        const [x, y] = isoPoint(BOSS_SEAT.x + 0.5, BOSS_SEAT.y + 0.5);
-        const pose: Pose = { dir: w.bossLook === 'left' ? 'left' : 'down', step: 0, seated: true, arms: 'down', frame: 0, headDown: false, lift: 0, blink: w.t % 4000 < 150 };
-        if (hasSprite('iso-person-sit-idle-se')) {
-          drawSprite(g, 'iso-person-sit-idle-se', x, y, { t: w.t, flip: true, recolor: personRecolor(BOSS_PALETTE), recolorKey: 'boss' });
-        } else {
-          drawBody(g, x, y, pose, BOSS_PALETTE, { key: 'boss', t: w.t, badge: null });
-        }
-      },
-    },
-    ...scene.people.map(({ c, pose }) => ({
-      depth: c.x / TILE + (c.y - 6) / TILE,
-      draw: (g: CanvasRenderingContext2D) => drawIsoPerson(g, c, pose, scene.now, (x, y) => scene.drawPerson(g, c, pose, x, y)),
-    })),
+    ...[...MEETING_SEATS, ...BENCH_SEATS].map((s) => chairItem(s.x, s.y, s.face === 'up')),
+    bossItem(w),
+    ...sillItems(),
+    ...liftItems(doors, w.t),
+    ...scene.people.map(({ c, pose }) => {
+      const [x, y] = tileOf(c);
+      return { depth: x + y, draw: (g: CanvasRenderingContext2D) => drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py)) };
+    }),
   ];
-  items.sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
-  if (isNight(w.hour)) {
-    ctx.fillStyle = 'rgba(14,16,44,0.42)';
+}
+
+/** Render the whole building in isometric into `ctx` (an ISO_W x ISO_H canvas). */
+export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
+  const dt = Math.min(0.1, Math.max(0, (scene.now - lastFrame) / 1000));
+  lastFrame = scene.now;
+  doors.update(dt, scene.people.some(({ c }) => nearLift(c)));
+  const night = isNight(w.hour);
+  drawSky(ctx, w.hour);
+  drawGround(ctx);
+  drawGroundFloor(ctx, night);
+  outsideItems(night, w.t).sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
+  drawFloor(ctx);
+  drawWalls(ctx, night);
+  drawWallDecor(ctx, w, scene.people.some(({ c }) => inMeeting(c)));
+  officeItems(w, scene).sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
+  if (night) {
+    ctx.fillStyle = 'rgba(14,16,44,0.38)';
     ctx.fillRect(0, 0, ISO_W, ISO_H);
+    drawNightGlow(ctx);
   }
 }

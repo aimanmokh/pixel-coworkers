@@ -1,14 +1,19 @@
 import type { StationId } from './director';
 import type { Grid, Tile } from './path';
 
-/** The office floor plan, in 16px tiles. Pure data so it can be tested headless. */
+/**
+ * F1 of Bullpen Tower, in 16px tiles. Pure data so it can be tested headless.
+ * Rows 0-1 are the back wall, row 16 the cut-away front wall. Column 39 is the
+ * right wall with the lift doors; the glass lift shaft stands outside it.
+ * See docs/BUILDING.md.
+ */
 
 export const TILE = 16;
-/** The main office is 30 tiles wide; the project room annex extends it to the right. */
-export const MAIN_COLS = 30;
 export const COLS = 44;
 export const ROWS = 17;
 export const WALL_ROWS = 2;
+/** The right wall of the floor; beyond it is the lift shaft and the outside. */
+export const RIGHT_WALL = 39;
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
@@ -41,7 +46,11 @@ export type FurnitureKind =
   | 'kiosk'
   | 'printer'
   | 'easel'
-  | 'plant';
+  | 'plant'
+  | 'sofa'
+  | 'fridge'
+  | 'cooler'
+  | 'dogbed';
 
 export interface Furniture {
   readonly kind: FurnitureKind;
@@ -57,104 +66,98 @@ export interface Desk {
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 const slot = (x: number, y: number, face: Dir): Slot => ({ x, y, face });
 
-export const DESKS: readonly Desk[] = [6, 11].flatMap((row) =>
-  [7, 12, 17].map((col) => ({ rect: r(col, row, 3, 1), seat: slot(col + 1, row + 1, 'up') })),
+/** Desk pods: four desks per row, three rows; seats sit below the desk, facing the monitor. */
+export const DESKS: readonly Desk[] = [4, 7, 11].flatMap((row) =>
+  [9, 13, 17, 21].map((col) => ({ rect: r(col, row, 3, 1), seat: slot(col + 1, row + 1, 'up') })),
 );
+
+export const LIFT_SHAFT: Rect = r(40, 3, 3, 4);
+export const LIFT_CAB: Rect = r(40, 4, 2, 2);
+export const LIFT_DOORS: readonly Tile[] = [
+  { x: RIGHT_WALL, y: 4 },
+  { x: RIGHT_WALL, y: 5 },
+];
 
 export const FURNITURE: readonly Furniture[] = [
   { kind: 'shelf', rect: r(2, 2, 4, 1) },
+  { kind: 'plant', rect: r(6, 2, 1, 1) },
   { kind: 'cabinet', rect: r(1, 5, 1, 4) },
   { kind: 'plant', rect: r(1, 9, 1, 1) },
   { kind: 'terminal', rect: r(1, 11, 1, 2) },
   { kind: 'rack', rect: r(1, 13, 1, 2) },
-  { kind: 'plant', rect: r(7, 2, 1, 1) },
-  { kind: 'plant', rect: r(20, 2, 1, 1) },
-  { kind: 'glass', rect: r(22, 2, 1, 4) },
-  { kind: 'bossChair', rect: r(25, 3, 1, 1) },
-  { kind: 'bossDesk', rect: r(24, 4, 3, 1) },
-  { kind: 'plant', rect: r(28, 13, 1, 1) },
-  { kind: 'table', rect: r(24, 10, 3, 2) },
-  { kind: 'archive', rect: r(5, 15, 3, 1) },
-  { kind: 'coatrack', rect: r(12, 15, 1, 1) },
-  { kind: 'mail', rect: r(20, 15, 2, 1) },
-  { kind: 'coffee', rect: r(25, 15, 4, 1) },
   ...DESKS.map((d, i) => ({ kind: 'desk' as const, rect: d.rect, desk: i })),
-  ...[4, 8, 12].map((y) => ({ kind: 'bench' as const, rect: r(31, y, 11, 1) })),
-  { kind: 'kiosk', rect: r(31, 15, 3, 1) },
-  { kind: 'printer', rect: r(35, 15, 2, 1) },
-  { kind: 'easel', rect: r(39, 15, 3, 1) },
+  { kind: 'plant', rect: r(24, 2, 1, 1) },
+  { kind: 'glass', rect: r(25, 2, 1, 4) },
+  { kind: 'table', rect: r(27, 4, 3, 2) },
+  { kind: 'table', rect: r(30, 4, 3, 2) },
+  { kind: 'glass', rect: r(34, 2, 1, 4) },
+  { kind: 'coatrack', rect: r(36, 2, 1, 1) },
+  { kind: 'plant', rect: r(38, 2, 1, 1) },
+  { kind: 'bench', rect: r(26, 11, 6, 1) },
+  { kind: 'glass', rect: r(32, 10, 1, 4) },
+  { kind: 'bossChair', rect: r(35, 11, 1, 1) },
+  { kind: 'bossDesk', rect: r(34, 12, 3, 1) },
+  { kind: 'plant', rect: r(38, 10, 1, 1) },
+  { kind: 'plant', rect: r(38, 15, 1, 1) },
+  { kind: 'sofa', rect: r(33, 15, 3, 1) },
+  { kind: 'dogbed', rect: r(37, 14, 1, 1) },
+  { kind: 'fridge', rect: r(10, 15, 1, 1) },
+  { kind: 'cooler', rect: r(15, 15, 1, 1) },
+  { kind: 'archive', rect: r(3, 15, 3, 1) },
+  { kind: 'mail', rect: r(8, 15, 2, 1) },
+  { kind: 'coffee', rect: r(11, 15, 4, 1) },
+  { kind: 'kiosk', rect: r(16, 15, 3, 1) },
+  { kind: 'printer', rect: r(20, 15, 2, 1) },
+  { kind: 'easel', rect: r(23, 15, 3, 1) },
 ];
 
 export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee' | 'coatrack';
 
+const row = (xs: readonly number[], y: number, face: Dir): Slot[] => xs.map((x) => slot(x, y, face));
+
 export const SLOTS: Readonly<Record<SlotStation, readonly Slot[]>> = {
-  cabinet: [
-    slot(2, 6, 'left'),
-    slot(2, 7, 'left'),
-    slot(2, 5, 'left'),
-    slot(2, 8, 'left'),
-    slot(3, 6, 'left'),
-    slot(3, 7, 'left'),
-    slot(3, 5, 'left'),
-    slot(3, 8, 'left'),
-  ],
+  cabinet: [...row([2], 6, 'left'), ...row([2], 7, 'left'), ...row([2], 5, 'left'), ...row([2], 8, 'left'), ...row([3], 6, 'left'), ...row([3], 7, 'left')],
   terminal: [slot(2, 11, 'left'), slot(2, 12, 'left'), slot(3, 11, 'left'), slot(3, 12, 'left')],
-  shelf: [
-    slot(3, 3, 'up'),
-    slot(4, 3, 'up'),
-    slot(2, 3, 'up'),
-    slot(5, 3, 'up'),
-    slot(3, 4, 'up'),
-    slot(4, 4, 'up'),
-    slot(2, 4, 'up'),
-    slot(5, 4, 'up'),
-  ],
-  board: [slot(11, 2, 'up'), slot(9, 2, 'up'), slot(13, 2, 'up')],
-  boss: [slot(25, 5, 'up'), slot(24, 5, 'up'), slot(26, 5, 'up')],
-  mail: [slot(20, 14, 'down'), slot(21, 14, 'down')],
-  archive: [slot(6, 14, 'down'), slot(5, 14, 'down'), slot(7, 14, 'down')],
-  coffee: [slot(27, 14, 'down'), slot(26, 14, 'down')],
-  coatrack: [slot(12, 14, 'down'), slot(10, 14, 'down')],
-  kiosk: [slot(32, 14, 'down'), slot(31, 14, 'down'), slot(33, 14, 'down')],
-  print: [slot(35, 14, 'down'), slot(36, 14, 'down')],
-  studio: [slot(40, 14, 'down'), slot(39, 14, 'down'), slot(41, 14, 'down')],
+  shelf: [...row([3, 4, 2, 5], 3, 'up'), ...row([3, 4, 2, 5], 4, 'up')],
+  board: row([13, 11, 15, 12, 14], 2, 'up'),
+  boss: row([35, 34, 36], 13, 'up'),
+  mail: row([8, 9], 14, 'down'),
+  archive: row([4, 3, 5], 14, 'down'),
+  coffee: row([12, 13, 11, 14], 14, 'down'),
+  coatrack: [slot(36, 3, 'up'), slot(37, 3, 'up')],
+  kiosk: row([17, 16, 18], 14, 'down'),
+  print: row([20, 21], 14, 'down'),
+  studio: row([24, 23, 25], 14, 'down'),
 };
 
-/** Where hired subagents sit: round the meeting table first, then standing in the aisles. */
+/** Where hired subagents sit: round the meeting table first, then the project bench, then standing in the aisles. */
 export const MEETING_SEATS: readonly Slot[] = [
-  slot(24, 9, 'down'),
-  slot(25, 9, 'down'),
-  slot(26, 9, 'down'),
-  slot(24, 12, 'up'),
-  slot(25, 12, 'up'),
-  slot(26, 12, 'up'),
-  slot(23, 10, 'right'),
-  slot(23, 11, 'right'),
-  slot(27, 10, 'left'),
-  slot(27, 11, 'left'),
+  ...row([27, 28, 29, 30, 31, 32], 3, 'down'),
+  ...row([27, 28, 29, 30, 31, 32], 6, 'up'),
+  slot(26, 4, 'right'),
+  slot(26, 5, 'right'),
+  slot(33, 4, 'left'),
+  slot(33, 5, 'left'),
 ];
+
+export const BENCH_SEATS: readonly Slot[] = [...row([26, 27, 28, 29, 30, 31], 10, 'down'), ...row([26, 27, 28, 29, 30, 31], 12, 'up')];
 
 export const AISLE_SPOTS: readonly Slot[] = [
-  ...[8, 10, 12, 14, 16, 18, 20].map((x) => slot(x, 9, 'down')),
-  ...[9, 11, 13, 15, 17, 19].map((x) => slot(x, 4, 'down')),
-  ...[9, 11, 13, 15, 17, 19].map((x) => slot(x, 14, 'up')),
+  ...row([4, 6, 8, 10, 12, 14, 16, 18, 20, 22], 9, 'down'),
+  ...row([9, 11, 13, 15, 17, 19, 21, 23], 13, 'up'),
 ];
 
-/** Project room: three long benches with chairs on both sides. */
-export const ANNEX: Rect = r(30, 2, 13, 14);
-export const ANNEX_DOOR_ROWS: readonly number[] = [8, 9];
-export const ANNEX_SEATS: readonly Slot[] = [4, 8, 12].flatMap((ty) =>
-  [31, 33, 35, 37, 39, 41].flatMap((x) => [slot(x, ty - 1, 'down'), slot(x, ty + 1, 'up')]),
-);
+/** Where people step out of the lift: inside the cab. */
+export const DOOR: Tile = { x: 41, y: 4 };
+export const BOSS_SEAT: Tile = { x: 35, y: 11 };
+export const WHITEBOARD: Rect = r(10, 0, 7, 2);
+/** Build light on the wall between the whiteboard and the file wall. */
+export const BUILD_LIGHT: Rect = r(17, 0, 1, 2);
+/** Cork board of files touched. */
+export const FILE_WALL: Rect = r(18, 0, 3, 2);
+export const WINDOWS: readonly Rect[] = [r(6, 0, 3, 2), r(21, 0, 3, 2), r(27, 0, 3, 2), r(35, 0, 3, 2)];
 
-export const DOOR: Tile = { x: 14, y: 15 };
-export const BOSS_SEAT: Tile = { x: 25, y: 3 };
-export const WHITEBOARD: Rect = r(8, 0, 7, 2);
-/** Build light on the wall between the whiteboard and the windows. */
-export const BUILD_LIGHT: Rect = r(15, 0, 1, 2);
-/** Cork board of files touched, between the windows and the boss's office. */
-export const FILE_WALL: Rect = r(19, 0, 3, 2);
-export const WINDOWS: readonly Rect[] = [r(16, 0, 3, 2), r(23, 0, 2, 2), r(26, 0, 2, 2)];
+const inRect = (x: number, y: number, rc: Rect): boolean => x >= rc.x && x < rc.x + rc.w && y >= rc.y && y < rc.y + rc.h;
 
 const footprint = new Set<number>(
   FURNITURE.flatMap(({ rect }) =>
@@ -165,11 +168,10 @@ const footprint = new Set<number>(
 export const GRID: Grid = {
   w: COLS,
   h: ROWS,
-  blocked: (x, y) =>
-    x <= 0 ||
-    x >= COLS - 1 ||
-    y < WALL_ROWS ||
-    y >= ROWS - 1 ||
-    (x === MAIN_COLS - 1 && !ANNEX_DOOR_ROWS.includes(y)) ||
-    footprint.has(y * COLS + x),
+  blocked: (x, y) => {
+    if (x <= 0 || x >= COLS - 1 || y < WALL_ROWS || y >= ROWS - 1) return true;
+    if (x === RIGHT_WALL) return !LIFT_DOORS.some((d) => d.y === y);
+    if (x > RIGHT_WALL) return !inRect(x, y, LIFT_CAB);
+    return footprint.has(y * COLS + x);
+  },
 };

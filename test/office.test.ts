@@ -1,27 +1,71 @@
 import { describe, expect, it } from 'vitest';
-import { AISLE_SPOTS, ANNEX_SEATS, BOSS_SEAT, DESKS, DOOR, GRID, MEETING_SEATS, SLOTS } from '../src/core/office';
+import {
+  AISLE_SPOTS,
+  BENCH_SEATS,
+  BOSS_SEAT,
+  COLS,
+  DESKS,
+  DOOR,
+  GRID,
+  LIFT_CAB,
+  LIFT_DOORS,
+  MEETING_SEATS,
+  SLOTS,
+} from '../src/core/office';
 import { findPath } from '../src/core/path';
 
-const allSpots = [...Object.values(SLOTS).flat(), ...DESKS.map((d) => d.seat), ...MEETING_SEATS, ...AISLE_SPOTS, ...ANNEX_SEATS];
+const allSpots = [...Object.values(SLOTS).flat(), ...DESKS.map((d) => d.seat), ...MEETING_SEATS, ...AISLE_SPOTS, ...BENCH_SEATS];
+const key = (t: { x: number; y: number }): string => `${t.x},${t.y}`;
 
-describe('office layout', () => {
-  it('has six desks with unique seats', () => {
-    expect(DESKS).toHaveLength(6);
-    expect(new Set(DESKS.map((d) => `${d.seat.x},${d.seat.y}`)).size).toBe(6);
+describe('office layout (F1)', () => {
+  it('has twelve desks in pods, each with its own seat', () => {
+    expect(DESKS).toHaveLength(12);
+    expect(new Set(DESKS.map((d) => key(d.seat))).size).toBe(12);
   });
 
   it('keeps every station slot and seat walkable', () => {
-    for (const s of allSpots) expect(GRID.blocked(s.x, s.y), `${s.x},${s.y}`).toBe(false);
+    for (const s of allSpots) expect(GRID.blocked(s.x, s.y), key(s)).toBe(false);
   });
 
-  it('can reach every slot and seat from the door', () => {
-    for (const s of allSpots) expect(findPath(GRID, DOOR, s), `${s.x},${s.y}`).not.toBeNull();
+  it('can reach every slot and seat from the lift', () => {
+    for (const s of allSpots) expect(findPath(GRID, DOOR, s), key(s)).not.toBeNull();
   });
 
-  it('seats at least 40 hired subagents on chairs, all on distinct tiles', () => {
-    expect(MEETING_SEATS.length + ANNEX_SEATS.length).toBeGreaterThanOrEqual(40);
-    const spots = [...MEETING_SEATS, ...ANNEX_SEATS, ...AISLE_SPOTS];
-    expect(new Set(spots.map((s) => `${s.x},${s.y}`)).size).toBe(spots.length);
+  it('puts the arrival point inside the lift cab, outside the right wall', () => {
+    expect(DOOR.x).toBeGreaterThanOrEqual(LIFT_CAB.x);
+    expect(DOOR.x).toBeLessThan(LIFT_CAB.x + LIFT_CAB.w);
+    expect(DOOR.y).toBeGreaterThanOrEqual(LIFT_CAB.y);
+    expect(DOOR.y).toBeLessThan(LIFT_CAB.y + LIFT_CAB.h);
+  });
+
+  it('opens the right wall only at the lift doors', () => {
+    const wallX = LIFT_DOORS[0]!.x;
+    for (let y = 2; y < 16; y++) {
+      const isDoor = LIFT_DOORS.some((d) => d.y === y);
+      expect(GRID.blocked(wallX, y), `wall at y${y}`).toBe(!isDoor);
+    }
+    expect(GRID.blocked(COLS - 1, 5)).toBe(true);
+  });
+
+  it('seats at least 28 hired subagents on chairs, all on distinct tiles', () => {
+    expect(MEETING_SEATS.length + BENCH_SEATS.length).toBeGreaterThanOrEqual(28);
+    const spots = [...MEETING_SEATS, ...BENCH_SEATS, ...AISLE_SPOTS];
+    expect(new Set(spots.map(key)).size).toBe(spots.length);
+  });
+
+  it('never lets a station slot sit on a seat or standing spot', () => {
+    const seats = new Set([...MEETING_SEATS, ...BENCH_SEATS, ...AISLE_SPOTS, ...DESKS.map((d) => d.seat)].map(key));
+    for (const s of Object.values(SLOTS).flat()) expect(seats.has(key(s)), key(s)).toBe(false);
+  });
+
+  it('keeps frequent tools a short walk from every desk', () => {
+    for (const station of ['cabinet', 'terminal', 'shelf', 'board', 'boss'] as const) {
+      for (const d of DESKS) {
+        const path = findPath(GRID, d.seat, SLOTS[station][0]!);
+        expect(path, `${station} from ${key(d.seat)}`).not.toBeNull();
+        expect(path!.length, `${station} from ${key(d.seat)}`).toBeLessThanOrEqual(34);
+      }
+    }
   });
 
   it('blocks the boss chair so agents never sit in it', () => {

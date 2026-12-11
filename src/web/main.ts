@@ -1,14 +1,12 @@
 import {
   AISLE_SPOTS,
-  ANNEX,
-  ANNEX_SEATS,
+  BENCH_SEATS,
   BOSS_SEAT,
   GRID,
   SLOTS,
   DOOR,
   COLS,
   DESKS,
-  MAIN_COLS,
   MEETING_SEATS,
   ROWS,
   TILE,
@@ -28,15 +26,16 @@ import { drawBoard, drawBubble, drawCard, drawEffect, drawLabel, type View } fro
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { drawPerson } from './person';
 import { drawBody } from './body';
-import { drawIsoWorld, isoCropHeight, isoCropWidth, ISO_H, ISO_W, projectWorld } from './iso';
+import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
+import { cameraScale, frameOffset, stepZoom } from './camera';
 import { drawBackground, drawLighting, furnitureDrawables, type Drawable, type Screen, type WorldState } from './world';
 import './style.css';
 
 const WORLD_W = COLS * TILE;
 const WORLD_H = ROWS * TILE;
 const ASLEEP_IF_QUIET_MS = 10 * 60_000;
-const HIRE_SPOTS: readonly Slot[] = [...MEETING_SEATS, ...ANNEX_SEATS, ...AISLE_SPOTS];
-const SEATED_SPOTS = new Set([...MEETING_SEATS, ...ANNEX_SEATS]);
+const HIRE_SPOTS: readonly Slot[] = [...MEETING_SEATS, ...BENCH_SEATS, ...AISLE_SPOTS];
+const SEATED_SPOTS = new Set([...MEETING_SEATS, ...BENCH_SEATS]);
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -101,7 +100,7 @@ let handedIn = 0;
 let bossLine: { text: string; to: string; since: number; until: number } | null = null;
 const BOSS = { x: BOSS_SEAT.x * TILE + 8, y: BOSS_SEAT.y * TILE + 13, seated: true } as const;
 let hovered: Character | null = null;
-let viewCols = MAIN_COLS;
+const viewCols = COLS;
 let safe = localStorage.getItem('bullpen.safe') === '1';
 ui.safe.checked = safe;
 ui.safe.addEventListener('change', () => {
@@ -209,10 +208,6 @@ function onState(s: ConnState): void {
     denied: 'open the link printed in your terminal',
   };
   ui.mode.textContent = labels[s];
-}
-
-function annexInUse(): boolean {
-  return [...chars.values()].some((c) => c.home.x >= ANNEX.x || c.x >= ANNEX.x * TILE);
 }
 
 /** The boss turns toward whoever is standing at the boss desk to report or ask. */
@@ -323,7 +318,6 @@ function worldState(now: number): WorldState {
     coffeeBusy: all.some((c) => c.isAtCoffee()),
     boardTodos: boardSid ? progress.todoList(boardSid) : [],
     archived,
-    annexInUse: annexInUse(),
     bossLook: bossLook(all),
     coats: all.filter((c) => !c.isSubagent() && c.coatHung).map((c) => c.palette.shirt),
     deskPapers: new Map(all.filter((c) => c.desk !== null).map((c) => [c.desk!, c.failStreak()] as const)),
@@ -336,17 +330,15 @@ function worldState(now: number): WorldState {
 function view(): View {
   const dpr = window.devicePixelRatio || 1;
   if (isoView) {
-    const cw = isoCropWidth(viewCols);
-    const ch = isoCropHeight(viewCols);
-    const fit = Math.min(stage.width / cw, stage.height / ch);
-    const scale = fit >= 1 ? Math.floor(fit * 2) / 2 : Math.max(0.25, Math.floor(fit * 8) / 8);
+    const scale = cameraScale(stage.width, stage.height, ISO_W, ISO_H, cam.zoom);
+    const { ox, oy } = frameOffset(stage.width, stage.height, ISO_W, ISO_H, scale, cam.fx, cam.fy);
     return {
       dpr,
       scale,
       width: stage.width,
       height: stage.height,
-      ox: Math.floor((stage.width - cw * scale) / 2),
-      oy: Math.floor((stage.height - ch * scale) / 2),
+      ox,
+      oy,
       project: projectWorld,
     };
   }
@@ -368,14 +360,12 @@ function renderIso(now: number, ws: WorldState): void {
     people,
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
-  }, Math.ceil(viewCols));
+  });
   const v = view();
-  const cw = isoCropWidth(viewCols);
-  const chh = isoCropHeight(viewCols);
   ctx.fillStyle = '#14111b';
   ctx.fillRect(0, 0, stage.width, stage.height);
   ctx.imageSmoothingEnabled = v.scale < 1;
-  ctx.drawImage(isoCanvas, 0, 0, cw, chh, v.ox, v.oy, cw * v.scale, chh * v.scale);
+  ctx.drawImage(isoCanvas, 0, 0, ISO_W, ISO_H, v.ox, v.oy, Math.round(ISO_W * v.scale), Math.round(ISO_H * v.scale));
   drawOverlay(now, v, ws);
 }
 
@@ -462,9 +452,34 @@ function step(dt: number, now: number): void {
   }
   listen(now);
   smallTalk(now);
-  const targetCols = annexInUse() ? COLS : MAIN_COLS;
-  viewCols += (targetCols - viewCols) * Math.min(1, dt * 2.5);
-  if (Math.abs(targetCols - viewCols) < 0.05) viewCols = targetCols;
+  followAction(dt, now);
+}
+
+/** Iso camera: zoom (0 = auto) and the content point it is centred on. */
+const [homeX, homeY] = isoPoint(20, 9);
+const cam = { zoom: Number(localStorage.getItem('bullpen.zoom') ?? '0') || 0, fx: homeX, fy: homeY };
+
+/** Where the camera should look: whoever needs the boss, else whoever is busy, else everyone, else the office. */
+function focusPoint(now: number): [number, number] {
+  const all = [...chars.values()].filter((c) => !c.isHidden(now));
+  const waiting = all.filter((c) => statusOf(c, now).waiting);
+  const busy = all.filter((c) => c.act() !== null);
+  const group = waiting.length > 0 ? waiting : busy.length > 0 ? busy : all;
+  if (group.length === 0) return [homeX, homeY];
+  const pts = group.map((c) => projectWorld(c.x, c.y));
+  return [pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length - 20];
+}
+
+function followAction(dt: number, now: number): void {
+  const [tx, ty] = focusPoint(now);
+  const k = Math.min(1, dt * 1.5);
+  cam.fx += (tx - cam.fx) * k;
+  cam.fy += (ty - cam.fy) * k;
+}
+
+function setZoom(zoom: number): void {
+  cam.zoom = zoom;
+  localStorage.setItem('bullpen.zoom', String(zoom));
 }
 
 function leave(c: Character, now: number): void {
@@ -516,6 +531,17 @@ function resize(): void {
   stage.style.width = `${box.width}px`;
   stage.style.height = `${box.height}px`;
 }
+
+stage.addEventListener(
+  'wheel',
+  (e) => {
+    if (!isoView) return;
+    e.preventDefault();
+    setZoom(stepZoom(view().scale, e.deltaY < 0 ? 1 : -1));
+  },
+  { passive: false },
+);
+stage.addEventListener('dblclick', () => setZoom(0));
 
 stage.addEventListener('mousemove', (e) => {
   const v = view();

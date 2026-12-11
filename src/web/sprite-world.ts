@@ -1,4 +1,4 @@
-import { ANNEX, COLS, DESKS, ROWS, TILE, WALL_ROWS, WINDOWS, type Furniture } from '../core/office';
+import { COLS, DESKS, ROWS, TILE, WALL_ROWS, WINDOWS, type Furniture } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
 import { isNight, type WorldState } from './world';
@@ -17,7 +17,7 @@ const inRect = (x: number, y: number, rx: number, ry: number, rw: number, rh: nu
   x >= rx && x < rx + rw && y >= ry && y < ry + rh;
 
 function floorAt(x: number, y: number): string {
-  if (x >= ANNEX.x) return 'floor-carpet-project';
+  if (inRect(x, y, 25, 2, 10, 7)) return 'floor-carpet-project';
   if (inRect(x, y, 23, 2, 6, 6)) return 'floor-carpet-b';
   if (inRect(x, y, 6, 5, 15, 9)) return 'floor-carpet';
   return hashString(`${x},${y}`) % 5 === 0 ? 'floor-wood-b' : 'floor-wood';
@@ -39,9 +39,9 @@ export function drawSpriteWall(ctx: CanvasRenderingContext2D, w: WorldState): bo
     drawSprite(ctx, night ? 'window-night' : 'window-day', px(r.x) + px(r.w) / 2, 29, { t: w.t });
   }
   drawSprite(ctx, 'wall-clock-ticking', px(6) + 8, 22, { frame: Math.floor(Date.now() / 15_000) % 4 });
-  drawSprite(ctx, 'frame-team', px(ANNEX.x + 3) + 8, 24);
-  drawSprite(ctx, 'frame-landscape', px(ANNEX.x + 7) + 8, 24);
-  drawSprite(ctx, 'wall-shelf', px(ANNEX.x + 11), 22);
+  drawSprite(ctx, 'frame-team', px(31) + 8, 24);
+  drawSprite(ctx, 'frame-landscape', px(25) + 8, 24);
+  drawSprite(ctx, 'wall-shelf', px(36), 22);
   return true;
 }
 
