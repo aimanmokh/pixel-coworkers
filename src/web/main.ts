@@ -3,6 +3,8 @@ import {
   ANNEX,
   ANNEX_SEATS,
   BOSS_SEAT,
+  GRID,
+  SLOTS,
   DOOR,
   COLS,
   DESKS,
@@ -15,7 +17,8 @@ import {
 import { History } from '../core/history';
 import { Progress } from '../core/progress';
 import type { AgentEvent, ServerMessage } from '../core/types';
-import { Character, Reservations, typingMs, type Effect, type SimContext } from './character';
+import { Reservations } from '../core/reservations';
+import { Character, typingMs, type Effect, type SimContext } from './character';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawBoard, drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
@@ -60,7 +63,10 @@ const records = new History();
 const drawer = new SessionDrawer($('drawer'), records);
 const effects: Effect[] = [];
 const sim: SimContext = {
-  res: new Reservations(),
+  res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y)),
+  occupied: (tile, who) =>
+    sim.res.isTaken(tile, who) ||
+    [...chars.values()].some((c) => c.sid !== who && c.currentTile().x === tile.x && c.currentTile().y === tile.y),
   get live() {
     return mode === 'live';
   },
@@ -68,6 +74,11 @@ const sim: SimContext = {
 };
 let mode: 'live' | 'replay' = 'live';
 let archived = 0;
+/** Hires walk in one after another, this far apart. */
+const HIRE_GAP_MS = 350;
+let nextHireAt = 0;
+/** Reports from coworkers who have since left the office, so the boss's pile doesn't shrink. */
+let handedIn = 0;
 /** What you (the boss) last said out loud, shown over your desk for a few seconds. */
 let bossLine: { text: string; to: string; since: number; until: number } | null = null;
 const BOSS = { x: BOSS_SEAT.x * TILE + 8, y: BOSS_SEAT.y * TILE + 13, seated: true } as const;
@@ -123,6 +134,8 @@ function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Ch
   overflow.delete(ev.sid);
   const lead = chars.get(ev.parent);
   const ch = new Character(ev.sid, ev.label, spot, null, now, false, ev.parent, ev.role, lead?.palette.shirt ?? '#f4efe1');
+  ch.hiddenUntil = Math.max(now, nextHireAt);
+  nextHireAt = ch.hiddenUntil + HIRE_GAP_MS;
   ch.homeSeated = SEATED_SPOTS.has(spot);
   chars.set(ev.sid, ch);
   return ch;
@@ -188,12 +201,17 @@ const NEIGHBOUR_PX = 5 * TILE;
 
 /** Colleagues notice each other: a glance at someone who just failed, a cheer for a win. */
 function reactToColleague(source: Character, e: Effect, now: number): void {
-  if (e.kind !== 'fail' && e.kind !== 'error' && e.kind !== 'pass' && e.kind !== 'ship') return;
-  for (const other of chars.values()) {
-    if (other === source || Math.hypot(other.x - source.x, other.y - source.y) > NEIGHBOUR_PX) continue;
-    other.lookAt(source.x, source.y, 1400, now);
-    if (e.kind === 'ship' || e.kind === 'pass') other.cheer(now + 250);
-  }
+  const happy = e.kind === 'pass' || e.kind === 'ship' || e.kind === 'recover';
+  if (!happy && e.kind !== 'fail' && e.kind !== 'error') return;
+  const near = [...chars.values()]
+    .filter((o) => o !== source && !o.isHidden(now) && Math.hypot(o.x - source.x, o.y - source.y) <= NEIGHBOUR_PX)
+    .sort((a, b) => Math.hypot(a.x - source.x, a.y - source.y) - Math.hypot(b.x - source.x, b.y - source.y))
+    .slice(0, 2);
+  near.forEach((other, i) => {
+    const delay = 200 + i * 250;
+    other.lookAt(source.x, source.y, 1400 + delay, now + delay);
+    if (happy) other.cheer(now + delay + 200);
+  });
 }
 
 function worldState(now: number): WorldState {
@@ -223,6 +241,9 @@ function worldState(now: number): WorldState {
     archived,
     annexInUse: annexInUse(),
     bossLook: bossLook(all),
+    coats: all.filter((c) => !c.isSubagent() && c.coatHung).map((c) => c.palette.shirt),
+    busyDesks: new Set(all.filter((c) => c.desk !== null && c.act() !== null).map((c) => c.desk!)),
+    bossPapers: handedIn + all.filter((c) => !c.isSubagent()).reduce((n, c) => n + c.reportsHandedIn, 0),
   };
 }
 
@@ -243,7 +264,7 @@ function view(): View {
 
 function render(now: number, ws: WorldState): void {
   drawBackground(wctx, ws);
-  const people: Drawable[] = [...chars.values()].map((c) => ({
+  const people: Drawable[] = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({
     sortY: c.y,
     draw: (g) => drawPerson(g, c.x, c.y, c.pose(now), c.palette, c.badge),
   }));
@@ -267,7 +288,7 @@ function render(now: number, ws: WorldState): void {
 function drawOverlay(now: number, v: View, ws: WorldState): void {
   const boardSid = progress.latestTodoSession();
   if (boardSid) drawBoard(ctx, v, ws.boardTodos, chars.get(boardSid)?.displayName() ?? 'plan');
-  const list = [...chars.values()];
+  const list = [...chars.values()].filter((c) => !c.isHidden(now));
   list.forEach((c) => {
     const card = c.card();
     if (card) drawCard(ctx, v, c, card, now, safe);
@@ -310,6 +331,7 @@ function step(dt: number, now: number): void {
 }
 
 function leave(c: Character, now: number): void {
+  if (!c.isSubagent()) handedIn += c.reportsHandedIn;
   chars.delete(c.sid);
   sim.res.release(c.sid);
   if (!c.isSubagent()) progress.forget(c.sid);

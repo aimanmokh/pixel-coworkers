@@ -37,6 +37,7 @@ export type FurnitureKind =
   | 'coffee'
   | 'table'
   | 'bench'
+  | 'coatrack'
   | 'plant';
 
 export interface Furniture {
@@ -71,13 +72,14 @@ export const FURNITURE: readonly Furniture[] = [
   { kind: 'plant', rect: r(28, 13, 1, 1) },
   { kind: 'table', rect: r(24, 10, 3, 2) },
   { kind: 'archive', rect: r(5, 15, 3, 1) },
+  { kind: 'coatrack', rect: r(12, 15, 1, 1) },
   { kind: 'mail', rect: r(20, 15, 2, 1) },
   { kind: 'coffee', rect: r(25, 15, 4, 1) },
   ...DESKS.map((d, i) => ({ kind: 'desk' as const, rect: d.rect, desk: i })),
   ...[4, 8, 12].map((y) => ({ kind: 'bench' as const, rect: r(31, y, 11, 1) })),
 ];
 
-export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee';
+export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee' | 'coatrack';
 
 export const SLOTS: Readonly<Record<SlotStation, readonly Slot[]>> = {
   cabinet: [
@@ -106,6 +108,7 @@ export const SLOTS: Readonly<Record<SlotStation, readonly Slot[]>> = {
   mail: [slot(20, 14, 'down'), slot(21, 14, 'down')],
   archive: [slot(6, 14, 'down'), slot(5, 14, 'down'), slot(7, 14, 'down')],
   coffee: [slot(27, 14, 'down'), slot(26, 14, 'down')],
+  coatrack: [slot(12, 14, 'down'), slot(10, 14, 'down')],
 };
 
 /** Where hired subagents sit: round the meeting table first, then standing in the aisles. */

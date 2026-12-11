@@ -1,4 +1,5 @@
 import { DESKS, TILE } from '../core/office';
+import { pageAt, paginate, REPLY_LINES, REPLY_WIDTH } from '../core/text';
 import type { TodoItem } from '../core/types';
 import { BOARD } from './world';
 import type { Bubble, Card, Character, Effect } from './character';
@@ -77,10 +78,24 @@ const LAYOUT: Readonly<Record<'speak' | 'note' | 'ask' | 'tag' | 'reply' | 'thou
   speak: { max: 30, lines: 3, size: 11.5 },
   ask: { max: 28, lines: 3, size: 11.5 },
   note: { max: 34, lines: 4, size: 11.5 },
-  reply: { max: 42, lines: 7, size: 11.5 },
+  reply: { max: REPLY_WIDTH, lines: REPLY_LINES, size: 11.5 },
 };
 
 const HEADER_INK: Readonly<Record<string, string>> = { note: '#8a6d1f', reply: '#3f6fb8', thought: '#7a62b8' };
+
+/**
+ * A long reply is presented page by page: each page is typed out, then left
+ * up long enough to read (the Director holds the presenter for the same time).
+ */
+function replyPage(b: Bubble, now: number): { lines: string[]; shown: number; title: string } {
+  const pages = paginate(b.text, REPLY_WIDTH, REPLY_LINES);
+  if (pages.length === 0) return { lines: [], shown: 0, title: b.title ?? '' };
+  const { index, into } = pageAt(pages, now - (b.since ?? now));
+  const page = pages[index]!;
+  const lines = [...page, ...Array<string>(pages.length > 1 ? REPLY_LINES - page.length : 0).fill('')];
+  const title = pages.length > 1 ? `${b.title ?? 'REPLY'} · ${index + 1}/${pages.length}` : (b.title ?? 'REPLY');
+  return { lines, shown: Math.floor(into / 22), title };
+}
 
 /** How many characters of a typed-out bubble are visible right now (all, if it isn't typing). */
 function revealed(b: Bubble, total: number, now: number): number {
@@ -97,9 +112,11 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, b
 
   const layout = LAYOUT[b.kind];
   const hidden = safe && (b.kind === 'speak' || b.kind === 'note' || b.kind === 'reply' || b.kind === 'thought');
-  const lines = wrap(hidden ? '…' : b.text, layout.max, layout.lines);
+  const paged = !hidden && b.kind === 'reply' ? replyPage(b, now) : null;
+  const lines = paged ? paged.lines : wrap(hidden ? '…' : b.text, layout.max, layout.lines);
   if (lines.length === 0) return;
-  const clipped = !hidden && b.kind === 'reply' && (lines.at(-1)?.endsWith('…') ?? false);
+  const clipped = false;
+  if (paged) b = { ...b, title: paged.title };
   const size = layout.size;
   ctx.font = font(v, size, b.kind === 'ask' ? 700 : 400);
   const lh = Math.round(size * 1.35 * d);
@@ -133,7 +150,7 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, b
   ctx.font = font(v, size, b.kind === 'ask' ? 700 : 400);
   ctx.fillStyle = b.kind === 'tag' ? C.tagText : INK;
   const total = lines.reduce((n, l) => n + l.length, 0);
-  let left = revealed(b, total, now);
+  let left = paged ? paged.shown : revealed(b, total, now);
   const cursor = { x: 0, y: 0, on: false };
   lines.forEach((l, i) => {
     const shown = l.slice(0, Math.max(0, left));
@@ -273,15 +290,15 @@ export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, no
       ctx.fillRect(x + Math.cos(a) * r, y + Math.sin(a) * r, 4 * d * (1 - t) + d, 4 * d * (1 - t) + d);
     }
   } else {
-    const glyph = { pass: '✓', fail: '✗', error: '!', interrupt: '■', denied: '⊘', ship: '⇪' }[e.kind];
-    const color = { pass: '#5fd38a', fail: '#ff6b6b', error: '#ffb547', interrupt: '#c9c3d6', denied: '#ffb547', ship: '#7fb3ff' }[e.kind];
+    const glyph = { pass: '✓', fail: '✗', error: '!', interrupt: '■', denied: '⊘', ship: '⇪', recover: '★', startle: '!' }[e.kind];
+    const color = { pass: '#5fd38a', fail: '#ff6b6b', error: '#ffb547', interrupt: '#c9c3d6', denied: '#ffb547', ship: '#7fb3ff', recover: '#ffd75e', startle: '#ffffff' }[e.kind];
     const shake = e.kind === 'fail' ? Math.sin(age / 30) * 3 * d * (1 - t) : 0;
     ctx.font = font(v, 20, 800);
     ctx.fillStyle = INK;
     ctx.fillText(glyph, x + shake + 2 * d, y - t * 18 * d + 2 * d);
     ctx.fillStyle = color;
     ctx.fillText(glyph, x + shake, y - t * 18 * d);
-    if (e.kind === 'pass') {
+    if (e.kind === 'pass' || e.kind === 'recover') {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + t * 2;
         ctx.fillRect(x + Math.cos(a) * (10 + t * 22) * d, y + Math.sin(a) * (10 + t * 22) * d, 3 * d, 3 * d);

@@ -1,3 +1,4 @@
+import { readingMs } from './text';
 import type { AgentEvent, DiffLine, ToolKind } from './types';
 
 /**
@@ -53,7 +54,7 @@ export interface Intent {
   arrivedAt: number | null;
 }
 
-export type FlashKind = 'pass' | 'fail' | 'interrupt' | 'error' | 'denied' | 'ship';
+export type FlashKind = 'pass' | 'fail' | 'interrupt' | 'error' | 'denied' | 'ship' | 'recover';
 export interface Flash {
   readonly kind: FlashKind;
   readonly at: number;
@@ -209,11 +210,13 @@ export class Director {
       return this.active;
     }
     if (a.arrivedAt === null) return a;
-    const held = now - a.arrivedAt >= Math.max(MIN_VISIBLE_MS, a.minHold / this.speed());
+    const pace = a.act === 'report' ? 1 : this.speed();
+    const held = now - a.arrivedAt >= Math.max(MIN_VISIBLE_MS, a.minHold / pace);
     const toolsDone = [...a.pending.values()].every((since) => now - since > TOOL_TIMEOUT_MS);
     const thinkingOn = now - a.arrivedAt < SUSTAIN_MS || this.isGenerating(now);
+    const interrupted = a.act === 'report' && this.queue.some((q) => q.act === 'note') && now - a.arrivedAt >= MIN_VISIBLE_MS;
     const sustaining = a.act === 'think' && this.queue.length === 0 && thinkingOn;
-    if (held && toolsDone && !sustaining) {
+    if ((held || interrupted) && toolsDone && !sustaining) {
       this.active = this.queue.shift() ?? this.impliedThinking(now);
     }
     return this.active;
@@ -275,7 +278,7 @@ export class Director {
     if (this.queue.at(-1)?.act === 'speak') this.queue.pop();
     const text = this.lastSay;
     this.lastSay = '';
-    const hold = Math.min(15_000, Math.max(1600, 1600 + text.length * 30));
+    const hold = text ? readingMs(text) : 1600;
     const tail = this.queue.at(-1);
     if (tail?.act === 'report') {
       if (text) tail.text = text;
@@ -297,6 +300,7 @@ export class Director {
     if (!owner) return;
     owner.pending.delete(id);
     if (output.length > 0) owner.output = output;
+    const streakBefore = this.fails;
     if (!denied && !ok) this.fails += 1;
     else if (ok && owner.act === 'bash' && (TEST_CMD.test(owner.label) || SHIP_CMD.test(owner.label))) this.fails = 0;
     if (denied) {
@@ -307,7 +311,7 @@ export class Director {
     } else if (owner.act === 'bash' && SHIP_CMD.test(owner.label)) {
       this.flashes.push({ kind: 'ship', at: now });
     } else if (owner.act === 'bash' && TEST_CMD.test(owner.label)) {
-      this.flashes.push({ kind: 'pass', at: now });
+      this.flashes.push({ kind: streakBefore >= 2 ? 'recover' : 'pass', at: now });
     }
   }
 

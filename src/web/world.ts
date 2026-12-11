@@ -42,6 +42,12 @@ export interface WorldState {
   readonly annexInUse: boolean;
   /** Which way the boss is looking: toward whoever is at the boss desk. */
   readonly bossLook: 'down' | 'left' | 'right';
+  /** Reports handed in today: they pile up on the boss desk. */
+  readonly bossPapers: number;
+  /** Shirt colours of the leads in today: their coats hang on the rack by the door. */
+  readonly coats: readonly string[];
+  /** Desks whose owner is at work right now (for desk lamps at night). */
+  readonly busyDesks: ReadonlySet<number>;
 }
 
 export interface Drawable {
@@ -258,7 +264,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
       drawPerson(ctx, X + 8, Y + 13, BOSS_POSE(w.t, w.bossLook), BOSS_PALETTE);
       return;
     case 'bossDesk':
-      return drawBossDesk(ctx, X, Y);
+      return drawBossDesk(ctx, X, Y, w.bossPapers);
     case 'archive':
       return drawArchive(ctx, X, Y, w.archived);
     case 'mail':
@@ -267,6 +273,8 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
       return drawCoffee(ctx, X, Y, w.t, w.coffeeBusy);
     case 'table':
       return drawMeetingTable(ctx, X, Y);
+    case 'coatrack':
+      return drawCoatRack(ctx, X, Y, w.coats);
     case 'bench':
       return drawBench(ctx, X, Y, px(f.rect.w));
   }
@@ -289,6 +297,9 @@ function drawDesk(ctx: CanvasRenderingContext2D, X: number, Y: number, index: nu
   drawScreen(ctx, sx + 1, Y - 8, 14, 8, w.screens.get(index), w.t);
   box(ctx, sx + 3, Y + 6, 10, 2, '#d4d0c8');
   box(ctx, X + 38, Y + 3, 3, 4, ['#e4574e', '#3f8fd8', '#f2a93b'][index % 3]!);
+  const lampOn = isNight(w.hour) && w.busyDesks.has(index);
+  box(ctx, X + 4, Y - 2, 2, 5, '#3a3346', false);
+  box(ctx, X + 2, Y - 5, 6, 3, lampOn ? '#ffd27a' : '#6b6380');
   if (w.notes.has(index)) {
     box(ctx, X + 5, Y + 4, 7, 6, '#f4efe1');
     ctx.fillStyle = '#9b97a6';
@@ -383,7 +394,7 @@ function drawPlant(ctx: CanvasRenderingContext2D, X: number, Y: number, t: numbe
   ctx.fillRect(X + 9 + sway, Y + 1, 2, 3);
 }
 
-function drawBossDesk(ctx: CanvasRenderingContext2D, X: number, Y: number): void {
+function drawBossDesk(ctx: CanvasRenderingContext2D, X: number, Y: number, papers: number): void {
   box(ctx, X, Y - 2, 48, 13, '#5b3a29');
   ctx.fillStyle = '#6e4835';
   ctx.fillRect(X, Y - 2, 48, 2);
@@ -392,6 +403,9 @@ function drawBossDesk(ctx: CanvasRenderingContext2D, X: number, Y: number): void
   box(ctx, X + 3, Y - 8, 3, 8, '#2a2633');
   box(ctx, X + 1, Y - 11, 7, 4, '#f2c14e');
   box(ctx, X + 38, Y + 1, 6, 4, '#f4efe1');
+  for (let i = 0; i < Math.min(8, papers); i++) {
+    box(ctx, X + 30 + (i % 2), Y + 3 - i, 7, 3, i % 3 === 2 ? '#e9e1cc' : '#f4efe1');
+  }
 }
 
 function drawMeetingTable(ctx: CanvasRenderingContext2D, X: number, Y: number): void {
@@ -408,6 +422,19 @@ function drawMeetingTable(ctx: CanvasRenderingContext2D, X: number, Y: number): 
   ctx.fillStyle = '#3d5a80';
   ctx.fillRect(X + 21, Y + 10, 6, 3);
   box(ctx, X + 38, Y + 4, 3, 3, '#e4574e');
+}
+
+function drawCoatRack(ctx: CanvasRenderingContext2D, X: number, Y: number, coats: readonly string[]): void {
+  box(ctx, X + 7, Y - 14, 2, 26, '#5e4029');
+  box(ctx, X + 3, Y + 10, 10, 2, '#5e4029');
+  box(ctx, X + 4, Y - 15, 8, 2, '#7e573a');
+  coats.slice(0, 4).forEach((color, i) => {
+    const cx = X + (i % 2 === 0 ? 1 : 9);
+    const cy = Y - 12 + Math.floor(i / 2) * 9;
+    box(ctx, cx, cy, 5, 9, color);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(cx + 3, cy, 2, 9);
+  });
 }
 
 function drawBench(ctx: CanvasRenderingContext2D, X: number, Y: number, w: number): void {
@@ -493,6 +520,7 @@ export function drawLighting(ctx: CanvasRenderingContext2D, w: WorldState): void
   DESKS.forEach((d, i) => {
     const mode = w.screens.get(i)?.mode ?? 'off';
     if (mode !== 'off') glow(px(d.seat.x) + 8, px(d.rect.y), 34, 'rgba(90,140,220,0.32)');
+    if (w.busyDesks.has(i)) glow(px(d.rect.x) + 5, px(d.rect.y) - 2, 26, 'rgba(255,200,110,0.4)');
   });
   glow(px(24) + 4, px(4) - 8, 40, 'rgba(255,200,110,0.35)');
   if (w.terminalBusy) glow(px(1) + 8, px(11) + 10, 30, 'rgba(110,230,150,0.3)');

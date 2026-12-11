@@ -2,7 +2,7 @@
   "name": "bullpen",
   "displayName": "Bullpen",
   "description": "A living pixel office: watch your Claude Code agents work, think, ask and hand in reports.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "bullpen",
   "license": "MIT",
   "engines": {

@@ -175,6 +175,17 @@ describe('Director', () => {
     expect(step(d, 0)).toMatchObject({ act: 'think', label: 'thought for 38s' });
   });
 
+  it('shows relief when tests finally pass after repeated failures', () => {
+    const d = new Director();
+    d.push(start('a', 'bash'), 0);
+    d.push(end('a', false), 1);
+    d.push(start('b', 'bash'), 2);
+    d.push(end('b', false), 3);
+    d.push({ ...start('c', 'bash'), label: '$ npm test' }, 4);
+    d.push(end('c', true), 5);
+    expect(d.takeFlashes().map((f) => f.kind)).toEqual(['fail', 'fail', 'recover']);
+  });
+
   it('speeds up when the backlog grows', () => {
     const d = new Director();
     expect(d.speed()).toBe(1);
@@ -244,11 +255,22 @@ describe('Director', () => {
     expect(step(d, 0)).toMatchObject({ act: 'report', station: 'boss', text: 'All 24 tests pass now.' });
   });
 
-  it('holds a long reply long enough to read', () => {
+  it('holds a long reply long enough to read every page', () => {
     const d = new Director();
-    d.push({ t: 'say', sid: 's', ts: 0, text: 'word '.repeat(120) }, 0);
+    d.push({ t: 'say', sid: 's', ts: 0, text: 'word '.repeat(600) }, 0);
     d.push({ t: 'turn_end', sid: 's', ts: 0 }, 0);
-    expect(step(d, 0)?.minHold).toBeGreaterThan(6000);
+    const report = step(d, 0);
+    expect(report?.minHold).toBeGreaterThan(60_000);
+    expect(step(d, 30_000)).toBe(report);
+  });
+
+  it('leaves the boss desk early once you send a new message', () => {
+    const d = new Director();
+    d.push({ t: 'say', sid: 's', ts: 0, text: 'word '.repeat(600) }, 0);
+    d.push({ t: 'turn_end', sid: 's', ts: 0 }, 0);
+    step(d, 0);
+    d.push({ t: 'prompt', sid: 's', ts: 0, text: 'next thing' }, 5000);
+    expect(step(d, 12_000)?.act).toBe('note');
   });
 
   it('keeps thinking going until something else happens', () => {
