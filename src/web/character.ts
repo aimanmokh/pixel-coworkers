@@ -2,6 +2,8 @@ import { Director, type Act, type FlashKind, type Intent } from '../core/directo
 import { DOOR, GRID, SLOTS, TILE, type Dir, type Slot, type SlotStation } from '../core/office';
 import { findPath, type Tile } from '../core/path';
 import type { Reservations } from '../core/reservations';
+import type { Crowd } from '../core/crowd';
+import { blinking, faceFor, type Face, type ReactionFace } from '../core/mood';
 import type { AgentEvent } from '../core/types';
 import { hashString, paletteFor, type Arms, type Palette, type Pose } from './person';
 
@@ -24,6 +26,27 @@ function traitsFor(sid: string): Traits {
     sleepAfterMs: 120_000 + ((h >>> 11) % 121) * 1000,
     pace: 0.92 + ((h >>> 17) % 17) / 100,
   };
+}
+
+const FIRST_NAMES: readonly string[] = [
+  'Aisyah', 'Danial', 'Mei Ling', 'Arjun', 'Farah', 'Hakim', 'Siti', 'Kumar', 'Nadia', 'Wei Jie',
+  'Amir', 'Priya', 'Zara', 'Haris', 'Lina', 'Rizal', 'Sofia', 'Iqbal', 'Hana', 'Jason',
+  'Alya', 'Faiz', 'Kavitha', 'Irfan', 'Yuki', 'Omar', 'Dina', 'Ravi', 'Sara', 'Adam',
+];
+
+/** The name a session would like; the office picks the next free one if it is taken. */
+export function preferredName(sid: string): string {
+  return FIRST_NAMES[hashString(`${sid}:name`) % FIRST_NAMES.length]!;
+}
+
+/** First free name, starting from the session's preferred one. */
+export function uniqueName(sid: string, taken: ReadonlySet<string>): string {
+  const start = hashString(`${sid}:name`) % FIRST_NAMES.length;
+  for (let i = 0; i < FIRST_NAMES.length; i++) {
+    const name = FIRST_NAMES[(start + i) % FIRST_NAMES.length]!;
+    if (!taken.has(name)) return name;
+  }
+  return `${FIRST_NAMES[start]!} ${sid.slice(0, 2).toUpperCase()}`;
 }
 
 /** Thoughts shorter than this stay invisible, or the office would flicker. */
@@ -60,6 +83,8 @@ export interface SimContext {
   locate(idOrName: string): Character | undefined;
   /** True if someone other than `who` stands on, or has claimed, this tile. */
   occupied(tile: Tile, who: string): boolean;
+  /** Tile-by-tile bodies, so walkers never pass through each other. */
+  readonly crowd: Crowd;
 }
 
 export interface Card {
@@ -83,6 +108,7 @@ interface Reaction {
   readonly until: number;
   readonly bounce: boolean;
   readonly bow?: boolean;
+  readonly face?: ReactionFace;
 }
 
 const key = (t: Tile): string => `${t.x},${t.y}`;
@@ -207,7 +233,8 @@ export class Character {
     this.takeFlashes(now);
     const intent = this.director.update(now);
     if (intent !== this.intent) this.retarget(intent, now, sim);
-    if (now >= this.pauseUntil) this.walk(dt);
+    if (now >= this.pauseUntil) this.walk(dt, now, sim);
+    else sim.crowd.place(this.sid, this.tile);
     this.advanceInLine(now, sim);
     if (this.path.length === 0) this.settle(now);
     if (!this.intent) this.idle(now, sim);
@@ -247,6 +274,7 @@ export class Character {
   private comeBack(): void {
     this.away = false;
     this.tile = DOOR;
+    this.placed = false;
     ({ x: this.x, y: this.y } = feet(DOOR));
     this.path = [];
     this.dest = null;
@@ -255,7 +283,7 @@ export class Character {
 
   /** Jolted awake by a new task: a start, a "!" and straight to work. */
   private wakeUp(now: number): void {
-    this.reaction = { arms: 'raise', until: now + 650, bounce: true };
+    this.reaction = { arms: 'raise', until: now + 650, bounce: true, face: 'surprised' };
     this.effects.push({ kind: 'startle', x: this.x, y: this.y - 26, born: now });
   }
 
@@ -286,9 +314,30 @@ export class Character {
     return this.away;
   }
 
+  /** Small talk between idle colleagues: expressions only, the transcript has no words for it. */
+  private chat: { text: string; until: number } | null = null;
+  lastChatAt = -Infinity;
+
+  sayIdly(text: string, ms: number, now: number): void {
+    this.chat = { text, until: now + ms };
+    this.lastChatAt = now;
+  }
+
+  isFree(now: number): boolean {
+    return !this.intent && !this.isHidden(now) && !this.isAsleep() && this.arrived() && !this.isWaitingInLine();
+  }
+
+  /** Set by the office so nobody shares a name with someone already in. */
+  givenName: string | null = null;
+
+  /** A human first name for this worker, the same every time for the same session. */
+  firstName(): string {
+    return this.givenName ?? preferredName(this.sid);
+  }
+
   /** Celebrate a colleague's win with a short cheer. */
   cheer(now: number): void {
-    if (!this.reaction || now > this.reaction.until) this.reaction = { arms: 'cheer', until: now + 700, bounce: true };
+    if (!this.reaction || now > this.reaction.until) this.reaction = { arms: 'cheer', until: now + 700, bounce: true, face: 'happy' };
   }
 
   /** Speaker and listener face each other for as long as a message or report is being delivered. */
@@ -345,6 +394,11 @@ export class Character {
     this.goTo(slot, false, now);
   }
 
+  /** Mid-stride when someone stepped into our way: we are not "walking", just waiting. */
+  isBlocked(): boolean {
+    return this.blockedSince !== null;
+  }
+
   isWaitingInLine(): boolean {
     return this.queuedFor !== null;
   }
@@ -375,6 +429,7 @@ export class Character {
     if (!path || hopelesslyBehind) {
       this.effects.push({ kind: 'puff', x: this.x, y: this.y - 8, born: now });
       this.tile = slot;
+      this.placed = false;
       ({ x: this.x, y: this.y } = feet(slot));
       this.path = [];
       this.effects.push({ kind: 'puff', x: this.x, y: this.y - 8, born: now });
@@ -383,10 +438,22 @@ export class Character {
     this.path = path;
   }
 
-  private walk(dt: number): void {
+  private walk(dt: number, now: number, sim: SimContext): void {
+    if (this.away) {
+      sim.crowd.release(this.sid);
+      this.placed = false;
+      return;
+    }
+    if (!this.placed) {
+      sim.crowd.place(this.sid, this.tile);
+      this.placed = true;
+    }
     let budget = WALK_TILES_PER_SEC * this.traits.pace * TILE * this.director.speed() * dt;
     while (budget > 0 && this.path.length > 0) {
-      const next = feet(this.path[0]!);
+      const target = this.path[0]!;
+      if (!this.stepping && !this.claimNext(target, now, sim)) return;
+      this.stepping = true;
+      const next = feet(target);
       const dx = next.x - this.x;
       const dy = next.y - this.y;
       const dist = Math.hypot(dx, dy);
@@ -396,6 +463,8 @@ export class Character {
         this.x = next.x;
         this.y = next.y;
         this.tile = this.path.shift()!;
+        sim.crowd.arrive(this.sid, this.tile);
+        this.stepping = false;
         budget -= dist;
         this.walked += dist;
       } else {
@@ -407,7 +476,47 @@ export class Character {
     }
   }
 
+  private placed = false;
+  private stepping = false;
+  private blockedSince: number | null = null;
+  private rerouted = 0;
+
+  /**
+   * Ask for the next tile. If someone is in the way: wait a beat and look at
+   * them, then find another way round, and only as a last resort squeeze past.
+   */
+  private claimNext(target: Tile, now: number, sim: SimContext): boolean {
+    if (sim.crowd.tryStep(this.sid, target)) {
+      this.blockedSince = null;
+      this.rerouted = 0;
+      return true;
+    }
+    this.blockedSince ??= now;
+    const waited = now - this.blockedSince;
+    const other = sim.locate(sim.crowd.blockerAt(target, this.sid) ?? '');
+    if (other) this.lookAt(other.x, other.y, 300, now);
+    if (waited > 1200 && this.rerouted < 3) {
+      this.rerouted += 1;
+      this.blockedSince = now;
+      const goal = this.path.at(-1)!;
+      const detour = findPath(
+        { w: GRID.w, h: GRID.h, blocked: (x, y) => GRID.blocked(x, y) || (x === target.x && y === target.y) },
+        this.tile,
+        goal,
+      );
+      if (detour && detour.length > 0 && detour.length <= this.path.length + 8) this.path = detour;
+      return false;
+    }
+    if (waited > 4000) {
+      sim.crowd.force(this.sid, this.tile);
+      this.blockedSince = null;
+      return true;
+    }
+    return false;
+  }
+
   private settle(now: number): void {
+    if (this.blockedSince !== null) return;
     if (this.dest) {
       this.dir = this.dest.face;
       this.seated = this.dest.seated;
@@ -504,14 +613,28 @@ export class Character {
   private takeFlashes(now: number): void {
     for (const f of this.director.takeFlashes()) {
       this.effects.push({ kind: f.kind, x: this.x, y: this.y - 26, born: now });
-      if (f.kind === 'pass') this.reaction = { arms: 'cheer', until: now + 900, bounce: true };
-      if (f.kind === 'recover') this.reaction = { arms: 'cheer', until: now + 1800, bounce: true };
-      if (f.kind === 'fail' || f.kind === 'error') this.reaction = { arms: 'facepalm', until: now + 1100, bounce: false };
+      if (f.kind === 'pass') this.reaction = { arms: 'cheer', until: now + 900, bounce: true, face: 'happy' };
+      if (f.kind === 'recover') this.reaction = { arms: 'cheer', until: now + 1800, bounce: true, face: 'happy' };
+      if (f.kind === 'fail' || f.kind === 'error') this.reaction = { arms: 'facepalm', until: now + 1100, bounce: false, face: 'frustrated' };
     }
   }
 
   act(): Act | null {
     return this.intent?.act ?? null;
+  }
+
+  /** The face shows real state: see core/mood.ts. */
+  private face(now: number, reacting: Reaction | null): Face {
+    const d = new Date();
+    return faceFor({
+      act: this.act(),
+      waiting: this.isWaiting(now),
+      failStreak: this.director.failStreak(),
+      reaction: reacting?.face ?? null,
+      asleep: this.isAsleep(),
+      sessionMs: now - this.bornAt,
+      hour: d.getHours() + d.getMinutes() / 60,
+    });
   }
 
   private faceDir(walking: boolean, thinkingSeated: boolean, swivel: readonly Dir[], now: number): Dir {
@@ -520,21 +643,51 @@ export class Character {
     return thinkingSeated ? swivel[Math.floor(now / 1300) % 4]! : this.dir;
   }
 
+  /**
+   * What an idle person does with their hands and eyes, on their own rhythm:
+   * glance around, sip coffee, check the phone, lean back. Only while free.
+   */
+  private fidget(now: number): { arms?: Arms; dir?: Dir } {
+    if (!this.isFree(now) || this.isAtCoffee() || this.chat) return {};
+    const h = hashString(`${this.sid}:fidget`);
+    const period = 7000 + (h % 6000);
+    const slot = Math.floor((now + (h % period)) / period);
+    const into = (now + (h % period)) % period;
+    if (into > 1800) return {};
+    const pick = hashString(`${this.sid}:${slot}`) % 6;
+    const glance: Dir[] = ['left', 'right'];
+    switch (pick) {
+      case 0:
+        return { dir: glance[slot % 2] };
+      case 1:
+        return { arms: 'cup' };
+      case 2:
+        return this.seated ? { arms: 'phone' } : {};
+      case 3:
+        return { arms: 'chin' };
+      default:
+        return {};
+    }
+  }
+
   pose(now: number): Pose {
-    const walking = this.path.length > 0;
+    const walking = this.path.length > 0 && this.blockedSince === null;
     const frame = Math.floor(now / 200) % 2;
     const reacting = this.reaction && now < this.reaction.until ? this.reaction : null;
+    const idle = walking || reacting ? {} : this.fidget(now);
+    const breathe = !walking && !this.seated && !reacting && Math.floor((now + (hashString(this.sid) % 2400)) / 1200) % 2 === 0 ? 1 : 0;
     const thinkingSeated = this.act() === 'think' && this.seated;
     const swivel: Dir[] = ['up', 'left', 'up', 'right'];
     return {
-      dir: this.faceDir(walking, thinkingSeated, swivel, now),
+      dir: idle.dir && !(this.look && now < this.look.until) ? idle.dir : this.faceDir(walking, thinkingSeated, swivel, now),
       step: walking ? Math.floor(this.walked / 4) % 4 : 0,
       seated: this.seated && !walking,
-      arms: reacting?.arms ?? this.arms(walking, now),
+      arms: reacting?.arms ?? idle.arms ?? this.arms(walking, now),
       frame,
       headDown: this.isAsleep() || (reacting?.bow ?? false),
-      lift: reacting?.bounce && frame === 0 ? 2 : 0,
-      blink: (now + (hashString(this.sid) % 3000)) % 3600 < 130,
+      lift: reacting?.bounce && frame === 0 ? 2 : breathe,
+      blink: blinking(this.sid, now),
+      face: this.face(now, reacting),
     };
   }
 
@@ -553,6 +706,9 @@ export class Character {
       type: 'type',
       bash: 'type',
       browse: 'reach',
+      surf: 'type',
+      publish: 'hold',
+      design: 'write',
       skill: 'hold',
       plan: 'write',
       delegate: 'hold',
@@ -575,7 +731,10 @@ export class Character {
     if (this.queuedFor && this.arrived()) {
       return { kind: 'tag', text: this.queuedFor === 'boss' ? 'waiting to see the boss' : `in line for the ${this.queuedFor}` };
     }
-    if (!i) return this.isAsleep() ? { kind: 'zzz', text: 'z z z' } : null;
+    if (!i) {
+      if (this.isAsleep()) return { kind: 'zzz', text: 'z z z' };
+      return this.chat && now < this.chat.until ? { kind: 'speak', text: this.chat.text } : null;
+    }
     if (i.arrivedAt === null && i.station !== 'here') return null;
     const counted = i.count > 1 ? `${i.label}  ×${i.count}` : i.label;
     switch (i.act) {
@@ -587,6 +746,9 @@ export class Character {
           : { kind: 'tag', text: 'reading your note' };
       case 'message':
         return { kind: 'speak', text: i.text, since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
+      case 'mail':
+        if (i.text) return { kind: 'note', text: i.text, title: '✉ MESSAGE FROM A TEAMMATE', since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
+        return i.label ? { kind: 'tag', text: i.label } : null;
       case 'think': {
         if (i.text) {
           const title = i.label ? i.label.toUpperCase() : 'THINKING';

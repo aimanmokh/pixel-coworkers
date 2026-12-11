@@ -264,6 +264,7 @@ function toolStart(b: Rec, sid: string, ts: number): AgentEvent {
     lines,
     ...(target ? { target } : {}),
     ...(detail ? { detail } : {}),
+    ...(input.run_in_background === true ? { background: true } : {}),
   };
 }
 

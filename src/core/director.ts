@@ -18,6 +18,9 @@ export type StationId =
   | 'mail'
   | 'archive'
   | 'peer'
+  | 'kiosk'
+  | 'print'
+  | 'studio'
   | 'here';
 
 export type Act =
@@ -27,6 +30,9 @@ export type Act =
   | 'browse'
   | 'plan'
   | 'delegate'
+  | 'surf'
+  | 'publish'
+  | 'design'
   | 'message'
   | 'skill'
   | 'mail'
@@ -76,10 +82,13 @@ const BY_KIND: Readonly<Record<ToolKind, ActSpec>> = {
   skill: { station: 'shelf', act: 'skill', hold: 1000 },
   mcp: { station: 'mail', act: 'mail', hold: 1200 },
   ask: { station: 'boss', act: 'ask', hold: 1000 },
+  browser: { station: 'kiosk', act: 'surf', hold: 1100 },
+  publish: { station: 'print', act: 'publish', hold: 1600 },
+  design: { station: 'studio', act: 'design', hold: 1500 },
   other: { station: 'here', act: 'other', hold: 700 },
 };
 
-const MERGEABLE = new Set<Act>(['read', 'type', 'browse', 'skill', 'mail', 'think', 'report', 'plan', 'bash', 'delegate']);
+const MERGEABLE = new Set<Act>(['read', 'type', 'browse', 'skill', 'mail', 'think', 'report', 'plan', 'bash', 'delegate', 'surf', 'design']);
 /** How long a tool may run before we suspect it is waiting on a permission prompt. Slow-by-nature tools get longer. */
 const PERMISSION_AFTER: Partial<Record<Act, number>> = {
   read: 3_000,
@@ -88,6 +97,9 @@ const PERMISSION_AFTER: Partial<Record<Act, number>> = {
   skill: 4_000,
   other: 5_000,
   browse: 9_000,
+  surf: 9_000,
+  publish: 6_000,
+  design: 9_000,
   mail: 9_000,
 };
 const SUSTAIN_MS = 30_000;
@@ -153,7 +165,14 @@ function intentFor(ev: AgentEvent, now: number): Intent | null {
     case 'compact':
       return makeIntent({ station: 'archive', act: 'archive', hold: 2200 }, now);
     case 'notice':
-      return ev.kind === 'command' ? null : makeIntent({ station: 'mail', act: 'mail', hold: 1400 }, now, { label: ev.text });
+      if (ev.kind === 'command') return null;
+      if (ev.kind === 'peer') {
+        return makeIntent({ station: 'here', act: 'mail', hold: Math.min(9000, 2000 + ev.text.length * 30) }, now, {
+          label: '✉ message',
+          text: ev.text,
+        });
+      }
+      return makeIntent({ station: 'mail', act: 'mail', hold: 1400 }, now, { label: ev.text });
     default:
       return null;
   }

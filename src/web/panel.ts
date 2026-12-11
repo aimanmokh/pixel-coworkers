@@ -16,6 +16,9 @@ const TOOL_TAG: Readonly<Record<ToolKind, string>> = {
   skill: 'SKILL',
   mcp: 'CALL',
   ask: 'ASK',
+  browser: 'WEB',
+  publish: 'PUB',
+  design: 'ART',
   other: 'TOOL',
 };
 
@@ -86,6 +89,9 @@ const ACT_WORDS: Readonly<Record<string, string>> = {
   type: 'writing code',
   bash: 'running a command',
   browse: 'researching',
+  surf: 'at the browser kiosk',
+  publish: 'printing a page',
+  design: 'designing',
   skill: 'reading a manual',
   plan: 'planning',
   delegate: 'briefing helpers',
@@ -122,7 +128,7 @@ export function renderRoster(list: HTMLElement, chars: readonly Character[], ove
     chip.className = 'chip';
     chip.style.background = ch.palette.shirt;
     const name = document.createElement('b');
-    name.textContent = ch.displayName();
+    name.textContent = `${ch.firstName()} · ${ch.displayName()}`;
     name.title = ch.title ? `${ch.title} (${ch.project})` : ch.project;
     const state = document.createElement('span');
     state.className = 'state';

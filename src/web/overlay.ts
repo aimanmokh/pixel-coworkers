@@ -278,8 +278,8 @@ export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character,
   const d = v.dpr;
   ctx.font = font(v, 9.5, 700);
   ctx.textBaseline = 'top';
-  const name = ch.displayName();
-  const text = name.length > 18 ? `${name.slice(0, 17)}…` : name;
+  const name = `${ch.firstName()} · ${ch.displayName()}`;
+  const text = name.length > 26 ? `${name.slice(0, 25)}…` : name;
   const w = ctx.measureText(text).width + 14 * d;
   const bx = Math.round(x - w / 2);
   ctx.globalAlpha = highlight ? 1 : 0.82;

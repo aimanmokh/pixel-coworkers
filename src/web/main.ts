@@ -16,10 +16,12 @@ import {
 } from '../core/office';
 import { History } from '../core/history';
 import { BubbleLayout } from '../core/layout';
+import { CodeBoard } from '../core/codeboard';
+import { Crowd } from '../core/crowd';
 import { Progress } from '../core/progress';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { Reservations } from '../core/reservations';
-import { Character, typingMs, type Effect, type SimContext } from './character';
+import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawBoard, drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
@@ -61,10 +63,12 @@ const chars = new Map<string, Character>();
 const overflow = new Map<string, AgentEvent>();
 const progress = new Progress();
 const records = new History();
+const codeboard = new CodeBoard();
 const drawer = new SessionDrawer($('drawer'), records);
 const effects: Effect[] = [];
 const sim: SimContext = {
   res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y)),
+  crowd: new Crowd(),
   occupied: (tile, who) =>
     sim.res.isTaken(tile, who) ||
     [...chars.values()].some((c) => c.sid !== who && c.currentTile().x === tile.x && c.currentTile().y === tile.y),
@@ -104,6 +108,11 @@ function freeHireSpot(): Slot | null {
   return HIRE_SPOTS.find((s) => !taken.has(s)) ?? null;
 }
 
+/** Everyone in the office gets their own name. */
+function name(ch: Character): void {
+  ch.givenName = uniqueName(ch.sid, new Set([...chars.values()].map((c) => c.firstName())));
+}
+
 function ensureLead(sid: string, project: string, lastActive: number, now: number, title?: string): Character | undefined {
   const existing = chars.get(sid);
   if (existing) {
@@ -120,6 +129,7 @@ function ensureLead(sid: string, project: string, lastActive: number, now: numbe
   const asleep = mode === 'live' && Date.now() - lastActive > ASLEEP_IF_QUIET_MS;
   const ch = new Character(sid, project, DESKS[desk]!.seat, desk, now, asleep);
   ch.title = title ?? null;
+  name(ch);
   chars.set(sid, ch);
   return ch;
 }
@@ -138,6 +148,7 @@ function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Ch
   ch.hiddenUntil = Math.max(now, nextHireAt);
   nextHireAt = ch.hiddenUntil + HIRE_GAP_MS;
   ch.homeSeated = SEATED_SPOTS.has(spot);
+  name(ch);
   chars.set(ev.sid, ch);
   return ch;
 }
@@ -145,6 +156,7 @@ function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Ch
 function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   progress.apply(ev, now);
   records.apply(ev, now);
+  codeboard.apply(ev, now);
   if (ev.t === 'session' || ev.t === 'subagent_start') {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
     const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now, ev.title) : hire(ev, now);
@@ -199,6 +211,39 @@ function bossLook(all: readonly Character[]): 'down' | 'left' | 'right' {
 }
 
 const NEIGHBOUR_PX = 5 * TILE;
+const CHAT_PX = 6 * TILE;
+const CHAT_COOLDOWN_MS = 75_000;
+const CHAT_TURN_MS = 1700;
+const CHAT_LINES = ['😄', '☕', '👍', '…', '🙂', 'haha', '😮', '🤔'] as const;
+/** Ongoing small talk: two free coworkers taking turns, facing each other. */
+let chats: Array<{ a: Character; b: Character; started: number; turns: number }> = [];
+
+function smallTalk(now: number): void {
+  chats = chats.filter((c) => {
+    const alive = !c.a.gone && !c.b.gone && c.a.isFree(now) && c.b.isFree(now);
+    const turn = Math.floor((now - c.started) / CHAT_TURN_MS);
+    if (!alive || turn >= c.turns) return false;
+    const speaker = turn % 2 === 0 ? c.a : c.b;
+    const listener = speaker === c.a ? c.b : c.a;
+    speaker.lookAt(listener.x, listener.y, 400, now);
+    listener.lookAt(speaker.x, speaker.y, 400, now);
+    if ((now - c.started) % CHAT_TURN_MS < 40) {
+      speaker.sayIdly(CHAT_LINES[(turn * 7 + Math.floor(c.started)) % CHAT_LINES.length]!, CHAT_TURN_MS - 200, now);
+    }
+    return true;
+  });
+  if (Math.floor(now / 1000) % 3 !== 0 || chats.length >= 3) return;
+  const busy = new Set(chats.flatMap((c) => [c.a, c.b]));
+  const free = [...chars.values()].filter((c) => c.isFree(now) && !busy.has(c) && now - c.lastChatAt > CHAT_COOLDOWN_MS);
+  for (const a of free) {
+    const b = free.find((o) => o !== a && Math.hypot(o.x - a.x, o.y - a.y) <= CHAT_PX);
+    if (!b) continue;
+    chats.push({ a, b, started: now, turns: 4 + (Math.floor(now) % 3) });
+    a.lastChatAt = now;
+    b.lastChatAt = now;
+    return;
+  }
+}
 const LISTEN_PX = 4 * TILE;
 const LISTENERS = 3;
 const TALKING = new Set(['speak', 'message', 'report']);
@@ -254,6 +299,12 @@ function worldState(now: number): WorldState {
     screens,
     notes,
     terminalBusy: busyAt('bash'),
+    build: codeboard.build().state,
+    files: codeboard.files(8),
+    serversUp: codeboard.serversUp(),
+    kioskBusy: busyAt('surf'),
+    printBusy: busyAt('publish'),
+    studioBusy: busyAt('design'),
     cabinetBusy: busyAt('read'),
     mailBusy: busyAt('mail'),
     coffeeBusy: all.some((c) => c.isAtCoffee()),
@@ -361,6 +412,7 @@ function step(dt: number, now: number): void {
     if (c.gone) leave(c, now);
   }
   listen(now);
+  smallTalk(now);
   const targetCols = annexInUse() ? COLS : MAIN_COLS;
   viewCols += (targetCols - viewCols) * Math.min(1, dt * 2.5);
   if (Math.abs(targetCols - viewCols) < 0.05) viewCols = targetCols;
@@ -368,6 +420,7 @@ function step(dt: number, now: number): void {
 
 function leave(c: Character, now: number): void {
   if (!c.isSubagent()) handedIn += c.reportsHandedIn;
+  sim.crowd.release(c.sid);
   chars.delete(c.sid);
   sim.res.release(c.sid);
   if (!c.isSubagent()) progress.forget(c.sid);

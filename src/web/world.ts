@@ -1,3 +1,4 @@
+import type { BuildState, FileCard } from '../core/codeboard';
 import type { DiffLine, TodoItem } from '../core/types';
 import {
   ANNEX,
@@ -12,6 +13,8 @@ import {
   TILE,
   WALL_ROWS,
   WHITEBOARD,
+  BUILD_LIGHT,
+  FILE_WALL,
   WINDOWS,
   type Furniture,
   type Rect,
@@ -52,6 +55,13 @@ export interface WorldState {
   readonly busyDesks: ReadonlySet<number>;
   /** Crumpled paper on a desk: one ball per consecutive real failure. */
   readonly deskPapers: ReadonlyMap<number, number>;
+  /** Lab wing stations in use right now. */
+  readonly kioskBusy: boolean;
+  readonly printBusy: boolean;
+  readonly studioBusy: boolean;
+  readonly build: BuildState;
+  readonly files: readonly FileCard[];
+  readonly serversUp: number;
 }
 
 export interface Drawable {
@@ -86,6 +96,8 @@ export function drawBackground(ctx: CanvasRenderingContext2D, w: WorldState): vo
   drawRugs(ctx);
   drawWalls(ctx, w);
   drawWhiteboard(ctx, w.boardTodos);
+  drawBuildLight(ctx, w.build, w.t);
+  drawFileWall(ctx, w.files);
 }
 
 function drawFloor(ctx: CanvasRenderingContext2D): void {
@@ -277,6 +289,12 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
       return drawCoffee(ctx, X, Y, w.t, w.coffeeBusy);
     case 'table':
       return drawMeetingTable(ctx, X, Y);
+    case 'kiosk':
+      return drawKiosk(ctx, X, Y, w.kioskBusy, w.t);
+    case 'printer':
+      return drawPrinter(ctx, X, Y, w.printBusy, w.t);
+    case 'easel':
+      return drawEasel(ctx, X, Y, w.studioBusy, w.t);
     case 'coatrack':
       return drawCoatRack(ctx, X, Y, w.coats);
     case 'bench':
@@ -394,6 +412,37 @@ function drawTerminal(ctx: CanvasRenderingContext2D, X: number, Y: number, w: Wo
   box(ctx, X + 9, Y + 20, 3, 7, '#d4d0c8');
 }
 
+export const FILE_WALL_BOX = { x: px(FILE_WALL.x) + 2, y: 5, w: px(FILE_WALL.w) - 4, h: px(FILE_WALL.h) - 11 } as const;
+
+function drawFileWall(ctx: CanvasRenderingContext2D, files: readonly FileCard[]): void {
+  const { x, y, w, h } = FILE_WALL_BOX;
+  box(ctx, x, y, w, h, '#b58a5a');
+  ctx.fillStyle = '#a57b4d';
+  for (let i = 0; i < w; i += 5) ctx.fillRect(x + i, y + ((i * 7) % h), 1, 1);
+  files.slice(0, 8).forEach((f, i) => {
+    const cx = x + 2 + (i % 4) * 11;
+    const cy = y + 2 + Math.floor(i / 4) * 9;
+    box(ctx, cx, cy, 9, 7, f.edits > 0 ? '#fff1b8' : '#f4efe1', false);
+    ctx.fillStyle = f.edits > 0 ? '#e4574e' : '#4467b8';
+    ctx.fillRect(cx + 4, cy, 1, 1);
+    if (f.added > 0) {
+      ctx.fillStyle = '#3f9d5d';
+      ctx.fillRect(cx + 1, cy + 5, Math.min(7, 1 + Math.floor(f.added / 3)), 1);
+    }
+  });
+}
+
+function drawBuildLight(ctx: CanvasRenderingContext2D, state: BuildState, t: number): void {
+  const x = px(BUILD_LIGHT.x) + 4;
+  const y = 8;
+  box(ctx, x, y, 8, 12, '#2d2a38');
+  const pulse = Math.floor(t / 400) % 2 === 0;
+  const on = { none: '#3a3346', running: pulse ? '#ffb547' : '#8a5f1c', pass: '#5fd38a', fail: '#ff6b6b' }[state];
+  box(ctx, x + 2, y + 2, 4, 4, on, false);
+  ctx.fillStyle = '#4c4566';
+  ctx.fillRect(x + 2, y + 8, 4, 2);
+}
+
 function drawRack(ctx: CanvasRenderingContext2D, X: number, Y: number, w: WorldState): void {
   box(ctx, X + 1, Y - 12, 13, 42, '#2d2a38');
   const speed = w.terminalBusy ? 90 : 600;
@@ -403,6 +452,10 @@ function drawRack(ctx: CanvasRenderingContext2D, X: number, Y: number, w: WorldS
     ctx.fillRect(X + 3, Y - 10 + i * 4, 9, 3);
     ctx.fillStyle = on ? (i % 3 === 0 ? '#f2a93b' : '#5fd38a') : '#24402f';
     ctx.fillRect(X + 10, Y - 9 + i * 4, 1, 1);
+  }
+  for (let i = 0; i < Math.min(9, w.serversUp); i++) {
+    ctx.fillStyle = Math.floor(w.t / 900 + i) % 5 === 0 ? '#9fffc0' : '#5fd38a';
+    ctx.fillRect(X + 4, Y - 9 + i * 4, 3, 1);
   }
 }
 
@@ -445,6 +498,58 @@ function drawMeetingTable(ctx: CanvasRenderingContext2D, X: number, Y: number): 
   ctx.fillStyle = '#3d5a80';
   ctx.fillRect(X + 21, Y + 10, 6, 3);
   box(ctx, X + 38, Y + 4, 3, 3, '#e4574e');
+}
+
+function drawKiosk(ctx: CanvasRenderingContext2D, X: number, Y: number, busy: boolean, t: number): void {
+  box(ctx, X + 2, Y + 4, 44, 8, '#4a4458');
+  for (let i = 0; i < 3; i++) {
+    const sx = X + 3 + i * 15;
+    box(ctx, sx + 5, Y + 1, 3, 4, '#2a2633', false);
+    box(ctx, sx, Y - 11, 13, 12, '#2a2633');
+    ctx.fillStyle = busy ? '#e9eef7' : '#1a2336';
+    ctx.fillRect(sx + 1, Y - 10, 11, 10);
+    if (!busy) continue;
+    ctx.fillStyle = '#c9d3e6';
+    ctx.fillRect(sx + 1, Y - 10, 11, 2);
+    ctx.fillStyle = '#7fb3ff';
+    ctx.fillRect(sx + 2, Y - 9, 5, 1);
+    const load = Math.floor(t / 250 + i * 2) % 6;
+    ctx.fillStyle = '#8a93a6';
+    for (let r = 0; r < Math.min(load, 4); r++) ctx.fillRect(sx + 2, Y - 7 + r * 2, 9 - (r % 2) * 3, 1);
+    ctx.fillStyle = '#1b1622';
+    ctx.fillRect(sx + 3 + Math.floor(t / 300 + i) % 7, Y - 5 + Math.floor(t / 500) % 3, 1, 2);
+  }
+}
+
+function drawPrinter(ctx: CanvasRenderingContext2D, X: number, Y: number, busy: boolean, t: number): void {
+  box(ctx, X + 2, Y + 3, 28, 9, '#7d5a3c');
+  box(ctx, X + 6, Y - 6, 20, 10, '#d4d0c8');
+  ctx.fillStyle = '#a5aab6';
+  ctx.fillRect(X + 6, Y - 6, 20, 2);
+  ctx.fillStyle = busy && t % 500 < 250 ? '#5fd38a' : '#3a3346';
+  ctx.fillRect(X + 22, Y - 3, 2, 2);
+  const out = busy ? Math.floor(t / 120) % 7 : 0;
+  box(ctx, X + 10, Y + 3 - out, 12, 2 + out, '#f4efe1');
+  ctx.fillStyle = '#9b97a6';
+  if (out > 2) ctx.fillRect(X + 12, Y + 4 - out, 8, 1);
+}
+
+const PAINT = ['#e4574e', '#3f8fd8', '#f2c14e', '#4fb477', '#9b6bd6'];
+
+function drawEasel(ctx: CanvasRenderingContext2D, X: number, Y: number, busy: boolean, t: number): void {
+  box(ctx, X + 6, Y - 2, 2, 14, '#7e573a', false);
+  box(ctx, X + 18, Y - 2, 2, 14, '#7e573a', false);
+  box(ctx, X + 2, Y - 16, 22, 16, '#f7f6f0');
+  const strokes = busy ? 3 + (Math.floor(t / 700) % 6) : 3;
+  for (let i = 0; i < strokes; i++) {
+    ctx.fillStyle = PAINT[i % PAINT.length]!;
+    ctx.fillRect(X + 4 + ((i * 5) % 16), Y - 14 + ((i * 3) % 11), 4 + (i % 3), 2);
+  }
+  box(ctx, X + 32, Y + 2, 12, 7, '#c08a52');
+  PAINT.forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(X + 33 + (i % 3) * 3, Y + 3 + Math.floor(i / 3) * 3, 2, 2);
+  });
 }
 
 function drawCoatRack(ctx: CanvasRenderingContext2D, X: number, Y: number, coats: readonly string[]): void {

@@ -33,7 +33,9 @@ const BY_NAME: Readonly<Record<string, ToolKind>> = {
 };
 
 export function toolKind(name: string): ToolKind {
-  if (/^mcp__.*(chrome|browser|playwright|puppeteer)/i.test(name)) return 'web';
+  if (/^mcp__.*(chrome|browser|playwright|puppeteer)/i.test(name)) return 'browser';
+  if (name === 'Artifact' || name === 'ArtifactData' || /^mcp__.*artifact/i.test(name)) return 'publish';
+  if (/^mcp__.*(figma|canva|shader|_design)/i.test(name)) return 'design';
   if (name.startsWith('mcp__')) return 'mcp';
   return BY_NAME[name] ?? 'other';
 }

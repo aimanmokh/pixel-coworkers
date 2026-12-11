@@ -186,6 +186,16 @@ describe('Director', () => {
     expect(d.takeFlashes().map((f) => f.kind)).toEqual(['fail', 'fail', 'recover']);
   });
 
+  it.each([
+    ['browser', 'kiosk', 'surf'],
+    ['publish', 'print', 'publish'],
+    ['design', 'studio', 'design'],
+  ] as const)('sends %s work to the %s', (kind, station, act) => {
+    const d = new Director();
+    d.push(start('x', kind as ToolKind), 0);
+    expect(step(d, 0)).toMatchObject({ station, act });
+  });
+
   it('speeds up when the backlog grows', () => {
     const d = new Director();
     expect(d.speed()).toBe(1);

@@ -39,7 +39,7 @@ describe('parseLine', () => {
     expect(bash[0]).toMatchObject({ kind: 'bash', label: '$ npm test' });
 
     const mcp = parseLine(assistant({ type: 'tool_use', id: 't3', name: 'mcp__figma__get_screenshot', input: {} }));
-    expect(mcp[0]).toMatchObject({ kind: 'mcp', label: 'figma › get screenshot' });
+    expect(mcp[0]).toMatchObject({ kind: 'design', label: 'figma › get screenshot' });
   });
 
   it('builds a trimmed diff for Edit', () => {
@@ -285,7 +285,7 @@ describe('parseLine', () => {
 
   it('classifies Figma tools by their verb even behind a UUID server name', () => {
     const [ev] = parseLine(assistant({ type: 'tool_use', id: 'f', name: 'mcp__02a4f95d-1111__use_figma', input: {} }));
-    expect(ev).toMatchObject({ kind: 'mcp', label: 'figma › use figma' });
+    expect(ev).toMatchObject({ kind: 'design', label: 'figma › use figma' });
   });
 
   it('treats SubagentHandback as the final report that ends the turn', () => {
@@ -306,8 +306,21 @@ describe('parseLine', () => {
     expect(ev).toMatchObject({ t: 'prompt', text: '[📷 image] tengok' });
   });
 
-  it('treats browser automation as web work', () => {
-    const [ev] = parseLine(assistant({ type: 'tool_use', id: 'c1', name: 'mcp__claude-in-chrome__navigate', input: { url: 'https://example.com/a' } }));
-    expect(ev).toMatchObject({ kind: 'web' });
+  it.each([
+    ['mcp__claude-in-chrome__navigate', 'browser'],
+    ['mcp__Claude_Browser__preview_start', 'browser'],
+    ['Artifact', 'publish'],
+    ['mcp__claude-artifacts__publish_files', 'publish'],
+    ['mcp__02a4f95d-1111__use_figma', 'design'],
+    ['mcp__claude_ai_Canva__generate-design', 'design'],
+    ['mcp__claude_ai_Gmail__send', 'mcp'],
+  ])('sends %s to the %s station', (name, kind) => {
+    const [ev] = parseLine(assistant({ type: 'tool_use', id: 'k', name, input: {} }));
+    expect(ev).toMatchObject({ kind });
+  });
+
+  it('flags background commands (dev servers)', () => {
+    const [ev] = parseLine(assistant({ type: 'tool_use', id: 'bg', name: 'Bash', input: { command: 'npm run dev', run_in_background: true } }));
+    expect(ev).toMatchObject({ kind: 'bash', background: true });
   });
 });

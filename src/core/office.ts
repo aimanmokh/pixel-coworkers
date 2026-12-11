@@ -38,6 +38,9 @@ export type FurnitureKind =
   | 'table'
   | 'bench'
   | 'coatrack'
+  | 'kiosk'
+  | 'printer'
+  | 'easel'
   | 'plant';
 
 export interface Furniture {
@@ -77,6 +80,9 @@ export const FURNITURE: readonly Furniture[] = [
   { kind: 'coffee', rect: r(25, 15, 4, 1) },
   ...DESKS.map((d, i) => ({ kind: 'desk' as const, rect: d.rect, desk: i })),
   ...[4, 8, 12].map((y) => ({ kind: 'bench' as const, rect: r(31, y, 11, 1) })),
+  { kind: 'kiosk', rect: r(31, 15, 3, 1) },
+  { kind: 'printer', rect: r(35, 15, 2, 1) },
+  { kind: 'easel', rect: r(39, 15, 3, 1) },
 ];
 
 export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee' | 'coatrack';
@@ -109,6 +115,9 @@ export const SLOTS: Readonly<Record<SlotStation, readonly Slot[]>> = {
   archive: [slot(6, 14, 'down'), slot(5, 14, 'down'), slot(7, 14, 'down')],
   coffee: [slot(27, 14, 'down'), slot(26, 14, 'down')],
   coatrack: [slot(12, 14, 'down'), slot(10, 14, 'down')],
+  kiosk: [slot(32, 14, 'down'), slot(31, 14, 'down'), slot(33, 14, 'down')],
+  print: [slot(35, 14, 'down'), slot(36, 14, 'down')],
+  studio: [slot(40, 14, 'down'), slot(39, 14, 'down'), slot(41, 14, 'down')],
 };
 
 /** Where hired subagents sit: round the meeting table first, then standing in the aisles. */
@@ -141,6 +150,10 @@ export const ANNEX_SEATS: readonly Slot[] = [4, 8, 12].flatMap((ty) =>
 export const DOOR: Tile = { x: 14, y: 15 };
 export const BOSS_SEAT: Tile = { x: 25, y: 3 };
 export const WHITEBOARD: Rect = r(8, 0, 7, 2);
+/** Build light on the wall between the whiteboard and the windows. */
+export const BUILD_LIGHT: Rect = r(15, 0, 1, 2);
+/** Cork board of files touched, between the windows and the boss's office. */
+export const FILE_WALL: Rect = r(19, 0, 3, 2);
 export const WINDOWS: readonly Rect[] = [r(16, 0, 3, 2), r(23, 0, 2, 2), r(26, 0, 2, 2)];
 
 const footprint = new Set<number>(

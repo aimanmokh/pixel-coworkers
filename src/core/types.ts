@@ -8,6 +8,9 @@ export type ToolKind =
   | 'skill'
   | 'mcp'
   | 'ask'
+  | 'browser'
+  | 'publish'
+  | 'design'
   | 'other';
 
 export interface DiffLine {
@@ -45,6 +48,8 @@ export type AgentEvent =
       readonly lines: readonly DiffLine[];
       /** Recipient agent id or name, for messages between agents. */
       readonly target?: string;
+      /** Started in the background (a dev server, a watcher): keeps running after the call returns. */
+      readonly background?: boolean;
       /** Everything about the call worth reading in full (command, whole diff, prompt…), redacted. */
       readonly detail?: string;
     })

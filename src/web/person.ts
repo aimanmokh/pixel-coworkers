@@ -1,4 +1,6 @@
+import type { Face } from '../core/mood';
 import type { Dir } from '../core/office';
+import { frontFace, sideFace } from './face';
 
 /**
  * Procedural pixel person, drawn from rectangles with a 1px outline pass.
@@ -30,6 +32,8 @@ export interface Pose {
   readonly headDown: boolean;
   readonly lift: number;
   readonly blink: boolean;
+  /** Expression; defaults to neutral. */
+  readonly face?: Face;
 }
 
 export interface Palette {
@@ -111,7 +115,6 @@ function torso(p: Pose, c: Palette): Part[] {
 
 function head(p: Pose, c: Palette): Part[] {
   const y = p.headDown ? 2 : 0;
-  const eyeH = p.blink ? 1 : 2;
   switch (p.dir) {
     case 'up':
       return [[-4, -21 + y, 8, 8, c.hair]];
@@ -121,14 +124,14 @@ function head(p: Pose, c: Palette): Part[] {
         [-4, -22 + y, 8, 3, c.hair, false],
         [-4, -19 + y, 1, 2, c.hair, false],
         [3, -19 + y, 1, 2, c.hair, false],
-        ...(p.headDown ? [] : ([[-2, -17 + y, 1, eyeH, OUTLINE, false], [1, -17 + y, 1, eyeH, OUTLINE, false]] as Part[])),
+        ...(p.headDown ? [] : frontFace(p.face ?? 'neutral', p.blink, y).map(([fx, fy, w, h, col]) => [fx, fy, w, h, col, false] as const)),
       ];
     default:
       return [
         [-4, -21 + y, 8, 8, c.skin],
         [-4, -22 + y, 8, 3, c.hair, false],
         [-4, -19 + y, 3, 4, c.hair, false],
-        [2, -17 + y, 1, eyeH, OUTLINE, false],
+        ...sideFace(p.face ?? 'neutral', p.blink, y).map(([fx, fy, w, h, col]) => [fx, fy, w, h, col, false] as const),
       ];
   }
 }
