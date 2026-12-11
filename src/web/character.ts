@@ -46,7 +46,10 @@ export function uniqueName(sid: string, taken: ReadonlySet<string>): string {
     const name = FIRST_NAMES[(start + i) % FIRST_NAMES.length]!;
     if (!taken.has(name)) return name;
   }
-  return `${FIRST_NAMES[start]!} ${sid.slice(0, 2).toUpperCase()}`;
+  for (let n = 2; ; n++) {
+    const name = `${FIRST_NAMES[start]!} ${n}`;
+    if (!taken.has(name)) return name;
+  }
 }
 
 /** Thoughts shorter than this stay invisible, or the office would flicker. */
