@@ -62,7 +62,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   http.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://x');
-    const originOk = allowedOrigins.has(req.headers.origin ?? '');
+    const origin = req.headers.origin ?? '';
+    const originOk = allowedOrigins.has(origin) || origin.startsWith('vscode-webview://');
     if (url.pathname !== '/ws' || url.searchParams.get('token') !== token || !originOk) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();

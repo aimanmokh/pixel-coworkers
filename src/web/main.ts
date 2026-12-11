@@ -1,4 +1,16 @@
-import { AISLE_SPOTS, ANNEX, ANNEX_SEATS, COLS, DESKS, MAIN_COLS, MEETING_SEATS, ROWS, TILE, type Slot } from '../core/office';
+import {
+  AISLE_SPOTS,
+  ANNEX,
+  ANNEX_SEATS,
+  BOSS_SEAT,
+  COLS,
+  DESKS,
+  MAIN_COLS,
+  MEETING_SEATS,
+  ROWS,
+  TILE,
+  type Slot,
+} from '../core/office';
 import { Progress } from '../core/progress';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { Character, Reservations, type Effect, type SimContext } from './character';
@@ -51,6 +63,9 @@ const sim: SimContext = {
 };
 let mode: 'live' | 'replay' = 'live';
 let archived = 0;
+/** What you (the boss) last said out loud, shown over your desk for a few seconds. */
+let bossLine: { text: string; to: string; until: number } | null = null;
+const BOSS = { x: BOSS_SEAT.x * TILE + 8, y: BOSS_SEAT.y * TILE + 13, seated: true } as const;
 let hovered: Character | null = null;
 let viewCols = MAIN_COLS;
 let safe = localStorage.getItem('bullpen.safe') === '1';
@@ -71,20 +86,22 @@ function freeHireSpot(): Slot | null {
   return HIRE_SPOTS.find((s) => !taken.has(s)) ?? null;
 }
 
-function ensureLead(sid: string, project: string, lastActive: number, now: number): Character | undefined {
+function ensureLead(sid: string, project: string, lastActive: number, now: number, title?: string): Character | undefined {
   const existing = chars.get(sid);
   if (existing) {
     if (project !== 'session') existing.project = project;
+    if (title) existing.title = title;
     return existing;
   }
   const desk = freeDesk();
   if (desk === null) {
-    overflow.set(sid, { t: 'session', sid, ts: now, project, lastActive });
+    overflow.set(sid, { t: 'session', sid, ts: now, project, lastActive, ...(title ? { title } : {}) });
     return undefined;
   }
   overflow.delete(sid);
   const asleep = mode === 'live' && Date.now() - lastActive > ASLEEP_IF_QUIET_MS;
   const ch = new Character(sid, project, DESKS[desk]!.seat, desk, now, asleep);
+  ch.title = title ?? null;
   chars.set(sid, ch);
   return ch;
 }
@@ -109,13 +126,20 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   progress.apply(ev, now);
   if (ev.t === 'session' || ev.t === 'subagent_start') {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
-    const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now) : hire(ev, now);
+    const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now, ev.title) : hire(ev, now);
     if (isNew && log && ch) appendLog(ui.log, ev, ch, safe);
     return;
   }
   const ch = chars.get(ev.sid);
   if (!ch) return;
+  if (ev.t === 'title') {
+    ch.title = ev.title;
+    return;
+  }
   ch.push(ev, now);
+  if (ev.t === 'prompt' && !ch.isSubagent()) {
+    bossLine = { text: ev.text, to: ch.displayName(), until: now + Math.min(9000, 2500 + ev.text.length * 45) };
+  }
   if (ev.t === 'compact') archived += 1;
   if (log && ev.t !== 'thinking') appendLog(ui.log, ev, ch, safe);
 }
@@ -214,7 +238,7 @@ function render(now: number, ws: WorldState): void {
 
 function drawOverlay(now: number, v: View, ws: WorldState): void {
   const boardSid = progress.latestTodoSession();
-  if (boardSid) drawBoard(ctx, v, ws.boardTodos, chars.get(boardSid)?.project ?? 'plan');
+  if (boardSid) drawBoard(ctx, v, ws.boardTodos, chars.get(boardSid)?.displayName() ?? 'plan');
   const list = [...chars.values()];
   list.forEach((c) => {
     const card = c.card();
@@ -228,6 +252,10 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     const crowdNoise = b?.kind === 'tag' && c.isSubagent() && c !== hovered;
     if (b && !crowdNoise) drawBubble(ctx, v, c, b, now, safe);
   });
+  if (bossLine && now < bossLine.until) {
+    const to = bossLine.to.length > 22 ? `${bossLine.to.slice(0, 21)}…` : bossLine.to;
+    drawBubble(ctx, v, BOSS, { kind: 'note', text: bossLine.text, title: `YOU → ${to.toUpperCase()}` }, now, safe);
+  }
   for (let i = effects.length - 1; i >= 0; i--) {
     if (!drawEffect(ctx, v, effects[i]!, now)) effects.splice(i, 1);
   }
@@ -299,7 +327,8 @@ stage.addEventListener('mousemove', (e) => {
   hovered = [...chars.values()].find((c) => Math.abs(c.x - wx) < 7 && wy > c.y - 26 && wy < c.y + 4) ?? null;
   stage.style.cursor = hovered ? 'pointer' : 'default';
   const role = hovered?.role ? ` (${hovered.role})` : '';
-  stage.title = hovered ? `${hovered.project}${role}: ${statusOf(hovered, performance.now()).text}` : '';
+  const where = hovered?.title ? ` · ${hovered.project}` : '';
+  stage.title = hovered ? `${hovered.displayName()}${where}${role}: ${statusOf(hovered, performance.now()).text}` : '';
 });
 
 window.addEventListener('resize', resize);

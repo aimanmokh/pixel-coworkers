@@ -58,11 +58,14 @@ function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.fillRect(x, y, w, h);
 }
 
-function headAnchor(v: View, ch: Character): [number, number] {
+/** Anything with a head to put a bubble over: a coworker, or the boss at their desk. */
+export type Anchor = Pick<Character, 'x' | 'y' | 'seated'>;
+
+function headAnchor(v: View, ch: Anchor): [number, number] {
   return toScreen(v, ch.x, ch.y - (ch.seated ? 21 : 25));
 }
 
-export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Character, b: Bubble, now: number, safe: boolean): void {
+export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, b: Bubble, now: number, safe: boolean): void {
   const [hx, hy] = headAnchor(v, ch);
   const d = v.dpr;
   if (b.kind === 'zzz') return drawZzz(ctx, v, hx, hy, now);
@@ -181,7 +184,8 @@ export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character,
   const d = v.dpr;
   ctx.font = font(v, 9.5, 700);
   ctx.textBaseline = 'top';
-  const text = ch.project.length > 16 ? `${ch.project.slice(0, 15)}…` : ch.project;
+  const name = ch.displayName();
+  const text = name.length > 18 ? `${name.slice(0, 17)}…` : name;
   const w = ctx.measureText(text).width + 14 * d;
   const bx = Math.round(x - w / 2);
   ctx.globalAlpha = highlight ? 1 : 0.82;

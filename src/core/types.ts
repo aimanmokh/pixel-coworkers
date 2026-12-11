@@ -28,7 +28,9 @@ interface Base {
 }
 
 export type AgentEvent =
-  | (Base & { readonly t: 'session'; readonly project: string; readonly lastActive: number })
+  | (Base & { readonly t: 'session'; readonly project: string; readonly lastActive: number; readonly title?: string })
+  /** The session's AI-generated title, as shown in the Claude Code UI. */
+  | (Base & { readonly t: 'title'; readonly title: string })
   | (Base & { readonly t: 'prompt'; readonly text: string })
   | (Base & { readonly t: 'interrupt' })
   | (Base & { readonly t: 'thinking' })

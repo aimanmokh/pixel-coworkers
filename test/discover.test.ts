@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { listSubagentFiles, projectFromText } from '../src/server/discover';
+import { listSubagentFiles, projectFromText, titleFromText } from '../src/server/discover';
 
 describe('listSubagentFiles', () => {
   let root: string;
@@ -32,8 +32,20 @@ describe('listSubagentFiles', () => {
 });
 
 describe('projectFromText', () => {
-  it('uses the last cwd basename, unescaping Windows paths', () => {
+  it('uses the cwd basename, unescaping Windows paths', () => {
     expect(projectFromText('{"cwd":"C:\\\\work\\\\shop-api"}')).toBe('shop-api');
     expect(projectFromText('nothing here')).toBeNull();
+  });
+
+  it('prefers the folder the session started in over later cd', () => {
+    const text = '{"cwd":"/w/bosan"}\n{"cwd":"/w/bosan/bullpen/extension"}';
+    expect(projectFromText(text, 'first')).toBe('bosan');
+    expect(projectFromText(text, 'last')).toBe('extension');
+  });
+
+  it('takes the latest session title', () => {
+    const text = '{"type":"ai-title","aiTitle":"Old name"}\n{"type":"ai-title","aiTitle":"Klon Pixel Agents lebih baik"}';
+    expect(titleFromText(text)).toBe('Klon Pixel Agents lebih baik');
+    expect(titleFromText('{}')).toBeNull();
   });
 });

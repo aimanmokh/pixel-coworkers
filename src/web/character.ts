@@ -85,6 +85,8 @@ export class Character {
   dir: Dir = 'up';
   seated = false;
   gone = false;
+  /** The session's AI title (lead agents only); shown instead of the folder name when known. */
+  title: string | null = null;
   /** False for standing spots (aisles), where a hire works on their feet. */
   homeSeated = true;
   intent: Intent | null = null;
@@ -129,6 +131,10 @@ export class Character {
 
   seat(): Slot {
     return this.home;
+  }
+
+  displayName(): string {
+    return this.title ?? this.project;
   }
 
   currentTile(): Tile {
@@ -367,7 +373,9 @@ export class Character {
       case 'speak':
         return { kind: 'speak', text: i.text };
       case 'note':
-        return { kind: 'note', text: i.text, title: this.parent ? 'BRIEF FROM LEAD' : 'NOTE FROM YOU' };
+        return this.parent
+          ? { kind: 'note', text: i.text, title: 'BRIEF FROM LEAD' }
+          : { kind: 'tag', text: 'reading your note' };
       case 'message':
         return { kind: 'speak', text: i.text };
       case 'think':

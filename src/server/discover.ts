@@ -76,27 +76,51 @@ async function readMeta(path: string): Promise<{ role: string; label: string }> 
 
 const TAIL_BYTES = 256 * 1024;
 
-/** Project name from the most recent `cwd` field near the end of the file. */
-export async function readProjectName(path: string): Promise<string> {
+const HEAD_BYTES = 64 * 1024;
+
+export interface SessionInfo {
+  readonly project: string;
+  readonly title: string | null;
+}
+
+async function readSlice(path: string, from: 'head' | 'tail', bytes: number): Promise<string> {
+  const { size } = await stat(path);
+  const length = Math.min(size, bytes);
+  const handle = await open(path, 'r');
   try {
-    const { size } = await stat(path);
-    const length = Math.min(size, TAIL_BYTES);
-    const handle = await open(path, 'r');
-    try {
-      const buf = Buffer.alloc(length);
-      await handle.read(buf, 0, length, size - length);
-      return projectFromText(buf.toString('utf8')) ?? 'session';
-    } finally {
-      await handle.close();
-    }
-  } catch {
-    return 'session';
+    const buf = Buffer.alloc(length);
+    await handle.read(buf, 0, length, from === 'head' ? 0 : size - length);
+    return buf.toString('utf8');
+  } finally {
+    await handle.close();
   }
 }
 
-export function projectFromText(text: string): string | null {
+/** Project = the folder the session started in; title = its latest AI title. */
+export async function readSessionInfo(path: string): Promise<SessionInfo> {
+  try {
+    const [head, tail] = await Promise.all([readSlice(path, 'head', HEAD_BYTES), readSlice(path, 'tail', TAIL_BYTES)]);
+    const project = projectFromText(head, 'first') ?? projectFromText(tail, 'last') ?? 'session';
+    return { project, title: titleFromText(tail) ?? titleFromText(head) };
+  } catch {
+    return { project: 'session', title: null };
+  }
+}
+
+export function titleFromText(text: string): string | null {
+  const raw = [...text.matchAll(/"aiTitle":"((?:[^"\\]|\\.)*)"/g)].at(-1)?.[1];
+  if (!raw) return null;
+  try {
+    const title = String(JSON.parse(`"${raw}"`)).trim();
+    return title ? redact(title).slice(0, 60) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function projectFromText(text: string, which: 'first' | 'last' = 'last'): string | null {
   const matches = [...text.matchAll(/"cwd":"((?:[^"\\]|\\.)*)"/g)];
-  const raw = matches.at(-1)?.[1];
+  const raw = (which === 'first' ? matches[0] : matches.at(-1))?.[1];
   if (!raw) return null;
   const cwd = raw.replace(/\\\\/g, '\\');
   const name = cwd.split(/[\\/]/).filter(Boolean).pop();

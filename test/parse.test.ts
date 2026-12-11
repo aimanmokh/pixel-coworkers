@@ -174,6 +174,40 @@ describe('parseLine', () => {
     expect(evs.map((e) => e.t)).toEqual(['say', 'turn_end']);
   });
 
+  it('reads the session title line', () => {
+    const [ev] = parseLine(JSON.stringify({ type: 'ai-title', aiTitle: 'Fix the checkout bug', sessionId: 's1' }));
+    expect(ev).toMatchObject({ t: 'title', sid: 's1', title: 'Fix the checkout bug' });
+  });
+
+  it('keeps the human text when IDE context blocks come first', () => {
+    const [ev] = parseLine(
+      line({
+        type: 'user',
+        origin: { kind: 'human' },
+        message: {
+          content: [
+            { type: 'text', text: '<ide_opened_file>The user opened readme</ide_opened_file>' },
+            { type: 'text', text: '<browser_instruction>long rules</browser_instruction>tengok' },
+          ],
+        },
+      }),
+    );
+    expect(ev).toMatchObject({ t: 'prompt', text: 'tengok' });
+  });
+
+  it('reads messages typed while the agent was busy (queued commands)', () => {
+    const str = line({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'make sure all scenarios', origin: { kind: 'human' } } });
+    expect(parseLine(str)[0]).toMatchObject({ t: 'prompt', text: 'make sure all scenarios' });
+    const list = line({
+      type: 'attachment',
+      attachment: { type: 'queued_command', humanTurn: true, prompt: [{ type: 'text', text: 'also add progress' }] },
+    });
+    expect(parseLine(list)[0]).toMatchObject({ t: 'prompt', text: 'also add progress' });
+    const meta = line({ type: 'attachment', attachment: { type: 'queued_command', isMeta: true, prompt: 'x' } });
+    const notif = line({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'done', origin: { kind: 'task-notification' } } });
+    expect([...parseLine(meta), ...parseLine(notif)]).toEqual([]);
+  });
+
   it('skips notifications that are not typed by a human', () => {
     const notif = line({ type: 'user', origin: { kind: 'task-notification' }, message: { content: 'done' } });
     expect(parseLine(notif)).toEqual([]);

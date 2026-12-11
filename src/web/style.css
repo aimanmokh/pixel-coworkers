@@ -491,3 +491,9 @@ code {
     font-size: 12px;
   }
 }
+
+.prog header .where {
+  margin-left: auto;
+  font: 11px var(--mono);
+  color: var(--muted);
+}

@@ -49,6 +49,12 @@ export function parseLine(raw: string, opts: ParseOptions = {}): AgentEvent[] {
   const ts = Number.isNaN(parsed) ? 0 : parsed;
 
   switch (rec.type) {
+    case 'attachment':
+      return parseQueued(rec, sid, ts);
+    case 'ai-title': {
+      const title = clean(str(rec.aiTitle), 60);
+      return title ? [{ t: 'title', sid, ts, title }] : [];
+    }
     case 'assistant':
       return remember(parseAssistant(rec, sid, ts), rec, opts.secretIds);
     case 'user':
@@ -117,17 +123,38 @@ function parseUser(rec: Rec, sid: string, ts: number): AgentEvent[] {
 
   const origin = isRec(rec.origin) ? str(rec.origin.kind) : '';
   if (origin && origin !== 'human') return [];
-  const text =
-    typeof content === 'string' ? content : blocks.filter((b) => b.type === 'text').map((b) => str(b.text)).join('\n');
-  return promptEvents(text, sid, ts);
+  return promptEvents(textOf(content), sid, ts);
 }
 
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .filter(isRec)
+    .filter((b) => b.type === 'text')
+    .map((b) => str(b.text))
+    .join('\n');
+}
+
+/** A message the person typed while the agent was busy is stored as a queued_command attachment. */
+function parseQueued(rec: Rec, sid: string, ts: number): AgentEvent[] {
+  const a = isRec(rec.attachment) ? rec.attachment : null;
+  if (!a || a.type !== 'queued_command' || a.isMeta === true) return [];
+  const origin = isRec(a.origin) ? str(a.origin.kind) : '';
+  if (origin && origin !== 'human') return [];
+  return promptEvents(textOf(a.prompt), sid, ts);
+}
+
+/** Context the harness wraps around what the person typed: IDE selections, reminders, instructions. */
+const TAGGED_BLOCK = /<([A-Za-z][\w-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>/g;
+const MAX_PROMPT_SCAN = 60_000;
+
 function promptEvents(text: string, sid: string, ts: number): AgentEvent[] {
-  const trimmed = text.trim();
-  if (!trimmed) return [];
-  if (trimmed.startsWith('[Request interrupted')) return [{ t: 'interrupt', sid, ts }];
-  if (trimmed.startsWith('<')) return [];
-  return [{ t: 'prompt', sid, ts, text: clean(trimmed) }];
+  const raw = text.trim();
+  if (raw.startsWith('[Request interrupted')) return [{ t: 'interrupt', sid, ts }];
+  const human = raw.slice(0, MAX_PROMPT_SCAN).replace(TAGGED_BLOCK, '').trim();
+  if (!human || human.startsWith('<')) return [];
+  return [{ t: 'prompt', sid, ts, text: clean(human) }];
 }
 
 function parseSystem(rec: Rec, sid: string, ts: number): AgentEvent[] {

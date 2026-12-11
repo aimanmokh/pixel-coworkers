@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parseLine } from '../core/parse';
 import type { AgentEvent } from '../core/types';
-import { listSessionFiles, listSubagentFiles, projectFromText, readProjectName, type SubagentFile } from './discover';
+import { listSessionFiles, listSubagentFiles, projectFromText, readSessionInfo, type SubagentFile } from './discover';
 import { FileTailer } from './tailer';
 
 export type Emit = (ev: AgentEvent) => void;
@@ -84,8 +84,8 @@ export class LiveSource implements EventSource {
   }
 
   private async trackSession(path: string, sid: string, mtime: number, emit: Emit): Promise<void> {
-    const project = await readProjectName(path);
-    const intro: AgentEvent = { t: 'session', sid, ts: mtime, project, lastActive: mtime };
+    const { project, title } = await readSessionInfo(path);
+    const intro: AgentEvent = { t: 'session', sid, ts: mtime, project, lastActive: mtime, ...(title ? { title } : {}) };
     const secretIds = new Set<string>();
     const onLine = (line: string): void => this.relay(path, sid, parseLine(line, { secretIds }), emit);
     const bornAfterStart = !this.firstScan && mtime >= this.startedAt;
@@ -144,7 +144,10 @@ export class LiveSource implements EventSource {
     if (entry && events.length > 0) entry.lastSeen = Date.now();
     if (entry && events.some((e) => e.t === 'turn_end')) entry.finished = entry.intro.t === 'subagent_start';
     for (const ev of events) {
-      if (entry && entry.intro.t === 'session') entry.intro = { ...entry.intro, lastActive: Date.now() };
+      if (entry && entry.intro.t === 'session') {
+        const title = ev.t === 'title' ? ev.title : entry.intro.title;
+        entry.intro = { ...entry.intro, lastActive: Date.now(), ...(title ? { title } : {}) };
+      }
       emit({ ...ev, sid });
     }
   }
@@ -199,7 +202,7 @@ export class ReplaySource implements EventSource {
     const events: AgentEvent[] = [];
     for (const l of lines) {
       const sid = /"sessionId":"([^"]+)"/.exec(l)?.[1] ?? '';
-      if (sid && !projects.has(sid)) projects.set(sid, projectFromText(l) ?? 'session');
+      if (sid && !projects.has(sid)) projects.set(sid, projectFromText(l, 'first') ?? 'session');
       const parsed = parseLine(l, { sidechain: true, secretIds });
       const agentId = /"isSidechain":true/.test(l) ? /"agentId":"([^"]+)"/.exec(l)?.[1] : undefined;
       if (agentId && !hired.has(agentId) && parsed[0]) {

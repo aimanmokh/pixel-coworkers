@@ -29,7 +29,7 @@ function describe(ev: AgentEvent, safe: boolean): LogLine | null {
   const hide = (s: string): string => (safe ? '…' : s);
   switch (ev.t) {
     case 'session':
-      return { tag: 'JOIN', text: `${ev.project} clocked in`, tone: 'neutral' };
+      return { tag: 'JOIN', text: `${ev.title ?? ev.project} clocked in`, tone: 'neutral' };
     case 'subagent_start':
       return { tag: 'HIRE', text: `${ev.role}: ${hide(ev.label)}`, tone: 'neutral' };
     case 'todos': {
@@ -117,7 +117,8 @@ export function renderRoster(list: HTMLElement, chars: readonly Character[], ove
     chip.className = 'chip';
     chip.style.background = ch.palette.shirt;
     const name = document.createElement('b');
-    name.textContent = ch.project;
+    name.textContent = ch.displayName();
+    name.title = ch.title ? `${ch.title} (${ch.project})` : ch.project;
     const state = document.createElement('span');
     state.className = 'state';
     state.textContent = text;
@@ -171,7 +172,8 @@ export function renderProgress(root: HTMLElement, leads: readonly Character[], p
     const head = el('header', '');
     const chip = el('span', 'chip');
     chip.style.background = lead.palette.shirt;
-    head.append(chip, el('b', '', lead.project));
+    head.append(chip, el('b', '', lead.displayName()));
+    if (lead.title) head.append(el('span', 'where', lead.project));
     block.append(head);
     if (todos.length > 0) {
       block.append(bar('Tasks', progress.todoCount(lead.sid)));
