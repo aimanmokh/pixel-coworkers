@@ -684,6 +684,7 @@ export class Character {
     return {
       dir: idle.dir && !(this.look && now < this.look.until) ? idle.dir : this.faceDir(walking, thinkingSeated, swivel, now),
       step: walking ? Math.floor(this.walked / 4) % 4 : 0,
+      moving: walking,
       seated: this.seated && !walking,
       arms: reacting?.arms ?? idle.arms ?? this.arms(walking, now),
       frame,

@@ -21,6 +21,9 @@ import {
   type Slot,
 } from '../core/office';
 import { drawChairBack, drawPerson, BOSS_PALETTE, hashString } from './person';
+import { drawBody } from './body';
+import { drawSprite } from './atlas';
+import { chairSprite, drawSpriteFloor, drawSpriteFurniture, drawSpriteWall } from './sprite-world';
 
 /** Everything in the room that is not a coworker: floor, walls, furniture, light. */
 
@@ -92,8 +95,10 @@ function skyColor(hour: number): string {
 }
 
 export function drawBackground(ctx: CanvasRenderingContext2D, w: WorldState): void {
-  drawFloor(ctx);
-  drawRugs(ctx);
+  if (!drawSpriteFloor(ctx)) {
+    drawFloor(ctx);
+    drawRugs(ctx);
+  }
   drawWalls(ctx, w);
   drawWhiteboard(ctx, w.boardTodos);
   drawBuildLight(ctx, w.build, w.t);
@@ -130,16 +135,18 @@ function drawRugs(ctx: CanvasRenderingContext2D): void {
 }
 
 function drawWalls(ctx: CanvasRenderingContext2D, w: WorldState): void {
-  const wallH = px(WALL_ROWS);
-  ctx.fillStyle = '#e8dac0';
-  ctx.fillRect(0, 0, px(COLS), wallH);
-  ctx.fillStyle = '#e0d0b3';
-  for (let x = 0; x < px(COLS); x += 8) ctx.fillRect(x, 4, 1, wallH - 8);
-  ctx.fillStyle = '#3a3346';
-  ctx.fillRect(0, 0, px(COLS), 3);
-  ctx.fillStyle = '#7a6650';
-  ctx.fillRect(0, wallH - 3, px(COLS), 3);
-  WINDOWS.forEach((win) => drawWindow(ctx, win, w));
+  if (!drawSpriteWall(ctx, w)) {
+    const wallH = px(WALL_ROWS);
+    ctx.fillStyle = '#e8dac0';
+    ctx.fillRect(0, 0, px(COLS), wallH);
+    ctx.fillStyle = '#e0d0b3';
+    for (let x = 0; x < px(COLS); x += 8) ctx.fillRect(x, 4, 1, wallH - 8);
+    ctx.fillStyle = '#3a3346';
+    ctx.fillRect(0, 0, px(COLS), 3);
+    ctx.fillStyle = '#7a6650';
+    ctx.fillRect(0, wallH - 3, px(COLS), 3);
+    WINDOWS.forEach((win) => drawWindow(ctx, win, w));
+  }
   ctx.fillStyle = '#3a3346';
   ctx.fillRect(0, 0, 6, px(ROWS));
   ctx.fillRect(px(COLS) - 6, 0, 6, px(ROWS));
@@ -233,10 +240,17 @@ export function furnitureDrawables(w: WorldState): Drawable[] {
 function chairDrawable(s: Slot): Drawable {
   const x = px(s.x) + 8;
   const y = px(s.y) + 14;
-  if (s.face === 'up') return { sortY: y + 0.5, draw: (ctx) => drawChairBack(ctx, x, y) };
+  const sprite = chairSprite(s.face);
+  if (s.face === 'up') {
+    return { sortY: y + 0.5, draw: (ctx) => (sprite ? drawSprite(ctx, sprite, x, y + 3) : drawChairBack(ctx, x, y)) };
+  }
   return {
     sortY: y - 0.5,
     draw: (ctx) => {
+      if (s.face === 'down' && sprite) {
+        drawSprite(ctx, sprite, x, y + 1);
+        return;
+      }
       if (s.face === 'down') {
         box(ctx, x - 6, y - 25, 12, 14, '#3b3550');
         ctx.fillStyle = '#4c4566';
@@ -251,6 +265,7 @@ function chairDrawable(s: Slot): Drawable {
 }
 
 function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
+  if (drawSpriteFurniture(ctx, f, w)) return;
   const X = px(f.rect.x);
   const Y = px(f.rect.y);
   switch (f.kind) {
@@ -277,7 +292,9 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
       box(ctx, X + 2, Y - 6, 12, 14, '#6b2f3f');
       ctx.fillStyle = '#82404f';
       ctx.fillRect(X + 3, Y - 5, 10, 2);
-      drawPerson(ctx, X + 8, Y + 13, BOSS_POSE(w.t, w.bossLook), BOSS_PALETTE);
+      if (!drawBody(ctx, X + 8, Y + 13, BOSS_POSE(w.t, w.bossLook), BOSS_PALETTE, { key: 'boss', t: w.t, badge: null })) {
+        drawPerson(ctx, X + 8, Y + 13, BOSS_POSE(w.t, w.bossLook), BOSS_PALETTE);
+      }
       return;
     case 'bossDesk':
       return drawBossDesk(ctx, X, Y, w.bossPapers);

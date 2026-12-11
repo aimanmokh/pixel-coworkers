@@ -27,6 +27,7 @@ import { connect, type ConnState } from './net';
 import { drawBoard, drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { drawPerson } from './person';
+import { drawBody } from './body';
 import { drawBackground, drawLighting, furnitureDrawables, type Drawable, type Screen, type WorldState } from './world';
 import './style.css';
 
@@ -338,7 +339,10 @@ function render(now: number, ws: WorldState): void {
   drawBackground(wctx, ws);
   const people: Drawable[] = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({
     sortY: c.y,
-    draw: (g) => drawPerson(g, c.x, c.y, c.pose(now), c.palette, c.badge),
+    draw: (g) => {
+      const pose = c.pose(now);
+      if (!drawBody(g, c.x, c.y, pose, c.palette, { key: c.sid, t: now, badge: c.badge })) drawPerson(g, c.x, c.y, pose, c.palette, c.badge);
+    },
   }));
   [...furnitureDrawables(ws), ...people].sort((a, b) => a.sortY - b.sortY).forEach((d) => d.draw(wctx));
   drawLighting(wctx, ws);

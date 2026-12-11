@@ -34,6 +34,8 @@ export interface Pose {
   readonly blink: boolean;
   /** Expression; defaults to neutral. */
   readonly face?: Face;
+  /** Walking right now (the sheet has separate walk cycles). */
+  readonly moving?: boolean;
 }
 
 export interface Palette {
