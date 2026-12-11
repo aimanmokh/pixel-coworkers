@@ -39,7 +39,7 @@ describe('parseLine', () => {
     expect(bash[0]).toMatchObject({ kind: 'bash', label: '$ npm test' });
 
     const mcp = parseLine(assistant({ type: 'tool_use', id: 't3', name: 'mcp__figma__get_screenshot', input: {} }));
-    expect(mcp[0]).toMatchObject({ kind: 'mcp', label: 'figma › get_screenshot' });
+    expect(mcp[0]).toMatchObject({ kind: 'mcp', label: 'figma › get screenshot' });
   });
 
   it('builds a trimmed diff for Edit', () => {
@@ -262,6 +262,36 @@ describe('parseLine', () => {
     expect(parseLine(notif)[0]).toMatchObject({ t: 'notice', kind: 'task', text: 'Agent "Research" finished' });
     const peer = line({ type: 'user', origin: { kind: 'peer' }, message: { content: 'Report: three ideas ready' } });
     expect(parseLine(peer)[0]).toMatchObject({ t: 'notice', kind: 'peer', text: 'Report: three ideas ready' });
+  });
+
+  it('keeps teammate messages even when they are flagged isMeta', () => {
+    const peer = line({ type: 'user', isMeta: true, origin: { kind: 'peer' }, message: { content: 'Draft is ready for review' } });
+    expect(parseLine(peer)[0]).toMatchObject({ t: 'notice', kind: 'peer', text: 'Draft is ready for review' });
+  });
+
+  it.each([
+    ['mcp__claude-in-chrome__navigate', { url: 'https://example.com/pricing', tabId: 1 }, 'example.com › open /pricing'],
+    ['mcp__claude-in-chrome__computer', { action: 'left_click', coordinate: [1, 2] }, 'browser › left click'],
+    ['mcp__claude-in-chrome__find', { query: 'login button' }, 'browser › find "login button"'],
+    ['mcp__claude-in-chrome__javascript_tool', { text: 'document.title' }, 'browser › run script'],
+    ['Artifact', { title: 'Q3 report' }, 'publish › Q3 report'],
+    ['SubagentHandback', {}, 'hand back report'],
+    ['TaskCreate', { subject: 'Ship v1' }, 'task › Ship v1'],
+    ['Monitor', { description: 'watch dev server' }, 'watch dev server'],
+  ])('labels %s richly', (name, input, label) => {
+    const [ev] = parseLine(assistant({ type: 'tool_use', id: 'x', name, input }));
+    expect(ev).toMatchObject({ label });
+  });
+
+  it('classifies Figma tools by their verb even behind a UUID server name', () => {
+    const [ev] = parseLine(assistant({ type: 'tool_use', id: 'f', name: 'mcp__02a4f95d-1111__use_figma', input: {} }));
+    expect(ev).toMatchObject({ kind: 'mcp', label: 'figma › use figma' });
+  });
+
+  it('treats SubagentHandback as the final report that ends the turn', () => {
+    const evs = parseLine(assistant({ type: 'tool_use', id: 'h1', name: 'SubagentHandback', input: { message: 'Three ideas, best first.' } }));
+    expect(evs.map((e) => e.t)).toEqual(['tool_start', 'say', 'turn_end']);
+    expect(evs[1]).toMatchObject({ t: 'say', text: 'Three ideas, best first.' });
   });
 
   it('records slash commands as notices', () => {

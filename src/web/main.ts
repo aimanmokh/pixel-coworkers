@@ -3,6 +3,7 @@ import {
   ANNEX,
   ANNEX_SEATS,
   BOSS_SEAT,
+  DOOR,
   COLS,
   DESKS,
   MAIN_COLS,
@@ -175,6 +176,26 @@ function annexInUse(): boolean {
   return [...chars.values()].some((c) => c.home.x >= ANNEX.x || c.x >= ANNEX.x * TILE);
 }
 
+/** The boss turns toward whoever is standing at the boss desk to report or ask. */
+function bossLook(all: readonly Character[]): 'down' | 'left' | 'right' {
+  const visitor = all.find((c) => (c.act() === 'report' || c.act() === 'ask') && c.intent?.arrivedAt !== null);
+  if (!visitor) return 'down';
+  const dx = visitor.x - BOSS.x;
+  return Math.abs(dx) < 6 ? 'down' : dx < 0 ? 'left' : 'right';
+}
+
+const NEIGHBOUR_PX = 5 * TILE;
+
+/** Colleagues notice each other: a glance at someone who just failed, a cheer for a win. */
+function reactToColleague(source: Character, e: Effect, now: number): void {
+  if (e.kind !== 'fail' && e.kind !== 'error' && e.kind !== 'pass' && e.kind !== 'ship') return;
+  for (const other of chars.values()) {
+    if (other === source || Math.hypot(other.x - source.x, other.y - source.y) > NEIGHBOUR_PX) continue;
+    other.lookAt(source.x, source.y, 1400, now);
+    if (e.kind === 'ship' || e.kind === 'pass') other.cheer(now + 250);
+  }
+}
+
 function worldState(now: number): WorldState {
   const screens = new Map<number, Screen>();
   const notes = new Set<number>();
@@ -201,6 +222,7 @@ function worldState(now: number): WorldState {
     boardTodos: boardSid ? progress.todoList(boardSid) : [],
     archived,
     annexInUse: annexInUse(),
+    bossLook: bossLook(all),
   };
 }
 
@@ -258,6 +280,10 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     const crowdNoise = b?.kind === 'tag' && c.isSubagent() && c !== hovered;
     if (b && !crowdNoise) drawBubble(ctx, v, c, b, now, safe);
   });
+  if (overflow.size > 0) {
+    const door = { x: DOOR.x * TILE + 16, y: DOOR.y * TILE + 14, seated: false };
+    drawBubble(ctx, v, door, { kind: 'tag', text: `+${overflow.size} waiting outside` }, now, safe);
+  }
   if (bossLine && now < bossLine.until) {
     const to = bossLine.to.length > 22 ? `${bossLine.to.slice(0, 21)}…` : bossLine.to;
     const typeMs = typingMs(bossLine.text, bossLine.until - bossLine.since);
@@ -272,7 +298,9 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
 function step(dt: number, now: number): void {
   for (const c of chars.values()) {
     c.update(dt, now, sim);
-    effects.push(...c.effects.splice(0));
+    const fresh = c.effects.splice(0);
+    fresh.forEach((e) => reactToColleague(c, e, now));
+    effects.push(...fresh);
     if (effects.length > 120) effects.splice(0, effects.length - 120);
     if (c.gone) leave(c, now);
   }

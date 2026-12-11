@@ -96,6 +96,10 @@ const GENERATING_TIMEOUT_MS = 10 * 60_000;
 const OPENS_GENERATION = new Set<AgentEvent['t']>(['prompt', 'say', 'thinking', 'tool_end']);
 /** Beyond this many queued actions, the oldest are dropped: we are too far behind to show them. */
 const MAX_QUEUE = 36;
+/** Nothing appears on screen for less than this, however far behind we are: below it, the eye misses it. */
+const MIN_VISIBLE_MS = 600;
+/** When trimming the backlog, these are the last to go: they carry what the person most needs to see. */
+const PROTECTED = new Set<Act>(['report', 'ask', 'note']);
 const TOOL_TIMEOUT_MS = 90_000;
 const SHIP_CMD = /\bgit\s+(commit|push)\b/i;
 const TEST_CMD = /\b(test|tests|vitest|jest|pytest|phpunit|mocha|cargo test|go test|spec)\b/i;
@@ -122,10 +126,13 @@ function intentFor(ev: AgentEvent, now: number): Intent | null {
   switch (ev.t) {
     case 'prompt':
       return makeIntent({ station: 'desk', act: 'note', hold: 1500 }, now, { text: ev.text });
-    case 'thinking':
+    case 'thinking': {
+      const secs = ev.durationMs ? Math.max(1, Math.round(ev.durationMs / 1000)) : 0;
       return makeIntent({ station: 'here', act: 'think', hold: ev.text ? Math.min(6000, 1200 + ev.text.length * 20) : 900 }, now, {
         text: ev.text ?? '',
+        label: secs ? `thought for ${secs}s` : '',
       });
+    }
     case 'say': {
       const hold = Math.min(5000, Math.max(1600, 1000 + ev.text.length * 35));
       return makeIntent({ station: 'here', act: 'speak', hold }, now, { text: ev.text });
@@ -157,6 +164,7 @@ export class Director {
   private flashes: Flash[] = [];
   private confirmedWait = false;
   private generatingSince: number | null = null;
+  private fails = 0;
   /** The latest thing said this turn: read out in full at the boss desk when the turn ends. */
   private lastSay = '';
 
@@ -173,15 +181,19 @@ export class Director {
     if (ev.t === 'api_error') return void this.flashes.push({ kind: 'error', at: now });
     if (ev.t === 'say') this.lastSay = ev.text;
     if (ev.t === 'prompt') this.lastSay = '';
-    if (ev.t === 'turn_end') return this.reportBack(now);
+    if (ev.t === 'turn_end') {
+      this.fails = 0;
+      return this.reportBack(now);
+    }
     const next = intentFor(ev, now);
     if (!next) return;
-    const target = this.queue.at(-1) ?? this.active;
+    const walking = this.active && this.active.arrivedAt === null ? this.active : null;
+    const target = this.queue.at(-1) ?? walking;
     if (target && target.act === next.act && MERGEABLE.has(next.act)) {
       this.merge(target, next);
     } else {
       this.queue.push(next);
-      if (this.queue.length > MAX_QUEUE) this.queue.splice(0, this.queue.length - MAX_QUEUE);
+      this.trim();
     }
   }
 
@@ -197,7 +209,7 @@ export class Director {
       return this.active;
     }
     if (a.arrivedAt === null) return a;
-    const held = now - a.arrivedAt >= a.minHold / this.speed();
+    const held = now - a.arrivedAt >= Math.max(MIN_VISIBLE_MS, a.minHold / this.speed());
     const toolsDone = [...a.pending.values()].every((since) => now - since > TOOL_TIMEOUT_MS);
     const thinkingOn = now - a.arrivedAt < SUSTAIN_MS || this.isGenerating(now);
     const sustaining = a.act === 'think' && this.queue.length === 0 && thinkingOn;
@@ -226,13 +238,18 @@ export class Director {
     return [...a.pending.values()].some((since) => now - since > after);
   }
 
+  /** Consecutive failed tool calls this turn: the source of a worker's frustration. */
+  failStreak(): number {
+    return this.fails;
+  }
+
   /** Playback speed multiplier: the bigger the backlog, the faster we catch up. */
   speed(): number {
     const n = this.queue.length;
     if (n <= 1) return 1;
-    if (n <= 3) return 1.5;
-    if (n <= 6) return 2.2;
-    return 3.5;
+    if (n <= 3) return 1.4;
+    if (n <= 6) return 1.8;
+    return 2.2;
   }
 
   backlog(): number {
@@ -243,6 +260,14 @@ export class Director {
     const out = this.flashes;
     this.flashes = [];
     return out;
+  }
+
+  /** Too far behind: drop the oldest routine actions first, keeping reports, questions and notes. */
+  private trim(): void {
+    while (this.queue.length > MAX_QUEUE) {
+      const i = this.queue.findIndex((q) => !PROTECTED.has(q.act));
+      this.queue.splice(i >= 0 ? i : 0, 1);
+    }
   }
 
   /** End of turn: walk to the boss and give the final reply (not said twice at the desk). */
@@ -272,6 +297,8 @@ export class Director {
     if (!owner) return;
     owner.pending.delete(id);
     if (output.length > 0) owner.output = output;
+    if (!denied && !ok) this.fails += 1;
+    else if (ok && owner.act === 'bash' && (TEST_CMD.test(owner.label) || SHIP_CMD.test(owner.label))) this.fails = 0;
     if (denied) {
       this.flashes.push({ kind: 'denied', at: now });
     } else if (!ok) {

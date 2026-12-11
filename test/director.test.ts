@@ -122,12 +122,65 @@ describe('Director', () => {
     expect(step(d, 0)).toMatchObject({ act: 'mail', station: 'mail', label: 'Agent finished' });
   });
 
+  it('never shows an action for less than 600ms, however far behind', () => {
+    const d = new Director();
+    const kinds: ToolKind[] = ['read', 'edit'];
+    for (let i = 0; i < 20; i++) d.push(start(`b${i}`, kinds[i % 2]!), 0);
+    for (let i = 0; i < 20; i++) d.push(end(`b${i}`), 0);
+    const first = step(d, 0);
+    expect(step(d, 500)).toBe(first);
+    expect(step(d, 700)).not.toBe(first);
+  });
+
+  it('does not fold new work into an action that is already on screen', () => {
+    const d = new Director();
+    d.push(start('r1', 'read', 'a.ts'), 0);
+    expect(step(d, 0)?.label).toBe('a.ts');
+    d.push(start('r2', 'read', 'b.ts'), 10);
+    expect(d.update(20)?.label).toBe('a.ts');
+    expect(d.backlog()).toBe(2);
+  });
+
+  it('keeps reports when the backlog has to be trimmed', () => {
+    const d = new Director();
+    d.push({ t: 'say', sid: 's', ts: 0, text: 'Report: all good' }, 0);
+    d.push({ t: 'turn_end', sid: 's', ts: 0 }, 0);
+    const kinds: ToolKind[] = ['read', 'edit'];
+    for (let i = 0; i < 80; i++) d.push(start(`k${i}`, kinds[i % 2]!), 1);
+    expect(step(d, 2)?.act).toBe('report');
+  });
+
+  it('caps the catch-up speed so walking never turns into teleporting', () => {
+    const d = new Director();
+    const kinds: ToolKind[] = ['read', 'edit'];
+    for (let i = 0; i < 30; i++) d.push(start(`c${i}`, kinds[i % 2]!), 0);
+    expect(d.speed()).toBeLessThanOrEqual(2.2);
+  });
+
+  it('tracks a streak of failures that a pass or the end of the turn clears', () => {
+    const d = new Director();
+    d.push(start('a', 'bash'), 0);
+    d.push(end('a', false), 1);
+    d.push(start('b', 'bash'), 2);
+    d.push(end('b', false), 3);
+    expect(d.failStreak()).toBe(2);
+    d.push({ ...start('c', 'bash'), label: '$ npm test' }, 4);
+    d.push(end('c', true), 5);
+    expect(d.failStreak()).toBe(0);
+  });
+
+  it('labels a finished thought with how long it took', () => {
+    const d = new Director();
+    d.push({ t: 'thinking', sid: 's', ts: 0, durationMs: 38_000 }, 0);
+    expect(step(d, 0)).toMatchObject({ act: 'think', label: 'thought for 38s' });
+  });
+
   it('speeds up when the backlog grows', () => {
     const d = new Director();
     expect(d.speed()).toBe(1);
     const kinds: ToolKind[] = ['read', 'edit', 'bash', 'web', 'read', 'edit'];
     kinds.forEach((k, i) => d.push(start(`x${i}`, k), 0));
-    expect(d.speed()).toBeGreaterThan(2);
+    expect(d.speed()).toBeGreaterThan(1.5);
   });
 
   it('clears the queue on interrupt', () => {

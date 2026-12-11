@@ -17,7 +17,7 @@ const OUTPUT_TAIL = 4;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-const MAX_REPLY = 4000;
+const MAX_REPLY = 20_000;
 /** Replies keep their paragraphs (for the full reply view); everything else is one line. */
 const cleanReply = (s: string): string =>
   clip(
@@ -120,7 +120,7 @@ function parseAssistant(rec: Rec, sid: string, ts: number): AgentEvent[] {
       const text = cleanReply(str(b.text));
       return text ? [{ t: 'say', sid, ts, text }] : [];
     }
-    if (b.type === 'tool_use') return [toolStart(b, sid, ts), ...todoEvents(b, sid, ts)];
+    if (b.type === 'tool_use') return [toolStart(b, sid, ts), ...todoEvents(b, sid, ts), ...handbackEvents(b, sid, ts)];
     return [];
   });
   const stop = isRec(rec.message) ? rec.message.stop_reason : undefined;
@@ -134,8 +134,10 @@ function thinkingEvent(b: Rec, rec: Rec, sid: string, ts: number): AgentEvent {
 }
 
 function parseUser(rec: Rec, sid: string, ts: number): AgentEvent[] {
-  if (rec.isMeta === true || rec.isCompactSummary === true) return [];
   const content = contentOf(rec);
+  const originKind = isRec(rec.origin) ? str(rec.origin.kind) : '';
+  if (originKind === 'peer') return noticeEvents('peer', textOf(content), sid, ts);
+  if (rec.isMeta === true || rec.isCompactSummary === true) return [];
   const blocks = Array.isArray(content) ? content.filter(isRec) : [];
   const results = blocks.filter((b) => b.type === 'tool_result');
   const denied = typeof rec.toolDenialKind === 'string' && rec.toolDenialKind !== '';
@@ -329,6 +331,14 @@ function diffAll(oldText: string, newText: string): string {
   ].join('\n');
 }
 
+/** A subagent's last act is handing its report back: that is its final reply and the end of its turn. */
+function handbackEvents(b: Rec, sid: string, ts: number): AgentEvent[] {
+  if (b.name !== 'SubagentHandback') return [];
+  const input = isRec(b.input) ? b.input : {};
+  const text = cleanReply(str(input.message));
+  return [...(text ? [{ t: 'say', sid, ts, text } as const] : []), { t: 'turn_end', sid, ts }];
+}
+
 const STATUSES: readonly TodoStatus[] = ['pending', 'in_progress', 'completed'];
 
 function todoEvents(b: Rec, sid: string, ts: number): AgentEvent[] {
@@ -388,15 +398,52 @@ function describeTool(tool: string, input: Rec): Description {
       return { label: 'todo list', lines: todoLines(input.todos) };
     case 'AskUserQuestion':
       return { label: firstQuestion(input.questions), lines: [] };
+    case 'SubagentHandback':
+      return { label: 'hand back report', lines: [] };
+    case 'Artifact':
+    case 'ArtifactData':
+      return { label: `publish › ${str(input.title) || str(input.name) || 'page'}`, lines: [] };
+    case 'TaskCreate':
+    case 'TaskUpdate':
+      return { label: `task › ${str(input.subject) || str(input.status) || str(input.taskId) || 'update'}`, lines: [] };
+    case 'Monitor':
+      return { label: str(input.description) || str(input.command) || 'watching', lines: [] };
+    case 'TaskStop':
+      return { label: 'stop background task', lines: [] };
+    case 'ListAgents':
+      return { label: 'check who is around', lines: [] };
     default:
-      return { label: mcpLabel(tool), lines: [] };
+      return { label: mcpLabel(tool, input), lines: [] };
   }
 }
 
-function mcpLabel(tool: string): string {
+const words = (s: string): string => s.replace(/_/g, ' ').trim();
+
+/** "browser › left click", "example.com › open /pricing", "figma › use figma"… */
+function mcpLabel(tool: string, input: Rec = {}): string {
   if (!tool.startsWith('mcp__')) return tool;
   const [, server = '', ...rest] = tool.split('__');
-  return `${server.replace(/^claude_ai_/, '')} › ${rest.join('__')}`;
+  const verb = rest.join('__');
+  if (/chrome|browser/i.test(server)) return browserLabel(verb, input);
+  const name = /^[0-9a-f]{8}-/i.test(server) ? (verb.match(/figma|canva/i)?.[0]?.toLowerCase() ?? 'service') : server.replace(/^claude_ai_/i, '');
+  return `${name.toLowerCase()} › ${words(verb)}`;
+}
+
+function browserLabel(verb: string, input: Rec): string {
+  const url = str(input.url);
+  if (verb === 'navigate' && url) {
+    try {
+      const u = new URL(url);
+      return `${u.hostname} › open ${u.pathname === '/' ? '' : u.pathname}`.trim();
+    } catch {
+      return `browser › open ${url}`;
+    }
+  }
+  if (verb === 'computer') return `browser › ${words(str(input.action) || 'act')}`;
+  if (verb === 'find') return `browser › find "${str(input.query)}"`;
+  if (verb === 'javascript_tool') return 'browser › run script';
+  if (verb === 'browser_batch') return 'browser › several steps';
+  return `browser › ${words(verb.replace(/_mcp$/, ''))}`;
 }
 
 function hostOf(url: string): string {

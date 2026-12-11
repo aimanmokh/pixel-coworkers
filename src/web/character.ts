@@ -7,13 +7,32 @@ import { hashString, paletteFor, type Arms, type Palette, type Pose } from './pe
 /** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 
 const WALK_TILES_PER_SEC = 4.4;
-const COFFEE_AFTER_MS = 20_000;
+/** A worker's habits, fixed for the whole session (derived from its id, so the same every time). */
+interface Traits {
+  readonly coffeeAfterMs: number;
+  readonly coffeeCooldownMs: number;
+  readonly sleepAfterMs: number;
+  readonly pace: number;
+}
+
+function traitsFor(sid: string): Traits {
+  const h = hashString(`${sid}:traits`);
+  return {
+    coffeeAfterMs: 12_000 + (h % 29) * 1000,
+    coffeeCooldownMs: 180_000 + ((h >>> 5) % 181) * 1000,
+    sleepAfterMs: 120_000 + ((h >>> 11) % 121) * 1000,
+    pace: 0.92 + ((h >>> 17) % 17) / 100,
+  };
+}
+
+/** Thoughts shorter than this stay invisible, or the office would flicker. */
+const THINK_VISIBLE_AFTER_MS = 3_000;
+const THINK_TIMER_AFTER_MS = 15_000;
 const COFFEE_STAY_MS = 9_000;
-const SLEEP_AFTER_MS = 120_000;
 const LEAVE_AFTER_MS = 30 * 60_000;
 
 export interface Effect {
-  readonly kind: FlashKind | 'puff';
+  readonly kind: FlashKind | 'puff' | 'sweat';
   readonly x: number;
   readonly y: number;
   readonly born: number;
@@ -109,7 +128,11 @@ export class Character {
   private idleSince: number;
   private idlePhase: IdlePhase = 'return';
   private phaseAt: number;
-  private hadCoffee = false;
+  private lastCoffeeAt = -Infinity;
+  private readonly traits: Traits;
+  private look: { dir: Dir; until: number } | null = null;
+  private faceTarget: Character | null = null;
+  private lastSweatAt = 0;
   private reaction: Reaction | null = null;
   private worked = false;
   private readonly bornAt: number;
@@ -126,9 +149,10 @@ export class Character {
     public badge: string | null = null,
   ) {
     this.bornAt = now;
+    this.traits = traitsFor(sid);
     this.palette = paletteFor(sid);
     this.lastEventAt = now;
-    this.idleSince = asleep ? now - SLEEP_AFTER_MS : now;
+    this.idleSince = asleep ? now - traitsFor(sid).sleepAfterMs : now;
     this.phaseAt = now;
     const seat = this.seat();
     this.tile = asleep ? seat : DOOR;
@@ -180,15 +204,47 @@ export class Character {
     this.walk(dt);
     if (this.path.length === 0) this.settle(now);
     if (!this.intent) this.idle(now, sim);
+    this.faceConversation(now);
+    this.fret(now);
+  }
+
+  /** Turn toward a point for a moment (a glance, or facing whoever is talking). */
+  lookAt(x: number, y: number, ms: number, now: number): void {
+    const dx = x - this.x;
+    const dy = y - this.y;
+    if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+    const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+    this.look = { dir, until: now + ms };
+  }
+
+  /** Celebrate a colleague's win with a short cheer. */
+  cheer(now: number): void {
+    if (!this.reaction || now > this.reaction.until) this.reaction = { arms: 'cheer', until: now + 700, bounce: true };
+  }
+
+  /** Speaker and listener face each other for as long as a message or report is being delivered. */
+  private faceConversation(now: number): void {
+    const act = this.act();
+    const other = this.faceTarget;
+    if (!other || other.gone || !this.arrived() || (act !== 'message' && act !== 'report')) return;
+    this.lookAt(other.x, other.y, 400, now);
+    other.lookAt(this.x, this.y, 400, now);
+  }
+
+  /** Visible frustration after repeated failures (real ones: the streak comes from tool results). */
+  private fret(now: number): void {
+    if (this.director.failStreak() < 3 || now - this.lastSweatAt < 3500) return;
+    this.lastSweatAt = now;
+    this.effects.push({ kind: 'sweat', x: this.x + 5, y: this.y - 24, born: now });
   }
 
   private retarget(intent: Intent | null, now: number, sim: SimContext): void {
     this.intent = intent;
+    this.faceTarget = null;
     sim.res.release(this.sid);
     if (!intent) {
       this.idleSince = now;
       this.idlePhase = 'return';
-      this.hadCoffee = false;
       return;
     }
     this.worked = true;
@@ -202,6 +258,7 @@ export class Character {
   /** Walk up to another coworker and face them; stay put if they are not in the office. */
   private goNear(other: Character | undefined, now: number): void {
     if (!other || other === this) return;
+    this.faceTarget = other;
     const t = other.currentTile();
     const spots = NEIGHBOURS.map(([dx, dy, face]) => ({ x: t.x + dx, y: t.y + dy, face })).filter(
       (s) => !GRID.blocked(s.x, s.y),
@@ -220,7 +277,8 @@ export class Character {
     this.seated = false;
     const path = findPath(GRID, this.tile, slot);
     this.dest = { face: slot.face, seated: seatedOnArrival };
-    if (!path || (this.director.speed() >= 3 && path.length > 5)) {
+    const hopelesslyBehind = this.director.backlog() > 24 && path !== null && path.length > 8;
+    if (!path || hopelesslyBehind) {
       this.effects.push({ kind: 'puff', x: this.x, y: this.y - 8, born: now });
       this.tile = slot;
       ({ x: this.x, y: this.y } = feet(slot));
@@ -232,7 +290,7 @@ export class Character {
   }
 
   private walk(dt: number): void {
-    let budget = WALK_TILES_PER_SEC * TILE * this.director.speed() * dt;
+    let budget = WALK_TILES_PER_SEC * this.traits.pace * TILE * this.director.speed() * dt;
     while (budget > 0 && this.path.length > 0) {
       const next = feet(this.path[0]!);
       const dx = next.x - this.x;
@@ -285,17 +343,17 @@ export class Character {
         this.phaseAt = now;
         return this.goTo(this.seat(), this.homeSeated, now);
       case 'sit':
-        if (!this.hadCoffee && now - this.phaseAt > COFFEE_AFTER_MS) {
+        if (now - this.lastCoffeeAt > this.traits.coffeeCooldownMs && now - this.phaseAt > this.traits.coffeeAfterMs) {
           this.idlePhase = 'coffee';
           this.phaseAt = now;
           return this.goTo(res.claim('coffee', this.sid), false, now);
         }
-        if (now - this.idleSince > SLEEP_AFTER_MS) this.idlePhase = 'sleep';
+        if (now - this.idleSince > this.traits.sleepAfterMs) this.idlePhase = 'sleep';
         return;
       case 'coffee':
         if (now - this.phaseAt > COFFEE_STAY_MS) {
           res.release(this.sid);
-          this.hadCoffee = true;
+          this.lastCoffeeAt = now;
           this.idlePhase = 'return';
         }
         return;
@@ -325,6 +383,12 @@ export class Character {
     return this.intent?.act ?? null;
   }
 
+  private faceDir(walking: boolean, thinkingSeated: boolean, swivel: readonly Dir[], now: number): Dir {
+    if (walking) return this.dir;
+    if (this.look && now < this.look.until) return this.look.dir;
+    return thinkingSeated ? swivel[Math.floor(now / 1300) % 4]! : this.dir;
+  }
+
   pose(now: number): Pose {
     const walking = this.path.length > 0;
     const frame = Math.floor(now / 200) % 2;
@@ -332,7 +396,7 @@ export class Character {
     const thinkingSeated = this.act() === 'think' && this.seated;
     const swivel: Dir[] = ['up', 'left', 'up', 'right'];
     return {
-      dir: thinkingSeated && !walking ? swivel[Math.floor(now / 1300) % 4]! : this.dir,
+      dir: this.faceDir(walking, thinkingSeated, swivel, now),
       step: walking ? Math.floor(this.walked / 4) % 4 : 0,
       seated: this.seated && !walking,
       arms: reacting?.arms ?? this.arms(walking, now),
@@ -348,7 +412,7 @@ export class Character {
     if (walking) {
       if (act === 'archive') return 'box';
       if (act === 'report') return 'hold';
-      if (!act && this.idlePhase === 'sit' && this.hadCoffee) return 'cup';
+      if (!act && this.idlePhase === 'sit' && now - this.lastCoffeeAt < 20_000) return 'cup';
       return 'swing';
     }
     if (this.isWaiting(now)) return 'raise';
@@ -389,10 +453,16 @@ export class Character {
           : { kind: 'tag', text: 'reading your note' };
       case 'message':
         return { kind: 'speak', text: i.text, since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
-      case 'think':
-        return i.text
-          ? { kind: 'thought', text: i.text, title: 'THINKING', since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) }
-          : { kind: 'think', text: '' };
+      case 'think': {
+        if (i.text) {
+          const title = i.label ? i.label.toUpperCase() : 'THINKING';
+          return { kind: 'thought', text: i.text, title, since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
+        }
+        if (i.label) return { kind: 'tag', text: `💭 ${i.label}` };
+        const elapsed = now - (i.arrivedAt ?? now);
+        if (elapsed < THINK_VISIBLE_AFTER_MS) return null;
+        return { kind: 'think', text: elapsed > THINK_TIMER_AFTER_MS ? `${Math.round(elapsed / 1000)}s` : '' };
+      }
       case 'report': {
         const text = i.text || (this.parent ? 'Report is ready.' : 'Done.');
         const title = this.parent ? `REPORT FROM ${this.displayName().toUpperCase().slice(0, 24)}` : 'REPLY';

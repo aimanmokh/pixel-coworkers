@@ -40,6 +40,8 @@ export interface WorldState {
   readonly coffeeBusy: boolean;
   readonly mailBusy: boolean;
   readonly annexInUse: boolean;
+  /** Which way the boss is looking: toward whoever is at the boss desk. */
+  readonly bossLook: 'down' | 'left' | 'right';
 }
 
 export interface Drawable {
@@ -253,7 +255,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
       box(ctx, X + 2, Y - 6, 12, 14, '#6b2f3f');
       ctx.fillStyle = '#82404f';
       ctx.fillRect(X + 3, Y - 5, 10, 2);
-      drawPerson(ctx, X + 8, Y + 13, BOSS_POSE(w.t), BOSS_PALETTE);
+      drawPerson(ctx, X + 8, Y + 13, BOSS_POSE(w.t, w.bossLook), BOSS_PALETTE);
       return;
     case 'bossDesk':
       return drawBossDesk(ctx, X, Y);
@@ -270,8 +272,8 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
   }
 }
 
-const BOSS_POSE = (t: number) =>
-  ({ dir: 'down', step: 0, seated: true, arms: 'down', frame: 0, headDown: false, lift: 0, blink: t % 4000 < 150 }) as const;
+const BOSS_POSE = (t: number, dir: 'down' | 'left' | 'right') =>
+  ({ dir, step: 0, seated: true, arms: 'down', frame: 0, headDown: false, lift: 0, blink: t % 4000 < 150 }) as const;
 
 function drawDesk(ctx: CanvasRenderingContext2D, X: number, Y: number, index: number, w: WorldState): void {
   box(ctx, X + 1, Y + 1, 46, 10, '#a77850');

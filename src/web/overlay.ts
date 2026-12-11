@@ -93,7 +93,7 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, b
   const [hx, hy] = headAnchor(v, ch);
   const d = v.dpr;
   if (b.kind === 'zzz') return drawZzz(ctx, v, hx, hy, now);
-  if (b.kind === 'think') return drawThink(ctx, v, hx, hy, now);
+  if (b.kind === 'think') return drawThink(ctx, v, hx, hy, now, b.text);
 
   const layout = LAYOUT[b.kind];
   const hidden = safe && (b.kind === 'speak' || b.kind === 'note' || b.kind === 'reply' || b.kind === 'thought');
@@ -152,7 +152,7 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, b
   }
 }
 
-function drawThink(ctx: CanvasRenderingContext2D, v: View, hx: number, hy: number, now: number): void {
+function drawThink(ctx: CanvasRenderingContext2D, v: View, hx: number, hy: number, now: number, timer = ''): void {
   const d = v.dpr;
   const w = 34 * d;
   const h = 16 * d;
@@ -166,6 +166,12 @@ function drawThink(ctx: CanvasRenderingContext2D, v: View, hx: number, hy: numbe
   for (let i = 0; i < 3; i++) {
     ctx.fillStyle = i < lit ? INK : '#c9c3d6';
     ctx.fillRect(x + 7 * d + i * 8 * d, y + 7 * d, 3 * d, 3 * d);
+  }
+  if (timer) {
+    ctx.font = font(v, 9, 700);
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#c9c3d6';
+    ctx.fillText(timer, x + w + 4 * d, y + 4 * d);
   }
 }
 
@@ -254,7 +260,12 @@ export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, no
   ctx.globalAlpha = 1 - t;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  if (e.kind === 'puff') {
+  if (e.kind === 'sweat') {
+    ctx.fillStyle = '#8fd3ff';
+    const fall = t * 10 * d;
+    ctx.fillRect(x, y + fall, 3 * d, 4 * d);
+    ctx.fillRect(x + d, y + fall - d, d, d);
+  } else if (e.kind === 'puff') {
     ctx.fillStyle = '#e9e4f2';
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
