@@ -22,4 +22,18 @@ describe('iso painter order', () => {
     const south = item('south', [17.05, 21.05, 17.95, 21.95], 39);
     expect(order([south, table, north])).toEqual(['north', 'table', 'south']);
   });
+
+  it('draws a long wall behind a desk first even with unrelated items in between', () => {
+    const wall = item('wall', [23.4, 9.41, 31.59, 9.59]);
+    const desk = item('desk', [25, 10, 28, 11]);
+    const chair = { name: 'chair', depth: 36.6, draw: () => undefined };
+    const far = item('far', [35, 20, 36, 21]);
+    expect(order([desk, chair, far, wall]).indexOf('wall')).toBeLessThan(order([desk, chair, far, wall]).indexOf('desk'));
+  });
+
+  it('keeps depth order for items without footprints', () => {
+    const a = { name: 'a', depth: 3, draw: () => undefined };
+    const b = { name: 'b', depth: 1, draw: () => undefined };
+    expect(order([a, b])).toEqual(['b', 'a']);
+  });
 });

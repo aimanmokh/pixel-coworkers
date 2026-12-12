@@ -49,33 +49,54 @@ export interface Item {
   draw(ctx: CanvasRenderingContext2D): void;
 }
 
-/** -1 if a is surely behind b, 1 if in front, 0 if their footprints overlap on both axes. */
-function footprintOrder(a: Item, b: Item): number {
-  if (!a.box || !b.box) return 0;
+const EPS = 1e-6;
+const overlaps = (a0: number, a1: number, b0: number, b1: number): boolean => a0 < b1 - EPS && b0 < a1 - EPS;
+
+/** Whether a's footprint lies wholly behind b's: past it on one axis while sharing the other, or past it on both. */
+function behind(a: Item, b: Item): boolean {
+  if (!a.box || !b.box) return false;
   const [ax0, ay0, ax1, ay1] = a.box;
   const [bx0, by0, bx1, by1] = b.box;
-  if (ax1 <= bx0 + 1e-6 || ay1 <= by0 + 1e-6) return -1;
-  if (bx1 <= ax0 + 1e-6 || by1 <= ay0 + 1e-6) return 1;
-  return 0;
+  const left = ax1 <= bx0 + EPS;
+  const back = ay1 <= by0 + EPS;
+  return (left && back) || (left && overlaps(ay0, ay1, by0, by1)) || (back && overlaps(ax0, ax1, bx0, bx1));
 }
 
 /**
- * Painter's order for iso: an item whose footprint lies wholly behind another's
- * (lower x or lower y edge) is drawn first, so a person in front of a wide
- * shelf or table is never drawn under it. Items without a box fall back to depth.
+ * Painter's order for iso. An item whose footprint lies wholly behind another's is drawn first
+ * (a person in front of a wide shelf, a desk in front of a long wall); everything else, and items
+ * without a footprint, follow `depth`. A topological sort, taking the shallowest ready item each
+ * time; if footprints ever form a cycle the shallowest item left breaks it.
  */
 export function sortItems(items: readonly Item[]): Item[] {
-  const byDepth = [...items].sort((a, b) => a.depth - b.depth);
-  const out: Item[] = [];
-  for (const item of byDepth) {
-    let at = out.length;
-    while (at > 0) {
-      const prev = out[at - 1]!;
-      const order = footprintOrder(item, prev);
-      if (order < 0 || (order === 0 && item.depth < prev.depth)) at--;
-      else break;
+  const n = items.length;
+  const after: number[][] = Array.from({ length: n }, () => []);
+  const blockers = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (behind(items[i]!, items[j]!)) {
+        after[i]!.push(j);
+        blockers[j]! += 1;
+      } else if (behind(items[j]!, items[i]!)) {
+        after[j]!.push(i);
+        blockers[i]! += 1;
+      }
     }
-    out.splice(at, 0, item);
+  }
+  const done = new Array<boolean>(n).fill(false);
+  const out: Item[] = [];
+  for (let k = 0; k < n; k++) {
+    let pick = -1;
+    let forced = -1;
+    for (let i = 0; i < n; i++) {
+      if (done[i]) continue;
+      if (forced < 0 || items[i]!.depth < items[forced]!.depth) forced = i;
+      if (blockers[i] === 0 && (pick < 0 || items[i]!.depth < items[pick]!.depth)) pick = i;
+    }
+    const at = pick >= 0 ? pick : forced;
+    done[at] = true;
+    out.push(items[at]!);
+    for (const j of after[at]!) blockers[j]! -= 1;
   }
   return out;
 }
