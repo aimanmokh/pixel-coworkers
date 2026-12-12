@@ -36,3 +36,71 @@ Priority: **P1** breaks the read of the scene, **P2** clearly looks wrong or che
 ## Fix log
 
 Filled in as each step lands (see the commit list in the final section).
+
+## Scale
+
+Added after the user asked for true perspective and sizes (taxi far too small, walls too low,
+furniture inconsistent). Everything placed in the scene is now held to one scale, checked by
+`test/scale.test.ts` (with `src/web/scale-spec.ts` and `scale-measure.ts`); print the table with
+`npx tsx scripts/scale-audit.ts`.
+
+### The numbers
+
+| Axis | Value | Why |
+|---|---|---|
+| Across (x and y) | **1 tile = 0.5 m** | The office grid already works at this size: a person and a chair take one tile, a desk is 3 x 1 tiles (1.5 x 0.5 m), a doorway 2 tiles (1.0 m), a meeting table 2 x 2 (1 x 1 m). A 0.9 m tile would make every desk 2.7 m wide and need a redraw and relayout of the whole floor. |
+| Up | **20 px per metre** | The approved style bible's height table (desk top 15 px = 0.75 m, chair seat 9 px, wall 54 px = 2.7 m). |
+| People | 28 px (chibi) | The approved chibi people (CHIBI.md) are the one stylised exception: on the furniture scale a 28 px chibi stands about 1.4 m, with a big head. A 1.7 m adult would be 34 px; see "Decisions" below. |
+| Slope | 2 across : 1 down | Every edge; vertical edges are straight columns. The generated sprites are rasterised on that grid exactly. |
+
+The up-scale is compressed against a strict orthographic camera (which would give about 39 px per
+metre for a 0.5 m tile). That is deliberate and common to the genre: it keeps rooms low and readable
+from above. It is applied the same way to every object, so sizes stay consistent with each other.
+
+### Real sizes, footprints and heights
+
+Height is the top of the sprite above the floor (`px`), measured at the north corner for boxes and
+at the footprint centre for round things (which adds their own depth, up to 8 px).
+
+| Thing | Real size | Footprint (tiles) | Height px | Now |
+|---|---|---|---|---|
+| Back (outer) wall | 2.7 m | edge | 54 | 55 (was 41) |
+| Cut-away interior wall / glass | cut at 1.3 m | 0.18 thick | 26 | 26 (was 21), turns see-through where someone stands behind it |
+| Door opening | 2.1 m x 0.9–1.0 m | 2 tiles wide | 42 | doorways are 2 tiles; no lintels (cut-away), so headroom is open |
+| Desk | 1.5 x 0.5 m, top 0.75 m | 3 x 1 | 15 top, 25 with monitor | 25 |
+| Office chair | seat 0.45 m, back 1.05 m | 1 x 1 | 9 / 21 | 22 |
+| Meeting table | 1 x 1 m or 1.5 x 0.5 m, 0.75 m | 2 x 2 or 3 x 1 | 15 | 13–15 (one sprite per footprint; was one 3 x 2 sprite stretched over both) |
+| Canteen table / bench | 0.75 m / seat 0.45 m | 3 x 1 | 17 / 9 | 18 / 10 |
+| Sofa / armchair | back 0.95–1.0 m | 3 x 1 / 1 x 1 | 19 / 20 | 21 / 21 |
+| Bookshelf | 2.5 x 0.5 x 1.9 m | 5 x 1 | 38 | 38 |
+| Filing cabinet | 1.4 m | 1 x 2 per unit | 28 | 29 |
+| Server rack | 2.0 m | 1 x 2 | 40 | 39 |
+| Vending machine / fridge | 1.85 m | 1 x 1 | 37 | 38 / 37 |
+| Water cooler | 1.3 m with bottle | 1 x 1 | 26 (+depth) | 32 (was 41: the bottle was half its height) |
+| Floor plant | 1.4–1.8 m | 1 x 1 | 28–36 | 30–41 |
+| Whiteboard on stand | 1.9 m | 3 x 1 | 38 | 38 |
+| Ping-pong table | 0.76 m | 3 x 2 | 15 | 15 |
+| Arcade cabinet | 1.9 m | 1 x 1 | 38 | 40 |
+| Kiosk / reception counter | 1.1 / 1.05 m | 3 x 1 | 22 / 21 | 21 / 20 |
+| Coat rack / floor lamp | 1.75 / 1.7 m | 1 x 1 | 35 / 34 | 35 / 36 |
+| Car (taxi) | 4.5 x 1.8 x 1.5 m | 9 x 3.6 | 30 (beltline 17) | redrawn (was a 2 x 1 tile toy) |
+| Courier van | 5 x 2 x 2.2 m | 10 x 4 | 44 | redrawn |
+| City bus | 12 x 2.5 x 3.1 m | 24 x 5 | 62 | redrawn |
+| Lane | 3.25 m | 6.5 rows | | road is 13 rows, two lanes and a centre line (was 2.5 rows for two lanes) |
+| Pavement | 2 m | 4 rows | | 4 rows + kerb |
+| Street lamp | 4.5 m | 1 x 1 | 90 | 89 (was 63) |
+| Bus shelter | 3 x 1.5 x 2.5 m | 6 x 3 | 50 | redrawn (was 2 x 1) |
+| Litter bin | 0.9 m | 1 x 1 | 18 | 16 |
+| Street tree | 4.3 m (young) | 1 x 1 planter | 86 | 87 (was 57) |
+
+Taxis and buses pull over in the near lane; vans and passing cars use the far lane. The picture is
+framed on the building and the near lane; the far lane runs off the bottom-left edge into the fade.
+Bike racks were removed (a bike is 1.8 m: they cannot sit on a 0.5 m tile).
+
+### Checks
+
+- `test/scale.test.ts`: every entry above stands at its height within tolerance, sits on its
+  footprint (anchor at `h * 16`, no pixel more than 2 px outside the footprint's columns), and every
+  furniture kind's palette sprite matches its `PIECES` default footprint.
+- `scripts/gen-scale-sprites.ts` builds the vehicles, the shelter and the meeting tables from boxes in
+  metres, so their slopes and footprints are exact.

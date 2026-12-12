@@ -60,8 +60,8 @@ export function doorTiles(): readonly { x: number; y: number; axis: 'x' | 'y' }[
   return FLOOR_WALLS[0]!.filter((w) => w.door);
 }
 
-export function interiorWallItems(_people: readonly (readonly [number, number])[]): Item[] {
-  return interiorRuns().map((r) => runItem(r, shownVersion()));
+export function interiorWallItems(people: readonly (readonly [number, number])[]): Item[] {
+  return interiorRuns().map((r) => runItem(r, shownVersion(), people));
 }
 
 const ROOM_PAINT: Readonly<Record<string, string>> = {
@@ -132,7 +132,7 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
       }
     }
   }
-  return [...items, ...outerLowRuns().map((r) => runItem(r, shownVersion()))];
+  return [...items, ...outerLowRuns().map((r) => runItem(r, shownVersion(), people))];
 }
 
 function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people: readonly (readonly [number, number])[]): Item {

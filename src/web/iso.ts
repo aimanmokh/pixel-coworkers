@@ -3,7 +3,7 @@ import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../co
 import { drawSprite, hasSprite } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
-import type { Vehicle } from './traffic';
+import { VEHICLE_SIZE, type Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawNightGlow, drawSky, drawWeather, outsideItems, skyLowAt } from './iso-outside';
@@ -180,7 +180,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     }
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
-    const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
+    const name = f.kind === 'plant' ? plantVariant(x, y) : f.kind === 'table' && fw === 3 && fh === 1 ? 'iso-meeting-table-long' : sprite;
     if (drawSprite(ctx, name, ax, ay, frame === undefined ? { t: w.t } : { frame })) {
       if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
       if (f.kind === 'terminal' && hasSprite('iso-desk-monitor2')) drawSprite(ctx, 'iso-desk-monitor2', ax + 34, ay + 5, { frame: frame ?? 1 });
@@ -387,5 +387,7 @@ function drawIndoorGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: World
 
 /** A car on the street: drawn in the lane it drives in, wheels bobbing as it moves. */
 function vehicleItem(v: Vehicle, t: number): Item {
-  return { depth: v.x + v.y, draw: (ctx) => void drawSprite(ctx, `iso-${v.kind}`, ...groundPoint(v.x, v.y), { t }) };
+  const [len, wide] = VEHICLE_SIZE[v.kind];
+  const [x0, y0] = [v.x - len / 2, v.y - wide / 2];
+  return { depth: x0 + len + y0 + wide, draw: (ctx) => void drawSprite(ctx, `iso-${v.kind}`, ...groundPoint(x0, y0), { t }) };
 }

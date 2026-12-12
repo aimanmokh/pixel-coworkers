@@ -8,8 +8,8 @@ import { pixelColumn, pixelEdge, pixelPoly, type Pt } from './iso-pixel';
  * small canvas (crisp whole pixels) and reused every frame.
  */
 
-/** Height of the cut-away walls: above desks and chair backs, below a standing person's head. */
-export const LOW_WALL_H = 21;
+/** Height of the cut-away walls (1.3 m): above desks and chair backs; walls fade where someone stands behind them. */
+export const LOW_WALL_H = 26;
 /** Wall thickness in tiles (about 3 px of cap on screen). */
 export const THICK = 0.18;
 
@@ -117,12 +117,32 @@ const cache = new Map<string, { canvas: HTMLCanvasElement; x: number; y: number 
 let cacheVersion = '';
 
 /** A sortable item for a run; `version` changes when the building does (drops cached drawings). */
-export function runItem(run: Run, version: string): Item {
+export function runItem(run: Run, version: string, people: readonly (readonly [number, number])[] = []): Item {
   const [, , x1, y1] = run.box;
-  return { depth: x1 + y1 - 1, box: run.box, draw: (ctx) => drawRunCached(ctx, run, version) };
+  return { depth: x1 + y1 - 1, box: run.box, draw: (ctx) => drawRunCached(ctx, run, version, seeThrough(run, people)) };
 }
 
-function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string): void {
+/** How far behind a wall someone may stand and still be seen through it, in tiles. */
+const BEHIND = 2.4;
+const FADED = 0.35;
+
+/**
+ * Screen-x spans where the wall turns see-through because someone stands just behind it, so a
+ * cut-away wall never hides a person (a seated worker, someone in the corridor).
+ */
+export function seeThrough(run: Run, people: readonly (readonly [number, number])[]): [number, number][] {
+  const [x0, y0, x1, y1] = run.box;
+  const spans: [number, number][] = [];
+  for (const [px, py] of people) {
+    const hidden = run.axis === 'x' ? py < y0 && py > y0 - BEHIND && px > x0 - 0.6 && px < x1 + 0.6 : px < x0 && px > x0 - BEHIND && py > y0 - 0.6 && py < y1 + 0.6;
+    if (!hidden) continue;
+    const [sx] = isoPoint(px, py);
+    spans.push([Math.round(sx) - 11, Math.round(sx) + 11]);
+  }
+  return spans;
+}
+
+function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string, faded: readonly [number, number][]): void {
   if (cacheVersion !== version) {
     cache.clear();
     cacheVersion = version;
@@ -133,7 +153,22 @@ function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string)
     hit = renderRun(run);
     cache.set(k, hit);
   }
-  ctx.drawImage(hit.canvas, hit.x, hit.y);
+  if (faded.length === 0) return void ctx.drawImage(hit.canvas, hit.x, hit.y);
+  drawSliced(ctx, hit, faded);
+}
+
+/** Draw a cached run in vertical slices, see-through where someone stands behind it. */
+function drawSliced(ctx: CanvasRenderingContext2D, hit: { canvas: HTMLCanvasElement; x: number; y: number }, faded: readonly [number, number][]): void {
+  const w = hit.canvas.width;
+  const alphaAt = (col: number): number => (faded.some(([a, b]) => hit.x + col >= a && hit.x + col < b) ? FADED : 1);
+  let start = 0;
+  for (let col = 1; col <= w; col++) {
+    if (col < w && alphaAt(col) === alphaAt(start)) continue;
+    ctx.globalAlpha = alphaAt(start);
+    ctx.drawImage(hit.canvas, start, 0, col - start, hit.canvas.height, hit.x + start, hit.y, col - start, hit.canvas.height);
+    start = col;
+  }
+  ctx.globalAlpha = 1;
 }
 
 function renderRun(run: Run): { canvas: HTMLCanvasElement; x: number; y: number } {

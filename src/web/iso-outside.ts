@@ -103,12 +103,16 @@ export function drawSky(ctx: CanvasRenderingContext2D, hour: number): void {
 
 type Ground = 'grass' | 'sidewalk' | 'kerb' | 'road' | 'road-line';
 
+/**
+ * The street to scale (1 tile = 0.5 m): a 2 m pavement, the kerb, a 6.5 m road of two 3.25 m lanes
+ * with a dashed centre line, and the far pavement.
+ */
 function groundKind(y: number): Ground {
-  if (y <= ROWS + 1) return y >= FRONT ? 'sidewalk' : 'grass';
-  if (y === ROWS + 2) return 'kerb';
-  if (y === ROWS + 3) return 'road-line';
-  if (y === ROWS + 4) return 'road';
-  return y <= ROWS + 6 ? 'sidewalk' : 'grass';
+  if (y <= ROWS + 2) return y >= FRONT ? 'sidewalk' : 'grass';
+  if (y === ROWS + 3) return 'kerb';
+  if (y === ROWS + 10) return 'road-line';
+  if (y <= ROWS + 16) return 'road';
+  return y <= ROWS + 19 ? 'sidewalk' : 'grass';
 }
 
 const GROUND_FALLBACK: Readonly<Record<Ground, string>> = {
@@ -156,7 +160,7 @@ export function drawGround(ctx: CanvasRenderingContext2D): void {
 }
 
 
-export const STREET_LAMPS: readonly (readonly [number, number])[] = [[3, ROWS + 1], [14, ROWS + 1], [25, ROWS + 1], [35, ROWS + 1]];
+export const STREET_LAMPS: readonly (readonly [number, number])[] = [[3, ROWS + 2], [14, ROWS + 2], [27, ROWS + 2], [37, ROWS + 2]];
 const TREES: readonly (readonly [number, number])[] = [[-2, ROWS], [RIGHT + 2, 15], [RIGHT + 1, 10], [RIGHT + 3, 21], [-3, 12]];
 const BUSHES: readonly (readonly [number, number])[] = [[RIGHT, 12], [RIGHT + 2, 11], [RIGHT + 1, 19], [-1, 15]];
 
@@ -195,18 +199,21 @@ export function outsideItems(night: boolean, t: number): Item[] {
     ...STREET_LAMPS.map(([x, y]) => lamp(x, y)),
     ...TREES.map(([x, y]) => tree(x, y)),
     ...BUSHES.map(([x, y]) => spriteItem('iso-bush-flower', x, y, { frame: Math.abs(x * 7 + y) % 3 })),
-    spriteItem('iso-bus-stop', 20, ROWS, {}),
+    bigItem('iso-bus-stop', 18, ROWS - 1, 6, 3),
     ...STREET_PROPS.map(([name, x, y, frame]) => spriteItem(name, x, y, { frame })),
   ];
 }
 
-/** Street furniture on the pavement: bins and a bike rack. */
+/** Street furniture on the pavement: bins by the kerb. */
 const STREET_PROPS: readonly (readonly [string, number, number, number])[] = [
-  ['iso-bin-street', 8, ROWS + 1, 0],
-  ['iso-bike-rack', 23, ROWS, 1],
-  ['iso-bike-rack', 24, ROWS, 0],
-  ['iso-bin-street', 31, ROWS + 1, 0],
+  ['iso-bin-street', 8, ROWS + 2, 0],
+  ['iso-bin-street', 31, ROWS + 2, 0],
 ];
+
+/** A piece of street furniture bigger than one tile, sorted by its far corner. */
+function bigItem(name: string, x: number, y: number, w: number, h: number): Item {
+  return { depth: x + w + y + h - 2, draw: (ctx) => void (hasSprite(name) && drawSprite(ctx, name, ...groundPoint(x, y))) };
+}
 
 /** Trees vary by spot, and follow the season: blossom in spring, bare in winter (northern hemisphere). */
 function treeVariant(x: number, y: number): string {

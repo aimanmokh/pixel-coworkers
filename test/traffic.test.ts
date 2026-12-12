@@ -11,7 +11,7 @@ describe('street traffic', () => {
   it('pulls a taxi over at the door, waits, then drives on and away', () => {
     const t = new Traffic();
     t.call('taxi', 20);
-    let now = run(t, 9000);
+    let now = run(t, 6500);
     const taxi = t.vehicles.find((v) => v.stopAt === 20)!;
     expect(taxi.x).toBeCloseTo(20, 1);
     now = run(t, 20_000, now);
@@ -34,5 +34,16 @@ describe('street traffic', () => {
       seen = Math.max(seen, t.vehicles.length);
     }
     expect(seen).toBeGreaterThan(0);
+  });
+});
+
+describe('street traffic lanes', () => {
+  it('keeps passing vans out of the kerb lane where taxis and buses stop', async () => {
+    const { NEAR_LANE_Y, FAR_LANE_Y } = await import('../src/web/traffic');
+    const t = new Traffic();
+    t.call('bus', 21);
+    t.call('van', null);
+    expect(t.vehicles.find((v) => v.kind === 'bus')!.y).toBe(NEAR_LANE_Y);
+    expect(t.vehicles.find((v) => v.kind === 'van')!.y).toBe(FAR_LANE_Y);
   });
 });

@@ -8,19 +8,26 @@ import { COLS, ROWS, TILE } from '../core/office';
 
 export const HALF_W = 16;
 export const HALF_H = 8;
-export const WALL_H = 40;
-/** Rows of street in front of the building (y = ROWS .. ROWS + STREET_ROWS - 1). */
-export const STREET_ROWS = 5;
+export const WALL_H = 54;
+/** Rows of street in the picture (y = ROWS .. ROWS + STREET_ROWS - 1): pavement, kerb and the near lane; the far lane fades out at the edge. */
+export const STREET_ROWS = 13;
 /** Ground reaches this many tiles left of the building so the street does not stop dead. */
 export const GROUND_LEFT = 4;
 export const GROUND_ROWS = ROWS + STREET_ROWS;
 const SKY_H = 64;
 
-const ORIGIN_X = (GROUND_ROWS + GROUND_LEFT) * HALF_W;
+/**
+ * The picture is framed on the building and the near lane of the street, not on the whole ground
+ * diamond: the street is wide at true scale, so its far end and far lane run off the left and
+ * bottom edges (the ground is drawn past every edge, and the edges fade into the page).
+ */
+const FRAME_LEFT = ROWS + 8;
+const FRAME_BOTTOM = COLS + ROWS + 9;
+const ORIGIN_X = FRAME_LEFT * HALF_W;
 const ORIGIN_Y = SKY_H + WALL_H;
 
-export const ISO_W = (COLS + GROUND_LEFT + GROUND_ROWS) * HALF_W;
-export const ISO_H = ORIGIN_Y + (COLS + GROUND_ROWS) * HALF_H + 8;
+export const ISO_W = (COLS + FRAME_LEFT) * HALF_W;
+export const ISO_H = ORIGIN_Y + FRAME_BOTTOM * HALF_H + 8;
 
 /** Screen position (in the iso canvas) of tile point (tx, ty) on the floor. */
 export function isoPoint(tx: number, ty: number): [number, number] {
@@ -50,16 +57,66 @@ export interface Item {
 }
 
 const EPS = 1e-6;
-const overlaps = (a0: number, a1: number, b0: number, b1: number): boolean => a0 < b1 - EPS && b0 < a1 - EPS;
 
-/** Whether a's footprint lies wholly behind b's: past it on one axis while sharing the other, or past it on both. */
-function behind(a: Item, b: Item): boolean {
-  if (!a.box || !b.box) return false;
-  const [ax0, ay0, ax1, ay1] = a.box;
-  const [bx0, by0, bx1, by1] = b.box;
+/** Footprints as flat arrays (x0, y0, x1, y1 per item; NaN when an item has none) for the hot loop. */
+function boxesOf(items: readonly Item[]): Float64Array {
+  const out = new Float64Array(items.length * 4).fill(NaN);
+  items.forEach((it, i) => it.box && out.set(it.box, i * 4));
+  return out;
+}
+
+/** Whether footprint i lies wholly behind footprint j: past it on one axis while sharing the other, or past it on both. */
+function behind(b: Float64Array, i: number, j: number): boolean {
+  const ax0 = b[i * 4]!, ay0 = b[i * 4 + 1]!, ax1 = b[i * 4 + 2]!, ay1 = b[i * 4 + 3]!;
+  const bx0 = b[j * 4]!, by0 = b[j * 4 + 1]!, bx1 = b[j * 4 + 2]!, by1 = b[j * 4 + 3]!;
   const left = ax1 <= bx0 + EPS;
   const back = ay1 <= by0 + EPS;
-  return (left && back) || (left && overlaps(ay0, ay1, by0, by1)) || (back && overlaps(ax0, ax1, bx0, bx1));
+  if (left && back) return true;
+  if (left) return ay0 < by1 - EPS && by0 < ay1 - EPS;
+  return back && ax0 < bx1 - EPS && bx0 < ax1 - EPS;
+}
+
+/** Screen columns a footprint can cover, in tiles of (x - y), with a margin for sprites wider than their box (people). */
+const SCREEN_MARGIN = 1;
+const screenLeft = (b: Float64Array, i: number): number => b[i * 4]! - b[i * 4 + 3]! - SCREEN_MARGIN;
+const screenRight = (b: Float64Array, i: number): number => b[i * 4 + 2]! - b[i * 4 + 1]! + SCREEN_MARGIN;
+
+/** A min-heap of item indexes by depth. */
+class ReadyHeap {
+  private readonly heap: number[] = [];
+  constructor(private readonly depth: (i: number) => number) {}
+  get size(): number {
+    return this.heap.length;
+  }
+  push(i: number): void {
+    const h = this.heap;
+    h.push(i);
+    for (let c = h.length - 1; c > 0; ) {
+      const p = (c - 1) >> 1;
+      if (this.depth(h[p]!) <= this.depth(h[c]!)) break;
+      [h[p], h[c]] = [h[c]!, h[p]!];
+      c = p;
+    }
+  }
+  pop(): number {
+    const h = this.heap;
+    const top = h[0]!;
+    const last = h.pop()!;
+    if (h.length > 0) {
+      h[0] = last;
+      for (let p = 0; ; ) {
+        const l = 2 * p + 1;
+        const r = l + 1;
+        let m = p;
+        if (l < h.length && this.depth(h[l]!) < this.depth(h[m]!)) m = l;
+        if (r < h.length && this.depth(h[r]!) < this.depth(h[m]!)) m = r;
+        if (m === p) break;
+        [h[p], h[m]] = [h[m]!, h[p]!];
+        p = m;
+      }
+    }
+    return top;
+  }
 }
 
 /**
@@ -70,33 +127,39 @@ function behind(a: Item, b: Item): boolean {
  */
 export function sortItems(items: readonly Item[]): Item[] {
   const n = items.length;
+  const b = boxesOf(items);
   const after: number[][] = Array.from({ length: n }, () => []);
-  const blockers = new Array<number>(n).fill(0);
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      if (behind(items[i]!, items[j]!)) {
+  const blockers = new Int32Array(n);
+  const boxed = [...items.keys()].filter((i) => !Number.isNaN(b[i * 4]!)).sort((i, j) => screenLeft(b, i) - screenLeft(b, j));
+  for (let a = 0; a < boxed.length; a++) {
+    const i = boxed[a]!;
+    const right = screenRight(b, i);
+    for (let c = a + 1; c < boxed.length && screenLeft(b, boxed[c]!) <= right; c++) {
+      const j = boxed[c]!;
+      if (behind(b, i, j)) {
         after[i]!.push(j);
         blockers[j]! += 1;
-      } else if (behind(items[j]!, items[i]!)) {
+      } else if (behind(b, j, i)) {
         after[j]!.push(i);
         blockers[i]! += 1;
       }
     }
   }
-  const done = new Array<boolean>(n).fill(false);
+  const depth = (i: number): number => items[i]!.depth;
+  const ready = new ReadyHeap(depth);
+  const done = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (blockers[i] === 0) ready.push(i);
   const out: Item[] = [];
-  for (let k = 0; k < n; k++) {
-    let pick = -1;
-    let forced = -1;
-    for (let i = 0; i < n; i++) {
-      if (done[i]) continue;
-      if (forced < 0 || items[i]!.depth < items[forced]!.depth) forced = i;
-      if (blockers[i] === 0 && (pick < 0 || items[i]!.depth < items[pick]!.depth)) pick = i;
+  while (out.length < n) {
+    let at = -1;
+    while (ready.size > 0 && at < 0) {
+      const i = ready.pop();
+      if (!done[i]) at = i;
     }
-    const at = pick >= 0 ? pick : forced;
-    done[at] = true;
+    if (at < 0) for (let i = 0; i < n; i++) if (!done[i] && (at < 0 || depth(i) < depth(at))) at = i;
+    done[at] = 1;
     out.push(items[at]!);
-    for (const j of after[at]!) blockers[j]! -= 1;
+    for (const j of after[at]!) if ((blockers[j]! -= 1) === 0 && !done[j]) ready.push(j);
   }
   return out;
 }
