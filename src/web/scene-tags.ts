@@ -28,7 +28,12 @@ export interface TagSpec {
   readonly highlight: boolean;
   /** 0..1 context fill, or null. */
   readonly context: number | null;
+  /** A tool has hung for a while: an hourglass beside the name (UI-F04). */
+  readonly stuck?: boolean;
 }
+
+/** 5x7 hourglass. */
+const HOURGLASS = ['11111', '01010', '00100', '00100', '01110', '11111', '11111'];
 
 const hits = (a: Box, list: readonly Box[]): boolean => list.some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
 
@@ -39,7 +44,7 @@ function chipBox(t: TagSpec, px: number): Box {
 }
 
 function nameBox(t: TagSpec, px: number, label: string): Box {
-  const w = (textWidth(label) + 13) * px;
+  const w = (textWidth(label) + 13 + (t.stuck ? 7 : 0)) * px;
   const h = (GLYPH_H + 4) * px;
   return { x: Math.round(t.x - w / 2), y: Math.round(t.y), w, h };
 }
@@ -72,6 +77,11 @@ function drawName(ctx: CanvasRenderingContext2D, t: TagSpec, b: Box, px: number,
   ctx.fillRect(b.x + 2 * px, b.y + 2 * px, 3 * px, GLYPH_H * px);
   drawPixelText(ctx, label, b.x + 7 * px, b.y + 2 * px, px, TEXT, INK);
   statusDot(ctx, b.x + b.w - 4 * px, b.y + 4 * px, px, t.status);
+  if (t.stuck) {
+    const hx = b.x + b.w - 11 * px;
+    ctx.fillStyle = '#d8d2ff';
+    HOURGLASS.forEach((row, gy) => [...row].forEach((bit, gx) => bit === '1' && ctx.fillRect(hx + gx * px, b.y + (2 + gy) * px, px, px)));
+  }
   if (t.context === null) return;
   ctx.fillStyle = '#3a3550';
   ctx.fillRect(b.x, b.y + b.h - px, b.w, px);

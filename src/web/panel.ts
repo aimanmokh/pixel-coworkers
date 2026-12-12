@@ -4,6 +4,8 @@ import type { Character } from './character';
 import { rosterRows } from './roster-groups';
 import { toneOf, type Tone } from './status-tone';
 import { teamSummary, type TeamSummary } from './team-strip';
+import { tells, waited } from './tell-hub';
+import { clock } from './tells';
 
 /** Side panel: who is on the team right now, and a running activity log. */
 
@@ -90,11 +92,15 @@ export function appendLog(list: HTMLElement, ev: AgentEvent, who: Character | un
   chip.className = 'chip';
   chip.style.background = who?.palette.shirt ?? '#888';
   chip.title = who?.project ?? '';
+  li.dataset.sid = who?.sid ?? ev.sid;
   const tag = document.createElement('b');
   tag.textContent = line.tag;
   const text = document.createElement('span');
   text.className = 'text';
-  text.textContent = line.text;
+  // A finished turn carries its receipt: what it did and how long it took (UI-F06).
+  const receipt = ev.t === 'turn_end' ? tells.receipt(ev.sid, performance.now()) : '';
+  text.textContent = receipt ? `${line.text} · ${receipt}` : line.text;
+  if (receipt) text.title = receipt;
   li.append(time, chip, tag, text);
   list.prepend(li);
   while (list.childElementCount > MAX_LOG) list.lastElementChild?.remove();
@@ -139,6 +145,14 @@ export function statusOf(ch: Character, now: number): { text: string; waiting: b
   return { text: statusText(ch, waiting), waiting, tone: toneOf({ waiting, act: ch.act(), failStreak: ch.failStreak() }) };
 }
 
+/** The roster's status line, with how long you have kept them waiting (UI-F03) or how long a tool has hung (UI-F04). */
+function rosterStatus(ch: Character, now: number, text: string, waiting: boolean): string {
+  const wait = waited(ch.sid, waiting, now);
+  if (wait !== null) return `${text} · ${clock(wait)}`;
+  const stuck = tells.stuck(ch.sid, now);
+  return stuck ? `${text} · ${clock(stuck.ms)}` : text;
+}
+
 /** Teams opened in the roster (lead session ids); closed by default. */
 const openTeams = new Set<string>();
 let rerender: (() => void) | null = null;
@@ -169,7 +183,8 @@ function agentRow(ch: Character, now: number, safe: boolean, depth: 0 | 1, conte
   name.textContent = safe ? [ch.firstName(), ch.role].filter(Boolean).join(' · ') : `${ch.firstName()} · ${ch.displayName()}`;
   name.title = safe ? '' : ch.title ? `${ch.title} (${ch.project})` : ch.project;
   const state = el('span', 'state');
-  state.append(el('i', 'tone-dot'), text);
+  state.append(el('i', 'tone-dot'), rosterStatus(ch, now, text, waiting));
+  if (tells.stuck(ch.sid, now)) li.classList.add('stuck');
   li.append(chip, name, state);
   // Every row keeps a meter slot, so the status column lines up whether or not there is a reading.
   const ctx = contextOf(ch.sid);

@@ -17,7 +17,8 @@ import { canHighFive } from './character-types';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawEffect, type View } from './overlay';
-import { drawSceneOverlay } from './scene-overlay';
+import { drawSceneOverlay, statusGlow } from './scene-overlay';
+import { bindLogLink, tells } from './tell-hub';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
@@ -74,6 +75,7 @@ const chars = new Map<string, Character>();
 /** Sessions waiting for a desk or seat, with the intro needed to seat them later. */
 const overflow = new Map<string, AgentEvent>();
 const progress = new Progress();
+bindLogLink(ui.log);
 const records = new History();
 const codeboard = new CodeBoard();
 const editor = connectEditor();
@@ -232,6 +234,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   if (log) away.record(ev, ev.t === 'subagent_start' || chars.get(ev.sid)?.isSubagent() === true);
   debug.event(now);
   progress.apply(ev, now);
+  tells.apply(ev, now);
   records.apply(ev, now);
   codeboard.apply(ev, now);
   if (ev.t === 'session' || ev.t === 'subagent_start') {
@@ -458,6 +461,7 @@ function render(now: number, ws: WorldState): void {
     vehicles: traffic.vehicles,
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
+    glow: (c) => statusGlow(c, statusOf(c, now), view()),
   });
   layoutEditor.draw(ictx, now);
   const v = view();

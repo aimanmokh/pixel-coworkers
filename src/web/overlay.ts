@@ -62,6 +62,13 @@ export function bubbleMode(cssScale: number, kind: Bubble['kind'], focused: bool
   return cssScale >= COMPACT_BELOW || focused || ALWAYS_FULL.has(kind) ? 'full' : 'dot';
 }
 
+/** Just above someone's desk monitor on screen (where their code card hangs), or null without a desk. */
+export function deskAnchor(v: View, ch: Character): [number, number] | null {
+  if (ch.desk === null) return null;
+  const desk = DESKS[ch.desk]!;
+  return toScreen(v, desk.seat.x * TILE + 8, desk.rect.y * TILE, 12);
+}
+
 function cardAnchor(v: View, ch: Character, card: Card): [number, number] {
   if (card.kind === 'term') return toScreen(v, 2 * TILE + 6, 10 * TILE);
   if (ch.desk === null) return headAnchor(v, ch);

@@ -6,10 +6,12 @@ import { drawBeaconHand, drawBeaconRing, beaconBoxes } from './beacon';
 import { drawFrame, drawIcon, drawLeader, measureBubble, paintBubble, unitOf, type Measured } from './bubble-draw';
 import { layoutBubbles, type Box, type BubbleRequest } from './bubble-layout';
 import type { Bubble, Character } from './character';
-import { bubbleMode, drawCard, toScreen, type Anchor, type View } from './overlay';
+import { bubbleMode, deskAnchor, drawCard, toScreen, type Anchor, type View } from './overlay';
+import { linked, tells, waited } from './tell-hub';
+import { clock, STAMP_MS } from './tells';
 import { drawPixelText } from './pixel-font';
 import { drawTags, tagMode, type TagSpec } from './scene-tags';
-import { STATUS_COLOURS, toneOf } from './status-tone';
+import { STATUS_COLOURS, toneOf, type Tone } from './status-tone';
 
 /**
  * The screen layer over the scene, in one place (moved out of main.ts): code cards, the "needs
@@ -26,6 +28,10 @@ const PER_ROOM = 1;
 /** A chibi head on screen, in world pixels: for keeping bubbles off other people's faces. */
 const HEAD_W = 14;
 const HEAD_H = 16;
+/** Kept waiting this long, the raised hand hops faster (UI-F03). */
+const URGENT_MS = 120_000;
+/** Failures in a row before the desk monitor shows red (UI-F10). */
+const MONITOR_FAILS = 2;
 const DIMMED = 0.45;
 
 /** Who gets a spot first when bubbles compete for space. */
@@ -55,6 +61,13 @@ interface Speaker {
   readonly colour: string;
 }
 
+/** A "needs you" bubble carries how long you have kept them waiting (UI-F03). */
+function withWaitClock(c: Character, b: Bubble | null, o: OverlayInput): Bubble | null {
+  const ms = waited(c.sid, o.waiting(c), o.now);
+  if (!b || b.kind !== 'ask' || ms === null || o.safe) return b;
+  return { ...b, title: `WAITING ${clock(ms)}` };
+}
+
 /** The room someone stands in, for the per-room bubble cap. */
 function roomOf(a: Anchor): string | undefined {
   const plan = FLOORS[0];
@@ -70,13 +83,14 @@ function tagsFor(o: OverlayInput): TagSpec[] {
     .map((c) => {
       const [x, y] = feet(o.view, c);
       const tone = toneOf({ waiting: o.waiting(c), act: c.act(), failStreak: c.failStreak() });
-      return { x, y: y + 2 * o.view.dpr, name: c.firstName(), colour: c.palette.shirt, status: STATUS_COLOURS[tone], highlight: c === o.hovered, context: o.contextOf(c.sid)?.share ?? null };
+      const stuck = tells.stuck(c.sid, o.now) !== null;
+      return { x, y: y + 2 * o.view.dpr, name: c.firstName(), colour: c.palette.shirt, status: STATUS_COLOURS[tone], highlight: c === o.hovered || c.sid === linked(), context: o.contextOf(c.sid)?.share ?? null, stuck };
     });
 }
 
 function speakers(o: OverlayInput): Speaker[] {
   const list: Speaker[] = o.people
-    .map((c) => ({ id: c.sid, at: c as Anchor, bubble: c.bubble(o.now), focused: c === o.hovered, sub: c.isSubagent(), colour: c.palette.shirt }))
+    .map((c) => ({ id: c.sid, at: c as Anchor, bubble: withWaitClock(c, c.bubble(o.now), o), focused: c === o.hovered, sub: c.isSubagent(), colour: c.palette.shirt }))
     .filter((s): s is typeof s & { bubble: Bubble } => s.bubble !== null && !(s.bubble.kind === 'tag' && s.sub && !s.focused));
   if (o.bossNote) list.push({ id: 'boss', at: o.bossNote.at, bubble: o.bossNote.bubble, focused: false, colour: INK });
   if (o.door) list.push({ id: 'door', at: o.door.at, bubble: { kind: 'tag', text: `+${o.door.count} waiting outside` }, focused: false, colour: INK });
@@ -200,17 +214,80 @@ function drawBubbles(o: OverlayInput, avoid: readonly Box[]): void {
   roomCount.forEach((n, at) => drawMore(ctx, n, at, v.dpr));
 }
 
+/** The floor glow under a lead when people are small on screen (UI-F09); none when idle. */
+export function statusGlow(c: Character, status: { readonly tone: Tone }, v: View): string | null {
+  if (c.isSubagent() || tagMode(v.scale / v.dpr) !== 'dot' || status.tone === 'idle') return null;
+  return STATUS_COLOURS[status.tone];
+}
+
+/** "+12 −3" rising from someone's desk (or head) when their edit lands (UI-F05). */
+function drawStamps(o: OverlayInput): void {
+  const { ctx, view: v, now } = o;
+  const px = Math.max(1, Math.round(1.5 * v.dpr));
+  for (const s of tells.stamps(now)) {
+    const c = o.people.find((p) => p.sid === s.sid);
+    if (!c) continue;
+    const [x, y] = deskAnchor(v, c) ?? head(v, c);
+    const t = (now - s.born) / STAMP_MS;
+    const [add, del] = s.text.split(' ');
+    const w = ((add!.length + 1 + del!.length) * 6 - 1) * px;
+    const left = Math.round(x - w / 2);
+    const top = Math.round(y - (6 + t * 14) * v.dpr);
+    ctx.globalAlpha = t < 0.7 ? 1 : (1 - t) / 0.3;
+    drawPixelText(ctx, add!, left, top, px, '#7ee2a0', INK);
+    drawPixelText(ctx, del!.replace('−', '-'), left + (add!.length + 1) * 6 * px, top, px, '#ff8a8a', INK);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** A blinking red monitor over the desk of someone whose last commands keep failing (UI-F10). */
+function drawFailingMonitors(o: OverlayInput, cards: readonly Box[]): void {
+  const { ctx, view: v, now } = o;
+  if (Math.floor(now / 500) % 2 === 1) return;
+  const px = Math.max(1, Math.round(1.5 * v.dpr));
+  for (const c of o.people) {
+    if (c.failStreak() < MONITOR_FAILS) continue;
+    const at = deskAnchor(v, c);
+    if (!at) continue;
+    const w = 11 * px;
+    const h = 9 * px;
+    const left = Math.round(at[0] - w / 2);
+    const top = Math.round(at[1] - h - 4 * v.dpr);
+    if (cards.some((b) => left < b.x + b.w && b.x < left + w && top < b.y + b.h && b.y < top + h)) continue;
+    ctx.fillStyle = INK;
+    ctx.fillRect(left - px, top - px, w + 2 * px, h + 3 * px);
+    ctx.fillStyle = STATUS_COLOURS.error;
+    ctx.fillRect(left, top, w, h - 2 * px);
+    ctx.fillRect(left + 4 * px, top + h - 2 * px, 3 * px, 2 * px);
+    ctx.fillStyle = '#ffe3e3';
+    for (let i = 0; i < 5; i++) {
+      ctx.fillRect(left + (3 + i) * px, top + (1 + i) * px, px, px);
+      ctx.fillRect(left + (7 - i) * px, top + (1 + i) * px, px, px);
+    }
+  }
+}
+
+/** A ring in their shirt colour under whoever the pointed-at log row belongs to (UI-F02). */
+function drawLinked(o: OverlayInput): void {
+  const sid = linked();
+  const c = sid ? o.people.find((p) => p.sid === sid) : undefined;
+  if (c) drawBeaconRing(o.ctx, ...feet(o.view, c), o.view.dpr, o.now, c.palette.shirt);
+}
+
 export function drawSceneOverlay(o: OverlayInput): void {
   const { ctx, view: v, now } = o;
   const cards: Box[] = o.people.flatMap((c) => {
     const card = c.card();
     return card ? [drawCard(ctx, v, c, card, now, o.safe)] : [];
   });
+  drawFailingMonitors(o, cards);
+  drawLinked(o);
   const waiting = o.people.filter(o.waiting);
   waiting.forEach((c) => drawBeaconRing(ctx, ...feet(v, c), v.dpr, now));
   const hands = waiting.flatMap((c) => beaconBoxes(v.dpr, ...head(v, c)));
   const tags = drawTags(ctx, tagsFor(o), tagMode(v.scale / v.dpr), v.dpr, [...hands, ...cards], { width: v.width, height: v.height, margin: 4 * v.dpr });
   drawBubbles(o, [...hands, ...tags, ...cards]);
-  waiting.forEach((c) => drawBeaconHand(ctx, ...head(v, c), v.dpr, now));
+  drawStamps(o);
+  waiting.forEach((c) => drawBeaconHand(ctx, ...head(v, c), v.dpr, now, (waited(c.sid, true, now) ?? 0) > URGENT_MS));
 }
 

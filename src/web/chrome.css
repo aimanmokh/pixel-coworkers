@@ -354,3 +354,13 @@ body.side-hidden .side {
   font-size: 10px;
   color: var(--muted);
 }
+
+/* ---------------------------------------------------------------- tells: a pointed-at log row lights its person; a hung tool shows in the roster */
+
+.log li[data-sid]:hover {
+  background: var(--panel-2);
+}
+
+.roster li.stuck .state {
+  color: #d8d2ff;
+}

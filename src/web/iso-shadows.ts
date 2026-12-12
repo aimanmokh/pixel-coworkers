@@ -123,3 +123,20 @@ export function drawFeetShadow(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.fillRect(-half - 1, -half - 1, (half + 1) * 2, (half + 1) * 2);
   ctx.restore();
 }
+
+/**
+ * A soft pool of status colour on the floor under someone (UI-F09): drawn in their own depth slot
+ * before them, so furniture in front still covers it. Only used when people are small on screen.
+ */
+export function drawStatusGlow(ctx: CanvasRenderingContext2D, x: number, y: number, colour: string): void {
+  ctx.save();
+  ctx.translate(Math.round(x) + 1, Math.round(y));
+  ctx.scale(1, 0.5);
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 13);
+  grad.addColorStop(0, `${colour}aa`);
+  grad.addColorStop(0.55, `${colour}55`);
+  grad.addColorStop(1, `${colour}00`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(-13, -13, 26, 26);
+  ctx.restore();
+}

@@ -62,7 +62,7 @@ function ring(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number,
 }
 
 /** The floor ring around someone's feet (screen x, y). Drawn before tags and bubbles. */
-export function drawBeaconRing(ctx: CanvasRenderingContext2D, x: number, y: number, dpr: number, now: number): void {
+export function drawBeaconRing(ctx: CanvasRenderingContext2D, x: number, y: number, dpr: number, now: number, colour: string = NEEDS_YOU): void {
   const m = beaconMetrics(dpr, now);
   const cx = Math.round(x);
   const cy = Math.round(y);
@@ -71,16 +71,17 @@ export function drawBeaconRing(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.fillStyle = INK;
   ring(ctx, cx, cy + m.line, m.rx, m.ry, m.line);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = NEEDS_YOU;
+  ctx.fillStyle = colour;
   ring(ctx, cx, cy, m.rx, m.ry, m.line);
   ctx.restore();
 }
 
 /** The raised hand over the head (screen x and head top), with an ink outline and a little hop. */
-export function drawBeaconHand(ctx: CanvasRenderingContext2D, x: number, headY: number, dpr: number, now: number): void {
+/** `urgent`: kept waiting a long time, so the hand hops twice as fast (UI-F03). */
+export function drawBeaconHand(ctx: CanvasRenderingContext2D, x: number, headY: number, dpr: number, now: number, urgent = false): void {
   const m = beaconMetrics(dpr);
   const [box] = beaconBoxes(dpr, x, headY);
-  const hop = Math.floor(now / PULSE_MS) % 2 === 0 ? 0 : m.px;
+  const hop = Math.floor(now / (urgent ? PULSE_MS / 2 : PULSE_MS)) % 2 === 0 ? 0 : m.px;
   const left = box!.x + m.px;
   const top = box!.y + m.px - hop;
   const lit: Array<[number, number]> = [];

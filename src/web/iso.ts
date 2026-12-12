@@ -23,7 +23,7 @@ const FORCED_WEATHER = ((): Weather | null => {
   return w === 'clear' || w === 'cloudy' || w === 'rain' || w === 'snow' ? w : null;
 })();
 import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, outerLowRuns, outerWallItems, sillItems } from './iso-shell';
-import { drawFeetShadow, drawStaticShadows } from './iso-shadows';
+import { drawFeetShadow, drawStaticShadows, drawStatusGlow } from './iso-shadows';
 import { streetWalkerItems } from './street-life';
 import { BOSS_PALETTE, type Pose } from './person';
 import { BOSS_LOOK } from './people/look';
@@ -293,6 +293,8 @@ export interface IsoScene {
   readonly vehicles: readonly Vehicle[];
   readonly now: number;
   drawPerson(ctx: CanvasRenderingContext2D, c: Character, pose: Pose, x: number, y: number): void;
+  /** A status colour to glow on the floor under someone (zoomed out), or null (UI-F09). */
+  glow?(c: Character): string | null;
 }
 
 
@@ -313,6 +315,8 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);
       const draw = (g: CanvasRenderingContext2D): void => {
+        const glow = scene.glow?.(c);
+        if (glow) drawStatusGlow(g, ...projectWorld(c.x, c.y), glow);
         if (!pose.seated) drawFeetShadow(g, ...projectWorld(c.x, c.y));
         drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py));
       };
