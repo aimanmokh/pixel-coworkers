@@ -30,7 +30,7 @@ export function forcedWeather(search: string): Weather | null {
 }
 
 /** Fixed per-particle seeds, hashed once instead of every frame. */
-const SEEDS: readonly number[] = Array.from({ length: 128 }, (_, i) => hash(i + 1));
+const SEEDS: readonly number[] = Array.from({ length: 512 }, (_, i) => hash(i + 1));
 
 const mod = (n: number, m: number): number => ((n % m) + m) % m;
 

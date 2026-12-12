@@ -3,6 +3,7 @@ import { groundPoint } from './iso-proj';
 import { hashString } from './person';
 import { CROSSING, groundKind, KERB_Y, LAMPS, ROAD, TREES, type GroundKind } from './street-layout';
 import { weatherNow, wetness } from './weather';
+import { sceneMonth } from './season';
 import { isNight } from './world';
 
 /**
@@ -24,7 +25,7 @@ export interface GroundWeather {
 export const isAutumn = (month: number): boolean => month >= 8 && month <= 10;
 
 export function groundWeatherAt(hour: number, d = new Date()): GroundWeather {
-  return { night: isNight(hour), wet: wetness(d), snow: weatherNow(d) === 'snow', autumn: isAutumn(d.getMonth()) };
+  return { night: isNight(hour), wet: wetness(d), snow: weatherNow(d) === 'snow', autumn: isAutumn(sceneMonth(d)) };
 }
 
 /** A puddle: centre tile point and half-width in px. */
@@ -77,24 +78,94 @@ export function drawPuddles(ctx: CanvasRenderingContext2D, wet: number, night: b
   }
 }
 
-const SNOW_ON: ReadonlySet<GroundKind> = new Set(['grass', 'paving', 'sidewalk', 'kerb', 'kerb-far']);
-const SNOW = { day: '#e6edf4', dayHi: '#ffffff', night: '#59627c', nightHi: '#6c7692' } as const;
+/** Snow by ground kind: a bright field on the lawn, a raised white kerb ridge, trodden blue-grey slush on the paths; the road is salted clear. */
+const SNOW_SURFACE: Readonly<Partial<Record<GroundKind, readonly [day: string, night: string]>>> = {
+  grass: ['#e6edf4', '#59627c'],
+  kerb: ['#d3dbe6', '#4f5873'],
+  'kerb-far': ['#d3dbe6', '#4f5873'],
+  sidewalk: ['#a3afc3', '#343e5a'],
+  paving: ['#a9b4c8', '#38425e'],
+};
+const SNOW_GLINT = { day: '#ffffff', night: '#6c7692' } as const;
+/** Clumps of old snow left on the paths. */
+const SLUSH_CLUMP = { day: '#d6dee9', night: '#4d566f' } as const;
+
+/** The colour a ground kind takes under snow (null: none settles). */
+export function snowSurface(kind: GroundKind, night: boolean): string | null {
+  const c = SNOW_SURFACE[kind];
+  return c ? c[night ? 1 : 0] : null;
+}
 
 function tilePoly(x: number, y: number): [number, number][] {
   return [groundPoint(x, y), groundPoint(x + 1, y), groundPoint(x + 1, y + 1), groundPoint(x, y + 1)];
 }
 
-/** Snow lies on everything but the road (salted and driven clear), with a few glints. */
+function snowSpeck(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, colour: string, w: number): void {
+  const [gx, gy] = groundPoint(x + 0.5, y + 0.5);
+  ctx.fillStyle = colour;
+  ctx.fillRect(Math.round(gx) - 6 + (h % 12), Math.round(gy) - 2 + ((h >>> 5) % 5), w, 1);
+}
+
+/** Snow on the lawn and kerbs with a few glints; trodden slush with clumps of old snow on the paths; the road stays clear. */
 export function drawSnowGround(ctx: CanvasRenderingContext2D, tiles: readonly (readonly [number, number])[], night: boolean): void {
   for (const [x, y] of tiles) {
-    if (!SNOW_ON.has(groundKind(x, y))) continue;
-    pixelPoly(ctx, tilePoly(x, y), night ? SNOW.night : SNOW.day);
+    const kind = groundKind(x, y);
+    const colour = snowSurface(kind, night);
+    if (!colour) continue;
+    pixelPoly(ctx, tilePoly(x, y), colour);
     const h = hashString(`snow${x},${y}`);
-    if (h % 3 !== 0) continue;
-    const [gx, gy] = groundPoint(x + 0.5, y + 0.5);
-    ctx.fillStyle = night ? SNOW.nightHi : SNOW.dayHi;
-    ctx.fillRect(Math.round(gx) - 6 + (h % 12), Math.round(gy) - 2 + ((h >>> 5) % 5), 1, 1);
+    const path = kind === 'sidewalk' || kind === 'paving';
+    if (path && h % 2 === 0) snowSpeck(ctx, x, y, h, night ? SLUSH_CLUMP.night : SLUSH_CLUMP.day, 3);
+    else if (!path && h % 3 === 0) snowSpeck(ctx, x, y, h, night ? SNOW_GLINT.night : SNOW_GLINT.day, 1);
   }
+}
+
+const SHEEN = { day: '#dbe3ee', night: '#565f80' } as const;
+const SHEEN_ON: ReadonlySet<GroundKind> = new Set(['road', 'crossing', 'sidewalk', 'paving']);
+
+/** A streak of wet shine along the street (the iso x direction: two pixels across for one down). */
+function shineStreak(ctx: CanvasRenderingContext2D, x: number, y: number, length: number): void {
+  const [ax, ay] = groundPoint(x, y);
+  for (let i = 0; i < length; i++) ctx.fillRect(Math.round(ax) + i, Math.round(ay) + Math.floor(i / 2), 1, 1);
+}
+
+/** Wet road and pavement in rain: streaks of reflected sky along the street, denser on the asphalt. */
+export function drawWetSheen(ctx: CanvasRenderingContext2D, tiles: readonly (readonly [number, number])[], night: boolean): void {
+  ctx.save();
+  ctx.fillStyle = night ? SHEEN.night : SHEEN.day;
+  // At night the wet street is dark glass: fewer, fainter streaks, so the lamp reflections lead.
+  const strength = night ? 0.45 : 1;
+  for (const [x, y] of tiles) {
+    const kind = groundKind(x, y);
+    if (!SHEEN_ON.has(kind)) continue;
+    const h = hashString(`sheen${x},${y}`);
+    const road = kind === 'road' || kind === 'crossing';
+    const streaks = road ? (night ? 1 : 2) : night ? 0 : h % 2;
+    for (let k = 0; k < streaks; k++) {
+      const hk = h >>> (k * 8);
+      ctx.globalAlpha = (0.35 + (hk % 3) * 0.12) * strength;
+      shineStreak(ctx, x + ((hk % 7) / 10), y + (((hk >>> 3) % 9) / 10), 6 + (hk % 10));
+    }
+  }
+  ctx.restore();
+}
+
+const REFLECTION = '#ffcc7a';
+
+/** At night on a wet street each lamp shows as a broken column of light running down the road toward us. */
+export function drawLampReflections(ctx: CanvasRenderingContext2D): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = REFLECTION;
+  for (const [lx, ly] of LAMPS) {
+    const [fx, fy] = groundPoint(lx + 0.5, ly + 1.6);
+    for (let d = 0; d < 40; d += 3) {
+      ctx.globalAlpha = 0.6 * (1 - d / 40);
+      const w = d < 15 ? 4 : 2;
+      ctx.fillRect(Math.round(fx) - w / 2 + ((d / 3) % 2), Math.round(fy) + d, w, 2);
+    }
+  }
+  ctx.restore();
 }
 
 const LEAVES = { day: ['#d9822b', '#c25a2a', '#e0a840'], night: ['#4a3a34', '#3f3230', '#544636'] } as const;

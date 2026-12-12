@@ -10,7 +10,9 @@ import { softPool } from './pixel-draw';
 import { stepMix } from './pixel-light';
 import type { WorldState } from './world';
 import { roomAt } from './lobby-world';
-import { drawGroundVeil, drawHaze, regradeGround } from './iso-atmosphere';
+import { drawGroundVeil, drawHaze, HORIZON, regradeGround } from './iso-atmosphere';
+import { drawLampReflections } from './ground-weather';
+import type { SceneGrade } from './scene-grade';
 import { backroomPools } from './iso-backrooms';
 
 /**
@@ -41,7 +43,7 @@ function layer(): [HTMLCanvasElement, CanvasRenderingContext2D] {
 }
 
 /** Every floor tile as a column from the wall tops down to under the slab: the part of the picture that is the building. */
-function drawIndoorMask(g: CanvasRenderingContext2D, fill: string): void {
+export function drawIndoorMask(g: CanvasRenderingContext2D, fill: string): void {
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       if (!insideFloor(x, y)) continue;
@@ -133,10 +135,10 @@ export function drawOutside(ctx: CanvasRenderingContext2D, items: readonly Item[
 const lampFoot = (x: number, y: number): [number, number] => groundPoint(x + 0.5, y + 1.4);
 
 /** Sodium pools as 2:1 ellipses on the ground, baked into the backdrop under everything that moves. */
-export function drawSodiumPools(g: CanvasRenderingContext2D): void {
+export function drawSodiumPools(g: CanvasRenderingContext2D, level = 1): void {
   g.save();
   g.globalCompositeOperation = 'lighter';
-  for (const [x, y] of LAMPS) softPool(g, ...lampFoot(x, y), 2.4, SODIUM, 0.42);
+  for (const [x, y] of LAMPS) softPool(g, ...lampFoot(x, y), 2.4, SODIUM, 0.42 * level);
   g.restore();
 }
 
@@ -280,12 +282,31 @@ export function drawStageVignette(ctx: CanvasRenderingContext2D, w: number, h: n
   ctx.drawImage(vignette.canvas!, 0, 0);
 }
 
-/** The ground once its tiles are down: re-keyed colours, day haze, and at night the baked sodium pools and facade spill. */
-export function lightGround(g: CanvasRenderingContext2D, night: boolean, used: ReadonlySet<string> = new Set()): void {
+/** What the scene grade asks of the ground: wet darkening, a wet street and lamps fading in at dusk. */
+export type GroundGrade = Pick<SceneGrade, 'ground' | 'sheen' | 'lamps'>;
+
+const NO_GRADE: GroundGrade = { ground: null, sheen: 0, lamps: 0 };
+
+/** Darken the open ground (the backdrop holds only ground below the horizon at this point). */
+function darkenGround(g: CanvasRenderingContext2D, colour: string): void {
+  g.save();
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = colour;
+  g.fillRect(0, HORIZON, ISO_W, ISO_H - HORIZON);
+  g.restore();
+}
+
+/** The ground once its tiles are down: re-keyed colours, wet darkening, day haze, lamp pools (fading in at dusk), and at night the facade spill and wet reflections. */
+export function lightGround(g: CanvasRenderingContext2D, night: boolean, used: ReadonlySet<string> = new Set(), grade: GroundGrade = NO_GRADE): void {
   regradeGround(g, night);
+  if (grade.ground) darkenGround(g, grade.ground);
   drawGroundVeil(g, night);
   drawHaze(g, night);
-  if (!night) return;
+  if (!night) {
+    if (grade.lamps > 0) drawSodiumPools(g, grade.lamps);
+    return;
+  }
   drawFacadeSpill(g, used);
   drawSodiumPools(g);
+  if (grade.sheen > 0) drawLampReflections(g);
 }

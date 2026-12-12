@@ -7,7 +7,8 @@ import { HORIZON } from './iso-atmosphere';
 import { fallingPoint, type Weather } from './weather';
 import { CENTRE_LINE_Y, CROSSING, groundKind, ROAD, ZIGZAGS, type GroundKind } from './street-layout';
 import { ROAD_PAINT } from './ground-palette';
-import { drawPuddles, drawSnowGround, drawStrewnLeaves, type GroundWeather } from './ground-weather';
+import { drawPuddles, drawSnowGround, drawStrewnLeaves, drawWetSheen, type GroundWeather } from './ground-weather';
+import type { SceneGrade } from './scene-grade';
 
 /**
  * The ground outside the office (lawn, paving, pavement, kerbs, road and its paint), its weather
@@ -114,6 +115,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, weather: GroundWeather
   drawCrossingPaint(ctx);
   if (weather.snow) drawSnowGround(ctx, tiles, weather.night);
   else if (weather.autumn) drawStrewnLeaves(ctx, tiles, weather.night);
+  if (weather.wet > 0) drawWetSheen(ctx, tiles, weather.night);
   if (weather.wet > 0) drawPuddles(ctx, weather.wet, weather.night);
   ctx.restore();
 }
@@ -126,15 +128,58 @@ function overOffice(x: number, y: number): boolean {
   return insideFloor(Math.floor(bx), Math.floor(by)) && (by < WALL_ROWS + 1 || bx < 2);
 }
 
+/** Rain streaks: a bright head over a fainter tail, leaning with the wind. */
+const RAIN = { head: 'rgba(226,236,250,0.85)', tail: 'rgba(190,206,228,0.5)' } as const;
+const FLAKE = { near: '#ffffff', far: 'rgba(255,255,255,0.75)', edge: 'rgba(120,132,156,0.45)' } as const;
+
+function drawRain(ctx: CanvasRenderingContext2D, now: number, count: number): void {
+  drawFalling(now, count, 0.36, (x, y, i) => {
+    const long = i % 3 !== 0;
+    ctx.fillStyle = RAIN.tail;
+    ctx.fillRect(x + 1, y - (long ? 6 : 4), 1, long ? 4 : 3);
+    ctx.fillStyle = RAIN.head;
+    ctx.fillRect(x, y - 2, 1, 3);
+  });
+  drawSplashes(ctx, now, Math.round(count / 8));
+}
+
+/** Little crowns of water where drops hit the ground, each a few frames long. */
+function drawSplashes(ctx: CanvasRenderingContext2D, now: number, count: number): void {
+  ctx.fillStyle = RAIN.head;
+  for (let i = 0; i < count; i++) {
+    const [x, y] = fallingPoint(i + 300, 0, 0, ISO_W, ISO_H - HORIZON);
+    const phase = Math.floor(now / 90 + i * 7) % 6;
+    const gy = y + HORIZON;
+    if (phase > 1 || overOffice(x, gy)) continue;
+    if (phase === 0) ctx.fillRect(x, gy, 1, 1);
+    else {
+      ctx.fillRect(x - 1, gy - 1, 1, 1);
+      ctx.fillRect(x + 1, gy - 1, 1, 1);
+    }
+  }
+}
+
+/** Snow in two layers: big near flakes with a faint grey rim (so they show over the snowfield) and small far ones. */
+function drawSnowfall(ctx: CanvasRenderingContext2D, now: number, count: number): void {
+  drawFalling(now, count, 0.045, (x, y, i) => {
+    if (i % 3 === 0) {
+      ctx.fillStyle = FLAKE.far;
+      ctx.fillRect(x, y, 1, 1);
+      return;
+    }
+    ctx.fillStyle = FLAKE.edge;
+    ctx.fillRect(x - 1, y, 1, 2);
+    ctx.fillRect(x, y + 2, 2, 1);
+    ctx.fillStyle = FLAKE.near;
+    ctx.fillRect(x, y, 2, 2);
+  });
+}
+
 /** Rain, snow, or (in autumn, on dry days) a few leaves drifting down; never inside the open-roofed office. */
-export function drawPrecipitation(ctx: CanvasRenderingContext2D, weather: Weather, now: number, autumn: boolean): void {
-  if (weather === 'rain') {
-    ctx.fillStyle = 'rgba(200,220,240,0.55)';
-    drawFalling(now, 110, 0.32, (x, y) => ctx.fillRect(x, y, 1, 5));
-  } else if (weather === 'snow') {
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    drawFalling(now, 70, 0.05, (x, y) => ctx.fillRect(x, y, 2, 2));
-  } else if (autumn) {
+export function drawPrecipitation(ctx: CanvasRenderingContext2D, weather: Weather, now: number, autumn: boolean, grade?: Pick<SceneGrade, 'drops' | 'flakes'>): void {
+  if (weather === 'rain') drawRain(ctx, now, grade?.drops ?? 240);
+  else if (weather === 'snow') drawSnowfall(ctx, now, grade?.flakes ?? 340);
+  else if (autumn) {
     drawFalling(now, 14, 0.03, (x, y, i) => {
       ctx.fillStyle = LEAF_FALL[i % LEAF_FALL.length]!;
       ctx.fillRect(x, y, Math.floor(now / 300 + i) % 2 === 0 ? 2 : 1, 1);

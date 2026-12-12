@@ -20,10 +20,19 @@ interface CloudColours {
   readonly under: string;
 }
 
-/** Cloud colours: white by day, grey in rain, slate at night (never glowing white in the dark). */
+const DAY_CLOUDS: Readonly<Record<Weather, CloudColours>> = {
+  clear: { body: '#f4f6fa', under: '#d9e0ea' },
+  cloudy: { body: '#f4f6fa', under: '#d9e0ea' },
+  /** Heavy rain cloud: darker than the overcast behind it, with a slate underside. */
+  rain: { body: '#8d95a3', under: '#747c8b' },
+  /** Snow cloud: pale, a little lighter than the overcast, with a cool grey belly. */
+  snow: { body: '#e6e9ee', under: '#c3c9d3' },
+};
+
+/** Cloud colours: white by day, heavy grey in rain, pale in snow, slate at night (never glowing white in the dark). */
 export function cloudColours(weather: Weather, night: boolean): CloudColours {
-  if (night) return weather === 'rain' ? { body: '#2c3048', under: '#23263a' } : { body: '#3a3e60', under: '#2e3150' };
-  return weather === 'rain' ? { body: '#c9ced8', under: '#aab2c0' } : { body: '#f4f6fa', under: '#d9e0ea' };
+  if (night) return weather === 'rain' || weather === 'snow' ? { body: '#2c3048', under: '#23263a' } : { body: '#3a3e60', under: '#2e3150' };
+  return DAY_CLOUDS[weather];
 }
 
 let shootingFrom = -Infinity;
@@ -53,7 +62,7 @@ function drawTwinkles(ctx: CanvasRenderingContext2D, now: number): void {
 function drawClouds(ctx: CanvasRenderingContext2D, weather: Weather, night: boolean, now: number): void {
   if (weather === 'clear') return;
   const { body, under } = cloudColours(weather, night);
-  const count = weather === 'cloudy' ? 4 : 6;
+  const count = weather === 'cloudy' ? 4 : 8;
   for (let i = 0; i < count; i++) {
     const { x: fx, y, width: w } = cloudPlace(i, now, ISO_W, HORIZON);
     const x = Math.round(fx);

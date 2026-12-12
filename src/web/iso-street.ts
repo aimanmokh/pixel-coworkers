@@ -9,6 +9,7 @@ import { BEACONS, BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMPS, SHELT
 import { vehicleItems } from './street-vehicles';
 import type { Vehicle } from './traffic';
 import type { Weather } from './weather';
+import { streetTreeLook } from './season';
 
 /**
  * Street furniture, trees and vehicles as sortable items, in the same outlined style as the
@@ -32,6 +33,8 @@ export interface StreetScene {
   readonly weather: Weather;
   /** 1 raining, 0.6 drying, 0 dry (puddles, spray). */
   readonly wet: number;
+  /** Street lamps 0 off .. 1 lit (they fade in at dusk, scene-grade.ts); night when absent. */
+  readonly lamps?: number;
   readonly life: StreetLife;
   readonly vehicles: readonly Vehicle[];
 }
@@ -51,33 +54,18 @@ function place(name: string, x: number, y: number, w: number, h: number, s: Stre
     front: inFrontOfBuilding(x, y),
     draw: (ctx) => {
       if (!hasSprite(name) || !drawSprite(ctx, name, gx, gy, opts)) return;
-      if (snow) drawSnowCap(ctx, name, gx, gy, opts.frame ?? 0, s.night);
+      if (snow) drawSnowCap(ctx, name, gx, gy, opts.frame ?? 0);
     },
     ...(glow ? { glow } : {}),
   };
 }
 
-/** Round-canopied street trees are deciduous; the columnar ones evergreen. */
-function treeVariant(x: number, y: number, month: number): string {
-  const round = Math.abs(x + y) % 2 === 0;
-  if (!round) return 'iso-tree-b';
-  if (month === 11 || month <= 1) return 'iso-tree-bare';
-  if (month >= 2 && month <= 4 && (x + y) % 4 === 0) return 'iso-tree-blossom';
-  return 'iso-tree';
-}
-
 const AUTUMN: Recolor = { J: '#f2c46b', K: '#e0913a', L: '#b85c28', '0': '#7a3a1c' };
-
-/** In October and November the round trees turn; in September about half have started. */
-function autumnLeaves(x: number, y: number, month: number): boolean {
-  return month === 9 || month === 10 || (month === 8 && (x * 7 + y) % 2 === 0);
-}
 
 function treeItems(s: StreetScene): StreetItem[] {
   return TREES.flatMap((tr) => {
-    const name = treeVariant(tr.x, tr.y, s.month);
-    const turned = name === 'iso-tree' && autumnLeaves(tr.x, tr.y, s.month);
-    const tree = place(name, tr.x, tr.y, 1, 1, s, { t: s.t, ...(turned ? { recolor: AUTUMN, recolorKey: 'autumn' } : {}) });
+    const look = streetTreeLook(s.month, tr.x, tr.y);
+    const tree = place(look.sprite, tr.x, tr.y, 1, 1, s, { t: s.t, ...(look.autumn ? { recolor: AUTUMN, recolorKey: 'autumn' } : {}) });
     if (!tr.pit) return [tree];
     return [{ ...place('iso-tree-pit', tr.x, tr.y, 1, 1, s), depth: streetDepth(tr.x, tr.y, 1, 1) - 0.5 }, tree];
   });
@@ -118,8 +106,11 @@ function lampHead(x: number, y: number): (ctx: CanvasRenderingContext2D) => void
   };
 }
 
+/** Lamp heads show lit from half way through their dusk fade-in. */
+const lampsLit = (s: StreetScene): boolean => s.night || (s.lamps ?? 0) >= 0.5;
+
 function lampItems(s: StreetScene): StreetItem[] {
-  return LAMPS.map(([x, y]) => place('iso-streetlamp', x, y, 1, 1, s, { frame: s.night ? 1 : 0 }, lampHead(x, y)));
+  return LAMPS.map(([x, y]) => place('iso-streetlamp', x, y, 1, 1, s, { frame: lampsLit(s) ? 1 : 0 }, lampHead(x, y)));
 }
 
 /** Beacons blink about once a second, day and night. */
