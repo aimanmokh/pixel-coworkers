@@ -144,13 +144,12 @@ export function coreSetReady(naming: Naming, has: (name: string) => boolean): bo
 let enabled: boolean | null = null;
 
 /**
- * Layered people are on once the production core set is registered. `?people=layered` forces
- * them on (to preview against the prototype, where every pose falls back to the idle body);
- * `?people=legacy` forces them off.
+ * Layered people are the default whenever the core bodies are registered; the legacy sprites
+ * draw only if they are missing (or with `?people=legacy`, kept as a debugging escape hatch).
  */
 export function layeredEnabled(): boolean {
   if (enabled !== null) return enabled;
-  const flag = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('people');
-  enabled = flag === 'layered' ? true : flag === 'legacy' ? false : coreSetReady(activeNaming(hasSprite), hasSprite);
+  const legacy = typeof location !== 'undefined' && new URLSearchParams(location.search).get('people') === 'legacy';
+  enabled = !legacy && coreSetReady(activeNaming(hasSprite), hasSprite);
   return enabled;
 }

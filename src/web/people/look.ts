@@ -10,7 +10,7 @@ import type { Palette as PersonPalette } from '../person';
 export type Pair = readonly [light: string, dark: string];
 export type Build = 'slim' | 'average' | 'broad';
 export type Outfit = 'tee' | 'shirt' | 'hoodie' | 'blazer' | 'dress' | 'skirt';
-export type Hair = 'short' | 'long' | 'bun' | 'curly' | 'bob' | 'buzz' | 'ponytail' | 'quiff' | 'tudung' | 'bald';
+export type Hair = 'short' | 'long' | 'bun' | 'curly' | 'bob' | 'buzz' | 'ponytail' | 'swept' | 'tudung' | 'bald';
 export type Extra = 'glasses' | 'beard' | 'headphones' | 'cap' | 'lanyard' | 'tie' | 'pen' | 'pencil';
 export type TeamHue = 'coral' | 'mustard' | 'teal' | 'sky' | 'lavender' | 'pink' | 'leaf';
 
@@ -141,9 +141,9 @@ export function weighted<T extends string>(h: number, table: ReadonlyArray<reado
 
 export const BUILD_WEIGHTS: ReadonlyArray<readonly [Build, number]> = [['slim', 35], ['average', 45], ['broad', 20]];
 export const OUTFIT_WEIGHTS: ReadonlyArray<readonly [Outfit, number]> = [['tee', 26], ['shirt', 22], ['hoodie', 20], ['blazer', 8], ['dress', 10], ['skirt', 14]];
-/** Sums to 100 so tudung is exactly 12 %; ponytail and quiff are the M3 additions (section 5). */
+/** Sums to 100 so tudung is exactly 12 %; ponytail and swept are the M3 additions (section 5). */
 export const HAIR_WEIGHTS: ReadonlyArray<readonly [Hair, number]> = [
-  ['short', 18], ['long', 12], ['bun', 9], ['curly', 11], ['bob', 11], ['buzz', 9], ['tudung', 12], ['bald', 4], ['ponytail', 8], ['quiff', 6],
+  ['short', 18], ['long', 12], ['bun', 9], ['curly', 11], ['bob', 11], ['buzz', 9], ['tudung', 12], ['bald', 4], ['ponytail', 8], ['swept', 6],
 ];
 const PERCENT = { tall: 30, glasses: 28, beard: 18, headphones: 10, cap: 8, dyed: 8 } as const;
 

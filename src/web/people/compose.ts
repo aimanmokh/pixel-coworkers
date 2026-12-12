@@ -1,6 +1,6 @@
 import { TRANSPARENT, type Palette, type Sprite } from '../sprites/format';
 import { PALETTE } from '../sprites/palette';
-import { ANIMS as ART_ANIMS } from '../sprites/people/anchors';
+import { ANIMS as ART_ANIMS, HIDDEN_BY_HAIR } from '../sprites/people/anchors';
 import { FEET, headAt, hipAt, neckAt, STRETCH_ROW, type Point } from './anchors';
 import { TIGHTS, type Extra, type Look } from './look';
 import { HAIR_FALLBACK, type LegFamily, type Naming } from './names';
@@ -148,12 +148,13 @@ export function compose(input: ComposeInput): Composite {
   const posture = postureOf(body.anim);
   const has = new Set(look.extras);
   const under = emptyGrid();
-  const atHead = (grid: Grid, name: string | null, recolor: Recolor = rc.base): boolean => name !== null && stamp(grid, sprites(name), 0, head[0], head[1], recolor);
+  const hidden = (name: string): boolean => HIDDEN_BY_HAIR[name]?.includes(look.hair) ?? false;
+  const atHead = (grid: Grid, name: string | null, recolor: Recolor = rc.base): boolean => name !== null && !hidden(name) && stamp(grid, sprites(name), 0, head[0], head[1], recolor);
   const atNeck = (name: string | null, recolor: Recolor = rc.base): boolean => name !== null && stamp(under, sprites(name), 0, neck[0], neck[1], recolor);
 
   stamp(under, sprites(body.name), frame, FEET[0], FEET[1], rc.body);
   if (look.outfit === 'skirt' || look.outfit === 'dress') {
-    const skirt = naming.skirt(legsOf(body.anim), view);
+    const skirt = naming.skirt(legsOf(body.anim), look.build, body.anim, view);
     const [hx, hy] = hipAt(body.name, frame);
     if (skirt) stamp(under, sprites(skirt), frame, hx, hy, rc.skirt);
   }

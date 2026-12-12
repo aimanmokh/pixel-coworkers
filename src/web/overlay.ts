@@ -68,8 +68,13 @@ function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 /** Anything with a head to put a bubble over: a coworker, or the boss at their desk. */
 export type Anchor = Pick<Character, 'x' | 'y' | 'seated'>;
 
+/** Just above the head: people are 34-36 px tall standing (docs/CHARACTERS.md), about 26 seated. */
+const HEAD_LIFT = { standing: 37, seated: 28 } as const;
+/** Effects (sweat, "!", confetti) float about this high above the feet. */
+const EFFECT_LIFT = 38;
+
 function headAnchor(v: View, ch: Anchor): [number, number] {
-  return toScreen(v, ch.x, ch.y, ch.seated ? 21 : 25);
+  return toScreen(v, ch.x, ch.y, ch.seated ? HEAD_LIFT.seated : HEAD_LIFT.standing);
 }
 
 interface BubbleShape {
@@ -317,7 +322,7 @@ export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, no
   const age = now - e.born;
   if (age > EFFECT_MS) return false;
   const t = age / EFFECT_MS;
-  const [x, y] = toScreen(v, e.x, e.y + 26, 26);
+  const [x, y] = toScreen(v, e.x, e.y + 26, EFFECT_LIFT);
   const d = v.dpr;
   ctx.globalAlpha = 1 - t;
   ctx.textBaseline = 'middle';

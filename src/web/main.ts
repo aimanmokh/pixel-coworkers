@@ -459,17 +459,21 @@ function spotlight(now: number): Character[] {
   return waiting.length > 0 ? waiting : busy.length > 0 ? busy : all;
 }
 
+/** People are 34-36 px tall (docs/CHARACTERS.md): the camera centres on their middle, the hit box reaches over the head. */
+const FIGURE_MID = 22;
+const FIGURE_TOP = 38;
+
 /** Where the camera should look. */
 function focusPoint(now: number): [number, number] {
   const followed = now < cam.followUntil ? chars.get(cam.follow) : undefined;
   if (followed && onScreen(followed, now)) {
     const [fx, fy] = projectWorld(followed.x, followed.y);
-    return [fx, fy - 20];
+    return [fx, fy - FIGURE_MID];
   }
   const here = spotlight(now).filter((c) => onScreen(c, now));
   if (here.length === 0) return [homeX, homeY];
   const pts = here.map((c) => projectWorld(c.x, c.y));
-  return [pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length - 20];
+  return [pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length - FIGURE_MID];
 }
 
 function followAction(dt: number, now: number): void {
@@ -581,7 +585,7 @@ stage.addEventListener('mousemove', (e) => {
   hovered =
     [...chars.values()].find((c) => {
       const [fx, fy] = v.project ? v.project(c.x, c.y) : [c.x, c.y];
-      return Math.abs(fx - wx) < 8 && wy > fy - 28 && wy < fy + 4;
+      return Math.abs(fx - wx) < 9 && wy > fy - FIGURE_TOP && wy < fy + 4;
     }) ?? null;
   stage.style.cursor = hovered ? 'pointer' : 'default';
   const role = hovered?.role ? ` (${hovered.role})` : '';

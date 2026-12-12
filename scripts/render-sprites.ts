@@ -94,10 +94,15 @@ const only = process.argv[2];
 const { PALETTE } = (await import(pathToFileURL(join(spriteDir, 'palette.ts')).href)) as { PALETTE: Palette };
 mkdirSync(outDir, { recursive: true });
 let failures = 0;
-for (const file of readdirSync(spriteDir).filter((f) => f.endsWith('.ts') && !['format.ts', 'palette.ts', 'index.ts', 'furni-palette.ts'].includes(f))) {
+const SKIP = ['format.ts', 'palette.ts', 'index.ts', 'furni-palette.ts'];
+const topLevel = readdirSync(spriteDir).filter((f) => f.endsWith('.ts') && !SKIP.includes(f));
+/** Sub-libraries (sprites/people/): helper modules without a SpriteSet are skipped quietly. */
+const nested = readdirSync(join(spriteDir, 'people')).filter((f) => f.endsWith('.ts') && !SKIP.includes(f)).map((f) => `people/${f}`);
+for (const file of [...topLevel, ...nested]) {
   if (only && !file.includes(only)) continue;
   const mod = (await import(pathToFileURL(join(spriteDir, file)).href)) as Record<string, unknown>;
-  const set = Object.values(mod).find((v): v is SpriteSet => typeof v === 'object' && v !== null && 'sprites' in v);
+  const set = Object.values(mod).find((v): v is SpriteSet => typeof v === 'object' && v !== null && 'sprites' in v && 'title' in v);
+  if (!set && file.includes('/')) continue;
   if (!set) {
     process.stdout.write(`${file}: no exported SpriteSet\n`);
     failures++;
@@ -105,7 +110,7 @@ for (const file of readdirSync(spriteDir).filter((f) => f.endsWith('.ts') && !['
   }
   const palette = set.palette ?? PALETTE;
   const problems = validate(set, palette);
-  const out = join(outDir, file.replace(/\.ts$/, '.png'));
+  const out = join(outDir, file.replace('/', '-').replace(/\.ts$/, '.png'));
   writeFileSync(out, sheet(set, palette));
   process.stdout.write(`${file}: ${set.sprites.length} sprites -> ${out}${problems.length ? `\n  PROBLEMS:\n  ${problems.join('\n  ')}` : ' (valid)'}\n`);
   if (problems.length) failures++;

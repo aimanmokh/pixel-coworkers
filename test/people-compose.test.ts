@@ -7,8 +7,8 @@ import { activeNaming, PERSON_NAMING, PROTO_NAMING } from '../src/web/people/nam
 import { resolveBody } from '../src/web/people/poses';
 import type { Pose } from '../src/web/person';
 import { CHAR_PROTO } from '../src/web/sprites/char-proto';
-import type { Sprite } from '../src/web/sprites/format';
 import { SPRITES } from '../src/web/sprites/index';
+import { PEOPLE_SPRITES } from '../src/web/sprites/people/index';
 
 const PROTO = new Map(CHAR_PROTO.sprites.map((s) => [s.name, { ...s, palette: CHAR_PROTO.palette }]));
 const lookup: SpriteLookup = (n) => PROTO.get(n);
@@ -76,32 +76,68 @@ describe('composer against the prototype layers', () => {
   });
 });
 
-describe('composer against production-shaped layers', () => {
-  const rows = (fill: (x: number, y: number) => string, w = 24, h = 40): string[] =>
-    Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => fill(x, y)).join(''));
-  const sprite = (name: string, anchor: readonly [number, number], frames: string[][]): Sprite => ({ name, anchor, frames, palette: CHAR_PROTO.palette });
-  const set = new Map<string, Sprite>([
-    ['person-average-sit-type-se', sprite('person-average-sit-type-se', [12, 39], [rows((x, y) => (y > 10 && x > 4 && x < 20 ? 'T' : '.'))])],
-    ['person-average-sit-type-se-front', sprite('f', [12, 39], [rows((x, y) => (y === 30 && x === 12 ? 'S' : '.'))])],
-    ['person-outfit-tee-se', sprite('o', [12, 1], [rows((x, y) => (y === 2 && x === 12 ? 'O' : '.'), 24, 16)])],
-    ['person-skirt-sit-se', sprite('k', [12, 19], [rows((x, y) => (y === 17 && x === 12 ? 'J' : '.'), 24, 20)])],
-  ]);
-  it('draws the front layer over the torso layers and the seated skirt at the hip', () => {
-    const look: Look = { ...lookFor('p'), outfit: 'skirt', bottom: ['#00ff00', '#008800'], skin: ['#ff0000', '#880000'], extras: [], key: 'prod-skirt' };
-    const body = resolveBody(pose({ seated: true, arms: 'type' }), 'se', 'average', PERSON_NAMING, (n) => set.has(n))!;
-    expect(body.name).toBe('person-average-sit-type-se');
-    const c = compose({ look, body, frame: 0, naming: PERSON_NAMING, sprites: (n) => set.get(n) });
-    expect(c.under[30]![12]).toBe('#ff0000');
-    expect(c.under[37]![12]).toBe('#00ff00');
-    expect(c.head).toEqual([6, 13]);
-  });
-  it('switches naming to production once its core body is registered', () => {
+describe('composer against the production library', () => {
+  const prod: SpriteLookup = (n) => PEOPLE_SPRITES.get(n);
+  const hasProd = (n: string): boolean => PEOPLE_SPRITES.has(n);
+  const ARMS = ['down', 'swing', 'type', 'raise', 'cheer', 'chin', 'facepalm', 'hold', 'reach', 'write', 'phone', 'cup', 'box', 'folder'] as const;
+  const run = (look: Look, p: Pose, view: 'se' | 'ne', frame = 0): { c: ReturnType<typeof compose>; body: NonNullable<ReturnType<typeof resolveBody>> } => {
+    const body = resolveBody(p, view, look.build, PERSON_NAMING, hasProd)!;
+    return { c: compose({ look, body, frame, naming: PERSON_NAMING, sprites: prod }), body };
+  };
+  it('switches naming to production once its core body and layers are registered', () => {
     expect(activeNaming(() => false).id).toBe('proto');
     expect(activeNaming((n) => n === 'person-average-idle-se').id).toBe('proto');
-    expect(activeNaming((n) => ['person-average-idle-se', 'person-hair-short-se', 'person-outfit-shirt-se'].includes(n)).id).toBe('person');
+    expect(activeNaming(hasProd).id).toBe('person');
+    expect(activeNaming((n) => SPRITES.has(n)).id).toBe('person');
+  });
+  it('finds real art (no fallback to idle) for every game pose that the art covers', () => {
+    const look = lookFor('p', { kind: 'lead' });
+    for (const seated of [false, true])
+      for (const arms of ARMS)
+        for (const view of ['se', 'ne'] as const) {
+          const p = pose({ seated, arms, dir: view === 'se' ? 'right' : 'up' });
+          const { body } = run(look, p, view);
+          expect(body.view).toBe(view);
+          if (seated) expect(body.anim.startsWith('sit') || body.anim === 'eat').toBe(true);
+        }
+  });
+  it('composes every look, pose and frame without unknown colours or missing layers', () => {
+    for (let i = 0; i < 60; i++) {
+      const look = lookFor(`prod-${i}`, i % 2 ? { kind: 'lead' } : { kind: 'hire', type: ['Explore', 'Plan', 'code-reviewer'][i % 3]!, team: TEAM_HUES.sky.top[0] });
+      for (const arms of ARMS)
+        for (const view of ['se', 'ne'] as const) {
+          const { c } = run(look, pose({ arms, seated: i % 3 === 0, dir: view === 'se' ? 'right' : 'up' }), view, i % 2);
+          expect(c.under.flat()).not.toContain('#ff00ff');
+          expect(c.under.flat().filter(Boolean).length).toBeGreaterThan(150);
+        }
+    }
+  });
+  it('names every layer a look can ask for in production', () => {
+    for (let i = 0; i < 400; i++) {
+      const look = lookFor(`n-${i}`, i % 2 ? { kind: 'lead' } : { kind: 'hire', type: ['Explore', 'Plan', 'code-reviewer'][i % 3]!, team: '#5ea8f0' });
+      for (const view of ['se', 'ne'] as const) {
+        expect(hasProd(PERSON_NAMING.outfit(look.outfit, view)), PERSON_NAMING.outfit(look.outfit, view)).toBe(true);
+        if (look.hair !== 'bald') expect(hasProd(PERSON_NAMING.hair(look.hair, view)), PERSON_NAMING.hair(look.hair, view)).toBe(true);
+        for (const e of look.extras) {
+          const n = PERSON_NAMING.extra(e, view);
+          if (n) expect(hasProd(n), n).toBe(true);
+        }
+        for (const anim of ['idle', 'walk', 'sit', 'sit-type', 'cheer'] as const) {
+          const n = PERSON_NAMING.skirt('stand', look.build, anim, view)!;
+          expect(hasProd(n), n).toBe(true);
+        }
+      }
+    }
+  });
+  it('draws skirts and the boss tie from the production layers', () => {
+    const skirt: Look = { ...lookFor('sk'), outfit: 'skirt', bottom: ['#00ff00', '#008800'], key: 'prod-skirt' };
+    expect(count(run(skirt, pose(), 'se').c.under, '#00ff00')).toBeGreaterThan(10);
+    expect(count(run(skirt, pose({ seated: true }), 'se').c.under, '#00ff00')).toBeGreaterThan(3);
+    expect(count(run(BOSS_LOOK, pose({ seated: true }), 'se').c.under, '#f0b43c')).toBeGreaterThan(0);
   });
   it('has anchors for every registered production body', () => {
     const bodies = [...SPRITES.keys()].filter((n) => /^person-(slim|average|broad)-.+-(se|ne)$/.test(n));
+    expect(bodies.length).toBeGreaterThan(50);
     for (const n of bodies) expect(hasArtAnchors(n), n).toBe(true);
   });
 });

@@ -9,7 +9,7 @@ import { ISO_EXTRA_FACE_BOB, ISO_HAIR_OFFSET } from './sprites/iso-people-extra'
 
 /**
  * Isometric people. The layered characters (src/web/people, docs/CHARACTERS.md) draw everyone once
- * their core body set is registered (or with ?people=layered); until then, and as a last resort,
+ * their core body set is registered (the default); only if it is missing, or with ?people=legacy,
  * the legacy path below draws a body sprite by pose, a hair style per person and the code face.
  */
 
