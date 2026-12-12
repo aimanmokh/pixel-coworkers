@@ -1,3 +1,4 @@
+import type { LookChoice } from '../../core/cast';
 import type { Palette as PersonPalette } from '../person';
 
 /**
@@ -269,6 +270,48 @@ export function lookFor(sid: string, role: Role = { kind: 'none' }): Look {
   if (role.kind === 'lead') return withKey(leadLook(sid, base));
   if (role.kind === 'hire') return withKey(hireLook(base, role.type, teamHueOf(role.team)));
   return withKey(base);
+}
+
+const CHOOSABLE: ReadonlySet<Extra> = new Set(['glasses', 'beard', 'headphones', 'cap']);
+const pick = <T>(list: readonly T[], i: number): T => list[Math.min(Math.max(0, i), list.length - 1)]!;
+
+/** Accessories after a choice: role items (lanyard, tie, pens) stay; the hair rules of section 6 still apply. */
+function chosenExtras(base: Look, choice: LookChoice, hair: Hair): Extra[] {
+  const own = choice.extras ?? base.extras.filter((e) => CHOOSABLE.has(e));
+  const kept = base.extras.filter((e) => !CHOOSABLE.has(e));
+  const allowed = own.filter((e) => {
+    if (e === 'beard') return hair !== 'tudung';
+    if (e === 'cap') return hair !== 'tudung' && hair !== 'bun' && !own.includes('headphones');
+    return true;
+  });
+  return [...new Set<Extra>([...allowed, ...kept])];
+}
+
+function chosenHairColour(base: Look, choice: LookChoice, hair: Hair): Pair {
+  const scarf = hair === 'tudung';
+  if (choice.hairColour !== undefined) return pick(scarf ? SCARVES : HAIRS, choice.hairColour);
+  if (scarf !== (base.hair === 'tudung')) return (scarf ? SCARVES : HAIRS)[0]!;
+  return base.hairColour;
+}
+
+/** A project's chosen look (the cast file) over the generated one; whatever is not chosen stays. */
+export function withChoice(base: Look, choice: LookChoice | undefined): Look {
+  if (!choice) return base;
+  const hair = choice.hair ?? base.hair;
+  const hue = choice.team ? TEAM_HUES[choice.team] : null;
+  return withKey({
+    ...base,
+    build: choice.build ?? base.build,
+    outfit: choice.outfit ?? base.outfit,
+    hair,
+    extras: chosenExtras(base, choice, hair),
+    skin: choice.skin !== undefined ? pick(SKINS, choice.skin) : base.skin,
+    hairColour: chosenHairColour(base, choice, hair),
+    bottom: choice.bottom ? BOTTOMS[choice.bottom] ?? base.bottom : base.bottom,
+    outer: choice.outer ? OUTERS[choice.outer] ?? base.outer : base.outer,
+    shoe: choice.shoe !== undefined ? pick(SHOES, choice.shoe) : base.shoe,
+    ...(hue && choice.team ? { top: hue.top, accent: hue.accent, strap: hue.strap, team: choice.team } : {}),
+  });
 }
 
 /** The flat palette the rest of the UI uses (chips, cards, the top-down fallback). Hires keep their team colour as the shirt. */

@@ -77,3 +77,14 @@ export function validateCast(doc: unknown): CastFile | null {
   const ok = entries.every(([name, look]) => PROJECT_NAME.test(name) && !RESERVED.has(name) && validLook(look));
   return ok ? { version: 1, looks: Object.fromEntries(entries) as Record<string, LookChoice> } : null;
 }
+
+/** The chosen look for a project, if any (own keys only, so "constructor" and friends are never matched). */
+export function castLookFor(cast: CastFile | null, project: string): LookChoice | undefined {
+  return cast && Object.hasOwn(cast.looks, project) ? cast.looks[project] : undefined;
+}
+
+/** A new cast with one project's look set, or removed when `look` is null. */
+export function withProjectLook(cast: CastFile | null, project: string, look: LookChoice | null): CastFile {
+  const looks = Object.fromEntries(Object.entries(cast?.looks ?? {}).filter(([name]) => name !== project));
+  return { version: 1, looks: look ? { ...looks, [project]: look } : looks };
+}

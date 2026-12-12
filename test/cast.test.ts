@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAST_OPTIONS, validateCast } from '../src/core/cast';
+import { CAST_OPTIONS, castLookFor, validateCast, withProjectLook } from '../src/core/cast';
 import { BOTTOMS, BUILD_WEIGHTS, HAIR_WEIGHTS, HAIRS, OUTERS, OUTFIT_WEIGHTS, SCARVES, SHOES, SKINS, TEAM_HUES } from '../src/web/people/look';
 
 describe('cast file', () => {
@@ -46,5 +46,20 @@ describe('cast file', () => {
     expect(CAST_OPTIONS.hairColours).toBe(HAIRS.length);
     expect(CAST_OPTIONS.scarves).toBe(SCARVES.length);
     expect(CAST_OPTIONS.shoes).toBe(SHOES.length);
+  });
+});
+
+describe('looking up and changing a project look', () => {
+  const cast = { version: 1 as const, looks: { shop: { hair: 'bob' as const } } };
+  it('finds own entries only', () => {
+    expect(castLookFor(cast, 'shop')).toEqual({ hair: 'bob' });
+    expect(castLookFor(cast, 'constructor')).toBeUndefined();
+    expect(castLookFor(null, 'shop')).toBeUndefined();
+  });
+  it('sets and removes one project without touching the rest', () => {
+    const added = withProjectLook(cast, 'blog', { hair: 'curly' });
+    expect(added.looks).toEqual({ shop: { hair: 'bob' }, blog: { hair: 'curly' } });
+    expect(withProjectLook(added, 'shop', null).looks).toEqual({ blog: { hair: 'curly' } });
+    expect(cast.looks).toEqual({ shop: { hair: 'bob' } });
   });
 });

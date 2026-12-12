@@ -20,7 +20,8 @@ import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overla
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
-import { receiveConfig } from './config';
+import { onConfig, receiveConfig } from './config';
+import { castLookFor, validateCast, type CastFile } from '../core/cast';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
@@ -146,11 +147,19 @@ function name(ch: Character): void {
   ch.givenName = uniqueName(ch.sid, new Set([...chars.values()].map((c) => c.firstName())));
 }
 
+/** Chosen looks per project (cast.json), applied to every lead as it arrives or changes. */
+let cast: CastFile | null = null;
+onConfig('cast', (doc) => {
+  cast = validateCast(doc);
+  for (const c of chars.values()) c.applyChoice(castLookFor(cast, c.project));
+});
+
 function ensureLead(sid: string, project: string, lastActive: number, now: number, title?: string): Character | undefined {
   const existing = chars.get(sid);
   if (existing) {
     if (project !== 'session') existing.project = project;
     if (title) existing.title = title;
+    existing.applyChoice(castLookFor(cast, existing.project));
     return existing;
   }
   const desk = freeDesk();
@@ -162,6 +171,7 @@ function ensureLead(sid: string, project: string, lastActive: number, now: numbe
   const asleep = mode === 'live' && Date.now() - lastActive > ASLEEP_IF_QUIET_MS;
   const ch = new Character(sid, project, DESKS[desk]!.seat, desk, now, asleep);
   ch.title = title ?? null;
+  ch.applyChoice(castLookFor(cast, project));
   name(ch);
   chars.set(sid, ch);
   return ch;

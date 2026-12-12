@@ -7,7 +7,8 @@ import type { Crowd } from '../core/crowd';
 import { blinking, faceFor, type Face, type ReactionFace } from '../core/mood';
 import type { AgentEvent } from '../core/types';
 import { hashString, type Arms, type Palette, type Pose } from './person';
-import { lookFor, paletteOf, type Look } from './people/look';
+import { lookFor, paletteOf, withChoice, type Look } from './people/look';
+import type { LookChoice } from '../core/cast';
 import { traitsFor, type Traits } from './crew';
 import { endedAfter, pairAt, timeToLeave, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
@@ -71,9 +72,11 @@ const NEIGHBOURS: ReadonlyArray<readonly [number, number, Dir]> = [
 const feet = (t: Tile): { x: number; y: number } => ({ x: t.x * TILE + 8, y: t.y * TILE + 14 });
 
 export class Character {
-  readonly palette: Palette;
-  /** Who this person looks like (docs/CHARACTERS.md): stable for the session, from the id, role and team. */
-  readonly look: Look;
+  palette: Palette;
+  /** Who this person looks like (docs/CHARACTERS.md): from the id, role and team, or the project's chosen look. */
+  look: Look;
+  /** The generated look, kept so a chosen look can be taken back. */
+  private readonly ownLook: Look;
   readonly director = new Director();
   readonly effects: Effect[] = [];
   x: number;
@@ -120,6 +123,7 @@ export class Character {
     this.bornAt = now;
     this.traits = traitsFor(sid);
     this.look = lookFor(sid, parent ? { kind: 'hire', type: role, team: badge ?? '' } : { kind: 'lead' });
+    this.ownLook = this.look;
     this.palette = paletteOf(this.look, parent ? badge : null);
     this.lastEventAt = now;
     this.idleSince = asleep ? now - traitsFor(sid).sleepAfterMs : now;
@@ -150,6 +154,15 @@ export class Character {
 
   displayName(): string {
     return this.title ?? this.project;
+  }
+
+  /** A lead takes their project's look from the cast file; undefined puts back the generated one. Hires keep theirs. */
+  applyChoice(choice: LookChoice | undefined): void {
+    if (this.parent) return;
+    const look = withChoice(this.ownLook, choice);
+    if (look.key === this.look.key) return;
+    this.look = look;
+    this.palette = paletteOf(look, null);
   }
 
   currentTile(): Tile {
