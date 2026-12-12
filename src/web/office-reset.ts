@@ -1,4 +1,4 @@
-import { applyPlan, DESKS, GRID, HIRE_SEATS, isDoorway, SLOTS, STANDING } from '../core/building';
+import { applyPlan, DESKS, GRID, HIRE_SEATS, isDoorway, SLOTS } from '../core/building';
 import { MAIN } from '../core/floors/main';
 import { layoutPlan, validateLayout } from '../core/layout-file';
 import type { Slot } from '../core/office';
@@ -7,6 +7,7 @@ import { reseat } from '../core/reseat';
 import type { AgentEvent } from '../core/types';
 import type { Character, SimContext } from './character';
 import type { OfficeDog } from './dog';
+import { workStanding } from './seating';
 
 /**
  * Switching the live office to another layout while people are in it: rebuild the plan and the
@@ -24,7 +25,7 @@ export interface LiveOffice {
 
 /** Hire seats first, then standing room. */
 export function hireSpots(): Slot[] {
-  return [...HIRE_SEATS, ...STANDING];
+  return [...HIRE_SEATS, ...workStanding()];
 }
 
 /** Apply a saved layout document (null or invalid means the office as shipped). */

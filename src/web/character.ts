@@ -19,7 +19,9 @@ export { typingMs, type Bubble, type Card, type Effect, type SimContext } from '
 import { personBubble, personCard } from './character-bubble';
 import { feet, key, NEIGHBOURS, type Reaction } from './character-geometry';
 import { isChair, nearSpot } from './near-spot';
-import { claimNext, pointFeet, stepAlong, type Yielding } from './character-walk';
+import { nearestFree } from '../core/occupancy';
+import { pointFeet, stepAlong } from './character-walk';
+import { Footing } from './character-footing';
 import type { Rider, StreetWalk } from './commute';
 export { preferredName, uniqueName } from './crew';
 import type { Activity } from './people/poses';
@@ -56,12 +58,10 @@ export class Character implements Rider {
   /** False for standing spots (aisles), where a hire works on their feet. */
   homeSeated = true;
   intent: Intent | null = null;
+  /** Where they stand on the floor and how they walk it. */
+  private readonly foot: Footing;
   lastEventAt: number;
 
-  private tile: Tile;
-  private path: Tile[] = [];
-  private dest: { face: Dir; seated: boolean } | null = null;
-  private walked = 0;
   private idleSince: number;
   private idlePhase: IdlePhase = 'return';
   private phaseAt: number;
@@ -96,8 +96,8 @@ export class Character implements Rider {
     this.idleSince = asleep ? now - traitsFor(sid).sleepAfterMs : now;
     this.phaseAt = now;
     const seat = this.seat();
-    this.tile = asleep ? seat : DOOR;
-    ({ x: this.x, y: this.y } = feet(this.tile));
+    this.foot = new Footing(asleep ? seat : DOOR);
+    ({ x: this.x, y: this.y } = feet(this.foot.tile));
     if (asleep) {
       this.seated = true;
       this.idlePhase = 'sleep';
@@ -141,12 +141,8 @@ export class Character implements Rider {
     this.homeSlot = home;
     this.deskIndex = desk;
     this.homeSeated = seated;
-    this.tile = home;
-    ({ x: this.x, y: this.y } = feet(home));
-    this.path = [];
-    this.dest = null;
-    this.placed = false;
-    this.yielding.blockedSince = null;
+    this.foot.stop();
+    this.foot.jumpTo(home, this);
     this.queuedFor = null;
     this.intent = null;
     this.job.clear();
@@ -174,7 +170,7 @@ export class Character implements Rider {
   }
 
   currentTile(): Tile {
-    return this.tile;
+    return this.foot.tile;
   }
 
   /** The session was closed (SessionEnd hook): head home once the current work is done. */
@@ -196,7 +192,7 @@ export class Character implements Rider {
   }
 
   arrived(): boolean {
-    return this.path.length === 0 && this.dest === null;
+    return this.foot.path.length === 0 && this.foot.dest === null;
   }
 
   isAsleep(): boolean {
@@ -223,9 +219,9 @@ export class Character implements Rider {
     const intent = this.director.update(now);
     if (intent !== this.intent) this.retarget(intent, now, sim);
     if (now >= this.pauseUntil) this.walk(dt, now, sim);
-    else sim.crowd.place(this.sid, this.tile);
+    else if (this.foot.placed) sim.crowd.place(this.sid, this.foot.tile);
     this.advanceInLine(now, sim);
-    if (this.path.length === 0) this.settle(now);
+    if (this.foot.path.length === 0) this.settle(now, sim);
     if (!this.intent) this.idle(now, sim);
     this.faceConversation(now);
     this.fret(now);
@@ -239,7 +235,7 @@ export class Character implements Rider {
     const r = stepAlong(w, this, this.streetAt, WALK_TILES_PER_SEC * this.traits.pace * TILE * dt);
     ({ x: this.x, y: this.y } = r);
     this.streetAt = w.done ? 0 : r.next;
-    this.walked += r.moved;
+    this.foot.walked += r.moved;
     if (r.dir) this.dir = r.dir;
   }
 
@@ -284,15 +280,11 @@ export class Character implements Rider {
     this.pair = { kind, from, until: from + ms };
   }
 
-  /** Only leads, only at real lunchtime, only after a real idle spell, and once a day. */
   /** Back through the door from lunch. */
   private comeBack(): void {
     this.away = false;
-    this.tile = DOOR;
-    this.placed = false;
-    ({ x: this.x, y: this.y } = feet(DOOR));
-    this.path = [];
-    this.dest = null;
+    this.foot.stop();
+    this.foot.jumpTo(DOOR, this);
     this.seated = false;
   }
 
@@ -317,7 +309,7 @@ export class Character implements Rider {
   }
 
   isHidden(now: number): boolean {
-    return now < this.hiddenUntil || this.away;
+    return now < this.hiddenUntil || this.away || this.foot.atDoor;
   }
 
   /** Out of the office (lunch): not drawn, but still listening for work. */
@@ -464,8 +456,8 @@ export class Character implements Rider {
   private arriveAt(station: SlotStation, now: number): void {
     this.job.arrive(now);
     if (!perches(station)) return;
-    const p = perchOf({ ...this.tile, face: this.dir });
-    const at = feet(this.tile);
+    const p = perchOf({ ...this.foot.tile, face: this.dir });
+    const at = feet(this.foot.tile);
     this.x = at.x + p.dx * TILE;
     this.y = at.y + p.dy * TILE;
     this.dir = p.face;
@@ -516,94 +508,58 @@ export class Character implements Rider {
     const spots = NEIGHBOURS.map(([dx, dy, face]) => ({ x: t.x + dx, y: t.y + dy, face })).filter(
       (s) => !GRID.blocked(s.x, s.y) && !isChair(s) && !(sim?.occupied(s, this.sid) ?? false),
     );
-    const best = nearSpot(spots, this.tile, GRID.blocked);
+    const best = nearSpot(spots, this.foot.tile, GRID.blocked);
     if (best) this.goTo(best, false, now);
   }
 
   private goTo(slot: Slot, seatedOnArrival: boolean, now: number): void {
-    if (this.tile.x === slot.x && this.tile.y === slot.y && this.path.length === 0) {
-      ({ x: this.x, y: this.y } = feet(this.tile));
+    if (this.foot.tile.x === slot.x && this.foot.tile.y === slot.y && this.foot.path.length === 0) {
+      ({ x: this.x, y: this.y } = feet(this.foot.tile));
       this.dir = slot.face;
       this.seated = seatedOnArrival;
       if (this.job.using && !this.queuedFor) this.arriveAt(this.job.using, now);
       return;
     }
     this.seated = false;
-    const path = findPath(GRID, this.tile, slot);
-    this.dest = { face: slot.face, seated: seatedOnArrival };
+    const path = findPath(GRID, this.foot.tile, slot);
+    this.foot.dest = { face: slot.face, seated: seatedOnArrival };
     const hopelesslyBehind = this.director.backlog() > 24 && path !== null && path.length > 8;
     if (!path || hopelesslyBehind) {
       this.effects.push({ kind: 'puff', x: this.x, y: this.y - 8, born: now });
-      this.tile = slot;
-      this.placed = false;
-      ({ x: this.x, y: this.y } = feet(slot));
-      this.path = [];
+      this.foot.path = [];
+      this.foot.jumpTo(slot, this);
       this.effects.push({ kind: 'puff', x: this.x, y: this.y - 8, born: now });
       return;
     }
-    this.path = path;
+    this.foot.path = path;
   }
 
   private walk(dt: number, now: number, sim: SimContext): void {
-    if (this.away) {
-      sim.crowd.release(this.sid);
-      this.placed = false;
-      return;
-    }
-    if (!this.placed) {
-      sim.crowd.place(this.sid, this.tile);
-      this.placed = true;
-    }
-    let budget = WALK_TILES_PER_SEC * this.traits.pace * TILE * this.director.speed() * dt;
-    while (budget > 0 && this.path.length > 0) {
-      const target = this.path[0]!;
-      if (!this.stepping && !this.claimNext(target, now, sim)) return;
-      this.stepping = true;
-      const next = feet(target);
-      const dx = next.x - this.x;
-      const dy = next.y - this.y;
-      const dist = Math.hypot(dx, dy);
-      if (Math.abs(dx) > Math.abs(dy)) this.dir = dx > 0 ? 'right' : 'left';
-      else if (dy !== 0) this.dir = dy > 0 ? 'down' : 'up';
-      if (dist <= budget) {
-        this.x = next.x;
-        this.y = next.y;
-        this.tile = this.path.shift()!;
-        sim.crowd.arrive(this.sid, this.tile);
-        this.stepping = false;
-        budget -= dist;
-        this.walked += dist;
-      } else {
-        this.x += (dx / dist) * budget;
-        this.y += (dy / dist) * budget;
-        this.walked += budget;
-        budget = 0;
-      }
-    }
+    if (this.away) return this.foot.lift(this.sid, sim);
+    const was = this.foot.tile;
+    if (!this.foot.placed && !this.foot.stepOnto(this, sim)) return;
+    if (this.foot.tile !== was) this.seated = false;
+    this.foot.walk(this, WALK_TILES_PER_SEC * this.traits.pace * TILE * this.director.speed() * dt, now, sim);
   }
 
   /** Not going anywhere right now: standing at a spot, or waiting for someone to move. */
   isStillOrStuck(): boolean {
-    return this.path.length === 0 || this.yielding.blockedSince !== null;
+    return this.foot.stillOrStuck();
   }
 
-  private placed = false;
-  private stepping = false;
-  private readonly yielding: Yielding = { blockedSince: null, rerouted: 0 };
-
-  private claimNext(target: Tile, now: number, sim: SimContext): boolean {
-    const me = { sid: this.sid, tile: this.tile, path: this.path, lookAt: (x: number, y: number, ms: number, t: number) => this.lookAt(x, y, ms, t) };
-    const r = claimNext(this.yielding, me, target, now, sim);
-    if (r.path) this.path = r.path;
-    return r.ok;
+  /** Squeezed onto a tile someone already stands on: finish on the nearest free one instead. */
+  private stepAside(now: number, sim: SimContext): void {
+    const free = nearestFree(this.foot.tile, (t) => GRID.blocked(t.x, t.y) || isChair(t), (t) => sim.crowd.isOccupied(t, this.sid));
+    if (free) this.goTo({ ...free, face: this.foot.dest!.face }, false, now);
   }
 
-  private settle(now: number): void {
-    if (this.yielding.blockedSince !== null) return;
-    if (this.dest) {
-      this.dir = this.dest.face;
-      this.seated = this.dest.seated;
-      this.dest = null;
+  private settle(now: number, sim: SimContext): void {
+    if (this.foot.yielding.blockedSince !== null) return;
+    if (this.foot.dest && this.foot.placed && sim.crowd.isOccupied(this.foot.tile, this.sid)) return this.stepAside(now, sim);
+    if (this.foot.dest) {
+      this.dir = this.foot.dest.face;
+      this.seated = this.foot.dest.seated;
+      this.foot.dest = null;
       if (this.seated && this.desk !== null && this.bootedAt === 0) this.bootedAt = now;
       if (this.job.using && !this.queuedFor) this.arriveAt(this.job.using, now);
     }
@@ -744,7 +700,7 @@ export class Character implements Rider {
   }
 
   pose(now: number): Pose {
-    const walking = (this.street !== null && !this.street.done) || (this.path.length > 0 && this.yielding.blockedSince === null);
+    const walking = (this.street !== null && !this.street.done) || (this.foot.path.length > 0 && this.foot.yielding.blockedSince === null);
     const frame = Math.floor(now / 200) % 2;
     const reacting = this.reaction && now < this.reaction.until ? this.reaction : null;
     const idle = walking || reacting ? {} : this.fidget(now);
@@ -753,7 +709,7 @@ export class Character implements Rider {
     const swivel: Dir[] = ['up', 'left', 'up', 'right'];
     return {
       dir: idle.dir && !(this.glance && now < this.glance.until) ? idle.dir : this.faceDir(walking, thinkingSeated, swivel, now),
-      step: walking ? Math.floor(this.walked / WALK_PX_PER_FRAME) % WALK_FRAMES : 0,
+      step: walking ? Math.floor(this.foot.walked / WALK_PX_PER_FRAME) % WALK_FRAMES : 0,
       moving: walking,
       seated: this.seated && !walking,
       arms: reacting?.arms ?? idle.arms ?? this.arms(walking, now),

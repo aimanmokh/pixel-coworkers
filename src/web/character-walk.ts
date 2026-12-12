@@ -37,16 +37,18 @@ export function claimNext(y: Yielding, me: Walker, target: Tile, now: number, si
   // Someone standing still or stuck themselves will not clear the way: look for another way
   // sooner, and squeeze past sooner, so one knot never jams the whole floor.
   const stuck = !other || other.isStillOrStuck();
+  // Already squeezed onto someone's tile: keep going rather than stand on top of them.
+  const sharing = sim.crowd.isOccupied(me.tile, me.sid);
   const rerouteAfter = stuck ? 600 : 1200;
   const squeezeAfter = stuck ? 1500 : 3500;
-  if (waited > rerouteAfter * (y.rerouted + 1) && waited <= squeezeAfter && y.rerouted < 3) {
+  if (!sharing && waited > rerouteAfter * (y.rerouted + 1) && waited <= squeezeAfter && y.rerouted < 3) {
     y.rerouted += 1;
     const goal = me.path.at(-1)!;
     const detour = findPath({ ...GRID, blocked: (x, yy) => GRID.blocked(x, yy) || (x === target.x && yy === target.y) }, me.tile, goal);
     const better = detour && detour.length > 0 && detour.length <= me.path.length + 8;
     return better ? { ok: false, path: detour } : { ok: false };
   }
-  if (waited > squeezeAfter) {
+  if (sharing || waited > squeezeAfter) {
     sim.crowd.force(me.sid, me.tile);
     y.blockedSince = null;
     return { ok: true };

@@ -1,4 +1,4 @@
-import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, HIRE_SEATS, isDoorway, SLOTS } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, isDoorway, SLOTS } from '../core/building';
 import { swatchesFrom } from './studio-life';
 import { ROWS, TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
@@ -39,7 +39,8 @@ import { validateCharacters } from '../core/sprite-pack';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
 import { freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
-import { applyLayoutDoc, hireSpots } from './office-reset';
+import { applyLayoutDoc } from './office-reset';
+import { freeDeskFor, freeHireSpotFor } from './seating';
 import { LayoutEditor } from './layout-editor';
 import { ISO_PROJECTION } from './layout-projection';
 import { isConfigName } from '../core/configs';
@@ -204,16 +205,8 @@ ui.safe.addEventListener('change', () => {
   awayCard.refresh();
 });
 
-function freeDesk(): number | null {
-  const taken = new Set([...chars.values()].map((c) => c.desk));
-  const i = DESKS.findIndex((_, idx) => !taken.has(idx));
-  return i >= 0 ? i : null;
-}
-
-function freeHireSpot(): Slot | null {
-  const taken = new Set([...chars.values()].filter((c) => !commute.has(c.sid)).map((c) => c.home));
-  return hireSpots().find((s) => !taken.has(s)) ?? null;
-}
+/** Who holds a place now (helpers walking out to the bus have given theirs up). */
+const placed = (): Character[] => [...chars.values()].filter((c) => !commute.has(c.sid));
 
 /** Everyone in the office gets their own name. */
 function name(ch: Character): void {
@@ -244,7 +237,7 @@ function ensureLead(sid: string, project: string, lastActive: number, now: numbe
     existing.applyChoice(lookChoice(sid, existing.project));
     return existing;
   }
-  const desk = freeDesk();
+  const desk = freeDeskFor(placed());
   if (desk === null) {
     overflow.set(sid, { t: 'session', sid, ts: now, project, lastActive, ...(title ? { title } : {}) });
     return undefined;
@@ -262,17 +255,17 @@ function ensureLead(sid: string, project: string, lastActive: number, now: numbe
 function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Character | undefined {
   const existing = chars.get(ev.sid);
   if (existing) return existing;
-  const spot = freeHireSpot();
+  const spot = freeHireSpotFor(placed());
   if (!spot) {
     overflow.set(ev.sid, ev);
     return undefined;
   }
   overflow.delete(ev.sid);
   const lead = chars.get(ev.parent);
-  const ch = new Character(ev.sid, ev.label, spot, null, now, false, ev.parent, ev.role, lead?.palette.shirt ?? '#f4efe1');
+  const ch = new Character(ev.sid, ev.label, spot.slot, null, now, false, ev.parent, ev.role, lead?.palette.shirt ?? '#f4efe1');
   ch.hiddenUntil = Math.max(now, nextHireAt);
   nextHireAt = ch.hiddenUntil + HIRE_GAP_MS;
-  ch.homeSeated = HIRE_SEATS.includes(spot);
+  ch.homeSeated = spot.seated;
   name(ch);
   chars.set(ev.sid, ch);
   return ch;
