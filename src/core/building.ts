@@ -51,7 +51,15 @@ export function insideFloor(x: number, y: number): boolean {
   return current.inside(x, y);
 }
 
-export const GRID: Grid = { w: current.grid.w, h: current.grid.h, blocked: (x, y) => current.grid.blocked(x, y) };
+/** Seats (desk and hire chairs) cost this much extra to cross, so people walk round chairs when there is room. */
+const SEAT_STEP = 3;
+let seatTiles: ReadonlySet<string> = new Set();
+export const GRID: Grid = {
+  w: current.grid.w,
+  h: current.grid.h,
+  blocked: (x, y) => current.grid.blocked(x, y),
+  stepCost: (x, y) => (seatTiles.has(`${x},${y}`) ? SEAT_STEP : 0),
+};
 
 function roomOf(plan: FloorPlan, t: Tile): string {
   return plan.rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => t.x >= q.x && t.x < q.x + q.w && t.y >= q.y && t.y < q.y + q.h))?.name ?? '';
@@ -96,6 +104,7 @@ export function applyPlan(plan: FloorPlan): void {
   DOOR = plan.entrance ?? { x: 20, y: ROWS - 2 };
   SLOTS = plan.slots as Record<SlotStation, readonly Slot[]>;
   DESKS = plan.desks;
+  seatTiles = new Set([...plan.seats, ...plan.desks.map((d) => d.seat)].map((s) => `${s.x},${s.y}`));
   HIRE_SEATS = farFirstByRoom(plan, plan.seats);
   const reachable = reachableFrom(GRID, DOOR);
   STANDING = plan.standing.filter((s) => reachable.has(`${s.x},${s.y}`));

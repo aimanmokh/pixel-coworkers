@@ -11,6 +11,8 @@ export interface Grid {
   links?(x: number, y: number): readonly Tile[];
   /** Cost of taking a link, in tiles walked (default 1). */
   readonly linkCost?: number;
+  /** Extra cost of stepping onto a tile (a chair: walked round when there is room); never charged for the goal. */
+  stepCost?(x: number, y: number): number;
 }
 
 const DIRS: readonly Tile[] = [
@@ -39,7 +41,8 @@ export function findPath(grid: Grid, from: Tile, to: Tile): Tile[] | null {
     const cur = open.pop()!;
     if (cur.x === to.x && cur.y === to.y) return rebuild(prev, cur.k, key(from.x, from.y), grid.w);
     const base = cost.get(cur.k)!;
-    const steps = DIRS.map((d) => ({ x: cur.x + d.x, y: cur.y + d.y, g: base + 1 }));
+    const extra = (x: number, y: number): number => (x === to.x && y === to.y ? 0 : (grid.stepCost?.(x, y) ?? 0));
+    const steps = DIRS.map((d) => ({ x: cur.x + d.x, y: cur.y + d.y, g: base + 1 + extra(cur.x + d.x, cur.y + d.y) }));
     const hops = (grid.links?.(cur.x, cur.y) ?? []).map((t) => ({ x: t.x, y: t.y, g: base + (grid.linkCost ?? 1) }));
     for (const { x: nx, y: ny, g } of [...steps, ...hops]) {
       if (nx < 0 || ny < 0 || nx >= grid.w || ny >= grid.h || grid.blocked(nx, ny)) continue;

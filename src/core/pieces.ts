@@ -50,7 +50,7 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   bossDesk: { label: 'Boss desk', group: 'work', sprite: 'iso-boss-desk', sizes: [[3, 1]], station: 'boss', slots: front(1, 0, 2) },
   whiteboard: { label: 'Whiteboard spot', group: 'station', sprite: 'iso-status-board', sizes: [[5, 1]], station: 'board', slots: () => [2, 1, 3, 0, 4].map((x) => s(x, 0, 'up')) },
   cabinet: { label: 'File cabinet', group: 'station', sprite: 'iso-cabinet', sizes: [[1, 5]], station: 'cabinet', slots: () => [2, 3, 1, 4, 0].map((y) => s(1, y, 'left')) },
-  shelf: { label: 'Bookshelf', group: 'station', sprite: 'iso-bookshelf', sizes: [[5, 1]], station: 'shelf', slots: front(2, 3, 1, 4, 0) },
+  shelf: { label: 'Bookshelf', group: 'station', sprite: 'iso-bookshelf', sizes: [[4, 1], [5, 1]], station: 'shelf', slots: (w) => front(1, 2, 0, 3, 4)(w, 1).filter((o) => o.x < w) },
   terminal: { label: 'Terminal', group: 'station', sprite: 'iso-desk', sizes: [[3, 1]], station: 'terminal', slots: front(1, 0, 2) },
   easel: { label: 'Easel', group: 'station', sprite: 'iso-easel', sizes: [[3, 1]], station: 'studio', slots: front(1, 0, 2) },
   archive: { label: 'Archive check-out desk', group: 'station', sprite: 'iso-checkout-desk', sizes: [[3, 1]], station: 'archive', slots: front(1, 0, 2) },
@@ -162,10 +162,10 @@ function seatsOf(spec: PieceSpec, rect: Rect): Slot[] {
 
 const one = (x: number, y: number): Rect => ({ x, y, w: 1, h: 1 });
 
-/** Furniture that comes with a piece: the boss and reception chairs, and the glass ring of a pod. */
+/** Furniture that comes with a piece: the boss, reception and archive clerk's chairs, and the glass ring of a pod. */
 function partsOf(kind: PieceKind, r: Rect): Furniture[] {
   if (kind === 'bossDesk') return [{ kind: 'bossChair', rect: one(r.x + 1, r.y - 1) }];
-  if (kind === 'reception') return [{ kind: 'staffChair', rect: one(r.x + 1, r.y - 1) }];
+  if (kind === 'reception' || kind === 'archive') return [{ kind: 'staffChair', rect: one(r.x + 1, r.y - 1) }];
   if (kind === 'pod') return podRing(r).map((t) => ({ kind: 'podGlass' as const, rect: one(t.x, t.y) }));
   return [];
 }
