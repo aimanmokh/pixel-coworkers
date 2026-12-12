@@ -476,6 +476,11 @@ export class Character {
     }
   }
 
+  /** Not going anywhere right now: standing at a spot, or waiting for someone to move. */
+  isStillOrStuck(): boolean {
+    return this.path.length === 0 || this.blockedSince !== null;
+  }
+
   private placed = false;
   private stepping = false;
   private blockedSince: number | null = null;
@@ -495,9 +500,13 @@ export class Character {
     const waited = now - this.blockedSince;
     const other = sim.locate(sim.crowd.blockerAt(target, this.sid) ?? '');
     if (other) this.lookAt(other.x, other.y, 300, now);
-    if (waited > 1200 && this.rerouted < 3) {
+    // Someone standing still or stuck themselves will not clear the way: look for another way
+    // sooner, and squeeze past sooner, so one knot never jams the whole floor.
+    const stuck = !other || other.isStillOrStuck();
+    const rerouteAfter = stuck ? 600 : 1200;
+    const squeezeAfter = stuck ? 1500 : 3500;
+    if (waited > rerouteAfter * (this.rerouted + 1) && waited <= squeezeAfter && this.rerouted < 3) {
       this.rerouted += 1;
-      this.blockedSince = now;
       const goal = this.path.at(-1)!;
       const detour = findPath(
         { ...GRID, blocked: (x, y) => GRID.blocked(x, y) || (x === target.x && y === target.y) },
@@ -507,7 +516,7 @@ export class Character {
       if (detour && detour.length > 0 && detour.length <= this.path.length + 8) this.path = detour;
       return false;
     }
-    if (waited > 4000) {
+    if (waited > squeezeAfter) {
       sim.crowd.force(this.sid, this.tile);
       this.blockedSince = null;
       return true;

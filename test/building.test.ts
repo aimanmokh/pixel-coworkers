@@ -84,4 +84,9 @@ describe('the office floor', () => {
     }
     expect(ROOM_SIGNS.length).toBeGreaterThanOrEqual(10);
   });
+
+  it('fills each room from the far end, so early arrivals never block later ones', () => {
+    const steps = HIRE_SEATS.slice(0, 6).map((s) => findPath(GRID, DOOR, s)!.length);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeLessThanOrEqual(steps[i - 1]!);
+  });
 });

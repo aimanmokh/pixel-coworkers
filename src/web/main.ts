@@ -89,7 +89,7 @@ const sim: SimContext = {
 let mode: 'live' | 'replay' = 'live';
 let archived = 0;
 /** Hires walk in one after another, this far apart. */
-const HIRE_GAP_MS = 350;
+const HIRE_GAP_MS = 600;
 let nextHireAt = 0;
 /** Reports from coworkers who have since left the office, so the boss's pile doesn't shrink. */
 let handedIn = 0;

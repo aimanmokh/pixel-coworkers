@@ -1,7 +1,7 @@
 import { COLS, ROWS, WALK_THROUGH, WALL_ROWS, wallSegments, type Desk, type Rect, type Slot, type SlotStation, type WallTile } from './office';
 import type { FloorPlan } from './floorplan';
 import { MAIN } from './floors/main';
-import type { Grid, Tile } from './path';
+import { findPath, type Grid, type Tile } from './path';
 
 /**
  * The office as one walkable grid: the main floor's footprint, minus its
@@ -40,12 +40,31 @@ export const SLOTS: Readonly<Record<SlotStation, readonly Slot[]>> = MAIN.slots 
 
 export const DESKS: readonly Desk[] = MAIN.desks;
 
-/** Chairs for hired subagents, best first. */
-export const HIRE_SEATS: readonly Slot[] = MAIN.seats;
+/**
+ * Chairs for hired subagents, best room first; inside each room the seats farthest from the door
+ * fill first, so people who arrive early never block the way for those behind them.
+ */
+export const HIRE_SEATS: readonly Slot[] = farFirstByRoom(MAIN.seats);
 export const STANDING: readonly Slot[] = MAIN.standing;
 
 /** Where people arrive from and leave to: just inside the street door. */
 export const DOOR: Tile = MAIN.entrance ?? { x: 20, y: ROWS - 2 };
+
+function roomOf(t: Tile): string {
+  return MAIN.rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => t.x >= q.x && t.x < q.x + q.w && t.y >= q.y && t.y < q.y + q.h))?.name ?? '';
+}
+
+function farFirstByRoom(seats: readonly Slot[]): Slot[] {
+  const door = MAIN.entrance ?? { x: 20, y: ROWS - 2 };
+  const walk = (s: Slot): number => findPath(GRID, door, s)?.length ?? 0;
+  const groups: Slot[][] = [];
+  for (const s of seats) {
+    const last = groups.at(-1);
+    if (last && roomOf(last[0]!) === roomOf(s)) last.push(s);
+    else groups.push([s]);
+  }
+  return groups.flatMap((g) => [...g].sort((a, b) => walk(b) - walk(a)));
+}
 
 const bossChair = MAIN.furniture.find((f) => f.kind === 'bossChair');
 /** Where the boss sits. */
