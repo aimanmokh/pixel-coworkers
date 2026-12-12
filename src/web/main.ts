@@ -1,6 +1,6 @@
 import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, HIRE_SEATS, SLOTS } from '../core/building';
 import { swatchesFrom } from './studio-life';
-import { TILE, type Slot } from '../core/office';
+import { ROWS, TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { CodeBoard } from '../core/codeboard';
 import { Crowd } from '../core/crowd';
@@ -9,6 +9,7 @@ import type { AgentEvent, ServerMessage } from '../core/types';
 import { Reservations } from '../core/reservations';
 import { OfficeDog } from './dog';
 import { Traffic } from './traffic';
+import { StreetPopulation } from './npc/population';
 import { Sounds } from './sound';
 import { forgetRecolor } from './atlas';
 import { AwayLog } from '../core/away';
@@ -103,6 +104,7 @@ const dog = new OfficeDog();
 const away = new AwayLog();
 const awayCard = new AwayCard($('away'), away, () => safe);
 const traffic = new Traffic();
+const street = new StreetPopulation();
 const sounds = new Sounds();
 const soundToggle = $<HTMLInputElement>('sound');
 soundToggle.checked = localStorage.getItem('bullpen.sound') === '1';
@@ -482,6 +484,7 @@ function render(now: number, ws: WorldState): void {
     people,
     dog,
     vehicles: traffic.vehicles,
+    street,
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
     glow: (c) => statusGlow(c, statusOf(c, now), view()),
@@ -539,6 +542,7 @@ function step(dt: number, now: number): void {
   celebrate(now);
   const hour = new Date().getHours();
   traffic.update(dt * 1000, now, hour < 6 || hour >= 23);
+  street.update(now, { hour: FORCED_HOUR ?? hour + new Date().getMinutes() / 60, vehicles: traffic.vehicles, agents: outsideTiles(now), dog });
   const waitingNow = new Set([...chars.values()].filter((c) => !c.isHidden(now) && statusOf(c, now).waiting).map((c) => c.sid));
   if ([...waitingNow].some((sid) => !waitingBefore.has(sid))) sounds.play('needs-you', now);
   waitingBefore = waitingNow;
@@ -721,6 +725,11 @@ resize();
 connect(onMessage, onState);
 requestAnimationFrame(frame);
 
+/** Office people standing or walking outside the building (tiles), for passers-by to make way for. */
+function outsideTiles(now: number): (readonly [number, number])[] {
+  return [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => [c.x / TILE, (c.y - 6) / TILE] as const).filter(([, y]) => y > ROWS - 4);
+}
+
 /** Sessions whose todo list was all done last time we looked, so each finish is celebrated once. */
 const finished = new Set<string>();
 
@@ -734,6 +743,7 @@ function celebrate(now: number): void {
       finished.add(c.sid);
       effects.push({ kind: 'confetti', x: c.x, y: c.y - 6, born: now });
       sounds.play('celebrate', now);
+      street.notice(now);
       for (const mate of chars.values()) if (mate.parent === c.sid && !mate.isHidden(now)) effects.push({ kind: 'confetti', x: mate.x, y: mate.y - 6, born: now + 150 });
     } else if (!allDone) finished.delete(c.sid);
   }
