@@ -52,6 +52,10 @@ describe('activity log tones (round 2 colour review)', () => {
     expect(logLine(tool('ask', 'AskUserQuestion'), false, false)?.tone).toBe('warn');
     expect(logLine({ ...base, t: 'compact' } as AgentEvent, false, false)?.tone).toBe('neutral');
   });
+
+  it('shows an API error in red: it is a failure, and amber stays for needing you', () => {
+    expect(logLine({ ...base, t: 'api_error' } as AgentEvent, false, false)).toMatchObject({ tag: 'ERR', tone: 'bad' });
+  });
 });
 
 describe('roster status words (round 2: red only where something failed)', () => {

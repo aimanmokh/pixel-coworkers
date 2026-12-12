@@ -86,7 +86,7 @@ export function logLine(ev: AgentEvent, safe: boolean, fromHelper: boolean): Log
     case 'session_end':
       return { tag: 'BYE', text: 'session closed, heading home', tone: 'neutral' };
     case 'api_error':
-      return { tag: 'ERR', text: 'API error, retrying', tone: 'warn' };
+      return { tag: 'ERR', text: 'API error, retrying', tone: 'bad' };
     case 'interrupt':
       return { tag: 'STOP', text: 'interrupted by you', tone: 'warn' };
     default:
