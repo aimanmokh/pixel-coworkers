@@ -153,6 +153,9 @@ furniture**, and trim the few pieces that are oversized.
 
 ### Target: person 24x36 frame, 34 px tall standing
 
+> **Superseded on 2026-12-12** by the chibi people ([CHIBI.md](CHIBI.md)): a 24x32 frame, 28 px tall,
+> about 2.2 heads. The furniture targets below still stand; desks now reach a chibi's chest.
+
 - Frame **24 wide x 36 tall**, anchor **(12, 35)**. Standing figure **33–34 px** from sole to top of
   hair; 1–2 rows of headroom for hair tufts and raised hands.
 - **~3.1 heads tall** (head ~11 px incl. hair, 10 px wide). Adult, still friendly; not chibi

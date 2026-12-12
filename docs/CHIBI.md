@@ -1,23 +1,24 @@
-# Chibi people (prototype for approval)
+# Chibi people (approved and shipped)
 
-A proposal to redraw the people as cute chibi characters with smoother animation. All art is
-original and drawn as text pixel maps like the rest of Bullpen. It keeps the approved layered system
-from [CHARACTERS.md](CHARACTERS.md): builds, outfits, hair (tudung included), lanyards in the team
-colour, type cues, faces with the sweat drop, and the recolour keys `S s H h T t P p B J j A Y Z`.
+The people were redrawn as cute chibi characters with smoother animation. The maintainer approved
+this on 2026-12-12 and it is now the live library. All art is original and drawn as text pixel maps
+like the rest of Bullpen. It keeps the layered system from [CHARACTERS.md](CHARACTERS.md): builds,
+outfits, hair (tudung included), lanyards in the team colour, type cues, faces with the sweat drop,
+and the recolour keys `S s H h T t P p B J j A Y Z`. CHARACTERS.md describes the system as it is
+now; this file records the decision and how the prototype became the library.
 
-- Art: `src/web/sprites/chibi-proto.ts` (`CHIBI_PROTO`, not registered in the game) and
-  `src/web/sprites/chibi-proto/` (`kit.ts`, `body.ts` and `layers.ts`)
-- Sheet: `npx tsx scripts/chibi-sheet.ts` writes `docs/art/chibi-proto.png` and
-  `docs/art/chibi-proto.gif`, an animated 4 s loop of the scale scene at 2x
-- Contact sheet: `npx tsx scripts/render-sprites.ts chibi-proto`
+- Art: `src/web/sprites/people/` (bodies generated from `specs.ts`, see CHARACTERS.md section 3)
+- Sheet: `npx tsx scripts/people-sheet.ts` writes `docs/art/people.png` and `docs/art/people.gif`
+  with the real runtime composer
+- Contact sheets: `npx tsx scripts/render-sprites.ts people/`
 
-![chibi sheet](art/chibi-proto.png)
+![people sheet](art/people.png)
 
 ## 1. Proportions
 
 | | Chibi | Today |
 |---|---|---|
-| Standing height | **26 px** body (rows 5–30), **28 px** with hair | 34 px (36 tall) |
+| Standing height | **26 px** body (rows 5–30), **28 px** with hair | 34 px (36 tall) before |
 | Head box | **14 x 12** (outline included) | 12 x 10 |
 | Heads tall | ~2.2 (2.0 counting the hair) | ~3.4 |
 | Face | eyes **2x3** with a glint pixel, 2+1 px blush, 1 px mouth (2x2 when open) | 1x2 eyes |
@@ -37,7 +38,7 @@ makes them read as chibi, and a small body keeps every build readable at 1x.
   **18 x 18 crop, anchor (2, 3)**, the same idea as today with a crop 2 px wider.
 - **Neck point = head + (7, 12) = (12, 17).** Torso layers (tops, lanyard) use a
   **16 x 10 crop, anchor (8, 2)**.
-- **Hip point (12, 24)** standing and (12, 27) seated. In the full redraw the skirt and dress layers
+- **Hip point (12, 24)**, standing and seated (see the seat note below). The skirt and dress layers
   hang from it.
 - Per-frame tables `CHIBI_ANCHORS[name] = { head[], neck[], hip[] }` come from the same specs that
   build the bodies, so the layers are glued by construction. That is the anchors.ts contract.
@@ -47,7 +48,7 @@ makes them read as chibi, and a small body keeps every build readable at 1x.
 | | Today | Chibi |
 |---|---|---|
 | Body frame / anchor | 24x40 / (12, 39) | **24x32 / (12, 31)** |
-| `HEAD` at rest, seated | (6, 5), (6, 13) | **(5, 5), (5, 8)** |
+| `HEAD` at rest, seated | (6, 5), (6, 13) | **(5, 5), (5, 5)** (hips stay at chair height) |
 | Head box | 12x10 | **14x12** |
 | `NECK_OFFSET` | (6, 10) → neck (12, 15) | **(7, 12)** → neck (12, 17) |
 | Head-layer crop | 16x18, anchor (2, 3) | **18x18, anchor (2, 3)** |
@@ -55,7 +56,7 @@ makes them read as chibi, and a small body keeps every build readable at 1x.
 | `HIP` | feet (12, 39); overrides for jumps | **hip point (12, 24)**, follows the walk bob |
 | Tall variant | duplicate row 33 twice (+2 px) | duplicate one leg row (+1 px), or drop it: chibis read as the same height |
 | Faces | 1x2 eyes at x 8 / 11 (16x18 crop) | 2x3 eyes at head (6–7, 5–7) and (10–11, 5–7), blush row 8, mouth (9, 9) |
-| Seated position | sprite anchor on the chair tile centre | anchor at **tile centre + (3, −8)** for a desk chair seen from behind (mirrored for front chairs): seated chibis are 23 px tall and would otherwise vanish behind the 28 px chair back |
+| Seated position | sprite anchor on the chair tile centre | the same, plus a mirrored `SEAT_OFFSET` hook, (0, 0) in-game: the art keeps the hips at chair height (section 7) |
 
 `MARKER` and `PAIR_POINT` move with the new arm art. `HIDDEN_BY_HAIR` stays (the glasses temple
 is hidden in ne under the tudung and long hair).
@@ -90,27 +91,29 @@ surprised, tired, yawn) map one to one. In the ne view only the marks outside th
   fern is taller than a chibi. It reads as "small cute people in a real office", which suits the
   sims look. **No furniture change is needed.** If we want hip-height desks later, scale the desk
   height by about −4 px. It is optional.
-- Seated chibis need the seat offset above, or the chair back hides them (sheet section 6, the desk worker).
+- Seated chibis keep their hips at chair height, so the chair back hides only their back (sheet section 6, the desk worker).
 - Doors (38 px) and walls (40 px) now dwarf people slightly more, which helps readability.
 
-## 6. Estimate for the full redraw
+## 6. Decisions (approved 2026-12-12)
 
-The prototype already has the machinery: parametric legs that always reach the floor (walk bob
-for free), arm states, generated anchor tables and the sheet. What remains:
+1. Proportions as prototyped: 2.2 heads, 14x12 head, 28 px tall.
+2. Animation: idle 4f at 4 fps; walk 8f at 12 fps, advanced by distance walked; sit 2f; sit-type 4f at
+   8 fps.
+3. Keep today's furniture size; add a seat offset for seated people.
+4. Drop the tall variant.
+5. Blush on every calm face.
 
-| Work | Size |
-|---|---|
-| Port the contract (new anchors, crops and seat offset in the composer; faces3q tables; tests) | ~1 day |
-| Core anims for slim and broad (walk, sit, sit-type), seated lower body per build, ne arm variants | ~1 day |
-| Hair: 6 more styles (curly, bob, bun, buzz, ponytail, swept) x 2 views | ~1 day |
-| Outfits: shirt, blazer, skirt, dress (hip layer); accessories: headphones, pencil, pen, tie, beard | ~1 day |
-| The 25 other poses (gestures, props, seated reactions, pairs) as arm and leg states | ~2–3 days |
-| **Total** | **~6–7 working days**, about 200 body frames for the average build plus ~60 for slim and broad |
+## 7. From the prototype to the library
 
-## 7. Questions for approval
-
-1. Proportions: 2.2 heads, 14x12 head, 28 px with hair in a 24x32 frame?
-2. Smoother motion: 4-frame idle, 8-frame walk with squash and bounce at 12 fps, 4-frame typing?
-3. Keep today's furniture size, with desks at chest height and a seat offset for seated chibis?
-4. Drop the tall variant, or keep it at +1 px?
-5. Blush on every calm face (cuter), or only on happy?
+- **Every build has every pose.** The bodies are generated from frame specs (head / neck / hip points,
+  elbow and hand offsets, feet, props), so slim and broad people keep their build while gesturing.
+  That is 29 animations x 3 builds x 2 views, with no fallback to the average body.
+- **Seat height in the art.** Seated chibis keep their hips at the standing hip row (7 px above the
+  floor, where today's chairs, benches and sofas put a seat), so a seated head is as high as a
+  standing one. In-game this reads right on desk chairs, meeting chairs and the boss chair, so the
+  runtime `SEAT_OFFSET` is (0, 0). It stays as a mirrored hook in case a seat needs a nudge. The
+  prototype's (3, -8) compensated for a lower seated body and is not needed.
+- **Contract changes as listed in section 2.** In addition, `NECK` and `HIP` are full per-frame tables rather than
+  overrides, the tall row operation is gone, and the skirt crop is 16x8 at the hip point.
+- **Retired:** the M2 prototype (`char-proto.ts`), the chibi prototype, the old 34 px library, the
+  legacy iso people sheets and the `?people=legacy` escape hatch.

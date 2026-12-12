@@ -10,7 +10,7 @@ import { FURNI_PALETTE } from '../furni-palette';
  *
  * The recolour keys below override the furni letters of the same name. Their values here are
  * PLACEHOLDERS (one sample person) used by previews and the contact sheets; the runtime composer
- * replaces them per look (`lookFor(sid)`), from the hand-picked ramps in scripts/character-sheet.ts.
+ * replaces them per look (`lookFor(sid)`), from the hand-picked ramps in src/web/people/look.ts.
  *
  * | key   | meaning                                                   | default (sample)        |
  * |-------|-----------------------------------------------------------|-------------------------|

@@ -47,7 +47,7 @@ export interface Look {
   readonly team: TeamHue | null;
 }
 
-/* ------------------------------------------------------------------ ramps (hand-picked pairs, see scripts/character-sheet.ts) */
+/* ------------------------------------------------------------------ ramps (hand-picked pairs; preview in docs/art/people.png) */
 
 export const SKINS: readonly Pair[] = [
   ['#ffdcc2', '#eab08e'],
