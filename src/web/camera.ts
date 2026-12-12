@@ -6,10 +6,14 @@
 
 export const ZOOMS: readonly number[] = [0.5, 1, 2, 3, 4];
 
-/** Zoom to draw at. `chosen` 0 means auto: the largest whole zoom that fits, and never below 1x. */
+/** Zoom setting that shows the whole office, shrinking below 1x if it must. */
+export const FIT = -1;
+
+/** Zoom to draw at. `chosen` 0 means auto: the largest whole zoom that fits, and never below 1x; FIT shows everything. */
 export function cameraScale(stageW: number, stageH: number, contentW: number, contentH: number, chosen: number): number {
   if (chosen > 0) return chosen;
   const fit = Math.min(stageW / contentW, stageH / contentH);
+  if (chosen === FIT) return fit >= 1 ? Math.floor(fit) : Math.max(0.25, Math.floor(fit * 8) / 8);
   return Math.max(1, Math.floor(fit));
 }
 

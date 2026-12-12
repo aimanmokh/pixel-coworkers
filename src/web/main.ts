@@ -15,7 +15,7 @@ import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overla
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { drawBody } from './body';
 import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
-import { cameraScale, frameOffset, stepZoom } from './camera';
+import { cameraScale, FIT, frameOffset, stepZoom } from './camera';
 import type { Screen, WorldState } from './world';
 import './style.css';
 
@@ -425,7 +425,10 @@ function step(dt: number, now: number): void {
 
 /** Iso camera: zoom (0 = auto) and the content point it is centred on. */
 const [homeX, homeY] = isoPoint(20, 14);
-const cam = { zoom: Number(localStorage.getItem('bullpen.zoom') ?? '0') || 0, fx: homeX, fy: homeY };
+const cam = { zoom: Number(localStorage.getItem('bullpen.zoom') ?? '0') || 0, fx: homeX, fy: homeY, follow: '', followUntil: 0 };
+
+/** How long the camera stays on someone you jumped to. */
+const FOLLOW_MS = 10_000;
 
 /** Who the camera cares about: whoever needs the boss, else whoever is busy, else everyone. */
 function spotlight(now: number): Character[] {
@@ -437,6 +440,11 @@ function spotlight(now: number): Character[] {
 
 /** Where the camera should look. */
 function focusPoint(now: number): [number, number] {
+  const followed = now < cam.followUntil ? chars.get(cam.follow) : undefined;
+  if (followed && onScreen(followed, now)) {
+    const [fx, fy] = projectWorld(followed.x, followed.y);
+    return [fx, fy - 20];
+  }
   const here = spotlight(now).filter((c) => onScreen(c, now));
   if (here.length === 0) return [homeX, homeY];
   const pts = here.map((c) => projectWorld(c.x, c.y));
@@ -514,6 +522,34 @@ stage.addEventListener(
   { passive: false },
 );
 stage.addEventListener('dblclick', () => setZoom(0));
+
+/** Jump to the next person who needs you (cycling through them), and follow them for a while. */
+function jumpToNextWaiting(now: number): void {
+  const waiting = [...chars.values()].filter((c) => !c.isHidden(now) && statusOf(c, now).waiting);
+  if (waiting.length === 0) return;
+  const at = waiting.findIndex((c) => c.sid === cam.follow);
+  cam.follow = waiting[(at + 1) % waiting.length]!.sid;
+  cam.followUntil = now + FOLLOW_MS;
+}
+
+/** Keys: + / - zoom, 0 fits the whole office, 1 back to auto, N jumps to whoever needs you. */
+window.addEventListener('keydown', (e) => {
+  const target = e.target as HTMLElement | null;
+  if (e.ctrlKey || e.metaKey || e.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+  const keys: Record<string, () => void> = {
+    '+': () => setZoom(stepZoom(view().scale, 1)),
+    '=': () => setZoom(stepZoom(view().scale, 1)),
+    '-': () => setZoom(stepZoom(view().scale, -1)),
+    '0': () => setZoom(FIT),
+    '1': () => setZoom(0),
+    n: () => jumpToNextWaiting(performance.now()),
+    N: () => jumpToNextWaiting(performance.now()),
+  };
+  const run = keys[e.key];
+  if (!run) return;
+  e.preventDefault();
+  run();
+});
 
 stage.addEventListener('mousemove', (e) => {
   const v = view();

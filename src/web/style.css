@@ -465,10 +465,13 @@ code {
 
 /* Short panels (e.g. the editor's bottom panel): drop the header, slim the sidebar. */
 @media (max-height: 480px) {
-  body {
-    grid-template-rows: 1fr;
-  }
+  /* Short editor panels: keep the status and Stream-safe toggle, in a slim bar. */
   .bar {
+    gap: 12px;
+    padding: 2px 10px;
+    font-size: 11px;
+  }
+  .bar .tagline {
     display: none;
   }
   main {

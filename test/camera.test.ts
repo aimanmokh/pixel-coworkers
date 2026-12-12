@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameraScale, frameOffset, stepZoom } from '../src/web/camera';
+import { cameraScale, FIT, frameOffset, stepZoom } from '../src/web/camera';
 
 describe('camera', () => {
   it('uses the largest whole zoom that fits, never blurring below 1x on auto', () => {
@@ -26,5 +26,11 @@ describe('camera', () => {
     expect(stepZoom(1, -1)).toBe(0.5);
     expect(stepZoom(0.5, -1)).toBe(0.5);
     expect(stepZoom(4, 1)).toBe(4);
+  });
+
+  it('fits the whole office on screen when asked, even below 1x', () => {
+    expect(cameraScale(1000, 700, 1344, 752, FIT)).toBe(0.625);
+    expect(cameraScale(3000, 2000, 1344, 752, FIT)).toBe(2);
+    expect(cameraScale(200, 100, 1344, 752, FIT)).toBe(0.25);
   });
 });
