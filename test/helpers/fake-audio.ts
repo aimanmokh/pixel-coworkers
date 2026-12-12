@@ -4,17 +4,23 @@
  */
 
 export class FakeParam {
-  value: number;
-  peak: number;
+  private current: number;
+  /** The highest value set or ramped to (the default value does not count). */
+  peak = 0;
   readonly events: string[] = [];
   constructor(v = 1) {
-    this.value = v;
-    this.peak = v;
+    this.current = v;
+  }
+  get value(): number {
+    return this.current;
+  }
+  set value(v: number) {
+    this.peak = Math.max(this.peak, v);
+    this.current = v;
   }
   private note(kind: string, v: number, t: number): this {
     if (!Number.isFinite(v) || !Number.isFinite(t)) throw new Error(`${kind}: bad value ${v} at ${t}`);
     this.events.push(`${kind} ${v}`);
-    this.peak = Math.max(this.peak, v);
     this.value = v;
     return this;
   }
@@ -37,12 +43,12 @@ export class FakeParam {
 }
 
 export class FakeNode {
-  readonly outputs: FakeNode[] = [];
+  readonly outputs: unknown[] = [];
   disconnected = false;
   constructor(readonly kind: string, readonly ctx: FakeAudioContext) {
     ctx.nodes.push(this);
   }
-  connect<T extends FakeNode>(to: T): T {
+  connect<T>(to: T): T {
     this.outputs.push(to);
     return to;
   }
