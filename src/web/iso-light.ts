@@ -3,6 +3,8 @@ import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, WALL_ROWS, type Rect } from '../core/office';
 import { LAMPS } from './street-layout';
 import { drawLampHeads } from './iso-street';
+import { facadeSpill } from './iso-shell';
+import { deskLampOn, tvOn } from './room-life';
 import { groundPoint, isoPoint, ISO_H, ISO_W, WALL_H, type Item } from './iso-proj';
 import { pixelPoly } from './iso-pixel';
 import { softPool } from './pixel-draw';
@@ -116,24 +118,22 @@ export function drawSodiumPools(g: CanvasRenderingContext2D): void {
   g.restore();
 }
 
-/** Warm light on the pavement from the lit facade: a flat step and a checkered fringe in front of every window bay. */
-export function drawFacadeSpill(g: CanvasRenderingContext2D): void {
+/** Warm light on the ground from the lit facade at night: a flat step and a fringe in front of every tile that is glass (window bays, shop front, open door), never a pier. */
+export function drawFacadeSpill(g: CanvasRenderingContext2D, used: ReadonlySet<string>): void {
   g.save();
   g.globalCompositeOperation = 'lighter';
   g.fillStyle = SPILL;
-  for (let y = WALL_ROWS; y < ROWS; y++) {
-    for (let x = 1; x < COLS; x++) {
-      if (!insideFloor(x, y)) continue;
-      if (!insideFloor(x, y + 1) && x % 4 !== 0) spill(g, [[x, y + 1], [x + 1, y + 1], [x + 1.4, y + 2.6], [x + 0.4, y + 2.6]]);
-      if (!insideFloor(x + 1, y) && y % 5 !== 0) spill(g, [[x + 1, y], [x + 2.6, y + 0.4], [x + 2.6, y + 1.4], [x + 1, y + 1]]);
-    }
+  for (const { x, y, axis, lit } of facadeSpill(used)) {
+    const alpha = lit ? 0.3 : 0.08;
+    if (axis === 'x') spill(g, [[x, y + 1.18], [x + 1, y + 1.18], [x + 1.4, y + 2.6], [x + 0.4, y + 2.6]], alpha);
+    else spill(g, [[x + 1.18, y], [x + 2.6, y + 0.4], [x + 2.6, y + 1.4], [x + 1.18, y + 1]], alpha);
   }
   g.restore();
 }
 
-function spill(g: CanvasRenderingContext2D, tiles: readonly (readonly [number, number])[]): void {
+function spill(g: CanvasRenderingContext2D, tiles: readonly (readonly [number, number])[], alpha: number): void {
   const pts = tiles.map(([x, y]) => groundPoint(x, y));
-  g.globalAlpha = 0.3;
+  g.globalAlpha = alpha;
   pixelPoly(g, pts, SPILL);
 }
 
@@ -190,6 +190,10 @@ export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, 
     if (mode !== 'off') softPool(ctx, ...isoPoint(cx, cy + 0.6 * toSeat), 1.0, SCREEN, 0.32);
   });
   for (const f of plan.furniture) {
+    // A TV lights the floor in front of its screen: +x for one along y, +y for one along x
+    const ahead = f.rect.h > f.rect.w ? [0.9, 0] : [0, 0.9];
+    if (tvOn(f)) softPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2 + ahead[0]!, f.rect.y + f.rect.h / 2 + ahead[1]!), 1.6, '#bfe3ff', 0.22);
+    if (deskLampOn(f)) softPool(ctx, ...isoPoint(f.rect.x + 0.6, f.rect.y + 0.5), 1.3, INDOOR, 0.36);
     const light = FIXTURE_LIGHT[f.kind];
     if (!light) continue;
     if (ROOM_SWITCHED.has(f.kind) && !w.occupied.has(roomAt(plan, f.rect.x, f.rect.y) ?? '')) continue;
@@ -230,11 +234,11 @@ export function drawStageVignette(ctx: CanvasRenderingContext2D, w: number, h: n
 }
 
 /** The ground once its tiles are down: re-keyed colours, day haze, and at night the baked sodium pools and facade spill. */
-export function lightGround(g: CanvasRenderingContext2D, night: boolean): void {
+export function lightGround(g: CanvasRenderingContext2D, night: boolean, used: ReadonlySet<string> = new Set()): void {
   regradeGround(g, night);
   drawGroundVeil(g, night);
   drawHaze(g, night);
   if (!night) return;
-  drawFacadeSpill(g);
+  drawFacadeSpill(g, used);
   drawSodiumPools(g);
 }

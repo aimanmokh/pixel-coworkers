@@ -58,7 +58,7 @@ const WALL_RUNS: readonly WallRun[] = [
   run(12, 18, 11, 'y', 'wall'), // game lounge | lobby
   run(13, 22, 7, 'x', 'wall'), // mail & print | lobby
   run(19, 18, 4, 'y', 'wall'), // mail & print | lobby, side
-  run(28, 18, 6, 'y', 'glass'), // lobby | boardroom: frosted glass
+  run(28, 18, 6, 'y', 'frosted'), // lobby | boardroom: frosted glass
   run(28, 24, 5, 'y', 'wall'), // lobby | studio
   run(29, 24, 12, 'x', 'wall'), // boardroom | studio
 ];
@@ -143,8 +143,8 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   sized('tvStand', 29, 20, 1, 2), sized('table', 32, 20, 6, 2, true), p('credenza', 38, 18), p('plant', 29, 18),
   // Huddle: a round glass pod with its door to the lobby, four seats round a small table
   sized('pod', 22, 18, 5, 5), p('huddleTable', 24, 20),
-  // Studio: boards on the solid wall, a table for six, a drawing desk by the window
-  p('easel', 30, 25), sized('table', 34, 26, 3, 1, true), p('materialShelf', 38, 25), p('drawingDesk', 38, 27),
+  // Studio: the board on the solid wall over a rug, a table for six, a drawing desk by the window, a plant on the corner pier
+  p('rug', 31, 26), p('easel', 30, 25), sized('table', 34, 26, 3, 1, true), p('materialShelf', 38, 25), p('drawingDesk', 38, 27), p('plant', 29, 28),
 ];
 
 /** Standing room when every chair is taken: in the lobby, clear of the door and the kiosk. */

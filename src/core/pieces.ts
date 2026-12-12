@@ -159,8 +159,13 @@ export function expandPiece(p: PlacedPiece): ExpandedPiece {
   };
 }
 
+/** Tables this long are boardroom tables. */
+const BOARDROOM_W = 6;
+
 function seatsOf(spec: PieceSpec, rect: Rect): Slot[] {
   if (spec.seatSpots) return spec.seatSpots(rect.w, rect.h).map((o) => s(rect.x + o.x, rect.y + o.y, o.face));
+  // A long boardroom table seats its long sides only: the ends are the screen's and the host's
+  if (rect.w >= BOARDROOM_W) return longSides(rect);
   return rect.h === 1 && rect.w > 1 ? longSides(rect) : around(rect);
 }
 

@@ -74,6 +74,12 @@ describe('pieces carry their own slots', () => {
     expect(expandPiece({ kind: 'canteenTable', x: 10, y: 10, w: 3, h: 1 }).slots.snack).toHaveLength(6);
   });
 
+  it('seats a boardroom table on its long sides only: twelve, none at the screen end', () => {
+    const seats = expandPiece({ kind: 'table', x: 32, y: 20, w: 6, h: 2, chairs: true }).seats;
+    expect(seats).toHaveLength(12);
+    expect(seats.every((s) => (s.y === 19 && s.face === 'down') || (s.y === 22 && s.face === 'up'))).toBe(true);
+  });
+
   it('puts the boss chair behind the boss desk and the reporting spots in front', () => {
     const boss = expandPiece({ kind: 'bossDesk', x: 10, y: 10 });
     expect(boss.furniture.map((f) => [f.kind, f.rect.x, f.rect.y])).toEqual([['bossDesk', 10, 10], ['bossChair', 11, 9]]);

@@ -67,7 +67,7 @@ function shellObstacles(shell: FloorShell): Obstacle[] {
   const mid = 0.41;
   const walls = wallSegments(shell.wallRuns, shell.doorways)
     .filter((w) => !w.door)
-    .map((w): Obstacle => ({ box: w.axis === 'x' ? [w.x, w.y + mid, w.x + 1, w.y + 1 - mid] : [w.x + mid, w.y, w.x + 1 - mid, w.y + 1], what: w.kind === 'glass' ? 'glass' : 'a wall' }));
+    .map((w): Obstacle => ({ box: w.axis === 'x' ? [w.x, w.y + mid, w.x + 1, w.y + 1 - mid] : [w.x + mid, w.y, w.x + 1 - mid, w.y + 1], what: w.kind === 'wall' ? 'a wall' : 'glass' }));
   return [...walls, ...edgeObstacles(shell)];
 }
 

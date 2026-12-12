@@ -1,4 +1,5 @@
 import { isoPoint, type Item } from './iso-proj';
+import type { WallKind } from '../core/office';
 import { pixelColumn, pixelEdge, pixelPoly, type Pt } from './iso-pixel';
 
 /**
@@ -20,9 +21,50 @@ const CAP_EDGE = '#8c7a66';
 const CAP_INK = '#3a2f2a';
 /** Window bays in outer walls: the sill height and the glass above it. */
 const SILL_H = 9;
-const PANE = 'rgba(190,226,244,0.55)';
-const PANE_SIDE = 'rgba(150,196,220,0.6)';
-const PANE_GLINT = 'rgba(255,255,255,0.7)';
+
+export interface PaneLook {
+  readonly face: string;
+  readonly side: string;
+  /** The window's glint ('' for none: a dark pane at night reflects nothing). */
+  readonly glint: string;
+}
+
+const DAY_PANE: PaneLook = { face: 'rgba(190,226,244,0.55)', side: 'rgba(150,196,220,0.6)', glint: 'rgba(255,255,255,0.7)' };
+/** At night the panes show the room light: warm where someone is in, a dim warm grey where not. */
+const LIT_PANE: PaneLook = { face: 'rgba(255,214,150,0.82)', side: 'rgba(236,186,122,0.82)', glint: 'rgba(255,244,214,0.8)' };
+const DIM_PANE: PaneLook = { face: 'rgba(120,112,128,0.7)', side: 'rgba(96,90,108,0.72)', glint: '' };
+
+/** How a window pane looks: the sky by day; at night lit or dim by whether its room is in use. */
+export function paneLook(night: boolean, lit: boolean): PaneLook {
+  if (!night) return DAY_PANE;
+  return lit ? LIT_PANE : DIM_PANE;
+}
+
+/** What a run shows beyond its shape: night, which of its tiles' rooms are in use, a lit glass partition. */
+export interface RunLook {
+  readonly night: boolean;
+  /** Per tile along the run: the room behind is in use (lights its window at night). */
+  readonly lit?: readonly boolean[];
+  /** Frosted glass glowing warm while the room behind it is in use. */
+  readonly glassLit?: boolean;
+}
+
+const DAY: RunLook = { night: false };
+
+export interface WindowFrame {
+  /** A mullion at the tile's start edge. */
+  readonly start: boolean;
+  /** A closing post at its end edge (the window's last pane). */
+  readonly end: boolean;
+  /** The window's one glint, on its first pane. */
+  readonly glint: boolean;
+}
+
+/** Posts and glints for a run's window tiles: a post at both ends of a window and between its panes. */
+export function windowFrames(glazed: readonly boolean[]): WindowFrame[] {
+  return glazed.map((g, i) => ({ start: g, end: g && !glazed[i + 1], glint: g && !glazed[i - 1] }));
+}
+const lookKey = (l: RunLook): string => `${l.night ? 'n' : 'd'}${l.glassLit ? 'g' : ''}${(l.lit ?? []).map((b) => (b ? 1 : 0)).join('')}`;
 const MULLION = '#8c7a66';
 const GLASS_FRAME = '#6f7b89';
 const GLASS_CAP = '#cfd6de';
@@ -37,7 +79,7 @@ export interface WallCell {
   readonly x: number;
   readonly y: number;
   readonly axis: 'x' | 'y';
-  readonly kind: 'wall' | 'glass';
+  readonly kind: WallKind;
   readonly paint: string;
   /** A window bay: a low sill with glass above it, up to the cut. */
   readonly glazed?: boolean;
@@ -45,7 +87,7 @@ export interface WallCell {
 
 export interface Run {
   readonly axis: 'x' | 'y';
-  readonly kind: 'wall' | 'glass';
+  readonly kind: WallKind;
   /** Footprint in tiles: [x0, y0, x1, y1). */
   readonly box: readonly [number, number, number, number];
   /** Paint per tile along the run, from the start. */
@@ -133,9 +175,9 @@ const cache = new Map<string, { canvas: HTMLCanvasElement; x: number; y: number 
 let cacheVersion = '';
 
 /** A sortable item for a run; `version` changes when the building does (drops cached drawings). */
-export function runItem(run: Run, version: string, people: readonly (readonly [number, number])[] = []): Item {
+export function runItem(run: Run, version: string, people: readonly (readonly [number, number])[] = [], look: RunLook = DAY): Item {
   const [, , x1, y1] = run.box;
-  return { depth: x1 + y1 - 1, box: run.box, draw: (ctx) => drawRunCached(ctx, run, version, seeThrough(run, people)) };
+  return { depth: x1 + y1 - 1, box: run.box, draw: (ctx) => drawRunCached(ctx, run, version, seeThrough(run, people), look) };
 }
 
 /** How far behind a wall someone may stand and still be seen through it, in tiles. */
@@ -158,15 +200,15 @@ export function seeThrough(run: Run, people: readonly (readonly [number, number]
   return spans;
 }
 
-function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string, faded: readonly [number, number][]): void {
+function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string, faded: readonly [number, number][], look: RunLook): void {
   if (cacheVersion !== version) {
     cache.clear();
     cacheVersion = version;
   }
-  const k = `${run.kind}:${run.axis}:${run.box.join(',')}:${run.paints.join('')}`;
+  const k = `${run.kind}:${run.axis}:${run.box.join(',')}:${run.paints.join('')}:${lookKey(look)}`;
   let hit = cache.get(k);
   if (!hit) {
-    hit = renderRun(run);
+    hit = renderRun(run, look);
     cache.set(k, hit);
   }
   if (faded.length === 0) return void ctx.drawImage(hit.canvas, hit.x, hit.y);
@@ -187,7 +229,7 @@ function drawSliced(ctx: CanvasRenderingContext2D, hit: { canvas: HTMLCanvasElem
   ctx.globalAlpha = 1;
 }
 
-function renderRun(run: Run): { canvas: HTMLCanvasElement; x: number; y: number } {
+function renderRun(run: Run, look: RunLook): { canvas: HTMLCanvasElement; x: number; y: number } {
   const [x0, y0, x1, y1] = run.box;
   const pts = [isoPoint(x0, y0), isoPoint(x1, y0), isoPoint(x1, y1), isoPoint(x0, y1)];
   const left = Math.floor(Math.min(...pts.map((p) => p[0]))) - 3;
@@ -199,8 +241,8 @@ function renderRun(run: Run): { canvas: HTMLCanvasElement; x: number; y: number 
   canvas.height = bottom - top;
   const g = canvas.getContext('2d')!;
   g.translate(-left, -top);
-  if (run.kind === 'glass') drawGlass(g, run);
-  else drawWall(g, run);
+  if (run.kind !== 'wall') drawGlass(g, run, look.glassLit === true);
+  else drawWall(g, run, look);
   drawJambs(g, run);
   return { canvas, x: left, y: top };
 }
@@ -215,22 +257,24 @@ function slice(run: Run, s0: number, s1: number): { a: Pt; b: Pt; c: Pt; d: Pt }
 }
 
 /** The tile-unit stretch of a run, cut per tile so each piece takes its room's paint. */
-function pieces(run: Run): { s0: number; s1: number; paint: string; glazed: boolean }[] {
+function pieces(run: Run): { s0: number; s1: number; paint: string; glazed: boolean; tile: number }[] {
   const [x0, y0, x1, y1] = run.box;
   const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
-  const out: { s0: number; s1: number; paint: string; glazed: boolean }[] = [];
+  const out: { s0: number; s1: number; paint: string; glazed: boolean; tile: number }[] = [];
   for (let s = lo; s < hi - 1e-6; ) {
     const e = Math.min(hi, Math.floor(s + 1e-6) + 1);
     const i = Math.min(run.paints.length - 1, Math.max(0, Math.floor((s + e) / 2 - run.from)));
-    out.push({ s0: s, s1: e, paint: run.paints[i]!, glazed: run.glazed?.[i] === true && e - s > 0.5 });
+    out.push({ s0: s, s1: e, paint: run.paints[i]!, glazed: run.glazed?.[i] === true && e - s > 0.5, tile: i });
     s = e;
   }
   return out;
 }
 
-function drawWall(g: CanvasRenderingContext2D, run: Run): void {
+function drawWall(g: CanvasRenderingContext2D, run: Run, look: RunLook = DAY): void {
   const h = LOW_WALL_H;
-  for (const p of pieces(run)) {
+  const parts = pieces(run);
+  const frames = windowFrames(parts.map((p) => p.glazed));
+  parts.forEach((p, i) => {
     const { b, c, d } = slice(run, p.s0, p.s1);
     const lit = p.paint;
     const dark = shade(p.paint, 0.86);
@@ -239,22 +283,76 @@ function drawWall(g: CanvasRenderingContext2D, run: Run): void {
     pixelPoly(g, [b, c, up(c, top), up(b, top)], dark);
     pixelPoly(g, [d, c, up(c, 2), up(d, 2)], shade(lit, 0.8));
     pixelPoly(g, [b, c, up(c, 2), up(b, 2)], shade(dark, 0.8));
-    if (p.glazed) drawPane(g, run, p.s0, p.s1);
-  }
+    if (p.glazed) drawPane(g, run, p.s0, p.s1, frames[i]!, paneLook(look.night, look.lit?.[p.tile] === true));
+  });
   capAndEnds(g, run, h, CAP, CAP_INK);
 }
 
-/** A window above the sill: glass faces, a sill line, mullions at the bay ends and a 1 px glint. */
-function drawPane(g: CanvasRenderingContext2D, run: Run, s0: number, s1: number): void {
+/**
+ * A tint over some of a run's window panes, drawn just after the run: the "needs you" beacon, a
+ * pane-shaped pulse that never covers the wall or anything in front of the window.
+ */
+export function paneTintItem(run: Run, tiles: readonly boolean[], colour: string, alpha: number): Item {
+  const [, , x1, y1] = run.box;
+  return {
+    depth: x1 + y1 - 1 + 0.001,
+    box: run.box,
+    draw: (ctx) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      for (const p of pieces(run)) {
+        if (!p.glazed || !tiles[p.tile]) continue;
+        const { b, c, d } = slice(run, p.s0, p.s1);
+        const [f0, f1] = run.axis === 'x' ? [d, c] : [b, c];
+        pixelPoly(ctx, [up(f0, SILL_H + 1), up(f1, SILL_H + 1), up(f1, LOW_WALL_H - 1), up(f0, LOW_WALL_H - 1)], colour);
+      }
+      ctx.restore();
+    },
+  };
+}
+
+const NOTE_COLOURS = ['#ffd86b', '#f28bb0', '#a9d8ff', '#b9e88a'] as const;
+
+/**
+ * Sticky notes on a glass partition's room side, two rows of up to `count`: each meeting brief
+ * pinned up where the room can see it. Drawn just after the run.
+ */
+export function stickyNotesItem(run: Run, count: number): Item {
+  const [x0, y0, x1, y1] = run.box;
+  const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
+  // The partition's back end, clear of a screen standing in front of the rest: three notes a row
+  const perRow = Math.max(1, Math.min(3, Math.floor((hi - lo - 0.3) / 0.45)));
+  return {
+    depth: x1 + y1 - 1 + 0.002,
+    box: run.box,
+    draw: (ctx) => {
+      for (let i = 0; i < Math.min(count, perRow * 2); i++) {
+        const s = lo + 0.3 + (i % perRow) * 0.45;
+        const h = i < perRow ? 19 : 13;
+        const [px, py] = run.axis === 'x' ? isoPoint(s, y1) : isoPoint(x1, s);
+        ctx.fillStyle = NOTE_COLOURS[i % NOTE_COLOURS.length]!;
+        for (let u = 0; u < 4; u++) {
+          const dx = run.axis === 'x' ? u : -u;
+          ctx.fillRect(Math.round(px) + dx, Math.round(py) - h + Math.floor(u / 2), 1, 4);
+        }
+      }
+    },
+  };
+}
+
+/** A window above the sill: glass from the sill to the cut, a sill line, posts at the window's ends and between panes, one glint. */
+function drawPane(g: CanvasRenderingContext2D, run: Run, s0: number, s1: number, frame: WindowFrame, look: PaneLook): void {
   const h = LOW_WALL_H;
   const { b, c, d } = slice(run, s0, s1);
   const face: [Pt, Pt] = run.axis === 'x' ? [d, c] : [b, c];
-  pixelPoly(g, [d, c, up(c, h), up(d, h)], PANE);
-  pixelPoly(g, [b, c, up(c, h), up(b, h)], PANE_SIDE);
+  pixelPoly(g, [up(d, SILL_H), up(c, SILL_H), up(c, h), up(d, h)], look.face);
+  pixelPoly(g, [up(b, SILL_H), up(c, SILL_H), up(c, h), up(b, h)], look.side);
   pixelEdge(g, up(face[0], SILL_H), up(face[1], SILL_H), MULLION);
-  pixelColumn(g, face[0][0], face[0][1] - h, face[0][1] - SILL_H, MULLION);
+  if (frame.start) pixelColumn(g, face[0][0] - (run.axis === 'x' ? 0 : 1), face[0][1] - h, face[0][1] - SILL_H, MULLION);
+  if (frame.end) pixelColumn(g, face[1][0] - (run.axis === 'x' ? 1 : 0), face[1][1] - h, face[1][1] - SILL_H, MULLION);
+  if (!frame.glint || !look.glint) return;
   const mid: Pt = [(face[0][0] + face[1][0]) / 2, (face[0][1] + face[1][1]) / 2];
-  pixelEdge(g, up(mid, h - 6), up([mid[0] + (run.axis === 'x' ? 4 : -4), mid[1] + 2], h - 6), PANE_GLINT);
+  pixelEdge(g, up(mid, h - 6), up([mid[0] + (run.axis === 'x' ? 4 : -4), mid[1] + 2], h - 6), look.glint);
 }
 
 /** The top cap with its outline, and outlined vertical edges where the run stops free. */
@@ -276,13 +374,47 @@ function capAndEnds(g: CanvasRenderingContext2D, run: Run, h: number, cap: strin
   if (run.open[1]) pixelColumn(g, c[0] - (run.axis === 'x' ? 1 : 0), c[1] - h, c[1], ink);
 }
 
-function drawGlass(g: CanvasRenderingContext2D, run: Run): void {
+export interface GlassLook {
+  /** Fill of the camera-facing faces up to `bandFrom` (or all the way when it is 0). */
+  readonly face: string;
+  readonly side: string;
+  /** Fill above `bandFrom`: the clear strip over frosted glass. */
+  readonly band: string;
+  readonly bandFrom: number;
+  /** A 1 px etched line across frosted glass (empty for clear glass). */
+  readonly etch: string;
+}
+
+const CLEAR_FACE = 'rgba(200,232,246,0.38)';
+const CLEAR_SIDE = 'rgba(150,196,220,0.42)';
+/** Frosted glass is see-through only above head height (1.1 m): a clear band over a milky pane. */
+const FROST_BAND_FROM = 22;
+
+/** How a glass partition is painted: clear, or frosted (warm while the room behind is in use). */
+export function glassLook(kind: WallKind, lit: boolean): GlassLook {
+  if (kind !== 'frosted') return { face: CLEAR_FACE, side: CLEAR_SIDE, band: CLEAR_FACE, bandFrom: 0, etch: '' };
+  return lit
+    ? { face: 'rgba(250,236,212,0.88)', side: 'rgba(228,208,180,0.88)', band: CLEAR_FACE, bandFrom: FROST_BAND_FROM, etch: '#f3d9ae' }
+    : { face: 'rgba(236,242,247,0.86)', side: 'rgba(210,222,232,0.86)', band: CLEAR_FACE, bandFrom: FROST_BAND_FROM, etch: '#dbe4ec' };
+}
+
+function drawGlass(g: CanvasRenderingContext2D, run: Run, lit = false): void {
   const h = LOW_WALL_H;
   const [x0, y0, x1, y1] = run.box;
   const { b, c, d } = slice(run, run.axis === 'x' ? x0 : y0, run.axis === 'x' ? x1 : y1);
-  pixelPoly(g, [d, c, up(c, h), up(d, h)], 'rgba(200,232,246,0.38)');
-  pixelPoly(g, [b, c, up(c, h), up(b, h)], 'rgba(150,196,220,0.42)');
+  const look = glassLook(run.kind, lit);
+  const top = look.bandFrom || h;
+  pixelPoly(g, [d, c, up(c, top), up(d, top)], look.face);
+  pixelPoly(g, [b, c, up(c, top), up(b, top)], look.side);
+  if (look.bandFrom) {
+    pixelPoly(g, [up(d, top), up(c, top), up(c, h), up(d, h)], look.band);
+    pixelPoly(g, [up(b, top), up(c, top), up(c, h), up(b, h)], CLEAR_SIDE);
+  }
   const face: [Pt, Pt] = run.axis === 'x' ? [d, c] : [b, c];
+  if (look.etch) {
+    pixelEdge(g, up(face[0], 13), up(face[1], 13), look.etch);
+    pixelEdge(g, up(face[0], top), up(face[1], top), GLASS_FRAME);
+  }
   pixelPoly(g, [face[0], face[1], up(face[1], 2), up(face[0], 2)], GLASS_FRAME);
   const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
   for (let t = Math.ceil(lo); t <= hi + 1e-6; t += 1) {
@@ -307,7 +439,7 @@ function drawJambs(g: CanvasRenderingContext2D, run: Run): void {
   for (const e of ends) {
     const box: [number, number, number, number] =
       run.axis === 'x' ? [e.s, y0 - 0.04, e.s + w, y1 + 0.04] : [x0 - 0.04, e.s, x1 + 0.04, e.s + w];
-    const paint: JambPaint = run.kind === 'glass' ? STEEL_JAMB : { cap: CAP, lit: shade(e.paint, 0.95), dark: shade(e.paint, 0.8) };
+    const paint: JambPaint = run.kind !== 'wall' ? STEEL_JAMB : { cap: CAP, lit: shade(e.paint, 0.95), dark: shade(e.paint, 0.8) };
     frame(g, box, run.axis, e.doorSide, paint);
   }
 }

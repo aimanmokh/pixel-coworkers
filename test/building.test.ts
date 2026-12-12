@@ -59,6 +59,13 @@ describe('the office floor', () => {
     }
   });
 
+  it('fills the boardroom from the screen end, alternating sides, so a small meeting sits round the screen', () => {
+    const board = MAIN.rooms.find((r) => r.name === 'Boardroom')!.rect;
+    const seats = HIRE_SEATS.filter((s) => s.x >= board.x && s.x < board.x + board.w && s.y >= board.y && s.y < board.y + board.h);
+    expect(seats).toHaveLength(12);
+    expect(seats.slice(0, 4).map(key)).toEqual(['32,19', '32,22', '33,19', '33,22']);
+  });
+
   it('seats 12 leads and at least 40 hired agents (plus standing room), all on distinct tiles', () => {
     expect(DESKS).toHaveLength(12);
     expect(HIRE_SEATS.length).toBeGreaterThanOrEqual(40);
@@ -92,8 +99,12 @@ describe('the office floor', () => {
     expect(ROOM_SIGNS.length).toBeGreaterThanOrEqual(10);
   });
 
-  it('fills each room from the far end, so early arrivals never block later ones', () => {
-    const steps = HIRE_SEATS.slice(0, 6).map((s) => findPath(GRID, DOOR, s)!.length);
-    for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeLessThanOrEqual(steps[i - 1]!);
+  it('fills seats in an order where early arrivals never block later ones', () => {
+    const order = HIRE_SEATS.slice(0, 16);
+    order.forEach((seat, i) => {
+      const taken = new Set(order.slice(0, i).map(key));
+      const grid = { ...GRID, blocked: (x: number, y: number) => GRID.blocked(x, y) || taken.has(`${x},${y}`) };
+      expect(findPath(grid, DOOR, seat), key(seat)).not.toBeNull();
+    });
   });
 });

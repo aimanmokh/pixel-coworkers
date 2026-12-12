@@ -54,6 +54,8 @@ export interface WorldState {
   readonly eng: EngView;
   /** The weather outside, as the scene shows it (the lobby's mat, umbrellas and coats react). */
   readonly weather: Weather;
+  /** The newest colours added to a stylesheet (for the studio's swatches), newest first. */
+  readonly swatches: readonly string[];
 }
 
 export interface LobbyView extends LobbyState {

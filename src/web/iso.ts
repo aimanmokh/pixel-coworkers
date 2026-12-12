@@ -1,11 +1,11 @@
 import type { FloorPlan } from '../core/floorplan';
-import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../core/office';
+import { ROWS, TILE, type Dir, type Furniture, type FurnitureKind, type Slot } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import { VEHICLE_SIZE, type Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
-import { benchSprite, chairFamily, furnitureSprite } from './iso-furniture';
+import { benchSprite, chairDepth, chairFamily, chairPose, furnitureSprite } from './iso-furniture';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawWeather } from './iso-outside';
 import { streetItems } from './iso-street';
@@ -15,6 +15,7 @@ import { drawSkyB } from './iso-sky';
 import { drawIndoorAmbient, drawIndoorLight, drawOutside, lightGround } from './iso-light';
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
 import { drawRoomDecals } from './room-decals';
+import { chairShift, drawLife, lifeFrame, updateLife } from './room-life';
 import { weatherFor, type Weather } from './weather';
 
 /** `?weather=rain` (or clear, cloudy, snow) previews the weather without waiting for it. */
@@ -27,7 +28,7 @@ const FORCED_WEATHER = ((): Weather | null => {
 export function sceneWeather(): Weather {
   return FORCED_WEATHER ?? weatherFor(new Date());
 }
-import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, outerLowRuns, outerWallItems, sillItems } from './iso-shell';
+import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, facadeSpill, outerLowRuns, outerWallItems, roomsInUse, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows } from './iso-shadows';
 import { streetWalkerItems } from './street-life';
 import { BOSS_PALETTE, type Pose } from './person';
@@ -88,8 +89,7 @@ function stateFrame(f: Furniture, w: WorldState): number | undefined {
     case 'deskBack':
       return deskFrame(f.desk ?? 0, w);
     case 'tvStand':
-      // On only while someone is in its room (each room's TV for itself).
-      return w.occupied.has(roomAt(shownPlan(), f.rect.x, f.rect.y) ?? '') ? 1 : 0;
+      return lifeFrame(f) ?? (w.occupied.has(roomAt(shownPlan(), f.rect.x, f.rect.y) ?? '') ? 1 : 0);
     case 'terminal':
       return terminalFrame(w.terminalBusy, isNight(w.hour));
     case 'rack':
@@ -107,7 +107,7 @@ function stateFrame(f: Furniture, w: WorldState): number | undefined {
     case 'printer':
       return w.printBusy ? 1 + (Math.floor(w.t / 700) % 2) : 0;
     case 'easel':
-      return w.studioBusy ? 2 : 1;
+      return lifeFrame(f) ?? (w.studioBusy ? 2 : 1);
     case 'fridge':
     case 'sofa':
     case 'armchair':
@@ -187,6 +187,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
       }
       if (f.kind === 'recycleBins') drawBinPapers(ctx, f, w, ax, ay);
       drawBackroomProps(ctx, f, ax, ay, w, shownPlan());
+      drawLife(ctx, f, ax, ay);
       return;
     }
   }
@@ -250,7 +251,7 @@ function chairSprite(x: number, y: number): string {
 function furnitureItems(f: Furniture, w: WorldState): Item[] {
   if (f.kind === 'whiteboard' || f.kind === 'podGlass' || f.kind === 'rug') return [];
   const { x, y, w: fw, h: fh } = f.rect;
-  if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, false)];
+  if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, 'down')];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   if (f.kind === 'mat') return [matItem(f, w)];
   const box = [x, y, x + fw, y + fh] as const;
@@ -308,13 +309,14 @@ function benchItems(plan: FloorPlan): Item[] {
     }));
 }
 
-function chairItem(x: number, y: number, back: boolean): Item {
+function chairItem(x: number, y: number, face: Dir): Item {
+  const pose = chairPose(face);
   return {
-    depth: x + y + (back ? 0.6 : 0.2),
+    depth: chairDepth(x, y, pose.back),
     box: [x + 0.15, y + 0.15, x + 0.85, y + 0.85],
     draw: (ctx) => {
-      const [ax, ay] = isoPoint(x, y);
-      if (drawSprite(ctx, chairSprite(x, y), ax, ay, { frame: back ? 0 : 1 })) return;
+      const [ax, ay] = isoPoint(x, y + chairShift(x, y, face));
+      if (drawSprite(ctx, chairSprite(x, y), Math.round(ax), Math.round(ay), { frame: pose.frame, flip: pose.flip })) return;
       const [cx, cy] = isoPoint(x + 0.5, y + 0.5);
       ctx.fillStyle = '#1b1622';
       ctx.fillRect(cx - 6, cy - 13, 12, 9);
@@ -359,10 +361,10 @@ const tileOf = (c: Character): [number, number] => [c.x / TILE, (c.y - 6) / TILE
 
 function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'], scene: IsoScene, night: boolean): Item[] {
   return [
-    ...outerWallItems(night, people.map(({ c }) => tileOf(c))),
+    ...outerWallItems(night, people.map(({ c }) => tileOf(c)), people.filter(({ c }) => c.isWaiting(scene.now)).map(({ c }) => tileOf(c)), scene.now),
     ...plan.furniture.flatMap((f) => furnitureItems(f, w)),
-    ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, deskChairBack(d.seat))),
-    ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face === 'up')),
+    ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, d.seat.face)),
+    ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face)),
     ...benchItems(plan),
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
     ...serverDoorItems(people.map(({ c }) => tileOf(c))),
@@ -390,8 +392,9 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
  */
 const backdrop = { canvas: null as HTMLCanvasElement | null, key: '' };
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
-  const key = `${Math.floor(hour * 60)}|${shownVersion()}`;
+function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: ReadonlySet<string>): void {
+  // At night the facade's light on the ground follows which rooms are in use
+  const key = `${Math.floor(hour * 60)}|${shownVersion()}|${isNight(hour) ? facadeSpill(used).map((c) => (c.lit ? 1 : 0)).join('') : ''}`;
   if (!backdrop.canvas) {
     backdrop.canvas = document.createElement('canvas');
     backdrop.canvas.width = ISO_W;
@@ -402,7 +405,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
     g.clearRect(0, 0, ISO_W, ISO_H);
     drawSkyB(g, hour);
     drawGround(g);
-    lightGround(g, isNight(hour));
+    lightGround(g, isNight(hour), used);
     drawFloor(g);
     drawRugs(g, shownPlan());
     drawRoomDecals(g);
@@ -416,7 +419,8 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
 export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
   const here = scene.people;
   const night = isNight(w.hour);
-  drawBackdrop(ctx, w.hour);
+  updateLife(shownPlan(), w, here.map(({ c, pose }) => ({ x: tileOf(c)[0], y: tileOf(c)[1], seated: pose.seated })), night, scene.now);
+  drawBackdrop(ctx, w.hour, roomsInUse(here.map(({ c }) => tileOf(c))));
   drawDaylight(ctx, shownPlan(), w);
   const byDepth = (p: { depth: number }, q: { depth: number }): number => p.depth - q.depth;
   const street = streetItems(night, w.t);
