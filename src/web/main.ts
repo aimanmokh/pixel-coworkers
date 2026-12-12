@@ -11,7 +11,7 @@ import { CanteenLife } from './canteen-life';
 import { OfficeDog } from './dog';
 import { Traffic } from './traffic';
 import { StreetPopulation } from './npc/population';
-import { Sounds } from './sound';
+import { wireAudio } from './audio/wire';
 import { forgetRecolor } from './atlas';
 import { AwayLog } from '../core/away';
 import { AwayCard } from './away-card';
@@ -135,17 +135,6 @@ const traffic = new Traffic();
 const street = new StreetPopulation();
 /** Hires ride in and out on the bus (commute.ts). */
 const commute = new Commute(trafficBusStop(traffic));
-const sounds = new Sounds();
-const soundToggle = $<HTMLInputElement>('sound');
-soundToggle.checked = localStorage.getItem('bullpen.sound') === '1';
-if (soundToggle.checked) {
-  // Browsers only start audio after a click, so a saved "on" wakes up with the first one.
-  window.addEventListener('pointerdown', () => sounds.setEnabled(soundToggle.checked), { once: true });
-}
-soundToggle.addEventListener('change', () => {
-  sounds.setEnabled(soundToggle.checked);
-  localStorage.setItem('bullpen.sound', soundToggle.checked ? '1' : '0');
-});
 const radio = new RadioPlayer();
 const radioToggle = $<HTMLInputElement>('radio');
 radioToggle.checked = localStorage.getItem('bullpen.radio') === '1';
@@ -157,8 +146,6 @@ radioToggle.addEventListener('change', () => {
 $('radio-label').addEventListener('pointerenter', () => {
   $('radio-label').title = `Office radio: a quiet chiptune loop, bright by day, mellow at night (${radio.label()})`;
 });
-/** Who was waiting on you last frame, so the chime plays once per new question. */
-let waitingBefore = new Set<string>();
 /** Where the bus pulls over: by the bus stop on the pavement. */
 const BUS_STOP_X = 21;
 const sim: SimContext = {
@@ -576,7 +563,6 @@ function step(dt: number, now: number): void {
     c.update(dt, now, sim);
     const fresh = c.effects.splice(0);
     fresh.forEach((e) => reactToColleague(c, e, now));
-    if (fresh.some((e) => e.kind === 'pass' || e.kind === 'ship')) sounds.play('pass', now);
     if (c.handedOver === now) receiveReport(c, now);
     effects.push(...fresh);
     if (effects.length > 120) effects.splice(0, effects.length - 120);
@@ -596,9 +582,6 @@ function step(dt: number, now: number): void {
   // Hold the doors for exactly as long as someone is still stepping aboard (holdBus adds up, to 15 s).
   if (street.boarding() > 0 && traffic.busAtStop()) traffic.holdBus(dt * 1000);
   street.update(now, { hour: FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60, vehicles: traffic.vehicles, agents: outsideTiles(now), dog });
-  const waitingNow = new Set([...chars.values()].filter((c) => !c.isHidden(now) && statusOf(c, now).waiting).map((c) => c.sid));
-  if ([...waitingNow].some((sid) => !waitingBefore.has(sid))) sounds.play('needs-you', now);
-  waitingBefore = waitingNow;
   const company = dogCompany(now);
   dog.update(
     dt,
@@ -797,6 +780,7 @@ ui.roster.addEventListener('click', (e) => {
 
 window.addEventListener('resize', resize);
 resize();
+wireAudio({ chars, effects, traffic, view, debug, followed: () => (camera.isTracking() ? follow.sid : null) });
 connect(onMessage, onState);
 requestAnimationFrame(frame);
 
@@ -817,7 +801,6 @@ function celebrate(now: number): void {
     if (allDone && !finished.has(c.sid)) {
       finished.add(c.sid);
       effects.push({ kind: 'confetti', x: c.x, y: c.y - 6, born: now });
-      sounds.play('celebrate', now);
       street.notice(now);
       for (const mate of chars.values()) if (mate.parent === c.sid && !mate.isHidden(now)) effects.push({ kind: 'confetti', x: mate.x, y: mate.y - 6, born: now + 150 });
     } else if (!allDone) finished.delete(c.sid);

@@ -39,6 +39,14 @@ export function afterClose(wasOpen: boolean, failures: number): { state: ConnSta
   return { state: next >= DENIED_AFTER ? 'denied' : 'closed', failures: next };
 }
 
+const listeners = new Set<(m: ServerMessage) => void>();
+
+/** Hear every server message too, after the page has handled it (the sound wire); returns how to stop. */
+export function onServerMessage(listener: (m: ServerMessage) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 /** Token-authenticated WebSocket with capped exponential backoff. */
 export function connect(onMessage: (m: ServerMessage) => void, onState: (s: ConnState) => void): void {
   const url = socketUrl();
@@ -60,7 +68,9 @@ export function connect(onMessage: (m: ServerMessage) => void, onState: (s: Conn
     ws.onmessage = (e: MessageEvent<string>) => {
       try {
         const data: unknown = JSON.parse(e.data);
-        if (isMessage(data)) onMessage(data);
+        if (!isMessage(data)) return;
+        onMessage(data);
+        for (const listener of listeners) listener(data);
       } catch (err: unknown) {
         console.warn('[bullpen] bad message', err);
       }

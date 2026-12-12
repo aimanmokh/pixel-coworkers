@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { debugReport, FrameRate } from '../src/web/debug';
+import { debugReport, DebugView, FrameRate } from '../src/web/debug';
 
 describe('debug view', () => {
   it('reports connection, counts and one row per agent', () => {
@@ -34,5 +34,23 @@ describe('debug view', () => {
     const r = new FrameRate();
     for (let t = 0; t <= 1000; t += 20) r.tick(t);
     expect(Math.round(r.fps())).toBe(50);
+  });
+
+  it('adds extra sections (the sound trace) under the report, only while open', () => {
+    const el = { hidden: true, textContent: '' } as unknown as HTMLElement;
+    const view = new DebugView(el);
+    let asked = 0;
+    view.addSection(() => {
+      asked += 1;
+      return 'sound   on';
+    });
+    const collect = () => ({ conn: 'open', mode: 'live', agents: [] });
+    view.frame(1000, collect);
+    expect(asked).toBe(0);
+    view.toggle();
+    view.frame(2000, collect);
+    expect(asked).toBe(1);
+    expect(el.textContent).toContain('conn    open');
+    expect(el.textContent).toContain('sound   on');
   });
 });

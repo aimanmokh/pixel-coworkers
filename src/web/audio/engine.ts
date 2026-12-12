@@ -80,6 +80,11 @@ export class AudioEngine {
     this.wake();
   }
 
+  /** The audio context once sound has been turned on (for loading recordings). */
+  context(): BaseAudioContext | null {
+    return this.ctx;
+  }
+
   isEnabled(): boolean {
     return this.enabled;
   }
