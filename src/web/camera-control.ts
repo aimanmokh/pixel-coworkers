@@ -1,4 +1,4 @@
-import { clampCentre, easeTo, fitScale, followScale, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
+import { clampCentre, easeTo, fitScale, FOLLOW_ZOOM, followScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
 
 /**
  * User control of the iso camera: wheel and pinch zoom toward the cursor, middle-drag to move the
@@ -40,6 +40,8 @@ export class CameraControl {
   private dragged = false;
   /** Following someone the user clicked: zoomed in, in Auto, until they take the camera back. */
   private tracking = false;
+  /** How far in a follow is zoomed (a multiple of the fit); wheel, pinch and keys change it without ending the follow. */
+  private followZoom = FOLLOW_ZOOM;
 
   constructor(private readonly host: CameraHost) {
     this.cam = this.load();
@@ -64,17 +66,18 @@ export class CameraControl {
     const { stage } = this.host;
     const { fit } = this.host.frames();
     const base = fitScale(stage.width, stage.height, fit);
-    const target = this.tracking && follow ? followScale(base) : base;
+    const target = this.tracking && follow ? followScale(base, this.followZoom) : base;
     const [tx, ty] = follow ?? centreOf(fit);
     const k = Math.min(1, dt * FOLLOW_EASE);
     const eased = { ...this.cam, scale: easeTo(this.cam.scale, target, k), cx: easeTo(this.cam.cx, tx, k), cy: easeTo(this.cam.cy, ty, k) };
     this.cam = this.clamped(eased);
   }
 
-  /** Follow the clicked person: back to Auto, zooming in; any manual pan or zoom ends it. */
+  /** Follow the clicked person: back to Auto, zooming in; zooming keeps the follow, a pan ends it. */
   track(): void {
     if (this.cam.mode === 'manual') this.set({ ...this.cam, mode: 'auto' });
     this.tracking = true;
+    this.followZoom = FOLLOW_ZOOM;
     this.paintIndicator();
   }
 
@@ -115,6 +118,7 @@ export class CameraControl {
   }
 
   zoomStep(dir: 1 | -1): void {
+    if (this.zoomFollow(dir > 0 ? KEY_ZOOM : 1 / KEY_ZOOM)) return;
     const { stage } = this.host;
     this.set(zoomAbout(this.cam, dir > 0 ? KEY_ZOOM : 1 / KEY_ZOOM, stage.width / 2, stage.height / 2, stage.width, stage.height));
   }
@@ -185,8 +189,16 @@ export class CameraControl {
     e.preventDefault();
     const dpr = window.devicePixelRatio || 1;
     const delta = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
+    if (this.zoomFollow(wheelFactor(delta, e.ctrlKey))) return;
     const { stage } = this.host;
     this.set(zoomAbout(this.cam, wheelFactor(delta, e.ctrlKey), e.offsetX * dpr, e.offsetY * dpr, stage.width, stage.height));
+  }
+
+  /** While following in Auto, a zoom changes how close the follow is and keeps it going. */
+  private zoomFollow(factor: number): boolean {
+    if (!this.tracking || this.cam.mode !== 'auto') return false;
+    this.followZoom = nextFollowZoom(this.followZoom, factor);
+    return true;
   }
 
   /** Which presses move the camera: middle always; left outside the editor (after the threshold) or with Space held; touch. */
@@ -238,7 +250,7 @@ export class CameraControl {
     const r = this.host.stage.getBoundingClientRect();
     const mx = ((a.x + b.x) / 2 - r.left) * dpr;
     const my = ((a.y + b.y) / 2 - r.top) * dpr;
-    this.set(zoomAbout(this.cam, now / this.pinchGap, mx, my, this.host.stage.width, this.host.stage.height));
+    if (!this.zoomFollow(now / this.pinchGap)) this.set(zoomAbout(this.cam, now / this.pinchGap, mx, my, this.host.stage.width, this.host.stage.height));
     this.pinchGap = now;
     a.dragging = b.dragging = true;
   }

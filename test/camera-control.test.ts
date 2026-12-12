@@ -3,6 +3,8 @@ import {
   clampCentre,
   easeTo,
   followScale,
+  FOLLOW_ZOOM,
+  nextFollowZoom,
   DRAG_PX,
   fitScale,
   MAX_SCALE,
@@ -113,6 +115,15 @@ describe('following a clicked person', () => {
   it('zooms in about 2.2x from the fit, within the zoom limits', () => {
     expect(followScale(1)).toBeCloseTo(2.2);
     expect(followScale(4)).toBe(MAX_SCALE);
+  });
+  it('zooms in and out while following, keeping the follow (wheel and keys change the follow zoom)', () => {
+    expect(followScale(1, 3)).toBeCloseTo(3);
+    expect(nextFollowZoom(FOLLOW_ZOOM, 1.25)).toBeCloseTo(2.75);
+    expect(nextFollowZoom(FOLLOW_ZOOM, 0.5)).toBeCloseTo(1.1);
+  });
+  it('never zooms a follow out past the fit or in past a close-up', () => {
+    expect(nextFollowZoom(1.05, 0.5)).toBe(1);
+    expect(nextFollowZoom(6, 4)).toBe(8);
   });
   it('eases toward a target instead of jumping', () => {
     expect(easeTo(1, 3, 0.25)).toBeCloseTo(1.5);

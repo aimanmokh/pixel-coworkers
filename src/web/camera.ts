@@ -127,8 +127,16 @@ export function stepZoom(current: number, dir: 1 | -1): number {
 
 /** How close the camera comes when it follows someone you clicked: about 2.2x the fit, within limits. */
 export const FOLLOW_ZOOM = 2.2;
-export function followScale(fit: number): number {
-  return clampScale(fit * FOLLOW_ZOOM);
+/** How far a follow may zoom, as a multiple of the fit: out to the whole building, in to a close-up. */
+const FOLLOW_ZOOM_MIN = 1;
+const FOLLOW_ZOOM_MAX = 8;
+export function followScale(fit: number, zoom = FOLLOW_ZOOM): number {
+  return clampScale(fit * zoom);
+}
+
+/** The follow zoom after a wheel, pinch or key step (`factor`), kept between the fit and a close-up. */
+export function nextFollowZoom(zoom: number, factor: number): number {
+  return Math.min(FOLLOW_ZOOM_MAX, Math.max(FOLLOW_ZOOM_MIN, zoom * factor));
 }
 
 /** One easing step from `from` toward `to`; `k` is the share of the gap covered this frame (0..1). */
