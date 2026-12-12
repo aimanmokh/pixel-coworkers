@@ -8,6 +8,7 @@ import { Progress } from '../core/progress';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { Reservations } from '../core/reservations';
 import { OfficeDog } from './dog';
+import { AwayLog, type AwaySummary } from '../core/away';
 import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
@@ -54,6 +55,7 @@ const codeboard = new CodeBoard();
 const drawer = new SessionDrawer($('drawer'), records);
 const effects: Effect[] = [];
 const dog = new OfficeDog();
+const away = new AwayLog();
 const sim: SimContext = {
   res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y)),
   crowd: new Crowd(),
@@ -142,6 +144,7 @@ function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Ch
 }
 
 function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
+  if (log) away.record(ev, ev.t === 'subagent_start' || chars.get(ev.sid)?.isSubagent() === true);
   progress.apply(ev, now);
   records.apply(ev, now);
   codeboard.apply(ev, now);
@@ -588,3 +591,26 @@ resize();
 connect(onMessage, onState);
 requestAnimationFrame(frame);
 
+/** "While you were away": a small card when you come back to the office after a while. */
+const awayCard = $('away');
+function showAway(s: AwaySummary): void {
+  const mins = Math.round(s.awayMs / 60_000);
+  const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+  const lines = [
+    s.questions > 0 ? `⚠ ${plural(s.questions, 'agent needs', 'agents need')} you` : '',
+    s.turns > 0 ? `${plural(s.turns, 'turn', 'turns')} finished` : '',
+    s.files.length > 0 ? `${plural(s.files.length, 'file', 'files')} edited: ${s.files.slice(0, 4).join(', ')}${s.files.length > 4 ? '…' : ''}` : '',
+    s.commands > 0 ? `${plural(s.commands, 'command', 'commands')} run${s.failures > 0 ? `, ${plural(s.failures, 'failure', 'failures')}` : ''}` : '',
+    s.hires > 0 ? `${plural(s.hires, 'agent', 'agents')} hired` : '',
+  ].filter(Boolean);
+  awayCard.querySelector<HTMLElement>('[data-away-for]')!.textContent = ` · ${mins} min`;
+  const list = awayCard.querySelector<HTMLElement>('[data-away-list]')!;
+  list.replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: safe ? line.replace(/: .*$/, '') : line })));
+  awayCard.hidden = false;
+}
+awayCard.querySelector('[data-away-close]')!.addEventListener('click', () => (awayCard.hidden = true));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return away.leave(Date.now());
+  const summary = away.summary(Date.now());
+  if (summary) showAway(summary);
+});
