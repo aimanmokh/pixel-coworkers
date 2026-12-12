@@ -9,6 +9,7 @@ import type { AgentEvent, ServerMessage } from '../core/types';
 import { Reservations } from '../core/reservations';
 import { OfficeDog } from './dog';
 import { Traffic } from './traffic';
+import { Sounds } from './sound';
 import { forgetRecolor } from './atlas';
 import { AwayLog, type AwaySummary } from '../core/away';
 import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
@@ -59,6 +60,19 @@ const effects: Effect[] = [];
 const dog = new OfficeDog();
 const away = new AwayLog();
 const traffic = new Traffic();
+const sounds = new Sounds();
+const soundToggle = $<HTMLInputElement>('sound');
+soundToggle.checked = localStorage.getItem('bullpen.sound') === '1';
+if (soundToggle.checked) {
+  // Browsers only start audio after a click, so a saved "on" wakes up with the first one.
+  window.addEventListener('pointerdown', () => sounds.setEnabled(soundToggle.checked), { once: true });
+}
+soundToggle.addEventListener('change', () => {
+  sounds.setEnabled(soundToggle.checked);
+  localStorage.setItem('bullpen.sound', soundToggle.checked ? '1' : '0');
+});
+/** Who was waiting on you last frame, so the chime plays once per new question. */
+let waitingBefore = new Set<string>();
 /** Where the bus pulls over: by the bus stop on the pavement. */
 const BUS_STOP_X = 21;
 const sim: SimContext = {
@@ -439,6 +453,7 @@ function step(dt: number, now: number): void {
     c.update(dt, now, sim);
     const fresh = c.effects.splice(0);
     fresh.forEach((e) => reactToColleague(c, e, now));
+    if (fresh.some((e) => e.kind === 'pass' || e.kind === 'ship')) sounds.play('pass', now);
     if (c.handedOver === now) receiveReport(c, now);
     effects.push(...fresh);
     if (effects.length > 120) effects.splice(0, effects.length - 120);
@@ -449,6 +464,9 @@ function step(dt: number, now: number): void {
   celebrate(now);
   const hour = new Date().getHours();
   traffic.update(dt * 1000, now, hour < 6 || hour >= 23);
+  const waitingNow = new Set([...chars.values()].filter((c) => !c.isHidden(now) && statusOf(c, now).waiting).map((c) => c.sid));
+  if ([...waitingNow].some((sid) => !waitingBefore.has(sid))) sounds.play('needs-you', now);
+  waitingBefore = waitingNow;
   const waiting = [...chars.values()].find((c) => !c.isHidden(now) && statusOf(c, now).waiting && c.arrived());
   dog.update(
     dt,
@@ -664,6 +682,7 @@ function celebrate(now: number): void {
     if (allDone && !finished.has(c.sid)) {
       finished.add(c.sid);
       effects.push({ kind: 'confetti', x: c.x, y: c.y - 6, born: now });
+      sounds.play('celebrate', now);
       for (const mate of chars.values()) if (mate.parent === c.sid && !mate.isHidden(now)) effects.push({ kind: 'confetti', x: mate.x, y: mate.y - 6, born: now + 150 });
     } else if (!allDone) finished.delete(c.sid);
   }
