@@ -1,4 +1,4 @@
-import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, HIRE_SEATS, SLOTS, STANDING } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, GRID, ROOM_SIGNS, HIRE_SEATS, SLOTS, STANDING } from '../core/building';
 import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { BubbleLayout } from '../core/layout';
@@ -359,9 +359,8 @@ function drawRoomNames(v: View): void {
   ctx.font = `600 ${Math.round(10 * v.dpr)}px ui-sans-serif, system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const room of FLOORS[0]!.rooms) {
-    if (/corridor/i.test(room.name)) continue;
-    const [ix, iy] = isoPoint(room.rect.x + room.rect.w / 2, room.rect.y + room.rect.h - 0.4);
+  for (const room of ROOM_SIGNS) {
+    const [ix, iy] = isoPoint(room.x + 0.5, room.y + 0.5);
     const x = v.ox + ix * v.scale;
     const y = v.oy + iy * v.scale;
     const label = room.name.toUpperCase();

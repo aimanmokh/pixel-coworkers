@@ -58,3 +58,26 @@ const boardTo = Math.max(...boardXs) + 2;
 export const WHITEBOARD: Rect = { x: boardFrom, y: 0, w: boardTo - boardFrom, h: 2 };
 export const BUILD_LIGHT: Rect = { x: boardTo, y: 0, w: 1, h: 2 };
 export const FILE_WALL: Rect = { x: boardTo + 1, y: 0, w: 3, h: 2 };
+
+/** Where each room's name sign goes: the open floor tile nearest the middle of the room (never on furniture). */
+export interface RoomSign {
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+function signFor(room: FloorPlan['rooms'][number]): RoomSign | null {
+  const rects = [room.rect, ...(room.more ?? [])];
+  const tiles = rects.flatMap((r) => Array.from({ length: r.w * r.h }, (_, i) => ({ x: r.x + (i % r.w), y: r.y + Math.floor(i / r.w) })));
+  const cx = tiles.reduce((n, t) => n + t.x, 0) / tiles.length;
+  const cy = tiles.reduce((n, t) => n + t.y, 0) / tiles.length;
+  const open = tiles.filter((t) => !blocked(t.x, t.y));
+  if (open.length === 0) return null;
+  const best = open.reduce((a, b) => (Math.hypot(a.x - cx, a.y - cy) <= Math.hypot(b.x - cx, b.y - cy) ? a : b));
+  return { name: room.name, ...best };
+}
+
+export const ROOM_SIGNS: readonly RoomSign[] = MAIN.rooms
+  .filter((r) => !/corridor/i.test(r.name))
+  .map(signFor)
+  .filter((s): s is RoomSign => s !== null);

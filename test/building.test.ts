@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_SEAT, DESKS, DOOR, FLOOR_WALLS, FLOORS, GRID, HIRE_SEATS, insideFloor, SLOTS, STANDING, WHITEBOARD } from '../src/core/building';
+import { BOSS_SEAT, DESKS, ROOM_SIGNS, DOOR, FLOOR_WALLS, FLOORS, GRID, HIRE_SEATS, insideFloor, SLOTS, STANDING, WHITEBOARD } from '../src/core/building';
 import { BREAK_SPOTS, COLS, ROWS, type BreakSpot, type SlotStation } from '../src/core/office';
 import { findPath } from '../src/core/path';
 
@@ -73,5 +73,15 @@ describe('the office floor', () => {
   it('blocks the boss chair, and hangs the whiteboard over the planning spot', () => {
     expect(GRID.blocked(BOSS_SEAT.x, BOSS_SEAT.y)).toBe(true);
     for (const s of SLOTS.board) expect(s.x >= WHITEBOARD.x && s.x < WHITEBOARD.x + WHITEBOARD.w).toBe(true);
+  });
+
+  it('puts each room sign on open floor inside the room, near its middle', () => {
+    for (const sign of ROOM_SIGNS) {
+      expect(GRID.blocked(sign.x, sign.y), sign.name).toBe(false);
+      const room = MAIN.rooms.find((r) => r.name === sign.name)!;
+      const inRoom = [room.rect, ...(room.more ?? [])].some((r) => sign.x >= r.x && sign.x < r.x + r.w && sign.y >= r.y && sign.y < r.y + r.h);
+      expect(inRoom, sign.name).toBe(true);
+    }
+    expect(ROOM_SIGNS.length).toBeGreaterThanOrEqual(10);
   });
 });
