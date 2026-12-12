@@ -64,7 +64,7 @@ describe('office layout (F1 rooms)', () => {
   it('keeps frequent tools a short walk from every desk', () => {
     for (const station of ['cabinet', 'terminal', 'shelf', 'board', 'boss'] as const) {
       for (const d of DESKS) {
-        const path = findPath(GRID, d.seat, SLOTS[station][0]!);
+        const path = findPath(GRID, d.seat, SLOTS[station]![0]!);
         expect(path, `${station} from ${key(d.seat)}`).not.toBeNull();
         expect(path!.length, `${station} from ${key(d.seat)}`).toBeLessThanOrEqual(34);
       }

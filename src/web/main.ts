@@ -1,17 +1,5 @@
-import {
-  AISLE_SPOTS,
-  BENCH_SEATS,
-  BOSS_SEAT,
-  GRID,
-  SLOTS,
-  DOOR,
-  COLS,
-  DESKS,
-  MEETING_SEATS,
-  ROWS,
-  TILE,
-  type Slot,
-} from '../core/office';
+import { DESKS, DOOR, FLOORS, GRID, HIRE_SEATS, levelOf, SLOTS, STANDING, up } from '../core/building';
+import { BOSS_SEAT, TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { BubbleLayout } from '../core/layout';
 import { CodeBoard } from '../core/codeboard';
@@ -24,18 +12,16 @@ import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawBoard, drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
-import { drawPerson } from './person';
 import { drawBody } from './body';
 import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
+import { STOREY } from './iso-proj';
 import { cameraScale, frameOffset, stepZoom } from './camera';
-import { drawBackground, drawLighting, furnitureDrawables, type Drawable, type Screen, type WorldState } from './world';
+import type { Screen, WorldState } from './world';
 import './style.css';
 
-const WORLD_W = COLS * TILE;
-const WORLD_H = ROWS * TILE;
 const ASLEEP_IF_QUIET_MS = 10 * 60_000;
-const HIRE_SPOTS: readonly Slot[] = [...MEETING_SEATS, ...BENCH_SEATS, ...AISLE_SPOTS];
-const SEATED_SPOTS = new Set([...MEETING_SEATS, ...BENCH_SEATS]);
+const HIRE_SPOTS: readonly Slot[] = [...HIRE_SEATS, ...STANDING];
+const SEATED_SPOTS = new Set(HIRE_SEATS);
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -45,10 +31,6 @@ const $ = <T extends HTMLElement>(id: string): T => {
 
 const stage = $<HTMLCanvasElement>('stage');
 const ctx = stage.getContext('2d')!;
-const world = document.createElement('canvas');
-world.width = WORLD_W;
-world.height = WORLD_H;
-const wctx = world.getContext('2d')!;
 const isoCanvas = document.createElement('canvas');
 isoCanvas.width = ISO_W;
 isoCanvas.height = ISO_H;
@@ -61,14 +43,8 @@ const ui = {
   mode: $('mode'),
   empty: $('empty'),
   safe: $<HTMLInputElement>('safe'),
-  iso: $<HTMLInputElement>('iso'),
+  floors: $('floors'),
 };
-let isoView = localStorage.getItem('bullpen.iso') !== '0';
-ui.iso.checked = isoView;
-ui.iso.addEventListener('change', () => {
-  isoView = ui.iso.checked;
-  localStorage.setItem('bullpen.iso', isoView ? '1' : '0');
-});
 
 const chars = new Map<string, Character>();
 /** Sessions waiting for a desk or seat, with the intro needed to seat them later. */
@@ -98,9 +74,9 @@ let nextHireAt = 0;
 let handedIn = 0;
 /** What you (the boss) last said out loud, shown over your desk for a few seconds. */
 let bossLine: { text: string; to: string; since: number; until: number } | null = null;
-const BOSS = { x: BOSS_SEAT.x * TILE + 8, y: BOSS_SEAT.y * TILE + 13, seated: true } as const;
+const BOSS_TILE = up(BOSS_SEAT, 1);
+const BOSS = { x: BOSS_TILE.x * TILE + 8, y: BOSS_TILE.y * TILE + 13, seated: true } as const;
 let hovered: Character | null = null;
-const viewCols = COLS;
 let safe = localStorage.getItem('bullpen.safe') === '1';
 ui.safe.checked = safe;
 ui.safe.addEventListener('change', () => {
@@ -326,74 +302,31 @@ function worldState(now: number): WorldState {
   };
 }
 
-/** The camera frames the main office, and eases out to include the project room when it is in use. */
 function view(): View {
   const dpr = window.devicePixelRatio || 1;
-  if (isoView) {
-    const scale = cameraScale(stage.width, stage.height, ISO_W, ISO_H, cam.zoom);
-    const { ox, oy } = frameOffset(stage.width, stage.height, ISO_W, ISO_H, scale, cam.fx, cam.fy);
-    return {
-      dpr,
-      scale,
-      width: stage.width,
-      height: stage.height,
-      ox,
-      oy,
-      project: projectWorld,
-    };
-  }
-  const fit = Math.min(stage.width / (viewCols * TILE), stage.height / WORLD_H);
-  const scale = fit >= 1 ? Math.floor(fit * 2) / 2 : Math.max(0.25, Math.floor(fit * 8) / 8);
-  return {
-    dpr,
-    scale,
-    width: stage.width,
-    height: stage.height,
-    ox: Math.floor((stage.width - viewCols * TILE * scale) / 2),
-    oy: Math.floor((stage.height - WORLD_H * scale) / 2),
-  };
+  const scale = cameraScale(stage.width, stage.height, ISO_W, ISO_H, cam.zoom);
+  const { ox, oy } = frameOffset(stage.width, stage.height, ISO_W, ISO_H, scale, cam.fx, cam.fy);
+  return { dpr, scale, width: stage.width, height: stage.height, ox, oy, project: projectWorld };
 }
 
-function renderIso(now: number, ws: WorldState): void {
+/** People drawn on screen: those on the storey in view, plus anyone riding the lift. */
+function onScreen(c: Character, now: number): boolean {
+  return !c.isHidden(now) && (c.level() === cam.level || c.riding(now) !== null);
+}
+
+function render(now: number, ws: WorldState): void {
   const people = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({ c, pose: c.pose(now) }));
   drawIsoWorld(ictx, ws, {
     people,
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
-  });
+  }, cam.level);
   const v = view();
   ctx.fillStyle = '#14111b';
   ctx.fillRect(0, 0, stage.width, stage.height);
   ctx.imageSmoothingEnabled = v.scale < 1;
   ctx.drawImage(isoCanvas, 0, 0, ISO_W, ISO_H, v.ox, v.oy, Math.round(ISO_W * v.scale), Math.round(ISO_H * v.scale));
   drawOverlay(now, v, ws);
-}
-
-function render(now: number, ws: WorldState): void {
-  if (isoView) return renderIso(now, ws);
-  drawBackground(wctx, ws);
-  const people: Drawable[] = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({
-    sortY: c.y,
-    draw: (g) => {
-      const pose = c.pose(now);
-      if (!drawBody(g, c.x, c.y, pose, c.palette, { key: c.sid, t: now, badge: c.badge })) drawPerson(g, c.x, c.y, pose, c.palette, c.badge);
-    },
-  }));
-  [...furnitureDrawables(ws), ...people].sort((a, b) => a.sortY - b.sortY).forEach((d) => d.draw(wctx));
-  drawLighting(wctx, ws);
-
-  const v = view();
-  const srcW = Math.min(WORLD_W, Math.ceil(viewCols * TILE));
-  ctx.fillStyle = '#14111b';
-  ctx.fillRect(0, 0, stage.width, stage.height);
-  ctx.imageSmoothingEnabled = v.scale < 1;
-  ctx.drawImage(world, 0, 0, srcW, WORLD_H, v.ox, v.oy, srcW * v.scale, WORLD_H * v.scale);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(v.ox, v.oy, srcW * v.scale, WORLD_H * v.scale);
-  ctx.clip();
-  drawOverlay(now, v, ws);
-  ctx.restore();
 }
 
 /** Who gets a spot first when bubbles compete for space. */
@@ -411,7 +344,7 @@ const BUBBLE_PRIORITY: Readonly<Record<string, number>> = {
 function drawOverlay(now: number, v: View, ws: WorldState): void {
   const boardSid = progress.latestTodoSession();
   if (boardSid && !v.project) drawBoard(ctx, v, ws.boardTodos, chars.get(boardSid)?.displayName() ?? 'plan');
-  const list = [...chars.values()].filter((c) => !c.isHidden(now));
+  const list = [...chars.values()].filter((c) => onScreen(c, now));
   list.forEach((c) => {
     const card = c.card();
     if (card) drawCard(ctx, v, c, card, now, safe);
@@ -424,7 +357,7 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     const to = bossLine.to.length > 22 ? `${bossLine.to.slice(0, 21)}…` : bossLine.to;
     const typeMs = typingMs(bossLine.text, bossLine.until - bossLine.since);
     const note = { kind: 'note', text: bossLine.text, title: `YOU → ${to.toUpperCase()}`, since: bossLine.since, typeMs } as const;
-    drawBubble(ctx, v, BOSS, note, now, safe, layout);
+    if (cam.level === levelOf(BOSS_TILE)) drawBubble(ctx, v, BOSS, note, now, safe, layout);
   }
   list
     .map((c) => ({ c, b: c.bubble(now) }))
@@ -432,12 +365,17 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     .filter(({ c, b }) => !(b.kind === 'tag' && c.isSubagent() && c !== hovered))
     .sort((p, q) => (BUBBLE_PRIORITY[p.b.kind] ?? 9) - (BUBBLE_PRIORITY[q.b.kind] ?? 9))
     .forEach(({ c, b }) => drawBubble(ctx, v, c, b, now, safe, layout));
-  if (overflow.size > 0) {
+  if (overflow.size > 0 && cam.level === levelOf(DOOR)) {
     const door = { x: DOOR.x * TILE + 16, y: DOOR.y * TILE + 14, seated: false };
     drawBubble(ctx, v, door, { kind: 'tag', text: `+${overflow.size} waiting outside` }, now, safe);
   }
   for (let i = effects.length - 1; i >= 0; i--) {
-    if (!drawEffect(ctx, v, effects[i]!, now)) effects.splice(i, 1);
+    const e = effects[i]!;
+    if (levelOf({ x: 0, y: Math.floor((e.y + 20) / TILE) }) !== cam.level) {
+      if (now - e.born > 4000) effects.splice(i, 1);
+      continue;
+    }
+    if (!drawEffect(ctx, v, e, now)) effects.splice(i, 1);
   }
 }
 
@@ -457,25 +395,77 @@ function step(dt: number, now: number): void {
 
 /** Iso camera: zoom (0 = auto) and the content point it is centred on. */
 const [homeX, homeY] = isoPoint(20, 9);
-const cam = { zoom: Number(localStorage.getItem('bullpen.zoom') ?? '0') || 0, fx: homeX, fy: homeY };
+const cam = { zoom: Number(localStorage.getItem('bullpen.zoom') ?? '0') || 0, fx: homeX, fy: homeY, level: 1, lockedUntil: 0, wanted: 1, wantedSince: 0 };
 
-/** Where the camera should look: whoever needs the boss, else whoever is busy, else everyone, else the office. */
-function focusPoint(now: number): [number, number] {
+/** Who the camera cares about: whoever needs the boss, else whoever is busy, else everyone. */
+function spotlight(now: number): Character[] {
   const all = [...chars.values()].filter((c) => !c.isHidden(now));
   const waiting = all.filter((c) => statusOf(c, now).waiting);
   const busy = all.filter((c) => c.act() !== null);
-  const group = waiting.length > 0 ? waiting : busy.length > 0 ? busy : all;
-  if (group.length === 0) return [homeX, homeY];
-  const pts = group.map((c) => projectWorld(c.x, c.y));
+  return waiting.length > 0 ? waiting : busy.length > 0 ? busy : all;
+}
+
+/** The storey with the most of the spotlight on it (a rider counts for where they are going). */
+function busiestLevel(now: number): number {
+  const counts = new Map<number, number>();
+  for (const c of spotlight(now)) {
+    const level = c.riding(now)?.to ?? c.level();
+    counts.set(level, (counts.get(level) ?? 0) + 1);
+  }
+  let best = cam.level;
+  for (const [level, n] of counts) if (n > (counts.get(best) ?? 0)) best = level;
+  return best;
+}
+
+/** Where on the storey in view the camera should look. */
+function focusPoint(now: number): [number, number] {
+  const here = spotlight(now).filter((c) => onScreen(c, now));
+  if (here.length === 0) return [homeX, homeY - (cam.level - 1) * STOREY];
+  const pts = here.map((c) => projectWorld(c.x, c.y));
   return [pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length - 20];
 }
 
+/** Switch storeys only after the action has stayed somewhere else for a moment, and not while the user has picked one. */
+function chooseLevel(now: number): void {
+  if (now < cam.lockedUntil) return;
+  const level = busiestLevel(now);
+  if (level !== cam.wanted) {
+    cam.wanted = level;
+    cam.wantedSince = now;
+  }
+  if (cam.wanted !== cam.level && now - cam.wantedSince > 1500) cam.level = cam.wanted;
+}
+
 function followAction(dt: number, now: number): void {
+  chooseLevel(now);
   const [tx, ty] = focusPoint(now);
   const k = Math.min(1, dt * 1.5);
   cam.fx += (tx - cam.fx) * k;
   cam.fy += (ty - cam.fy) * k;
 }
+
+/** The floor rail: one button per storey, top floor first, with headcount and who needs you. */
+function renderFloors(now: number): void {
+  const list = [...chars.values()].filter((c) => !c.isHidden(now));
+  ui.floors.innerHTML = [...FLOORS]
+    .reverse()
+    .map((f) => {
+      const here = list.filter((c) => c.level() === f.level);
+      const waiting = here.some((c) => statusOf(c, now).waiting);
+      const label = f.level === 0 ? 'G' : String(f.level);
+      return `<button type="button" data-level="${f.level}" class="${f.level === cam.level ? 'on' : ''}" title="${f.name}">
+        <b>${label}</b><span>${here.length}</span>${waiting ? '<i></i>' : ''}</button>`;
+    })
+    .join('');
+}
+
+ui.floors.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-level]');
+  if (!btn) return;
+  cam.level = Number(btn.dataset.level);
+  cam.wanted = cam.level;
+  cam.lockedUntil = performance.now() + 30_000;
+});
 
 function setZoom(zoom: number): void {
   cam.zoom = zoom;
@@ -502,6 +492,7 @@ function refreshPanel(now: number): void {
   const ordered = leads.flatMap((l) => [l, ...list.filter((c) => c.parent === l.sid)]);
   const orphans = list.filter((c) => c.isSubagent() && !chars.has(c.parent!));
   renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now);
+  renderFloors(now);
   renderProgress(ui.progress, leads, progress, safe);
   drawer.refresh(safe);
   ui.empty.hidden = list.length > 0;
@@ -535,7 +526,6 @@ function resize(): void {
 stage.addEventListener(
   'wheel',
   (e) => {
-    if (!isoView) return;
     e.preventDefault();
     setZoom(stepZoom(view().scale, e.deltaY < 0 ? 1 : -1));
   },

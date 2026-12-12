@@ -27,4 +27,23 @@ describe('findPath', () => {
     expect(findPath(grid(['.#.']), { x: 0, y: 0 }, { x: 2, y: 0 })).toBeNull();
     expect(findPath(grid(['..#']), { x: 0, y: 0 }, { x: 2, y: 0 })).toBeNull();
   });
+
+  it('rides a link (a lift) between two otherwise separate areas', () => {
+    const grid = {
+      w: 5,
+      h: 7,
+      blocked: (_x: number, y: number) => y === 3,
+      links: (x: number, y: number) => (x === 4 && y === 0 ? [{ x: 4, y: 6 }] : x === 4 && y === 6 ? [{ x: 4, y: 0 }] : []),
+      linkCost: 5,
+    };
+    const path = findPath(grid, { x: 0, y: 0 }, { x: 0, y: 6 });
+    expect(path).not.toBeNull();
+    expect(path).toContainEqual({ x: 4, y: 6 });
+    expect(path!.at(-1)).toEqual({ x: 0, y: 6 });
+  });
+
+  it('prefers walking over a link when walking is shorter', () => {
+    const grid = { w: 5, h: 3, blocked: () => false, links: (x: number, y: number) => (x === 0 && y === 0 ? [{ x: 4, y: 2 }] : []), linkCost: 20 };
+    expect(findPath(grid, { x: 0, y: 0 }, { x: 4, y: 2 })).toHaveLength(6);
+  });
 });

@@ -1,5 +1,6 @@
 import { Director, type Act, type FlashKind, type Intent } from '../core/director';
-import { DOOR, GRID, SLOTS, TILE, type Dir, type Slot, type SlotStation } from '../core/office';
+import { DOOR, GRID, levelOf, SLOTS } from '../core/building';
+import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
 import { findPath, type Tile } from '../core/path';
 import type { Reservations } from '../core/reservations';
 import type { Crowd } from '../core/crowd';
@@ -10,6 +11,10 @@ import { hashString, paletteFor, type Arms, type Palette, type Pose } from './pe
 /** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 
 const WALK_TILES_PER_SEC = 4.4;
+/** A step that is not to a neighbouring tile is a lift ride to another storey. */
+const isLiftHop = (from: Tile, to: Tile): boolean => Math.abs(from.x - to.x) + Math.abs(from.y - to.y) > 1;
+/** How long the lift takes per storey. */
+const RIDE_MS_PER_FLOOR = 1500;
 /** A worker's habits, fixed for the whole session (derived from its id, so the same every time). */
 interface Traits {
   readonly coffeeAfterMs: number;
@@ -456,6 +461,10 @@ export class Character {
       const target = this.path[0]!;
       if (!this.stepping && !this.claimNext(target, now, sim)) return;
       this.stepping = true;
+      if (isLiftHop(this.tile, target)) {
+        if (!this.rideLift(target, now, sim)) return;
+        continue;
+      }
       const next = feet(target);
       const dx = next.x - this.x;
       const dy = next.y - this.y;
@@ -477,6 +486,31 @@ export class Character {
         budget = 0;
       }
     }
+  }
+
+  private ride: { readonly from: Tile; readonly to: Tile; readonly start: number; readonly dur: number } | null = null;
+
+  /** In the lift between storeys: stay in the cab until it arrives, then step out on the new floor. */
+  private rideLift(target: Tile, now: number, sim: SimContext): boolean {
+    this.ride ??= { from: this.tile, to: target, start: now, dur: (RIDE_MS_PER_FLOOR * Math.abs(levelOf(target) - levelOf(this.tile))) / this.director.speed() };
+    if (now - this.ride.start < this.ride.dur) return false;
+    ({ x: this.x, y: this.y } = feet(target));
+    this.tile = this.path.shift()!;
+    sim.crowd.arrive(this.sid, this.tile);
+    this.stepping = false;
+    this.ride = null;
+    return true;
+  }
+
+  /** Riding the lift: which storeys and how far along (0..1), for drawing the cab moving. */
+  riding(now: number): { readonly from: number; readonly to: number; readonly p: number } | null {
+    if (!this.ride) return null;
+    return { from: levelOf(this.ride.from), to: levelOf(this.ride.to), p: Math.min(1, (now - this.ride.start) / this.ride.dur) };
+  }
+
+  /** Which storey this person is on now (the one they left, while riding). */
+  level(): number {
+    return levelOf(this.tile);
   }
 
   private placed = false;
@@ -503,7 +537,7 @@ export class Character {
       this.blockedSince = now;
       const goal = this.path.at(-1)!;
       const detour = findPath(
-        { w: GRID.w, h: GRID.h, blocked: (x, y) => GRID.blocked(x, y) || (x === target.x && y === target.y) },
+        { ...GRID, blocked: (x, y) => GRID.blocked(x, y) || (x === target.x && y === target.y) },
         this.tile,
         goal,
       );

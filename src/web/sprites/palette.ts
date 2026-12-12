@@ -95,4 +95,40 @@ export const PALETTE: Palette = {
 
   // Soft ground shadow (translucent), drawn under every free-standing object
   '*': '#1f1a2855',
+
+  // --- Interior refresh (iso-interior.ts): calm premium office ---
+  // Wall paint, recoloured per room: 7 lit face (walls along x), 8 shaded face (walls along y)
+  '7': '#ebe4d8',
+  '8': '#d2c9bb',
+  // Light oak (skirting, door casing, oak floor): 9 lit, 0 mid, C seam / shade
+  '9': '#e2c79d',
+  '0': '#c6a475',
+  C: '#9c7b55',
+  // Charcoal (glass frames, chairs): Z charcoal, I graphite
+  Z: '#3a3c42',
+  I: '#5b5e66',
+  // Sage carpet (engineering): + fleck, = base, - seam
+  '+': '#a6b39f',
+  '=': '#95a38e',
+  '-': '#84927e',
+  // Warm grey carpet (boardroom, huddle): : fleck, ; base, _ seam
+  ':': '#b3aa9f',
+  ';': '#a1978c',
+  _: '#8e857a',
+  // Forest carpet (library): ^ fleck, % base, & seam
+  '^': '#5d7a66',
+  '%': '#4d6857',
+  '&': '#41594a',
+  // Vinyl (print / server): ! fleck, @ base, $ seam
+  '!': '#e2e4e2',
+  '@': '#d5d8d7',
+  $: '#c3c7c7',
+  // Terrazzo base (flecks reuse = ; 0 ? <)
+  '#': '#ece5d7',
+  // Accents, used sparingly: ? muted teal, < clay
+  '?': '#6f9c94',
+  '<': '#c88d6c',
+  // Glass: > pane edge tint, { frosted band (translucent)
+  '>': '#c7dcdb',
+  '{': '#eef5f377',
 };

@@ -1,11 +1,13 @@
-import { BOSS_SEAT, CANTEEN_SEATS, DESKS, FURNITURE, HUDDLE_SEATS, MEETING_SEATS, TILE, type Furniture, type FurnitureKind } from '../core/office';
+import { FLOOR_COUNT, FLOORS } from '../core/building';
+import type { FloorPlan } from '../core/floorplan';
+import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { drawBody, personRecolor } from './body';
 import type { Character } from './character';
 import { drawIsoPerson } from './iso-person';
-import { drawBox, isoPoint, ISO_H, ISO_W, sortItems, type Block, type Item } from './iso-proj';
-import { drawGround, drawGroundFloor, drawNightGlow, drawSky, outsideItems } from './iso-outside';
-import { drawFloor, drawWallDecor, drawWalls, interiorWallItems, liftItems, LiftDoors, sillItems } from './iso-shell';
+import { drawBox, isoPoint, ISO_H, ISO_W, setDrawLevel, sortItems, STOREY, type Block, type Item } from './iso-proj';
+import { drawClosedStorey, drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
+import { drawCab, drawFloor, drawShaft, drawWallDecor, drawWalls, interiorWallItems, liftDoorItems, LiftDoors, setShellFloor, sillItems } from './iso-shell';
 import { BOSS_PALETTE, type Pose } from './person';
 import { isNight, type WorldState } from './world';
 
@@ -138,7 +140,9 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     }
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
-    if (drawSprite(ctx, sprite, ax, ay, frame === undefined ? { t: w.t } : { frame })) return;
+    const tint = TINT[f.kind];
+    const look = tint ? { recolor: tint, recolorKey: `tint:${f.kind}` } : {};
+    if (drawSprite(ctx, sprite, ax, ay, frame === undefined ? { t: w.t, ...look } : { frame, ...look })) return;
   }
   const block = BLOCKS[f.kind];
   if (block) drawBox(ctx, x, y, fw, fh, block);
@@ -150,32 +154,33 @@ function furnitureItem(f: Furniture, w: WorldState): Item | null {
   return { depth: x + fw - 1 + y + fh - 1 + 0.9, box: [x, y, x + fw, y + fh], draw: (ctx) => drawFurniture(ctx, f, w) };
 }
 
-/** Low cubicle panels round each engineering desk: back and left panels behind it, right panel in front. */
-function cubicleItems(): Item[] {
-  return DESKS.flatMap((d, i) => {
+/** Low cubicle panels round each desk: back and left panels behind it, right panel in front. */
+function cubicleItems(plan: FloorPlan): Item[] {
+  return plan.desks.flatMap((d, i) => {
     const { x, y } = d.rect;
     const at = (): [number, number] => isoPoint(x, y);
     return [
-      { depth: x + y - 0.5, box: [x, y - 0.1, x + 3, y] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-back', ...at(), { frame: i % 3 === 0 ? 1 : 0 }) },
-      { depth: x + 3 + y + 1.5, box: [x + 3, y, x + 3.1, y + 2] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-sides', ...at()) },
+      { depth: x + y - 0.5, box: [x, y - 0.1, x + 3, y] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-back', ...at(), { frame: i % 3 === 0 ? 1 : 0, recolor: CUBICLE, recolorKey: 'cubicle' }) },
+      { depth: x + 3 + y + 1.5, box: [x + 3, y, x + 3.1, y + 2] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-sides', ...at(), { recolor: CUBICLE, recolorKey: 'cubicle' }) },
     ];
   });
 }
 
-/** Canteen benches under each row of canteen seats (people sit on them, so they never block). */
-function benchItems(): Item[] {
-  const rows = new Map<string, { x: number; y: number }>();
-  for (const s of CANTEEN_SEATS) {
-    const k = `${s.x - ((s.x - 26) % 4)},${s.y}`;
-    if (!rows.has(k)) rows.set(k, { x: s.x - ((s.x - 26) % 4), y: s.y });
-  }
-  return [...rows.values()].map(({ x, y }) => ({
-    depth: x + y + 0.1,
-    draw: (ctx: CanvasRenderingContext2D) => {
-      const [bx, by] = isoPoint(x, y);
-      drawSprite(ctx, 'iso-canteen-bench', bx, by);
-    },
-  }));
+/** Seats that sit on a canteen bench (the row just above or below a canteen table) rather than a chair. */
+function onBench(plan: FloorPlan, s: Slot): boolean {
+  return plan.furniture.some((f) => f.kind === 'canteenTable' && s.x >= f.rect.x && s.x < f.rect.x + f.rect.w && (s.y === f.rect.y - 1 || s.y === f.rect.y + 1));
+}
+
+/** A bench under each row of bench seats (people sit on them, so they never block). */
+function benchItems(plan: FloorPlan): Item[] {
+  return plan.furniture
+    .filter((f) => f.kind === 'canteenTable')
+    .flatMap((f) => [f.rect.y - 1, f.rect.y + 1].map((y) => ({ x: f.rect.x, y })))
+    .filter(({ x, y }) => plan.seats.some((s) => s.y === y && s.x >= x && s.x < x + 3))
+    .map(({ x, y }) => ({
+      depth: x + y + 0.1,
+      draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-canteen-bench', ...isoPoint(x, y), { recolor: OAK, recolorKey: 'oak' }),
+    }));
 }
 
 function chairItem(x: number, y: number, back: boolean): Item {
@@ -183,7 +188,7 @@ function chairItem(x: number, y: number, back: boolean): Item {
     depth: x + y + (back ? 0.6 : 0.2),
     draw: (ctx) => {
       const [ax, ay] = isoPoint(x, y);
-      if (hasSprite('iso-chair') && drawSprite(ctx, 'iso-chair', ax, ay, { frame: back ? 0 : 1 })) return;
+      if (hasSprite('iso-chair') && drawSprite(ctx, 'iso-chair', ax, ay, { frame: back ? 0 : 1, recolor: CHAIR, recolorKey: 'chair' })) return;
       const [cx, cy] = isoPoint(x + 0.5, y + 0.5);
       ctx.fillStyle = '#1b1622';
       ctx.fillRect(cx - 6, cy - 13, 12, 9);
@@ -193,11 +198,14 @@ function chairItem(x: number, y: number, back: boolean): Item {
   };
 }
 
-function bossItem(w: WorldState): Item {
-  return {
-    depth: BOSS_SEAT.x + BOSS_SEAT.y + 0.8,
+function bossItems(plan: FloorPlan, w: WorldState): Item[] {
+  const chair = plan.furniture.find((f) => f.kind === 'bossChair');
+  if (!chair) return [];
+  const { x: bx, y: by } = chair.rect;
+  return [{
+    depth: bx + by + 0.8,
     draw: (g) => {
-      const [x, y] = isoPoint(BOSS_SEAT.x + 0.5, BOSS_SEAT.y + 0.5);
+      const [x, y] = isoPoint(bx + 0.5, by + 0.5);
       if (hasSprite('iso-person-sit-idle-se')) {
         drawSprite(g, 'iso-person-sit-idle-se', x, y, { t: w.t, flip: w.bossLook !== 'right', recolor: personRecolor(BOSS_PALETTE), recolorKey: 'boss' });
         return;
@@ -205,7 +213,7 @@ function bossItem(w: WorldState): Item {
       const pose: Pose = { dir: 'down', step: 0, seated: true, arms: 'down', frame: 0, headDown: false, lift: 0, blink: w.t % 4000 < 150 };
       drawBody(g, x, y, pose, BOSS_PALETTE, { key: 'boss', t: w.t, badge: null });
     },
-  };
+  }];
 }
 
 export interface IsoScene {
@@ -217,51 +225,90 @@ export interface IsoScene {
 const doors = new LiftDoors();
 let lastFrame = 0;
 
-const tileOf = (c: Character): [number, number] => [c.x / TILE, (c.y - 6) / TILE];
+/** Floor-local tile position of a person, and their storey. */
+const tileOf = (c: Character): [number, number] => [c.x / TILE, (c.y - 6) / TILE - c.level() * ROWS];
 const nearLift = (c: Character): boolean => {
   const [x, y] = tileOf(c);
   return x >= 31.5 && y >= 2.5 && y <= 6.5;
 };
 const inMeeting = (c: Character): boolean => {
   const [x, y] = tileOf(c);
-  return x >= 16 && x < 25 && y >= 17 && y < 26;
+  return c.level() === 1 && x >= 16 && x < 25 && y >= 17 && y < 26;
 };
 
-function officeItems(w: WorldState, scene: IsoScene): Item[] {
+function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'], scene: IsoScene): Item[] {
   return [
-    ...FURNITURE.map((f) => furnitureItem(f, w)).filter((i): i is Item => i !== null),
-    ...DESKS.map((d) => chairItem(d.seat.x, d.seat.y, true)),
-    ...[...MEETING_SEATS, ...HUDDLE_SEATS].map((s) => chairItem(s.x, s.y, s.face === 'up')),
-    ...cubicleItems(),
-    ...benchItems(),
-    ...interiorWallItems(),
-    bossItem(w),
+    ...plan.furniture.map((f) => furnitureItem(f, w)).filter((i): i is Item => i !== null),
+    ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, true)),
+    ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face === 'up')),
+    ...cubicleItems(plan),
+    ...benchItems(plan),
+    ...interiorWallItems(people.map(({ c }) => tileOf(c))),
+    ...bossItems(plan, w),
     ...sillItems(),
-    ...liftItems(doors, w.t),
-    ...scene.people.map(({ c, pose }) => {
+    ...liftDoorItems(doors),
+    ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);
       return { depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw: (g: CanvasRenderingContext2D) => drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py)) };
     }),
   ];
 }
 
-/** Render the whole building in isometric into `ctx` (an ISO_W x ISO_H canvas). */
-export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
+/** The glass lift up the side of the tower: every storey's shaft, the cab and whoever is riding it. */
+function drawLift(ctx: CanvasRenderingContext2D, scene: IsoScene, focus: number): void {
+  const riders = scene.people.map((p) => ({ ...p, ride: p.c.riding(scene.now) })).filter((p) => p.ride !== null);
+  for (let l = 0; l < FLOOR_COUNT; l++) drawShaft(ctx, l, 'back');
+  const cabLevel = riders[0]?.ride ? riders[0].ride.from + (riders[0].ride.to - riders[0].ride.from) * riders[0].ride.p : focus;
+  drawCab(ctx, cabLevel, riders.length > 0 || doors.frame() > 0);
+  for (const { c, pose, ride } of riders) {
+    const lift = (ride!.to - ride!.from) * ride!.p * STOREY;
+    ctx.save();
+    ctx.translate(0, -Math.round(lift));
+    drawIsoPerson(ctx, c, { ...pose, moving: false, seated: false }, scene.now, (px, py) => scene.drawPerson(ctx, c, pose, px, py));
+    ctx.restore();
+  }
+  for (let l = 0; l < FLOOR_COUNT; l++) drawShaft(ctx, l, 'front');
+}
+
+/** Render the building into `ctx` (an ISO_W x ISO_H canvas) with storey `focus` opened up. */
+export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene, focus: number): void {
   const dt = Math.min(0.1, Math.max(0, (scene.now - lastFrame) / 1000));
   lastFrame = scene.now;
-  doors.update(dt, scene.people.some(({ c }) => nearLift(c)));
+  const here = scene.people.filter(({ c }) => c.level() === focus && !c.riding(scene.now));
+  doors.update(dt, here.some(({ c }) => nearLift(c)));
   const night = isNight(w.hour);
   drawSky(ctx, w.hour);
   drawGround(ctx);
-  drawGroundFloor(ctx, night);
+  for (let l = 0; l < focus; l++) drawClosedStorey(ctx, l, night);
   outsideItems(night, w.t).sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
+  const plan = FLOORS[focus]!;
+  setDrawLevel(focus);
+  setShellFloor(focus);
   drawFloor(ctx);
   drawWalls(ctx, night);
-  drawWallDecor(ctx, w, scene.people.some(({ c }) => inMeeting(c)));
-  sortItems(officeItems(w, scene)).forEach((i) => i.draw(ctx));
+  if (focus === 1) drawWallDecor(ctx, w, scene.people.some(({ c }) => inMeeting(c)));
+  sortItems(officeItems(plan, w, here, scene)).forEach((i) => i.draw(ctx));
+  drawLift(ctx, scene, focus);
   if (night) {
     ctx.fillStyle = 'rgba(14,16,44,0.38)';
     ctx.fillRect(0, 0, ISO_W, ISO_H);
     drawNightGlow(ctx);
   }
 }
+
+/** Light oak for wood furniture and warm grey fabric for cubicles (the interior palette). */
+const OAK = { W: '#e2c79d', V: '#c6a475', U: '#9c7b55', u: '#74593d' } as const;
+const CHAIR = { L: '#8a8d94', l: '#5b5e66', J: '#45484f', j: '#34363c' } as const;
+const WALNUT = { V: '#8a6a4c', U: '#6b4f3a', u: '#4f3a2b' } as const;
+/** Furniture recoloured into the interior palette: light oak wood, a walnut boss desk. */
+const TINT: Partial<Record<FurnitureKind, Readonly<Record<string, string>>>> = {
+  desk: OAK,
+  table: OAK,
+  canteenTable: OAK,
+  bench: OAK,
+  shelf: OAK,
+  reception: OAK,
+  coffee: OAK,
+  bossDesk: WALNUT,
+};
+const CUBICLE = { F: '#d8d2c7', f: '#c9c2b6', v: '#b3ab9e', M: '#e2c79d', m: '#c6a475', N: '#9c7b55' } as const;

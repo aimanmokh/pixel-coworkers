@@ -1,8 +1,8 @@
-import { COLS, ROWS, LIFT_SHAFT, RIGHT_WALL } from '../core/office';
+import { COLS, ROWS, RIGHT_WALL } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
 import { isNight } from './world';
-import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, ISO_W, ISO_H, poly, STOREY, type Item } from './iso-proj';
+import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, isoPoint, ISO_W, ISO_H, poly, STOREY, type Item } from './iso-proj';
 
 /**
  * Everything outside the office floor: sky and skyline (following the real
@@ -151,18 +151,20 @@ function drawFace(ctx: CanvasRenderingContext2D, at: (t: number, h: number) => [
   }
 }
 
-/** The closed ground floor under the office: front face on y = FRONT, right face on x = RIGHT. */
-export function drawGroundFloor(ctx: CanvasRenderingContext2D, night: boolean): void {
+/** A closed storey seen from outside (a floor below the one in view): front face on y = FRONT, right face on x = RIGHT. */
+export function drawClosedStorey(ctx: CanvasRenderingContext2D, level: number, night: boolean): void {
   const front = (t: number, h: number): [number, number] => {
-    const [x, y] = groundPoint(t, FRONT);
+    const [x, y] = isoPoint(t, FRONT, level);
     return [x, y - h];
   };
   const right = (t: number, h: number): [number, number] => {
-    const [x, y] = groundPoint(RIGHT, t);
+    const [x, y] = isoPoint(RIGHT, t, level);
     return [x, y - h];
   };
+  const door = level === 0 ? FACADE_DOOR : [];
   drawFace(ctx, right, BACK, FRONT, '#b9ab92', night, []);
-  drawFace(ctx, front, LEFT, RIGHT, '#d8cbb3', night, FACADE_DOOR);
+  drawFace(ctx, front, LEFT, RIGHT, '#d8cbb3', night, door);
+  if (level !== 0) return;
   const [dx, dy] = groundPoint(FACADE_DOOR[0]!, FRONT);
   if (!(hasSprite('iso-revolving-door') && drawSprite(ctx, 'iso-revolving-door', dx, dy, { frame: Math.floor(Date.now() / 400) % 3 }))) {
     pane(ctx, front, FACADE_DOOR[0]! + 0.1, FACADE_DOOR[1]! + 0.9, 0, 40, night ? '#f6d48c' : '#3c4a5a');
@@ -209,8 +211,6 @@ export function outsideItems(night: boolean, t: number): Item[] {
     ...TREES.map(([x, y]) => tree(x, y)),
     ...BUSHES.map(([x, y]) => spriteItem('iso-bush-flower', x, y, {})),
     spriteItem('iso-bus-stop', 20, ROWS, {}),
-    spriteItem('iso-elevator-shaft-back', LIFT_SHAFT.x, LIFT_SHAFT.y, {}),
-    { ...spriteItem('iso-elevator-shaft-front', LIFT_SHAFT.x, LIFT_SHAFT.y, {}), depth: LIFT_SHAFT.x + LIFT_SHAFT.y + LIFT_SHAFT.w + LIFT_SHAFT.h },
   ];
 }
 

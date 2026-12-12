@@ -700,3 +700,46 @@ pre.entry-body {
   color: #cfc4ea;
   font-style: italic;
 }
+
+/* Floor rail: one button per storey, top floor first. */
+.floors {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.floors button {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 52px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #3a3346;
+  border-radius: 6px;
+  background: rgba(20, 17, 27, 0.82);
+  color: #cfc8dc;
+  font: 600 12px/1 ui-monospace, monospace;
+  cursor: pointer;
+}
+.floors button b { font-size: 16px; color: #fff; }
+.floors button.on { border-color: #b8f5d0; box-shadow: 0 0 0 1px #b8f5d0 inset; }
+.floors button:hover { border-color: #8f86a6; }
+.floors button:focus-visible { outline: 2px solid #b8f5d0; outline-offset: 2px; }
+.floors button i {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffb547;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .floors button i { animation: none; } }

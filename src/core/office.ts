@@ -1,4 +1,5 @@
 import type { StationId } from './director';
+import type { FloorPlan, WallRun } from './floorplan';
 import type { Grid, Tile } from './path';
 
 /**
@@ -83,16 +84,16 @@ export interface Room {
 }
 
 export const ROOMS: readonly Room[] = [
-  { name: 'Engineering', rect: r(1, 2, 19, 11), floor: 'iso-floor-carpet', colour: '#58697f' },
-  { name: 'Boss', rect: r(21, 2, 5, 6), floor: 'iso-floor-carpet-b', colour: '#7a4f63' },
-  { name: 'Library', rect: r(21, 9, 5, 4), floor: 'iso-floor-wood', colour: '#a87850' },
-  { name: 'Lobby', rect: r(27, 2, 6, 12), floor: 'iso-floor-tile', colour: '#c9c4b8' },
-  { name: 'Corridor', rect: r(1, 14, 32, 2), floor: 'iso-floor-wood', colour: '#c4956a' },
-  { name: 'Print room', rect: r(1, 17, 7, 4), floor: 'iso-floor-tile', colour: '#b9b3a8' },
-  { name: 'Server room', rect: r(1, 22, 7, 4), floor: 'iso-floor-tile', colour: '#5d6377' },
-  { name: 'Huddle', rect: r(9, 17, 6, 9), floor: 'iso-floor-carpet', colour: '#4e6e68' },
-  { name: 'Boardroom', rect: r(16, 17, 9, 9), floor: 'iso-floor-carpet-b', colour: '#4e6e68' },
-  { name: 'Canteen', rect: r(26, 17, 7, 9), floor: 'iso-floor-tile', colour: '#d8d2c4' },
+  { name: 'Engineering', rect: r(1, 2, 19, 11), floor: 'iso-floor-carpet-sage', colour: '#95a38e' },
+  { name: 'Boss', rect: r(21, 2, 5, 6), floor: 'iso-floor-oak', colour: '#c6a475' },
+  { name: 'Library', rect: r(21, 9, 5, 4), floor: 'iso-floor-carpet-forest', colour: '#4d6857' },
+  { name: 'Lobby', rect: r(27, 2, 6, 12), floor: 'iso-floor-terrazzo', colour: '#ece5d7' },
+  { name: 'Corridor', rect: r(1, 14, 32, 2), floor: 'iso-floor-oak', colour: '#c6a475' },
+  { name: 'Print room', rect: r(1, 17, 7, 4), floor: 'iso-floor-vinyl', colour: '#d5d8d7' },
+  { name: 'Server room', rect: r(1, 22, 7, 4), floor: 'iso-floor-vinyl', colour: '#d5d8d7' },
+  { name: 'Huddle', rect: r(9, 17, 6, 9), floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
+  { name: 'Boardroom', rect: r(16, 17, 9, 9), floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
+  { name: 'Canteen', rect: r(26, 17, 7, 9), floor: 'iso-floor-terrazzo', colour: '#ece5d7' },
 ];
 
 export type WallKind = 'wall' | 'glass';
@@ -100,38 +101,50 @@ export interface WallTile extends Tile {
   readonly kind: WallKind;
   /** Which way the wall runs through this tile. */
   readonly axis: 'x' | 'y';
+  /** A doorway in the wall: drawn as a door frame, walkable. */
+  readonly door?: boolean;
 }
 
-const DOORWAYS = new Set(
-  [
-    [3, 13], [4, 13], [16, 13], [17, 13], [20, 6], [20, 7], [20, 9], [20, 10], [24, 13], [25, 13],
-    [6, 16], [7, 16], [4, 21], [9, 16], [10, 16], [23, 16], [24, 16], [26, 16], [27, 16],
-  ].map(([x, y]) => `${x},${y}`),
-);
+const F1_DOORWAYS: readonly Tile[] = [
+  [3, 13], [4, 13], [16, 13], [17, 13], [20, 6], [20, 7], [20, 9], [20, 10], [24, 13], [25, 13],
+  [6, 16], [7, 16], [4, 21], [9, 16], [10, 16], [23, 16], [24, 16], [26, 16], [27, 16],
+].map(([x, y]) => ({ x: x!, y: y! }));
 
-function wallRun(x: number, y: number, len: number, axis: 'x' | 'y', kind: WallKind): WallTile[] {
-  return Array.from({ length: len }, (_, i) => (axis === 'x' ? { x: x + i, y, kind, axis } : { x, y: y + i, kind, axis }));
+const run = (x: number, y: number, len: number, axis: 'x' | 'y', kind: WallKind): WallRun => ({ x, y, len, axis, kind });
+
+const F1_WALL_RUNS: readonly WallRun[] = [
+  run(1, 13, 25, 'x', 'wall'),
+  run(20, 8, 5, 'y', 'wall'),
+  run(20, 2, 6, 'y', 'glass'),
+  run(26, 2, 12, 'y', 'glass'),
+  run(21, 8, 5, 'x', 'glass'),
+  run(1, 16, 32, 'x', 'wall'),
+  run(9, 16, 6, 'x', 'glass'),
+  run(16, 16, 9, 'x', 'glass'),
+  run(8, 17, 9, 'y', 'wall'),
+  run(15, 17, 9, 'y', 'glass'),
+  run(25, 17, 9, 'y', 'glass'),
+  run(1, 21, 7, 'x', 'wall'),
+];
+
+/** Every interior wall tile of a floor, doorways included and marked. Later runs win where they cross. */
+export function wallSegments(runs: readonly WallRun[], doorways: readonly Tile[]): WallTile[] {
+  const doors = new Set(doorways.map((d) => `${d.x},${d.y}`));
+  const byTile = new Map<string, WallTile>();
+  for (const w of runs) {
+    for (let i = 0; i < w.len; i++) {
+      const t = w.axis === 'x' ? { x: w.x + i, y: w.y } : { x: w.x, y: w.y + i };
+      byTile.set(`${t.x},${t.y}`, { ...t, kind: w.kind, axis: w.axis, ...(doors.has(`${t.x},${t.y}`) ? { door: true } : {}) });
+    }
+  }
+  return [...byTile.values()];
 }
 
-/** Interior walls (doorways removed). Later runs win where they cross earlier ones. */
-export const WALLS: readonly WallTile[] = (() => {
-  const runs = [
-    wallRun(1, 13, 25, 'x', 'wall'),
-    wallRun(20, 8, 5, 'y', 'wall'),
-    wallRun(20, 2, 6, 'y', 'glass'),
-    wallRun(26, 2, 12, 'y', 'glass'),
-    wallRun(21, 8, 5, 'x', 'glass'),
-    wallRun(1, 16, 32, 'x', 'wall'),
-    wallRun(9, 16, 6, 'x', 'glass'),
-    wallRun(16, 16, 9, 'x', 'glass'),
-    wallRun(8, 17, 9, 'y', 'wall'),
-    wallRun(15, 17, 9, 'y', 'glass'),
-    wallRun(25, 17, 9, 'y', 'glass'),
-    wallRun(1, 21, 7, 'x', 'wall'),
-  ].flat();
-  const byTile = new Map(runs.map((w) => [`${w.x},${w.y}`, w] as const));
-  return [...byTile.values()].filter((w) => !DOORWAYS.has(`${w.x},${w.y}`));
-})();
+/** Every interior wall tile of F1, doorways included. */
+export const WALL_SEGMENTS: readonly WallTile[] = wallSegments(F1_WALL_RUNS, F1_DOORWAYS);
+
+/** The interior wall tiles people cannot walk through. */
+export const WALLS: readonly WallTile[] = WALL_SEGMENTS.filter((w) => !w.door);
 
 /** Engineering: twelve desks in low cubicles; seats sit below the desk, facing the monitor. */
 export const DESKS: readonly Desk[] = [5, 8, 11].flatMap((row) =>
@@ -170,19 +183,13 @@ export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee
 const row = (xs: readonly number[], y: number, face: Dir): Slot[] => xs.map((x) => slot(x, y, face));
 const span = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-export const SLOTS: Readonly<Record<SlotStation, readonly Slot[]>> = {
+/** Stations on F1: the everyday work stays on this floor. */
+export const SLOTS: Readonly<Partial<Record<SlotStation, readonly Slot[]>>> = {
   cabinet: [...row([2], 5, 'left'), ...row([2], 6, 'left'), ...row([2], 7, 'left'), ...row([2], 8, 'left'), ...row([3], 6, 'left'), ...row([3], 7, 'left')],
   terminal: [slot(2, 10, 'left'), slot(2, 11, 'left'), slot(3, 10, 'left'), slot(3, 11, 'left')],
   shelf: [...row([3, 4, 2, 5], 3, 'up'), ...row([3, 4, 2, 5], 4, 'up')],
   board: row([12, 11, 13, 10, 14], 2, 'up'),
   boss: row([23, 22, 24], 5, 'up'),
-  archive: row([23, 22, 24], 10, 'up'),
-  coatrack: [slot(31, 3, 'up'), slot(32, 3, 'up')],
-  kiosk: row([4, 3, 5], 18, 'up'),
-  print: row([1, 2], 18, 'up'),
-  mail: row([6, 7], 3, 'up'),
-  studio: row([13, 12, 14], 18, 'up'),
-  coffee: row([29, 30, 28, 31], 18, 'up'),
 };
 
 /** Hired subagents sit round the boardroom table first... */
@@ -225,6 +232,21 @@ export const BUILD_LIGHT: Rect = r(16, 0, 1, 2);
 /** Cork board of files touched. */
 export const FILE_WALL: Rect = r(17, 0, 3, 2);
 export const WINDOWS: readonly Rect[] = [r(2, 0, 4, 2), r(21, 0, 4, 2), r(28, 0, 4, 2)];
+
+/** F1 as one storey of the building. */
+export const F1: FloorPlan = {
+  level: 1,
+  name: 'F1',
+  rooms: ROOMS,
+  wallRuns: F1_WALL_RUNS,
+  doorways: F1_DOORWAYS,
+  furniture: FURNITURE,
+  slots: SLOTS,
+  desks: DESKS,
+  seats: [...MEETING_SEATS, ...BENCH_SEATS],
+  standing: AISLE_SPOTS,
+  windows: WINDOWS,
+};
 
 const inRect = (x: number, y: number, rc: Rect): boolean => x >= rc.x && x < rc.x + rc.w && y >= rc.y && y < rc.y + rc.h;
 

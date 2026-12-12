@@ -7,6 +7,10 @@ export interface Grid {
   readonly w: number;
   readonly h: number;
   blocked(x: number, y: number): boolean;
+  /** Extra one-hop neighbours, such as the same lift cab tile on another floor. */
+  links?(x: number, y: number): readonly Tile[];
+  /** Cost of taking a link, in tiles walked (default 1). */
+  readonly linkCost?: number;
 }
 
 const DIRS: readonly Tile[] = [
@@ -28,24 +32,22 @@ export function findPath(grid: Grid, from: Tile, to: Tile): Tile[] | null {
   const h = (x: number, y: number): number => Math.abs(x - to.x) + Math.abs(y - to.y);
   const cost = new Map<number, number>([[key(from.x, from.y), 0]]);
   const prev = new Map<number, number>();
-  const open: Array<{ k: number; x: number; y: number; f: number }> = [
-    { k: key(from.x, from.y), x: from.x, y: from.y, f: h(from.x, from.y) },
-  ];
+  const open = new Heap<{ k: number; x: number; y: number; f: number }>((p, q) => p.f - q.f);
+  open.push({ k: key(from.x, from.y), x: from.x, y: from.y, f: h(from.x, from.y) });
 
-  while (open.length > 0) {
-    open.sort((p, q) => p.f - q.f);
-    const cur = open.shift()!;
+  while (open.size > 0) {
+    const cur = open.pop()!;
     if (cur.x === to.x && cur.y === to.y) return rebuild(prev, cur.k, key(from.x, from.y), grid.w);
-    const g = cost.get(cur.k)! + 1;
-    for (const d of DIRS) {
-      const nx = cur.x + d.x;
-      const ny = cur.y + d.y;
+    const base = cost.get(cur.k)!;
+    const steps = DIRS.map((d) => ({ x: cur.x + d.x, y: cur.y + d.y, g: base + 1 }));
+    const hops = (grid.links?.(cur.x, cur.y) ?? []).map((t) => ({ x: t.x, y: t.y, g: base + (grid.linkCost ?? 1) }));
+    for (const { x: nx, y: ny, g } of [...steps, ...hops]) {
       if (nx < 0 || ny < 0 || nx >= grid.w || ny >= grid.h || grid.blocked(nx, ny)) continue;
       const nk = key(nx, ny);
       if (g >= (cost.get(nk) ?? Infinity)) continue;
       cost.set(nk, g);
       prev.set(nk, cur.k);
-      open.push({ k: nk, x: nx, y: ny, f: g + h(nx, ny) });
+      open.push({ k: nk, x: nx, y: ny, f: g + (grid.links ? 0 : h(nx, ny)) });
     }
   }
   return null;
@@ -57,4 +59,44 @@ function rebuild(prev: ReadonlyMap<number, number>, end: number, start: number, 
     out.push({ x: k % w, y: Math.floor(k / w) });
   }
   return out.reverse();
+}
+
+/** Binary min-heap. */
+class Heap<T> {
+  private items: T[] = [];
+  constructor(private readonly less: (a: T, b: T) => number) {}
+
+  get size(): number {
+    return this.items.length;
+  }
+
+  push(item: T): void {
+    const a = this.items;
+    a.push(item);
+    for (let i = a.length - 1; i > 0; ) {
+      const parent = (i - 1) >> 1;
+      if (this.less(a[i]!, a[parent]!) >= 0) break;
+      [a[i], a[parent]] = [a[parent]!, a[i]!];
+      i = parent;
+    }
+  }
+
+  pop(): T | undefined {
+    const a = this.items;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length === 0 || last === undefined) return top;
+    a[0] = last;
+    for (let i = 0; ; ) {
+      const l = i * 2 + 1;
+      const r = l + 1;
+      let m = i;
+      if (l < a.length && this.less(a[l]!, a[m]!) < 0) m = l;
+      if (r < a.length && this.less(a[r]!, a[m]!) < 0) m = r;
+      if (m === i) break;
+      [a[i], a[m]] = [a[m]!, a[i]!];
+      i = m;
+    }
+    return top;
+  }
 }
