@@ -30,6 +30,7 @@ import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
+import { deskChairBack, hasDeskFinish, terminalFrame } from './eng-detail';
 
 export { ISO_H, ISO_W, isoPoint, projectWorld } from './iso-proj';
 
@@ -79,7 +80,7 @@ function stateFrame(f: Furniture, w: WorldState): number | undefined {
     case 'tvStand':
       return 1;
     case 'terminal':
-      return w.terminalBusy ? 2 : 1;
+      return terminalFrame(w.terminalBusy, isNight(w.hour));
     case 'mail':
       return w.mailBusy ? 1 : 0;
     case 'archive':
@@ -158,9 +159,8 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
-    if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(f.kind === 'desk' ? deskFinish(x) : {}) })) {
+    if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(hasDeskFinish(f.kind) ? deskFinish(x) : {}) })) {
       if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
-      if (f.kind === 'terminal' && hasSprite('iso-desk-monitor2')) drawSprite(ctx, 'iso-desk-monitor2', ax + 34, ay + 5, { frame: frame ?? 1 });
       return;
     }
   }
@@ -303,7 +303,7 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
   return [
     ...outerWallItems(night, people.map(({ c }) => tileOf(c))),
     ...plan.furniture.flatMap((f) => furnitureItems(f, w)),
-    ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, true)),
+    ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, deskChairBack(d.seat))),
     ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face === 'up')),
     ...benchItems(plan),
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),

@@ -66,7 +66,7 @@ const WALL_RUNS: readonly WallRun[] = [
 /** One door frame per room (two tiles wide), facing the spine or the lobby. */
 const DOORWAYS: readonly Tile[] = ([
   [8, 14], [9, 14], // engineering
-  [12, 12], [12, 13], // engineering -> server room
+  [12, 13], // engineering -> server room: one secure door
   [17, 7], // engineering <-> library, so the books are a short walk from the desks
   [20, 14], [21, 14], // library
   [24, 3], [24, 4], // library -> archive
@@ -89,12 +89,14 @@ const pod = (x: number, y: number): PlacedPiece[] => [p('deskBack', x, y), p('de
 
 /**
  * Engineering: three pods of four back-to-back desks, perpendicular to the left-wall windows, with
- * a two-tile main aisle (x 9..10), the planning spot under the whiteboard wall, file cabinet and a
- * bank of lockers on the left wall, the lead's two-screen terminal desk and a server room in the corner.
+ * a two-tile main aisle (x 10..11) from the door to the back pods, the planning spot under the
+ * whiteboard wall, the water cooler in the window corner, file cabinets, lockers, a plant and the bins
+ * on the left wall, the lead's standing terminal at the end of the front pod and a server room in the corner.
  */
 const ENGINEERING: readonly PlacedPiece[] = [
   ...pod(3, 4), ...pod(11, 4), ...pod(3, 9),
-  p('whiteboard', 5, 2), p('cabinet', 1, 2), sized('lockers', 1, 7, 1, 4), p('terminal', 9, 10), p('cooler', 16, 2),
+  p('whiteboard', 5, 2), p('cooler', 2, 2), sized('cabinet', 1, 3, 1, 4), sized('lockers', 1, 7, 1, 4), p('plant', 1, 11), p('recycleBins', 1, 13),
+  p('terminal', 9, 9),
   // Server room: four racks in a row with an aisle front and back, a cooling cabinet, no desk
   p('rack', 13, 10), p('rack', 14, 10), p('rack', 15, 10), p('rack', 16, 10), p('coolingCabinet', 16, 13),
 ];
