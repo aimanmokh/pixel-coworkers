@@ -7,6 +7,7 @@ import type { AgentEvent, ServerMessage } from '../core/types';
 import { HOOK_PATH, hookEventFromBody } from './hooks';
 import { CONFIG_PATH, ConfigStore, handleConfig, type ConfigAccess } from './config-api';
 import { homedir } from 'node:os';
+import { handlePacks, PACKS_PATH, PackStore } from './packs-api';
 import type { EventSource } from './sources';
 
 const TYPES: Readonly<Record<string, string>> = {
@@ -55,7 +56,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     const msg: ServerMessage = { type: 'event', event };
     wss.clients.forEach((ws) => send(ws, msg));
   };
-  const store = new ConfigStore(opts.configDir ?? join(homedir(), '.bullpen'));
+  const configDir = opts.configDir ?? join(homedir(), '.bullpen');
+  const store = new ConfigStore(configDir);
+  const packs = new PackStore(join(configDir, 'characters'));
   const originOk = (origin: string): boolean => allowedOrigins.has(origin) || origin.startsWith('vscode-webview://');
   const configAccess: ConfigAccess = {
     token,
@@ -68,7 +71,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       ? receiveHook(req, res, currentSecret, broadcast)
       : url.startsWith(CONFIG_PATH)
         ? handleConfig(req, res, store, configAccess)
-        : serveStatic(root, req, res);
+        : url === PACKS_PATH || url.startsWith(`${PACKS_PATH}/`) || url.startsWith(`${PACKS_PATH}?`)
+          ? handlePacks(req, res, packs, configAccess)
+          : serveStatic(root, req, res);
     handled.catch(() => reply(res, 500, 'Server error'));
   });
   http.on('clientError', (_err, socket) => socket.destroy());

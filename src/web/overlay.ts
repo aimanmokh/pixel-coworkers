@@ -2,6 +2,7 @@ import { DESKS } from '../core/building';
 import { TILE } from '../core/office';
 import type { Bubble, Card, Character, Effect } from './character';
 import { STATUS_COLOURS } from './status-tone';
+import { figureHeadLift } from './people/pack-draw';
 
 /** Crisp, screen-resolution layer over the pixel world: code cards and sparks (bubbles, tags and beacons are in scene-overlay.ts). */
 
@@ -50,7 +51,7 @@ const HEAD_LIFT = { standing: 30, seated: 30 } as const;
 const EFFECT_LIFT = 31;
 
 function headAnchor(v: View, ch: Anchor): [number, number] {
-  return toScreen(v, ch.x, ch.y, ch.seated ? HEAD_LIFT.seated : HEAD_LIFT.standing);
+  return toScreen(v, ch.x, ch.y, figureHeadLift(ch.seated ? HEAD_LIFT.seated : HEAD_LIFT.standing));
 }
 
 /** Below this many screen pixels per world pixel, people are small and full bubbles would bury them. */

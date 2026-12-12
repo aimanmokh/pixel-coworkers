@@ -12,6 +12,7 @@ import { clock, STAMP_MS } from './tells';
 import { drawPixelText } from './pixel-font';
 import { drawTags, tagMode, type TagSpec } from './scene-tags';
 import { STATUS_COLOURS, toneOf, type Tone } from './status-tone';
+import { figureHeadLift } from './people/pack-draw';
 
 /**
  * The screen layer over the scene, in one place (moved out of main.ts): code cards, the "needs
@@ -74,7 +75,7 @@ function roomOf(a: Anchor): string | undefined {
   return plan ? (roomAt(plan, Math.floor(a.x / TILE), Math.floor(a.y / TILE)) ?? undefined) : undefined;
 }
 
-const head = (v: View, a: Anchor): [number, number] => toScreen(v, a.x, a.y, HEAD_LIFT);
+const head = (v: View, a: Anchor): [number, number] => toScreen(v, a.x, a.y, figureHeadLift(HEAD_LIFT));
 const feet = (v: View, a: Anchor): [number, number] => toScreen(v, a.x, a.y, -2);
 
 function tagsFor(o: OverlayInput): TagSpec[] {

@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import { isConfigName, validateConfig, type ConfigName } from '../core/configs';
+import { CONFIG_NAMES, isConfigName, validateConfig, type ConfigName } from '../core/configs';
 import '../core/layout-register';
 
 /**
@@ -26,8 +26,8 @@ export class ConfigStore {
   }
 
   async loadAll(): Promise<Partial<Record<ConfigName, unknown>>> {
-    const [cast, layout] = await Promise.all([this.load('cast'), this.load('layout')]);
-    return { ...(cast ? { cast } : {}), ...(layout ? { layout } : {}) };
+    const docs = await Promise.all(CONFIG_NAMES.map(async (name) => [name, await this.load(name)] as const));
+    return Object.fromEntries(docs.filter(([, doc]) => doc !== null));
   }
 
   async save(name: ConfigName, doc: unknown): Promise<void> {

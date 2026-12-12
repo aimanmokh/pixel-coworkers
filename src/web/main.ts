@@ -31,8 +31,11 @@ import { busSignFor, streetDay, streetEvent } from './street-state';
 import { forcedWeather, weatherFor } from './weather';
 import { Commute } from './commute';
 import { trafficBusStop } from './bus-stop';
-import { onConfig, receiveConfig, saveConfig } from './config';
+import { configOf, onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
+import { PackPicker, showPackNotice } from './pack-picker';
+import { figureHeadLift, onPackNotice, PACKS, packList } from './people/pack-draw';
+import { validateCharacters } from '../core/sprite-pack';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
 import { freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
@@ -101,9 +104,22 @@ const editor = connectEditor();
 const looks = new LookEditor($('look-editor'), {
   save: (project, choice) => saveConfig('cast', withProjectLook(cast, project, choice)),
 });
+const packPicker = new PackPicker(document.querySelector<HTMLElement>('[data-look-packs]')!, {
+  list: packList,
+  current: () => configOf('characters'),
+  save: (doc) => saveConfig('characters', doc),
+});
+onPackNotice((message) => showPackNotice($('pack-notice'), message));
+onConfig('characters', (doc) => {
+  void PACKS.apply(validateCharacters(doc));
+  void packPicker.refresh();
+});
 const drawer = new SessionDrawer($('drawer'), records, editor ? (sid) => editor({ type: 'openTerminal', sid }) : null, {
   allowed: () => !safe,
-  open: (ch) => looks.open({ sid: ch.sid, project: ch.project, base: ch.generatedLook(), choice: castLookFor(cast, ch.project) }),
+  open: (ch) => {
+    looks.open({ sid: ch.sid, project: ch.project, base: ch.generatedLook(), choice: castLookFor(cast, ch.project) });
+    void packPicker.refresh();
+  },
 });
 if (editor) {
   const newAgent = $('new-agent');
@@ -760,7 +776,7 @@ stage.addEventListener('mousemove', (e) => {
   hovered =
     [...chars.values()].find((c) => {
       const [fx, fy] = v.project ? v.project(c.x, c.y) : [c.x, c.y];
-      return Math.abs(fx - wx) < 9 && wy > fy - FIGURE_TOP && wy < fy + 4;
+      return Math.abs(fx - wx) < 9 && wy > fy - figureHeadLift(FIGURE_TOP) && wy < fy + 4;
     }) ?? null;
   stage.style.cursor = hovered ? 'pointer' : 'default';
   const role = hovered?.role ? ` (${hovered.role})` : '';
