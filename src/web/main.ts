@@ -434,7 +434,13 @@ function step(dt: number, now: number): void {
   celebrate(now);
   const hour = new Date().getHours();
   traffic.update(dt * 1000, now, hour < 6 || hour >= 23);
-  dog.update(dt, now, [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived()).map((c) => c.currentTile()));
+  const waiting = [...chars.values()].find((c) => !c.isHidden(now) && statusOf(c, now).waiting && c.arrived());
+  dog.update(
+    dt,
+    now,
+    [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived()).map((c) => c.currentTile()),
+    waiting ? { id: waiting.sid, tile: waiting.currentTile() } : undefined,
+  );
   followAction(dt, now);
 }
 

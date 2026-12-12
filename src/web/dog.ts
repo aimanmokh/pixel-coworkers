@@ -36,9 +36,25 @@ export class OfficeDog {
   private visitsLeft = 0;
   private outing = 0;
 
-  /** `people` are tiles of people who could get a visit. */
-  update(dt: number, now: number, people: readonly Tile[]): void {
+  /** Whoever the dog is keeping company because they need you. */
+  private comforting: string | null = null;
+
+  /**
+   * `people` are tiles of people who could get a visit. `needsYou` is someone waiting on you: the dog
+   * wakes up, trots over and sits with them until they are no longer waiting.
+   */
+  update(dt: number, now: number, people: readonly Tile[], needsYou?: { readonly id: string; readonly tile: Tile }): void {
+    if (needsYou && this.comforting !== needsYou.id) {
+      this.comforting = needsYou.id;
+      this.visitsLeft = 0;
+      return this.goTo(this.besideOf(needsYou.tile), now);
+    }
+    if (!needsYou && this.comforting) {
+      this.comforting = null;
+      this.until = Math.min(this.until, now + 2000);
+    }
     if (this.state === 'walk') return this.walk(dt, now);
+    if (this.comforting) return;
     if (now < this.until) return;
     if (this.state === 'sleep') {
       this.outing += 1;
