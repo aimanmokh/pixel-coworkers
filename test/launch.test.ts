@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cwdFromText, isSessionId, launchCommand, recentSessions } from '../src/server/launch';
+import { cwdFromText, isSessionId, launchCommand, pageRequest, recentSessions } from '../src/server/launch';
 
 const SID = '0f6c2a9e-4b1d-4c7e-9a2f-1234567890ab';
 
@@ -57,5 +57,16 @@ describe('recent sessions', () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('requests from the office page', () => {
+  it('accepts only the two known requests, with a real session id', () => {
+    expect(pageRequest({ type: 'newAgent' })).toEqual({ type: 'newAgent' });
+    expect(pageRequest({ type: 'openTerminal', sid: SID })).toEqual({ type: 'openTerminal', sid: SID });
+    expect(pageRequest({ type: 'openTerminal', sid: 'demo-shop-api' })).toBeNull();
+    expect(pageRequest({ type: 'run', command: 'whoami' })).toBeNull();
+    expect(pageRequest('newAgent')).toBeNull();
+    expect(pageRequest(null)).toBeNull();
   });
 });

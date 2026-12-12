@@ -29,6 +29,7 @@
         <span class="track"><span class="knob"></span></span>
         Radio
       </label>
+      <button type="button" id="new-agent" class="snap" hidden title="Start a new Claude Code agent in a terminal">+ Agent</button>
       <button type="button" id="snap" class="snap" title="Save a picture of the office (prompts, replies and code are hidden)">Snapshot</button>
     </header>
     <main>
@@ -45,6 +46,7 @@
               <b data-drawer-title></b>
               <span data-drawer-sub></span>
             </div>
+            <button type="button" class="snap" data-drawer-terminal hidden title="Show this session's terminal">Terminal</button>
             <button type="button" data-drawer-close aria-label="Close">×</button>
           </header>
           <ol data-drawer-list></ol>

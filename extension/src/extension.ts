@@ -7,6 +7,8 @@ import { installHooks, loadSecret, uninstallHooks } from '../../src/server/hooks
 import { startServer, type RunningServer } from '../../src/server/server';
 import { LiveSource, ReplaySource } from '../../src/server/sources';
 import { workspaceFilter } from '../../src/server/workspace';
+import { pageRequest } from '../../src/server/launch';
+import { AgentTerminals } from './agents';
 
 /** Runs the Bullpen server inside the editor and shows the office in a panel. */
 
@@ -70,7 +72,7 @@ function ensureServer(context: vscode.ExtensionContext): Promise<RunningServer> 
  * which frame ancestors they use). Assets come from the extension folder and the
  * page talks to the local server over a token-protected WebSocket.
  */
-function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverUrl: string): string {
+function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverUrl: string, editor = false): string {
   const url = new URL(serverUrl);
   const ws = `ws://${url.host}/ws?token=${url.searchParams.get('token') ?? ''}`;
   const nonce = randomBytes(16).toString('base64');
@@ -84,7 +86,7 @@ function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverU
     `connect-src ws://${url.host}`,
   ].join('; ');
   const head = `<meta http-equiv="Content-Security-Policy" content="${csp}">
-    <script nonce="${nonce}">window.__BULLPEN__ = ${JSON.stringify({ ws })};</script>`;
+    <script nonce="${nonce}">window.__BULLPEN__ = ${JSON.stringify({ ws, editor })};</script>`;
   return readFileSync(join(context.extensionPath, 'web', 'index.html'), 'utf8')
     .replace(/ crossorigin/g, '')
     .replace(/\.\/assets\//g, `${assets}/`)
@@ -96,6 +98,20 @@ function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions
 }
 
 /** The office as a tab in the bottom panel, next to Terminal. */
+let agents: AgentTerminals | null = null;
+
+/** Requests from the office page: start an agent, or show a session's terminal. Anything else is dropped. */
+function listen(webview: vscode.Webview, context: vscode.ExtensionContext): void {
+  context.subscriptions.push(
+    webview.onDidReceiveMessage((msg: unknown) => {
+      const req = pageRequest(msg);
+      if (!req || !agents) return;
+      if (req.type === 'newAgent') void agents.newAgent();
+      else void agents.openFor(req.sid);
+    }),
+  );
+}
+
 class OfficeViewProvider implements vscode.WebviewViewProvider {
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -104,7 +120,8 @@ class OfficeViewProvider implements vscode.WebviewViewProvider {
     view.webview.html = loading();
     try {
       const server = await ensureServer(this.context);
-      view.webview.html = html(this.context, view.webview, server.url);
+      view.webview.html = html(this.context, view.webview, server.url, true);
+      listen(view.webview, this.context);
     } catch (e: unknown) {
       view.webview.html = loading(`Bullpen could not start: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -128,7 +145,8 @@ async function openPanel(context: vscode.ExtensionContext): Promise<void> {
       retainContextWhenHidden: true,
     });
     panel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'icon.png');
-    panel.webview.html = html(context, panel.webview, server.url);
+    panel.webview.html = html(context, panel.webview, server.url, true);
+    listen(panel.webview, context);
     panel.onDidDispose(() => (panel = null), null, context.subscriptions);
   } catch (e: unknown) {
     void vscode.window.showErrorMessage(`Bullpen could not start: ${e instanceof Error ? e.message : String(e)}`);
@@ -189,7 +207,11 @@ async function hooks(context: vscode.ExtensionContext, install: boolean): Promis
 }
 
 export function activate(context: vscode.ExtensionContext): void {
+  agents = new AgentTerminals();
   context.subscriptions.push(
+    agents,
+    vscode.commands.registerCommand('bullpen.newAgent', () => agents?.newAgent()),
+    vscode.commands.registerCommand('bullpen.resumeSession', () => agents?.resumeRecent()),
     vscode.window.registerWebviewViewProvider('bullpen.office', new OfficeViewProvider(context), {
       webviewOptions: { retainContextWhenHidden: true },
     }),

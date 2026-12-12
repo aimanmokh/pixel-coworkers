@@ -19,6 +19,7 @@ import { connect, type ConnState } from './net';
 import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
+import { connectEditor } from './editor';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
 import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
@@ -58,7 +59,13 @@ const overflow = new Map<string, AgentEvent>();
 const progress = new Progress();
 const records = new History();
 const codeboard = new CodeBoard();
-const drawer = new SessionDrawer($('drawer'), records);
+const editor = connectEditor();
+const drawer = new SessionDrawer($('drawer'), records, editor ? (sid) => editor({ type: 'openTerminal', sid }) : null);
+if (editor) {
+  const newAgent = $('new-agent');
+  newAgent.hidden = false;
+  newAgent.addEventListener('click', () => editor({ type: 'newAgent' }));
+}
 const effects: Effect[] = [];
 const dog = new OfficeDog();
 const away = new AwayLog();

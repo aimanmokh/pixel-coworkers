@@ -1,5 +1,6 @@
 import type { Entry, History } from '../core/history';
 import type { Character } from './character';
+import { hasTerminal } from './editor';
 
 /**
  * The session drawer: the full record of one agent's session (prompts,
@@ -53,11 +54,19 @@ export class SessionDrawer {
   private readonly sub: HTMLElement;
   private readonly list: HTMLOListElement;
 
+  private readonly terminal: HTMLButtonElement;
+
   constructor(
     root: HTMLElement,
     private readonly history: History,
+    /** Set inside the editor: shows the session's terminal. */
+    private readonly onTerminal: ((sid: string) => void) | null = null,
   ) {
     this.root = root;
+    this.terminal = root.querySelector<HTMLButtonElement>('[data-drawer-terminal]')!;
+    this.terminal.addEventListener('click', () => {
+      if (this.sid) this.onTerminal?.(this.sid);
+    });
     this.title = root.querySelector<HTMLElement>('[data-drawer-title]')!;
     this.sub = root.querySelector<HTMLElement>('[data-drawer-sub]')!;
     this.list = root.querySelector<HTMLOListElement>('[data-drawer-list]')!;
@@ -72,6 +81,7 @@ export class SessionDrawer {
     this.shownVersion = -1;
     this.title.textContent = ch.displayName();
     this.sub.textContent = [ch.role, ch.title ? ch.project : ''].filter(Boolean).join(' · ') || ch.project;
+    this.terminal.hidden = !this.onTerminal || !hasTerminal(ch.sid, ch.isSubagent());
     this.root.hidden = false;
   }
 

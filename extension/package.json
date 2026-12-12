@@ -38,6 +38,14 @@
         "title": "Bullpen: Play Demo"
       },
       {
+        "command": "bullpen.newAgent",
+        "title": "Bullpen: New Claude Code Agent…"
+      },
+      {
+        "command": "bullpen.resumeSession",
+        "title": "Bullpen: Resume a Recent Claude Code Session…"
+      },
+      {
         "command": "bullpen.installHooks",
         "title": "Bullpen: Install \"Needs You\" Hook"
       },
@@ -53,6 +61,12 @@
           "type": "number",
           "default": 4317,
           "description": "Local port for the Bullpen server (127.0.0.1 only)."
+        },
+        "bullpen.claudeCommand": {
+          "type": "string",
+          "default": "claude",
+          "scope": "machine",
+          "description": "Command that starts Claude Code in a new terminal (plain words only, for example \"claude\" or \"npx @anthropic-ai/claude-code\"). Machine setting: a workspace cannot change it."
         },
         "bullpen.sessions": {
           "type": "string",

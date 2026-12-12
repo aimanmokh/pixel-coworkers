@@ -60,3 +60,14 @@ export async function recentSessions(root: string, windowMs: number, now = Date.
   );
   return found.filter((s): s is RecentSession => s !== null);
 }
+
+/** Messages the office page (in an editor webview) may send; anything else is ignored. */
+export type PageRequest = { readonly type: 'newAgent' } | { readonly type: 'openTerminal'; readonly sid: string };
+
+export function pageRequest(msg: unknown): PageRequest | null {
+  if (typeof msg !== 'object' || msg === null) return null;
+  const m = msg as Record<string, unknown>;
+  if (m.type === 'newAgent') return { type: 'newAgent' };
+  if (m.type === 'openTerminal' && typeof m.sid === 'string' && isSessionId(m.sid)) return { type: 'openTerminal', sid: m.sid };
+  return null;
+}

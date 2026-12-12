@@ -8,9 +8,18 @@ Run **Bullpen: Open Office** from the command palette. The office opens beside y
 
 **Bullpen: Open Office in Browser** opens the same view in your browser.
 
+## Start and resume agents
+
+- **+ Agent** in the office header (or **Bullpen: New Claude Code Agent…**) asks which folder, then starts Claude Code there in a new terminal.
+- **Bullpen: Resume a Recent Claude Code Session…** lists the last two weeks' sessions and resumes the one you pick in a new terminal.
+- Click someone in the office, then **Terminal**, to bring their session's terminal forward. Sessions started elsewhere have no terminal Bullpen can find, so it offers to resume them in a new one (after asking).
+
+Nothing starts without your pick or confirmation, and the browser tab cannot start anything.
+
 ## Settings
 
 - `bullpen.port`: the local port (default `4317`, bound to `127.0.0.1` only).
+- `bullpen.claudeCommand`: the command that starts Claude Code (default `claude`; plain words only). A machine setting, so a workspace cannot change it.
 - `bullpen.sessions`: `all` (default) shows every Claude Code session on this computer; `workspace` shows only sessions started in the folders open in this window or below them. Reload the window after changing it.
 
 ## Privacy
