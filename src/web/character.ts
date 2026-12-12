@@ -18,7 +18,7 @@ import { endedAfter, pairAt, timeToLeave, typingMs, type Bubble, type Card, type
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
 import { personBubble, personCard } from './character-bubble';
 import { feet, key, NEIGHBOURS, type Reaction } from './character-geometry';
-import { isChair, nearSpot } from './near-spot';
+import { isChair, nearSpot, spotFacing } from './near-spot';
 import { nearestFree } from '../core/occupancy';
 import { pointFeet, stepAlong } from './character-walk';
 import { Footing } from './character-footing';
@@ -396,7 +396,7 @@ export class Character implements Rider {
     this.workAt = station;
     if (station === 'desk') return this.goTo(this.seat(), this.homeSeated, now);
     if (station === 'peer') return this.goNear(sim.locate(intent.target), now, sim);
-    if (intent.act === 'report' && this.parent) return this.goNear(sim.locate(this.parent), now, sim);
+    if (intent.act === 'report' && this.parent) return this.reportAtDesk(sim.locate(this.parent), now, sim);
     this.claimAndGo(station, perches(station), now, sim);
   }
 
@@ -525,6 +525,14 @@ export class Character implements Rider {
     );
     const best = nearSpot(spots, this.foot.tile, GRID.blocked);
     if (best) this.goTo(best, false, now);
+  }
+
+  /** A helper hands the report in at their lead's desk (not chasing the lead round the office). */
+  private reportAtDesk(lead: Character | undefined, now: number, sim: SimContext): void {
+    if (!lead) return;
+    this.faceTarget = lead;
+    const spot = spotFacing(lead.home, (t) => GRID.blocked(t.x, t.y), (t) => isChair(t) || noWaiting(t.x, t.y) || sim.occupied(t, this.sid));
+    if (spot) this.goTo(spot, false, now);
   }
 
   private goTo(slot: Slot, seatedOnArrival: boolean, now: number): void {

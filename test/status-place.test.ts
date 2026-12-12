@@ -77,4 +77,21 @@ describe('status and place agree', () => {
     expect(atTile(lead.currentTile(), there)).toBe(true);
     expect(statusText(lead, false)).toBe('thinking');
   });
+
+  it("a helper hands the report in at the lead's desk, not wherever the lead is walking", () => {
+    const o = officeSim();
+    const lead = o.lead('lead0', 0, true);
+    lead.push(tool('lead0', 'browser', 50, 'open the site')[0], 50);
+    const hire = o.hire('hire0', 'lead0', 0);
+    const [start, end] = tool('hire0', 'read', 100, 'notes.md');
+    hire.push(start, 100);
+    hire.push({ ...end, ts: 1500 }, 1500);
+    hire.push({ t: 'turn_end', sid: 'hire0', ts: 1600 }, 1600);
+    let gathered = false;
+    o.run(0, 35_000, (now) => {
+      if (hire.act() === 'report' && hire.arrived() && inRoom('Lobby', hire.currentTile())) gathered = true;
+    });
+    expect(SLOTS.kiosk!.some((k) => atTile(k, lead.currentTile()))).toBe(true);
+    expect(gathered).toBe(false);
+  });
 });
