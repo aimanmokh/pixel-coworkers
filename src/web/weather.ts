@@ -22,3 +22,22 @@ export function weatherFor(d: Date): Weather {
   if (roll < 98) return 'rain';
   return winter ? 'snow' : 'rain';
 }
+
+/** Fixed per-particle seeds, hashed once instead of every frame. */
+const SEEDS: readonly number[] = Array.from({ length: 128 }, (_, i) => hash(i + 1));
+
+const mod = (n: number, m: number): number => ((n % m) + m) % m;
+
+/** Where falling particle `i` is at time `now`, always inside a w×h screen. */
+export function fallingPoint(i: number, now: number, speed: number, w: number, h: number): [number, number] {
+  const seed = SEEDS[i % SEEDS.length] ?? 0;
+  const sway = speed < 0.1 ? Math.sin(now / 900 + i) * 6 : 0;
+  return [mod(Math.round((seed % w) + sway), w), mod(Math.round((seed >>> 9) + now * speed), h)];
+}
+
+/** Where cloud `i` is: x drifts across a band wider than the screen, y sits in the sky. */
+export function cloudPlace(i: number, now: number, w: number, skyHeight: number): { x: number; y: number; width: number } {
+  const seed = SEEDS[(i + 64) % SEEDS.length] ?? 0;
+  const drift = now * 0.006 * (0.6 + (i % 3) * 0.2);
+  return { x: mod((seed % w) + drift, w + 160) - 120, y: 18 + ((seed >>> 7) % Math.max(1, skyHeight - 70)), width: 50 + (seed % 50) };
+}

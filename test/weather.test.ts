@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { weatherFor } from '../src/web/weather';
+import { cloudPlace, fallingPoint, weatherFor } from '../src/web/weather';
 
 describe('weather', () => {
   it('is the same all through a three-hour block', () => {
@@ -20,6 +20,23 @@ describe('weather', () => {
       for (let h = 0; h < 24; h += 3) {
         const d = new Date(2026, 0, 1 + day, h);
         if (weatherFor(d) === 'snow') expect([11, 0, 1]).toContain(d.getMonth());
+      }
+    }
+  });
+});
+
+describe('weather particles', () => {
+  it('keeps every drop and cloud on screen at any time', () => {
+    for (const now of [0, 1234, 9.9e7, 1.7e12]) {
+      for (let i = 0; i < 128; i++) {
+        const [x, y] = fallingPoint(i, now, 0.25, 640, 400);
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThan(640);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThan(400);
+        const c = cloudPlace(i, now, 640, 150);
+        expect(c.y).toBeGreaterThanOrEqual(18);
+        expect(c.x).toBeGreaterThanOrEqual(-120);
       }
     }
   });

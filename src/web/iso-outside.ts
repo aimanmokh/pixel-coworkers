@@ -4,7 +4,7 @@ import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
 import { isNight } from './world';
 import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, ISO_W, ISO_H, tileAt, type Item } from './iso-proj';
-import type { Weather } from './weather';
+import { cloudPlace, fallingPoint, type Weather } from './weather';
 
 /**
  * Everything outside the office floor: sky and skyline (following the real
@@ -54,7 +54,7 @@ function drawSunMoon(ctx: CanvasRenderingContext2D, hour: number): void {
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     for (let i = 0; i < 40; i++) {
       const h = hashString(`star${i}`);
-      ctx.fillRect(h % ISO_W, (h >> 8) % (HORIZON - 30), 1, 1);
+      ctx.fillRect(h % ISO_W, (h >>> 8) % (HORIZON - 30), 1, 1);
     }
   }
 }
@@ -71,7 +71,7 @@ function drawSkyline(ctx: CanvasRenderingContext2D, night: boolean): void {
   for (let i = 0; i < 30; i++) {
     const h = hashString(`bldg${i}`);
     const w = 18 + (h % 26);
-    const tall = 20 + ((h >> 5) % 60);
+    const tall = 20 + ((h >>> 5) % 60);
     const x = (i * 41 + (h % 17)) % ISO_W;
     ctx.fillStyle = night ? '#1d2140' : '#8fa3b8';
     ctx.fillRect(x, HORIZON - tall, w, tall);
@@ -79,7 +79,7 @@ function drawSkyline(ctx: CanvasRenderingContext2D, night: boolean): void {
     ctx.fillStyle = '#f2c879';
     for (let k = 0; k < 6; k++) {
       const hk = hashString(`win${i}:${k}`);
-      ctx.fillRect(x + 3 + (hk % (w - 6)), HORIZON - tall + 4 + ((hk >> 6) % (tall - 8)), 2, 2);
+      ctx.fillRect(x + 3 + (hk % (w - 6)), HORIZON - tall + 4 + ((hk >>> 6) % (tall - 8)), 2, 2);
     }
   }
 }
@@ -233,10 +233,7 @@ export function drawWeather(ctx: CanvasRenderingContext2D, weather: Weather, now
 function drawClouds(ctx: CanvasRenderingContext2D, count: number, now: number, colour: string): void {
   ctx.fillStyle = colour;
   for (let i = 0; i < count; i++) {
-    const h = hashString(`cloud${i}`);
-    const w = 50 + (h % 50);
-    const x = ((h % ISO_W) + now * 0.006 * (0.6 + (i % 3) * 0.2)) % (ISO_W + 160) - 120;
-    const y = 18 + ((h >> 7) % (HORIZON - 70));
+    const { x, y, width: w } = cloudPlace(i, now, ISO_W, HORIZON);
     ctx.globalAlpha = 0.8;
     ctx.fillRect(Math.round(x), y, w, 8);
     ctx.fillRect(Math.round(x) + 8, y - 6, w - 20, 6);
@@ -248,9 +245,7 @@ function drawClouds(ctx: CanvasRenderingContext2D, count: number, now: number, c
 /** Particles falling through the scene, skipped where they would land inside the building. */
 function drawFalling(ctx: CanvasRenderingContext2D, now: number, count: number, speed: number, dot: (x: number, y: number) => void): void {
   for (let i = 0; i < count; i++) {
-    const h = hashString(`drop${i}`);
-    const x = Math.round((h % ISO_W) + Math.sin(now / 900 + i) * (speed < 0.1 ? 6 : 0));
-    const y = Math.round(((h >> 9) % ISO_H) + now * speed) % ISO_H;
+    const [x, y] = fallingPoint(i, now, speed, ISO_W, ISO_H);
     if (y > HORIZON) {
       const [tx, ty] = tileAt(x, y);
       if (insideFloor(Math.floor(tx), Math.floor(ty))) continue;
