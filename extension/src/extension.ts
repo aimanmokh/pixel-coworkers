@@ -84,6 +84,8 @@ function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverU
     `font-src ${webview.cspSource}`,
     `script-src ${webview.cspSource} 'nonce-${nonce}'`,
     `connect-src ws://${url.host}`,
+    "base-uri 'none'",
+    "form-action 'none'",
   ].join('; ');
   const head = `<meta http-equiv="Content-Security-Policy" content="${csp}">
     <script nonce="${nonce}">window.__BULLPEN__ = ${JSON.stringify({ ws, editor })};</script>`;
@@ -101,15 +103,13 @@ function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions
 let agents: AgentTerminals | null = null;
 
 /** Requests from the office page: start an agent, or show a session's terminal. Anything else is dropped. */
-function listen(webview: vscode.Webview, context: vscode.ExtensionContext): void {
-  context.subscriptions.push(
-    webview.onDidReceiveMessage((msg: unknown) => {
-      const req = pageRequest(msg);
-      if (!req || !agents) return;
-      if (req.type === 'newAgent') void agents.newAgent();
-      else void agents.openFor(req.sid);
-    }),
-  );
+function listen(webview: vscode.Webview): vscode.Disposable {
+  return webview.onDidReceiveMessage((msg: unknown) => {
+    const req = pageRequest(msg);
+    if (!req || !agents) return;
+    if (req.type === 'newAgent') void agents.newAgent();
+    else void agents.openFor(req.sid);
+  });
 }
 
 class OfficeViewProvider implements vscode.WebviewViewProvider {
@@ -121,7 +121,8 @@ class OfficeViewProvider implements vscode.WebviewViewProvider {
     try {
       const server = await ensureServer(this.context);
       view.webview.html = html(this.context, view.webview, server.url, true);
-      listen(view.webview, this.context);
+      const listener = listen(view.webview);
+      view.onDidDispose(() => listener.dispose());
     } catch (e: unknown) {
       view.webview.html = loading(`Bullpen could not start: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -146,7 +147,8 @@ async function openPanel(context: vscode.ExtensionContext): Promise<void> {
     });
     panel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'icon.png');
     panel.webview.html = html(context, panel.webview, server.url, true);
-    listen(panel.webview, context);
+    const listener = listen(panel.webview);
+    panel.onDidDispose(() => listener.dispose());
     panel.onDidDispose(() => (panel = null), null, context.subscriptions);
   } catch (e: unknown) {
     void vscode.window.showErrorMessage(`Bullpen could not start: ${e instanceof Error ? e.message : String(e)}`);

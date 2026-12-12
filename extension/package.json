@@ -8,6 +8,12 @@
   "engines": {
     "vscode": "^1.90.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Bullpen can start Claude Code in a terminal, so it stays off in Restricted Mode."
+    }
+  },
   "categories": [
     "Visualization",
     "Other"
@@ -59,6 +65,7 @@
       "properties": {
         "bullpen.port": {
           "type": "number",
+          "scope": "machine",
           "default": 4317,
           "description": "Local port for the Bullpen server (127.0.0.1 only)."
         },
@@ -66,7 +73,7 @@
           "type": "string",
           "default": "claude",
           "scope": "machine",
-          "description": "Command that starts Claude Code in a new terminal (plain words only, for example \"claude\" or \"npx @anthropic-ai/claude-code\"). Machine setting: a workspace cannot change it."
+          "description": "Command that starts Claude Code: a name found on PATH (default \"claude\") or a full path, optionally followed by plain arguments. It is never looked up in the project folder. Machine setting: a workspace cannot change it."
         },
         "bullpen.sessions": {
           "type": "string",

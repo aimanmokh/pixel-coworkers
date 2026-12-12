@@ -14,12 +14,12 @@ Run **Bullpen: Open Office** from the command palette. The office opens beside y
 - **Bullpen: Resume a Recent Claude Code Session…** lists the last two weeks' sessions and resumes the one you pick in a new terminal.
 - Click someone in the office, then **Terminal**, to bring their session's terminal forward. Sessions started elsewhere have no terminal Bullpen can find, so it offers to resume them in a new one (after asking).
 
-Nothing starts without your pick or confirmation, and the browser tab cannot start anything.
+Nothing starts without your pick or confirmation, and the browser tab cannot start anything. Each agent's terminal runs Claude Code directly (no shell) and closes when it exits. Bullpen stays off in Restricted Mode (untrusted workspaces).
 
 ## Settings
 
 - `bullpen.port`: the local port (default `4317`, bound to `127.0.0.1` only).
-- `bullpen.claudeCommand`: the command that starts Claude Code (default `claude`; plain words only). A machine setting, so a workspace cannot change it.
+- `bullpen.claudeCommand`: the command that starts Claude Code (default `claude`): a name found on PATH or a full path, plus plain arguments. It is never looked up in the project folder, and it is a machine setting, so a workspace cannot change it.
 - `bullpen.sessions`: `all` (default) shows every Claude Code session on this computer; `workspace` shows only sessions started in the folders open in this window or below them. Reload the window after changing it.
 
 ## Privacy

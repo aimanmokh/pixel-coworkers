@@ -1,36 +1,97 @@
 import { listSessionFiles, readSessionInfo, readSlice } from './discover';
 
+import { posix, win32 } from 'node:path';
+
 /**
- * Starting and resuming Claude Code sessions from the editor. Commands are built only from a
- * validated session id and the user's own launcher setting, never from page or transcript text;
- * the working folder is passed to the terminal as its cwd, not typed into the shell.
+ * Starting and resuming Claude Code sessions from the editor. The terminal runs the launcher
+ * itself (no shell in between), resolved to a full path from PATH so a file planted in the
+ * project folder can never stand in for it; arguments are only a flag and a validated session
+ * id. The working folder is the terminal's cwd, never typed anywhere.
  */
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Plain words, paths and flags only: nothing a shell would treat as a separator, pipe or substitution. */
 const SAFE_LAUNCHER = /^[\w@./\\:+=-]+(?: [\w@./\\:+=-]+)*$/;
+const NETWORK_PATH = /^(?:\\\\|\/\/)/;
 
 export function isSessionId(s: string): boolean {
   return SESSION_ID.test(s);
 }
 
 export type LaunchKind = 'new' | 'resume';
+export type Platform = 'win32' | 'linux' | 'darwin';
 
-export function launchCommand(launcher: string, kind: LaunchKind, sid: string): string {
-  if (!SAFE_LAUNCHER.test(launcher)) throw new Error(`Bullpen: the claude command setting "${launcher}" is not a plain command.`);
-  if (!isSessionId(sid)) throw new Error('Bullpen: not a valid session id.');
-  return `${launcher} ${kind === 'new' ? '--session-id' : '--resume'} ${sid}`;
+export interface Launcher {
+  readonly file: string;
+  readonly args: readonly string[];
 }
 
-/** The working folder recorded in transcript text (the first one found), unescaped. */
-export function cwdFromText(text: string): string | null {
-  const raw = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(text)?.[1];
-  if (!raw) return null;
-  try {
-    return String(JSON.parse(`"${raw}"`)) || null;
-  } catch {
-    return null;
+export interface LauncherEnv {
+  readonly PATH: string;
+  readonly PATHEXT?: string;
+  readonly platform: Platform;
+  readonly exists: (path: string) => boolean;
+}
+
+/** The first word of the launcher setting as a full path, found on PATH (absolute entries only); the rest are arguments. */
+export function resolveLauncher(setting: string, env: LauncherEnv): Launcher {
+  if (!SAFE_LAUNCHER.test(setting)) throw new Error(`Bullpen: the claude command setting "${setting}" is not a plain command.`);
+  const [first = '', ...args] = setting.split(' ');
+  if (first.includes('=')) throw new Error(`Bullpen: the claude command setting must start with a plain command, not "${first}".`);
+  if (NETWORK_PATH.test(first)) throw new Error('Bullpen: the claude command cannot be on a network path.');
+  const path = env.platform === 'win32' ? win32 : posix;
+  if (path.isAbsolute(first)) {
+    if (!env.exists(first)) throw new Error(`Bullpen: ${first} not found.`);
+    return { file: first, args };
   }
+  if (/[\\/]/.test(first)) throw new Error(`Bullpen: "${first}" is a relative path; use a command name or a full path.`);
+  const found = searchPath(first, env);
+  if (!found) throw new Error(`Bullpen: "${first}" not found on PATH. Set bullpen.claudeCommand to its full path.`);
+  return { file: found, args };
+}
+
+function searchPath(name: string, env: LauncherEnv): string | null {
+  const path = env.platform === 'win32' ? win32 : posix;
+  const dirs = env.PATH.split(env.platform === 'win32' ? ';' : ':').filter((d) => d && path.isAbsolute(d) && !NETWORK_PATH.test(d));
+  const exts = env.platform === 'win32' ? (env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';').filter(Boolean) : [''];
+  const names = env.platform === 'win32' && path.extname(name) ? [name] : exts.map((e) => name + e);
+  for (const dir of dirs) for (const n of names) if (env.exists(path.join(dir, n))) return path.join(dir, n);
+  return null;
+}
+
+export interface TerminalSpec {
+  readonly shellPath: string;
+  readonly shellArgs: readonly string[];
+}
+
+/** What the terminal runs. Windows .cmd/.bat shims need cmd.exe; everything else runs directly. */
+export function terminalSpec(launcher: Launcher, kind: LaunchKind, sid: string, platform: Platform, comspec = 'C:\\Windows\\System32\\cmd.exe'): TerminalSpec {
+  if (!isSessionId(sid)) throw new Error('Bullpen: not a valid session id.');
+  const args = [...launcher.args, kind === 'new' ? '--session-id' : '--resume', sid];
+  if (platform === 'win32' && /\.(cmd|bat)$/i.test(launcher.file)) return { shellPath: comspec, shellArgs: ['/d', '/c', launcher.file, ...args] };
+  return { shellPath: launcher.file, shellArgs: args };
+}
+
+const HEAD_LINES = 200;
+
+/** The working folder of the first transcript record that has one: absolute, local, no NUL. */
+export function cwdFromText(text: string): string | null {
+  for (const line of text.split('\n').slice(0, HEAD_LINES)) {
+    let rec: unknown;
+    try {
+      rec = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const cwd = typeof rec === 'object' && rec !== null ? (rec as Record<string, unknown>).cwd : undefined;
+    if (typeof cwd === 'string' && cwd) return safeCwd(cwd);
+  }
+  return null;
+}
+
+function safeCwd(cwd: string): string | null {
+  if (cwd.includes('\0') || NETWORK_PATH.test(cwd)) return null;
+  return win32.isAbsolute(cwd) || posix.isAbsolute(cwd) ? cwd : null;
 }
 
 export interface RecentSession {

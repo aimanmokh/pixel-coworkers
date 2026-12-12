@@ -107,11 +107,16 @@ export async function readSessionInfo(path: string): Promise<SessionInfo> {
   }
 }
 
+/** Control, format and bidi-override characters out, whitespace runs collapsed: titles come from model output. */
+export function plainText(s: string): string {
+  return s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export function titleFromText(text: string): string | null {
   const raw = [...text.matchAll(/"aiTitle":"((?:[^"\\]|\\.)*)"/g)].at(-1)?.[1];
   if (!raw) return null;
   try {
-    const title = String(JSON.parse(`"${raw}"`)).trim();
+    const title = plainText(String(JSON.parse(`"${raw}"`)));
     return title ? redact(title).slice(0, 60) : null;
   } catch {
     return null;

@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import * as vscode from 'vscode';
-import { isSessionId, launchCommand, recentSessions, type RecentSession } from '../../src/server/launch';
+import { isSessionId, recentSessions, resolveLauncher, terminalSpec, type Platform, type RecentSession, type TerminalSpec } from '../../src/server/launch';
 
 /**
- * Claude Code sessions started from Bullpen, each in its own terminal. A new session gets an id
- * up front (--session-id), so the office knows which terminal belongs to which person. Every
- * launch is the user's own pick in a quick pick or a confirmation; the page can only ask.
+ * Claude Code sessions started from Bullpen, each in its own terminal that runs Claude Code
+ * directly (no shell, so nothing is typed or parsed). A new session gets an id up front
+ * (--session-id), so the office knows which terminal belongs to which person. Every launch is
+ * the user's own pick in a quick pick or a confirmation; the page can only ask. The terminal
+ * closes when Claude Code exits.
  */
 
 const RECENT_WINDOW_MS = 14 * 86_400_000;
@@ -16,6 +18,29 @@ const PROJECTS = join(homedir(), '.claude', 'projects');
 
 function launcher(): string {
   return vscode.workspace.getConfiguration('bullpen').get<string>('claudeCommand', 'claude').trim() || 'claude';
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Resolve the launcher on PATH (never from the project folder) and build what the terminal runs. */
+function launchSpec(kind: 'new' | 'resume', sid: string): TerminalSpec {
+  const platform = process.platform as Platform;
+  const env = { PATH: process.env.PATH ?? process.env.Path ?? '', PATHEXT: process.env.PATHEXT, platform, exists: isFile };
+  return terminalSpec(resolveLauncher(launcher(), env), kind, sid, platform, process.env.ComSpec);
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
 }
 
 function ago(ms: number): string {
@@ -78,15 +103,15 @@ export class AgentTerminals implements vscode.Disposable {
       return;
     }
     const answer = await vscode.window.showWarningMessage(
-      `"${session.title ?? session.project}" was not started from Bullpen, so its terminal cannot be found. Resume it in a new terminal? If it is still open somewhere else, you will have two copies.`,
-      { modal: true },
+      `This session was not started from Bullpen, so its terminal cannot be found. Resume it in a new terminal? If it is still open somewhere else, you will have two copies.`,
+      { modal: true, detail: `Session: ${session.title ?? session.project}\nFolder: ${session.cwd}` },
       'Resume here',
     );
     if (answer === 'Resume here') this.resume(session);
   }
 
   private resume(s: RecentSession): void {
-    if (!existsSync(s.cwd)) {
+    if (!isDirectory(s.cwd)) {
       void vscode.window.showErrorMessage(`Bullpen: the session's folder no longer exists (${s.cwd}).`);
       return;
     }
@@ -94,17 +119,22 @@ export class AgentTerminals implements vscode.Disposable {
   }
 
   private start(cwd: string, kind: 'new' | 'resume', sid: string, name: string): void {
-    let command: string;
+    let spec: TerminalSpec;
     try {
-      command = launchCommand(launcher(), kind, sid);
+      spec = launchSpec(kind, sid);
     } catch (e: unknown) {
       void vscode.window.showErrorMessage(e instanceof Error ? e.message : String(e));
       return;
     }
-    const term = vscode.window.createTerminal({ name: name.slice(0, 60), cwd, iconPath: new vscode.ThemeIcon('hubot') });
+    const term = vscode.window.createTerminal({
+      name: name.slice(0, 60),
+      cwd,
+      shellPath: spec.shellPath,
+      shellArgs: [...spec.shellArgs],
+      iconPath: new vscode.ThemeIcon('hubot'),
+    });
     this.terminals.set(sid, term);
     term.show(false);
-    term.sendText(command);
   }
 
   private async pickFolder(): Promise<string | null> {
