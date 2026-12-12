@@ -4,6 +4,24 @@ Built from [AUDIT.md](AUDIT.md). Each item: impact (H/M/L), effort (S/M/L), how 
 Every milestone ends with: tests + typecheck + build green, a browser check at 1200×300 / 1440×900 /
 1920×1080, an independent reviewer pass (the art director signs off art), and before/after shots.
 
+## Status (2026-12-12)
+
+- **M1 done**: redaction seams and rules with fuzz tests, no replays, clear "cannot connect", raised
+  hand + worried face, team colours and badges, boss as a person, per-person animation timing, room
+  signs, keyboard camera and fit zoom, slim bar in short panels, docs; review findings fixed.
+- **M2 done and approved**: style bible (D1-D4) and character system (7 decisions).
+- **M3 mostly done**: one-palette outdoor and dog, trimmed props, status board, wall art, plant and
+  chair variety, desk clutter, night glow, production people library and the layered runtime
+  (being switched on). Left: retire the dead sprite sets.
+- **M4 partly done**: static backdrop cached, ImageData sprite rendering, recolour eviction,
+  websocket backpressure, capped sets, atomic settings writes. Left: prebuilt static items, bundle
+  trim (comes with retiring dead sets).
+- **M5 partly done**: while-you-were-away card, confetti on finishing, taxi/bus/courier traffic, dog
+  sits with whoever needs you, snapshot export. Left: pair interactions in the story, sound, weather.
+- **M6 partly done**: extension demo and hook commands, honest empty state, metadata, CI, CHANGELOG,
+  CONTRIBUTING, `bullpen` bin, README screenshot. Left: VSIX rebuild, public release (needs the
+  maintainer's go-ahead).
+
 ## M1 — Trust and readability (quick, high-impact)
 
 | Item | Impact | Effort | Verify |
