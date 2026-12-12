@@ -17,7 +17,7 @@ export const FLOOR_FINISHES: Readonly<Record<string, string>> = {
   'iso-floor-oak': '#c6a475',
   'iso-floor-terrazzo': '#efe6d6',
   'iso-floor-vinyl': '#eef1f4',
-  'iso-floor-carpet-forest': '#5f8a7f',
+  'iso-floor-carpet-forest': '#5c8f80',
   'iso-floor-carpet-sage': '#bdcca5',
   'iso-floor-carpet-warm': '#ddd0bb',
   'iso-floor-deck': '#b08a5e',

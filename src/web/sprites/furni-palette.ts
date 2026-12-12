@@ -31,31 +31,31 @@ export const FURNI_PALETTE: Palette = {
   k: '#444d59',
   l: '#2b313b',
 
-  // Honey wood (desks, tables, shelves, floor planks)
-  m: '#f6d39c',
-  n: '#e2ae6c',
-  p: '#bd8346',
-  q: '#8a5a2e',
+  // Honey wood, desaturated (colour judge's wood ramp): desks, tables, shelves, floor planks
+  m: '#ecc995',
+  n: '#d9a96a',
+  p: '#b8834f',
+  q: '#8a5a3c',
 
   // Walnut (boss desk, premium pieces)
   r: '#b97c56',
   s: '#8c5638',
   t: '#5e3824',
 
-  // Coral
-  u: '#ff9b8a',
-  v: '#e8584f',
-  w: '#b23a3a',
+  // Terracotta (was coral): decor accents are never pure red, red is reserved for errors (colour judge)
+  u: '#f2a37a',
+  v: '#d8693c',
+  w: '#a84a2a',
 
   // Mustard
   x: '#ffd86b',
   y: '#f0b43c',
   z: '#c2862a',
 
-  // Teal
-  A: '#8fe3d2',
-  B: '#3fb8a5',
-  C: '#24806f',
+  // Teal, lifted and calmer (colour judge's sofa ramp)
+  A: '#6cc4b2',
+  B: '#3f9a8a',
+  C: '#2f6f66',
 
   // Sky blue
   D: '#a9d8ff',
@@ -111,8 +111,8 @@ export const FURNI_PALETTE: Palette = {
   // Quiet carpets (polish pass): muted base + one-step seam, so floors stay calm (ART_STYLE section 11)
   '+': '#bdcca5', // sage office carpet
   '=': '#afbe97', // sage carpet seam / fleck
-  '~': '#5f8a7f', // library teal carpet
-  '^': '#557d72', // library carpet seam / fleck
+  '~': '#5c8f80', // library teal carpet (colour judge's deep floor)
+  '^': '#527f72', // library carpet seam / fleck
 
   // RESERVED status colours. Only status signals may use these (build light, needs-you marker,
   // error and success badges); never as decoration. Error red light is V (above).

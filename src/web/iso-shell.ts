@@ -258,6 +258,9 @@ export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): voi
   for (const spot of wallArtSpots()) hang(ctx, spot.name, spot.x, spot.h, spot.frame);
 }
 
+/** The clock hangs on the wall face at about 0.6 of the wall's height, never up on the cap. */
+const CLOCK_H = Math.round(WALL_H * 0.6) - 4;
+
 /** Posters, pictures and a clock along free stretches of the back wall (not over windows or the whiteboard). */
 function wallArtSpots(): { name: string; x: number; h: number; frame: number }[] {
   const busy = (x: number): boolean =>
@@ -268,7 +271,7 @@ function wallArtSpots(): { name: string; x: number; h: number; frame: number }[]
     if (busy(x)) continue;
     const h = hashOf(x);
     if (!clock) {
-      spots.push({ name: 'iso-wall-clock', x: x + 0.5, h: 24, frame: new Date().getHours() % 12 });
+      spots.push({ name: 'iso-wall-clock', x: x + 0.5, h: CLOCK_H, frame: new Date().getHours() % 12 });
       clock = true;
     } else if (h % 2 === 0) spots.push({ name: 'iso-poster', x: x + 0.5, h: 12, frame: h % 4 });
     else spots.push({ name: 'iso-wall-frame', x: x + 0.5, h: 18, frame: h % 4 });
