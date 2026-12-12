@@ -1,8 +1,10 @@
+import { isNight } from './world';
+
 /**
  * Office radio, off by default: a quiet procedural chiptune loop (pulse-wave lead, triangle
  * bass, noise hi-hat) synthesised with WebAudio, so there are no music files to ship. Bright
- * by day, slow and minor at night. The song changes every three hours and is the same for
- * everyone at the same moment; its code is shown in the toggle's tooltip.
+ * by day, slow and minor at night. The song changes every three hours of local time; its code
+ * is shown in the toggle's tooltip.
  */
 
 export type Mood = 'day' | 'night';
@@ -68,10 +70,19 @@ export function composeSong(seed: number, mood: Mood): Song {
   return { bpm: BPM[mood], root, steps };
 }
 
-/** Same three-hour block, same song: day number times eight plus the block. */
+/** Same three-hour block, same song: calendar day number times eight plus the block (clock changes cannot repeat a day). */
 export function songSeed(d: Date): number {
-  const day = Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000);
+  const day = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
   return day * 8 + Math.floor(d.getHours() / 3);
+}
+
+export function moodAt(d: Date): Mood {
+  return isNight(d.getHours() + d.getMinutes() / 60) ? 'night' : 'day';
+}
+
+/** "song 1A2B · day": what is (or would be) playing at `d`. */
+export function songLabel(d: Date): string {
+  return `song ${songCode(songSeed(d))} · ${moodAt(d)}`;
 }
 
 export function songCode(seed: number): string {

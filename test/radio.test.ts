@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeSong, hz, SCALES, songCode, songSeed } from '../src/web/radio';
+import { composeSong, hz, moodAt, SCALES, songCode, songLabel, songSeed } from '../src/web/radio';
 
 describe('office radio', () => {
   it('composes the same song from the same seed', () => {
@@ -33,6 +33,18 @@ describe('office radio', () => {
     expect(songSeed(new Date(2026, 11, 12, 11, 59))).toBe(a);
     expect(songSeed(new Date(2026, 11, 12, 12, 0))).not.toBe(a);
     expect(songCode(a)).toMatch(/^[0-9A-Z]{4,}$/);
+  });
+
+  it('picks the mood from the hour and labels the song without side effects', () => {
+    expect(moodAt(new Date(2026, 11, 12, 10, 0))).toBe('day');
+    expect(moodAt(new Date(2026, 11, 12, 22, 0))).toBe('night');
+    const d = new Date(2026, 11, 12, 22, 0);
+    expect(songLabel(d)).toBe(`song ${songCode(songSeed(d))} · night`);
+  });
+
+  it('numbers days by calendar date, so a clock change never repeats or skips one', () => {
+    expect(songSeed(new Date(2026, 2, 30, 1)) - songSeed(new Date(2026, 2, 29, 1))).toBe(8);
+    expect(songSeed(new Date(2026, 9, 26, 1)) - songSeed(new Date(2026, 9, 25, 1))).toBe(8);
   });
 
   it('converts MIDI notes to frequencies', () => {

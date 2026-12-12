@@ -73,6 +73,8 @@ Out of the box Bullpen only **reads** your transcripts (`~/.claude/projects/**.j
 - sends a random secret from `~/.bullpen/hook-secret`, and the endpoint accepts loopback requests only;
 - backs up your settings first, and `uninstall-hooks` removes exactly what it added.
 
+The hooks point at one port (4317 by default). If several editor windows each run Bullpen, only the one holding that port gets the instant signals; the others still see everything from the transcripts, a few seconds later.
+
 ## Privacy
 
 Everything stays on your machine; nothing is sent anywhere. Text is redacted before it reaches the screen:

@@ -1,5 +1,4 @@
-import { isNight } from './world';
-import { composeSong, hz, songCode, songSeed, type Mood, type Song } from './radio';
+import { composeSong, hz, moodAt, songLabel, songSeed, type Mood, type Song } from './radio';
 
 /**
  * Plays the office radio with a look-ahead scheduler: every 50 ms it queues the notes due in
@@ -27,6 +26,10 @@ export class RadioPlayer {
   setEnabled(on: boolean): void {
     if (!on) return this.stop();
     if (!this.ctx) this.setUp();
+    if (!this.master) {
+      this.master = this.ctx!.createGain();
+      this.master.connect(this.ctx!.destination);
+    }
     void this.ctx!.resume();
     if (this.timer) return;
     this.step = 0;
@@ -34,23 +37,23 @@ export class RadioPlayer {
     this.timer = setInterval(() => this.schedule(), TICK_MS);
   }
 
-  /** "song 1A2B · day", for the toggle's tooltip. */
+  /** "song 1A2B · day", for the toggle's tooltip. Reads the clock only: never changes what is playing. */
   label(): string {
-    this.pickSong(new Date());
-    return `song ${songCode(this.seed)} · ${this.mood}`;
+    return songLabel(new Date());
   }
 
+  /** Notes already queued go to the old output, which is cut off, so turning back on never doubles them. */
   private stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.master?.disconnect();
+    this.master = null;
     void this.ctx?.suspend();
   }
 
   private setUp(): void {
     const ctx = new AudioContext();
     this.ctx = ctx;
-    this.master = ctx.createGain();
-    this.master.connect(ctx.destination);
     const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.05), ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -59,7 +62,7 @@ export class RadioPlayer {
 
   private pickSong(d: Date): void {
     const seed = songSeed(d);
-    const mood: Mood = isNight(d.getHours() + d.getMinutes() / 60) ? 'night' : 'day';
+    const mood = moodAt(d);
     if (this.song && seed === this.seed && mood === this.mood) return;
     this.seed = seed;
     this.mood = mood;
