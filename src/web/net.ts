@@ -1,9 +1,14 @@
+import { isConfigName } from '../core/configs';
 import type { ServerMessage } from '../core/types';
 
 export type ConnState = 'connecting' | 'open' | 'closed' | 'denied';
 
-const isMessage = (v: unknown): v is ServerMessage =>
-  typeof v === 'object' && v !== null && 'type' in v && (v.type === 'hello' || v.type === 'event');
+/** Hello, an event, or a saved document (cast, layout) another view just saved. */
+export const isMessage = (v: unknown): v is ServerMessage =>
+  typeof v === 'object' &&
+  v !== null &&
+  'type' in v &&
+  (v.type === 'hello' || v.type === 'event' || (v.type === 'config' && 'name' in v && typeof v.name === 'string' && isConfigName(v.name)));
 
 /** Set by the editor extension, which hosts this page in a webview instead of serving it over http. */
 declare global {
