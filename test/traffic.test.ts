@@ -54,3 +54,21 @@ describe('street traffic lanes', () => {
     expect(t.vehicles.find((v) => v.kind === 'van')!.y).toBe(FAR_LANE_Y);
   });
 });
+
+describe('street traffic spacing', () => {
+  it('never lets a vehicle drive into the one ahead in its lane (a taxi queues behind the stopped bus)', () => {
+    const t = new Traffic();
+    t.call('bus', 21);
+    let now = 0;
+    for (let i = 0; i < 30; i++) t.update(50, (now += 50), true);
+    t.call('taxi', 20);
+    for (let i = 0; i < 600; i++) {
+      t.update(50, (now += 50), true);
+      const bus = t.vehicles.find((v) => v.kind === 'bus');
+      const taxi = t.vehicles.find((v) => v.kind === 'taxi');
+      if (!bus || !taxi) continue;
+      const gap = bus.x - VEHICLE_SIZE.bus[0] / 2 - (taxi.x + VEHICLE_SIZE.taxi[0] / 2);
+      expect(gap).toBeGreaterThanOrEqual(1.5 - 1e-6);
+    }
+  });
+});

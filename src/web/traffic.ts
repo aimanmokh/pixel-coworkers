@@ -46,6 +46,8 @@ const SPEED: Readonly<Record<VehicleKind, number>> = { taxi: 9, van: 10, bus: 6 
 /** Tiles over which a vehicle slows to its stop. */
 const BRAKING = 6;
 const STOP_MS = 2600;
+/** Metres kept between a vehicle and the one ahead in its lane. */
+const HEADWAY = 1.5;
 const AMBIENT_MS: readonly [number, number] = [9_000, 22_000];
 /** One event vehicle of each kind at a time is plenty. */
 const MAX_VEHICLES = 4;
@@ -59,7 +61,7 @@ export class Traffic {
   call(kind: VehicleKind, stopAt: number | null): void {
     if (this.vehicles.some((v) => v.kind === kind && v.stopAt !== null) || this.vehicles.length >= MAX_VEHICLES) return;
     const stop = stopAt === null ? null : stopFor(kind, stopAt);
-    this.vehicles.push({ kind, x: START_X, y: stop === null ? FAR_LANE_Y : NEAR_LANE_Y, stopAt: stop, waited: 0 });
+    this.spawn({ kind, x: START_X, y: stop === null ? FAR_LANE_Y : NEAR_LANE_Y, stopAt: stop, waited: 0 });
   }
 
   update(dtMs: number, now: number, quietHours: boolean): void {
@@ -76,7 +78,13 @@ export class Traffic {
   private callAmbient(): void {
     if (this.vehicles.length >= MAX_VEHICLES - 1) return;
     const kind: VehicleKind = this.ambientCount % 3 === 0 ? 'van' : 'taxi';
-    this.vehicles.push({ kind, x: START_X, y: FAR_LANE_Y, stopAt: null, waited: 0 });
+    this.spawn({ kind, x: START_X, y: FAR_LANE_Y, stopAt: null, waited: 0 });
+  }
+
+  /** Enter off-screen, behind whatever is still entering the same lane. */
+  private spawn(v: Vehicle): void {
+    this.vehicles.push(v);
+    v.x = Math.min(START_X, this.limitBehind(v));
   }
 
   private move(v: Vehicle, dtMs: number): void {
@@ -86,6 +94,17 @@ export class Traffic {
       return;
     }
     const near = v.stopAt !== null && v.waited < STOP_MS ? Math.max(0.25, Math.min(1, (v.stopAt - v.x) / BRAKING)) : 1;
-    v.x = Math.min(stopping ? v.stopAt! : Infinity, v.x + SPEED[v.kind] * near * (dtMs / 1000));
+    const wanted = Math.min(stopping ? v.stopAt! : Infinity, v.x + SPEED[v.kind] * near * (dtMs / 1000));
+    v.x = Math.max(v.x, Math.min(wanted, this.limitBehind(v)));
+  }
+
+  /** The furthest a vehicle may go: a safe gap behind the nearest vehicle ahead in its lane. */
+  private limitBehind(v: Vehicle): number {
+    let limit = Infinity;
+    for (const o of this.vehicles) {
+      if (o === v || o.y !== v.y || o.x <= v.x) continue;
+      limit = Math.min(limit, o.x - VEHICLE_SIZE[o.kind][0] / 2 - VEHICLE_SIZE[v.kind][0] / 2 - HEADWAY);
+    }
+    return limit;
   }
 }
