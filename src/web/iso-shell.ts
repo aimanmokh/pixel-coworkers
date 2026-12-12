@@ -1,7 +1,7 @@
 import { BUILD_LIGHT, FILE_WALL, LIFT_CAB, LIFT_DOORS, LIFT_SHAFT, RIGHT_WALL, ROWS, WALL_ROWS, WHITEBOARD, WINDOWS, type Rect } from '../core/office';
 import type { TodoItem } from '../core/types';
 import { drawSprite, hasSprite } from './atlas';
-import { diamond, HALF_H, isoPoint, poly, WALL_H, type Item } from './iso-proj';
+import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
 
 /**
@@ -153,15 +153,15 @@ export function liftItems(doors: LiftDoors, t: number): Item[] {
   const door = LIFT_DOORS[0]!;
   return [
     { depth: s.x + s.y - 0.5, draw: sprite('iso-elevator-shaft-back', s.x, s.y) },
-    { depth: LIFT_CAB.x + LIFT_CAB.y - 0.4, draw: sprite('iso-elevator-cab', LIFT_CAB.x, LIFT_CAB.y, doors.frame() > 0 ? 1 : 0) },
+    { depth: LIFT_CAB.x + LIFT_CAB.y - 0.4, draw: sprite('iso-elevator-cab', LIFT_CAB.x + 0.5, LIFT_CAB.y, doors.frame() > 0 ? 1 : 0) },
     { depth: door.x + door.y + 0.5, draw: sprite('iso-elevator-doors', EDGE_X, door.y, doors.frame()) },
     {
       depth: door.x + door.y + 0.6,
       draw: (ctx) => {
-        const [x, y] = isoPoint(EDGE_X, door.y + 2.3);
-        if (hasSprite('iso-elevator-panel')) drawSprite(ctx, 'iso-elevator-panel', x, y - 16, { frame: doors.frame() > 0 ? 1 : 0 });
-        const [ix, iy] = isoPoint(EDGE_X, door.y + 1);
-        if (hasSprite('iso-elevator-indicator')) drawSprite(ctx, 'iso-elevator-indicator', ix, iy - WALL_H + HALF_H, { frame: 1 });
+        const [x, y] = isoPoint(EDGE_X, door.y + 2);
+        if (hasSprite('iso-elevator-panel')) drawSprite(ctx, 'iso-elevator-panel', x, y, { frame: doors.frame() > 0 ? 1 : 0 });
+        const [ix, iy] = isoPoint(EDGE_X, door.y + 0.65);
+        if (hasSprite('iso-elevator-indicator')) drawSprite(ctx, 'iso-elevator-indicator', ix, iy, { frame: 1 });
       },
     },
     { depth: s.x + s.w + s.y + s.h, draw: sprite('iso-elevator-shaft-front', s.x, s.y) },
