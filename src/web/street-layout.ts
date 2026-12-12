@@ -99,8 +99,9 @@ export const TREES: readonly Tree[] = [
   { x: -5, y: 20, pit: false },
   { x: 46, y: 5, pit: false },
   { x: 47, y: 19, pit: false },
-  // The far tree line leaves a gap where, on screen, it would stand in front of the crossing.
-  ...[-16, -9, -2, 5, 12, 19, 36, 43, 50, 57].map((x) => ({ x, y: HEDGE_Y + 2, pit: false })),
+  // The far tree line leaves a gap where, on screen, it would stand in front of the crossing or of the
+  // traffic queueing in the far lane at the give-way line (a van then looked parked in the trees).
+  ...[-16, -9, 36, 43, 50, 57].map((x) => ({ x, y: HEDGE_Y + 2, pit: false })),
 ];
 
 /** Bins on the strip, by the shelter and at the forecourt's mouth. */
@@ -108,10 +109,13 @@ export const STREET_PROPS: readonly (readonly [name: string, x: number, y: numbe
   ['iso-bin-street', 8, STRIP_Y, 0],
   ['iso-bin-street', 28, STRIP_Y, 0],
 ];
-/** Belisha beacons: one on each pavement at the crossing (the near one past it, the far one before it; a lamp stands at the near end). */
+/**
+ * Belisha beacons: one on each pavement at the far end of the crossing (a lamp stands at the near
+ * end), so the far one never stands in front of traffic waiting at the give-way line.
+ */
 export const BEACONS: readonly (readonly [number, number])[] = [
   [CROSSING.to + 1, STRIP_Y],
-  [CROSSING.from - 1, FAR_PAVEMENT.from],
+  [CROSSING.to + 1, FAR_PAVEMENT.from],
 ];
 /** Bike rack stands on the strip by the entrance: one bike each for the leads in today. */
 export const BIKE_RACKS: readonly number[] = [24, 25, 26, 27];

@@ -75,6 +75,15 @@ describe('the street to one scale (1 tile = 1 m)', () => {
     expect(groundKind(FAR_PAVEMENT.from - 6, FAR_PAVEMENT.from)).toBe('kerb-far');
   });
 
+  it('stands no tree or beacon in front of the far-lane queue at the give-way line (round 2: vans on the hedge and trees)', () => {
+    // Vehicles wait with their fronts at the give-way line, up to four long; on screen a thing stands in column x - y.
+    const front = CROSSING.from - 0.6;
+    const queue = [front - 24 - (FAR_LANE_Y + 1), front - (FAR_LANE_Y - 1)];
+    const clear = (col: number, half: number): boolean => col + half < queue[0]! || col - half > queue[1]!;
+    for (const t of TREES.filter((tr) => tr.y > FAR_LANE_Y)) expect(clear(t.x + 0.5 - (t.y + 0.5), 1.5), `tree at ${t.x},${t.y}`).toBe(true);
+    for (const [x, y] of BEACONS.filter(([, by]) => by > FAR_LANE_Y)) expect(clear(x + 0.5 - (y + 0.5), 0.3), `beacon at ${x},${y}`).toBe(true);
+  });
+
   it('keeps trees off the crossing line and grounded below the horizon', () => {
     for (const t of TREES) {
       // On screen a thing stands in column x - y; the crossing spans these columns, a canopy 1.5 either side.
