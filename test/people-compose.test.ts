@@ -21,6 +21,9 @@ function run(look: Look, p: Pose = pose(), view: 'se' | 'ne' = 'se', frame = 0, 
   return compose({ look, body, frame, naming: PERSON_NAMING, sprites: prod, raiseHand });
 }
 
+/** Whole-library sweeps take about 2 s alone and several times that on a busy machine. */
+const LIBRARY_SWEEP_MS = 30_000;
+
 describe('the chibi anchor contract', () => {
   it('uses a 24x32 frame with the feet at (12, 31)', () => {
     expect([FRAME_W, FRAME_H]).toEqual([24, 32]);
@@ -101,7 +104,7 @@ describe('composer against the production library', () => {
           expect(c.under.flat().filter(Boolean).length).toBeGreaterThan(150);
         }
     }
-  });
+  }, LIBRARY_SWEEP_MS);
   it('names every layer a look can ask for', () => {
     for (let i = 0; i < 400; i++) {
       const look = lookFor(`n-${i}`, i % 2 ? { kind: 'lead' } : { kind: 'hire', type: ['Explore', 'Plan', 'code-reviewer'][i % 3]!, team: '#5ea8f0' });
@@ -115,7 +118,7 @@ describe('composer against the production library', () => {
         for (const anim of ANIM_IDS) expect(hasProd(PERSON_NAMING.skirt('stand', look.build, anim, view)!), anim).toBe(true);
       }
     }
-  });
+  }, LIBRARY_SWEEP_MS);
   it('recolours the body per look: skin, top, and long sleeves in the top colour', () => {
     const look: Look = { ...lookFor('x'), outfit: 'shirt', top: ['#123456', '#0f0f0f'], skin: ['#aa0000', '#550000'], key: 'recolour-shirt' };
     expect(count(run(look).under, '#123456')).toBeGreaterThan(12);
