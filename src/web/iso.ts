@@ -7,7 +7,14 @@ import type { OfficeDog } from './dog';
 import type { Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
-import { drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
+import { drawGround, drawNightGlow, drawSky, drawWeather, outsideItems } from './iso-outside';
+import { weatherFor, type Weather } from './weather';
+
+/** `?weather=rain` (or clear, cloudy, snow) previews the weather without waiting for it. */
+const FORCED_WEATHER = ((): Weather | null => {
+  const w = new URLSearchParams(location.search).get('weather');
+  return w === 'clear' || w === 'cloudy' || w === 'rain' || w === 'snow' ? w : null;
+})();
 import { drawFloor, drawSlabs, drawWallDecor, interiorWallItems, outerWallItems, sillItems } from './iso-shell';
 import { BOSS_PALETTE, type Pose } from './person';
 import { BOSS_LOOK } from './people/look';
@@ -358,6 +365,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const decor: Item[] =
     [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w) }];
   sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));
+  drawWeather(ctx, FORCED_WEATHER ?? weatherFor(new Date()), scene.now);
   if (night) {
     ctx.fillStyle = 'rgba(14,16,44,0.38)';
     ctx.fillRect(0, 0, ISO_W, ISO_H);

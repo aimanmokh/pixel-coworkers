@@ -3,7 +3,8 @@ import { COLS, ROWS } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
 import { isNight } from './world';
-import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, ISO_W, ISO_H, type Item } from './iso-proj';
+import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, ISO_W, ISO_H, tileAt, type Item } from './iso-proj';
+import type { Weather } from './weather';
 
 /**
  * Everything outside the office floor: sky and skyline (following the real
@@ -212,5 +213,48 @@ export function drawNightGlow(ctx: CanvasRenderingContext2D): void {
   for (const [x, y] of STREET_LAMPS) {
     const [gx, gy] = groundPoint(x, y);
     if (hasSprite('iso-streetlamp')) drawSprite(ctx, 'iso-streetlamp', gx, gy, { frame: 1, alpha: 0.6 });
+  }
+}
+
+/** Clouds drift across the sky; rain or snow falls outside (never on the open-roofed office itself). */
+export function drawWeather(ctx: CanvasRenderingContext2D, weather: Weather, now: number): void {
+  if (weather === 'clear') return;
+  drawClouds(ctx, weather === 'cloudy' ? 4 : 6, now, weather === 'rain' ? '#c9ced8' : '#f4f6fa');
+  if (weather === 'rain') drawFalling(ctx, now, 110, 0.32, (x, y) => {
+    ctx.fillStyle = 'rgba(200,220,240,0.55)';
+    ctx.fillRect(x, y, 1, 5);
+  });
+  if (weather === 'snow') drawFalling(ctx, now, 70, 0.05, (x, y) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect(x, y, 2, 2);
+  });
+}
+
+function drawClouds(ctx: CanvasRenderingContext2D, count: number, now: number, colour: string): void {
+  ctx.fillStyle = colour;
+  for (let i = 0; i < count; i++) {
+    const h = hashString(`cloud${i}`);
+    const w = 50 + (h % 50);
+    const x = ((h % ISO_W) + now * 0.006 * (0.6 + (i % 3) * 0.2)) % (ISO_W + 160) - 120;
+    const y = 18 + ((h >> 7) % (HORIZON - 70));
+    ctx.globalAlpha = 0.8;
+    ctx.fillRect(Math.round(x), y, w, 8);
+    ctx.fillRect(Math.round(x) + 8, y - 6, w - 20, 6);
+    ctx.fillRect(Math.round(x) + 18, y - 10, w - 40, 4);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Particles falling through the scene, skipped where they would land inside the building. */
+function drawFalling(ctx: CanvasRenderingContext2D, now: number, count: number, speed: number, dot: (x: number, y: number) => void): void {
+  for (let i = 0; i < count; i++) {
+    const h = hashString(`drop${i}`);
+    const x = Math.round((h % ISO_W) + Math.sin(now / 900 + i) * (speed < 0.1 ? 6 : 0));
+    const y = Math.round(((h >> 9) % ISO_H) + now * speed) % ISO_H;
+    if (y > HORIZON) {
+      const [tx, ty] = tileAt(x, y);
+      if (insideFloor(Math.floor(tx), Math.floor(ty))) continue;
+    }
+    dot(x, y);
   }
 }

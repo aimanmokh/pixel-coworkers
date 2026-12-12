@@ -27,6 +27,13 @@ export function isoPoint(tx: number, ty: number): [number, number] {
   return [ORIGIN_X + (tx - ty) * HALF_W, ORIGIN_Y + (tx + ty) * HALF_H];
 }
 
+/** The floor tile under a point on the screen (the inverse of isoPoint), fractional. */
+export function tileAt(sx: number, sy: number): [number, number] {
+  const a = (sx - ORIGIN_X) / HALF_W;
+  const b = (sy - ORIGIN_Y) / HALF_H;
+  return [(a + b) / 2, (b - a) / 2];
+}
+
 /** The street is level with the office floor. */
 export const groundPoint = isoPoint;
 
