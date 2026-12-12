@@ -1,7 +1,7 @@
 import { ARCHETYPES } from './archetypes';
 import type { BusQueue, BusSpot } from './bus-queue';
 import { lookingWay, readyToCross } from './crossing';
-import { CROSS_X, KERB_WAIT_Y, NARROW, band, laneY, offScene } from './pavement';
+import { CROSS_X, KERB_WAIT_Y, NARROW, band, inNarrow, laneY, offScene } from './pavement';
 import { steer, type Body, type Walker } from './steer';
 import type { Archetype, Errand, Facing, Heading, Icon, Mode, Prop, Side, Stop, StreetView } from './types';
 
@@ -63,6 +63,8 @@ export class Civilian {
   x: number;
   y: number;
   vx = 0;
+  /** Took a step this tick (for the walk cycle). */
+  moving = false;
   readonly want: number;
   prop: Prop | null;
   readonly umbrella: string | null;
@@ -150,6 +152,7 @@ export class Civilian {
 
   update(k: Tick): void {
     this.t += k.dt;
+    this.moving = false;
     if (this.icon && k.now > this.icon.until) this.icon = null;
     if (this.mode !== 'board') this.alpha = Math.min(1, (k.now - this.born) / FADE_MS);
     if (this.mode === 'walk') return this.walk(k);
@@ -219,7 +222,13 @@ export class Civilian {
     this.x += (tx - this.x) * f;
     this.y += (ty - this.y) * f;
     this.walked += Math.min(step, d);
+    this.moving = d > ARRIVE;
     if (f >= 1) this.path.shift();
+  }
+
+  /** Whether stepping sideways to y keeps clear of anyone right beside us. */
+  private roomAt(bodies: readonly Body[], x: number, y: number): boolean {
+    return !bodies.some((b) => b.id !== this.id && Math.abs(b.x - x) < 0.4 && Math.abs(b.y - y) < 0.3 && Math.abs(b.y - y) < Math.abs(b.y - this.y));
   }
 
   /** Off the pavement lanes, wait for anyone about to be walked into (but not forever). */
@@ -241,13 +250,17 @@ export class Civilian {
       return;
     }
     const s = steer(this.asWalker(), k.bodies, this.preferredY(k), this.blockedMs > STUCK_MS);
-    const speed = s.speed;
+    // Never cut across the shelter's corner: line up with the strip in front of it first.
+    const intoStrip = !inNarrow(this.side, this.x) && inNarrow(this.side, this.x + this.heading * 0.35) && this.y < NARROW.min - 0.02;
+    const speed = intoStrip ? 0 : s.speed;
     this.blockedMs = speed < 0.05 ? this.blockedMs + k.dt : Math.max(0, this.blockedMs - k.dt * 0.5);
     if (this.blockedMs > STUCK_MS + 2500) this.blockedMs = 0;
     this.vx = speed * this.heading;
+    this.moving = speed > 0.02;
     this.x += this.vx * (k.dt / 1000);
     this.walked += speed * (k.dt / 1000);
-    this.y = approach(this.y, s.y, LATERAL * (k.dt / 1000));
+    const y = approach(this.y, s.y, LATERAL * (k.dt / 1000));
+    if (this.roomAt(k.bodies, this.x, y)) this.y = y;
     if (offScene(this.x, this.heading)) this.mode = 'gone';
   }
 
@@ -323,9 +336,9 @@ export class Civilian {
   private startBoarding(k: Tick): void {
     const door = k.street.bus?.doorX ?? this.x;
     this.boardStart = 0;
-    this.walkPath('board', [[this.x, FRONT_Y], [door, FRONT_Y], [door, DOOR_Y]], () => {
+    this.walkPath('board', [[this.x, FRONT_Y], [door, FRONT_Y], [door, DOOR_Y]], (at) => {
       this.mode = 'board';
-      this.boardStart = k.now;
+      this.boardStart = Math.max(1, at.now);
     });
   }
 
@@ -356,7 +369,10 @@ export class Civilian {
   private stopped(k: Tick): void {
     const s = this.stop;
     if (!s) return void (this.mode = 'walk');
-    if (s.y !== undefined && s.y !== null) this.y = approach(this.y, s.y, LATERAL * (k.dt / 1000));
+    if (s.y !== undefined && s.y !== null) {
+      const y = approach(this.y, s.y, LATERAL * (k.dt / 1000));
+      if (this.roomAt(k.bodies, this.x, y)) this.y = y;
+    }
     if (s.kind === 'bin' && this.t > s.ms * 0.6) this.prop = null;
     if (this.t < s.ms) return;
     this.stop = null;

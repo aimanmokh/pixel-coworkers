@@ -71,7 +71,7 @@ describe('civilian population', () => {
       for (const p of sim.people) {
         if (seen.has(p.id)) continue;
         seen.add(p.id);
-        if (p.x > -10 && p.x < 52) popped.push(p.x);
+        if (p.x > -8 && p.x < 50) popped.push(p.x);
       }
     }, 50);
     expect(popped).toEqual([]);

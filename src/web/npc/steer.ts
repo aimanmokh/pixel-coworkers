@@ -1,4 +1,4 @@
-import { band, KEEP, PASS_GAP } from './pavement';
+import { band, inNarrow, KEEP, PASS_GAP } from './pavement';
 import type { Heading, Side } from './types';
 
 /**
@@ -39,7 +39,7 @@ const STEP = 0.15;
 const ahead = (w: Walker, o: Body): number => (o.x - w.x) * w.heading;
 
 /** A body ahead that walks our way at least as fast never needs passing. */
-const pullingAway = (w: Walker, o: Body): boolean => ahead(w, o) > 0 && o.vx * w.heading >= w.want * 0.95;
+const pullingAway = (w: Walker, o: Body): boolean => ahead(w, o) > 0.6 && o.vx * w.heading >= w.want * 0.95;
 
 function blocks(w: Walker, o: Body, y: number): boolean {
   const dx = ahead(w, o);
@@ -53,7 +53,7 @@ function blocks(w: Walker, o: Body, y: number): boolean {
 function candidates(min: number, max: number, preferred: number): number[] {
   const ys: number[] = [];
   for (let y = min; y <= max + 1e-9; y += STEP) ys.push(y);
-  ys.push(Math.min(max, Math.max(min, preferred)));
+  ys.push(max, Math.min(max, Math.max(min, preferred)));
   return ys.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
 }
 
@@ -71,20 +71,24 @@ function paceBehind(w: Walker, others: readonly Body[]): number {
 }
 
 /**
- * Stuck face to face: step toward their own edge, onto the nearest line no one is standing on,
- * then edge past slowly. The other person does the same toward the other edge.
+ * Stuck face to face: take the free line nearest their own edge. With none free, the one with the
+ * lower id steps to its own edge anyway while the other waits; once it is there, the other's edge
+ * is free. Either way they only edge past once lined up and nobody is right in front.
  */
 function edgePast(w: Walker, near: readonly Body[], min: number, max: number): Steer {
   const edge = (w.heading === 1) === (KEEP === 'left') ? min : max;
-  const standing = near.filter((o) => o.vx === 0);
-  const y = candidates(min, max, edge).find((c) => !standing.some((o) => blocks(w, o, c))) ?? edge;
-  return { y, speed: Math.abs(w.y - y) < 0.08 ? w.want * 0.5 : 0 };
+  const lines = candidates(min, max, edge);
+  const free = lines.find((c) => !near.some((o) => blocks(w, o, c)));
+  const leads = !near.some((o) => o.id < w.id && blocks(w, o, edge));
+  const y = free ?? (leads ? edge : w.y);
+  const inFront = near.some((o) => ahead(w, o) > 0 && ahead(w, o) < FOLLOW && Math.abs(o.y - w.y) < 0.3);
+  return { y, speed: Math.abs(w.y - y) < 0.08 && !inFront ? w.want * 0.5 : 0 };
 }
 
 /** Where to walk and how fast, given everyone else nearby. */
 export function steer(w: Walker, others: readonly Body[], preferred: number, stuck = false): Steer {
   const near = others.filter((o) => o.id !== w.id && Math.abs(o.x - w.x) <= LOOK + 0.5);
-  const { min, max } = band(w.side, w.x + w.heading * 0.6);
+  const { min, max } = inNarrow(w.side, w.x) ? band(w.side, w.x) : band(w.side, w.x + w.heading * 1.6);
   if (stuck) return edgePast(w, near, min, max);
   const free = candidates(min, max, preferred).find((y) => !near.some((o) => blocks(w, o, y)));
   return { y: free ?? w.y, speed: paceBehind(w, near) };

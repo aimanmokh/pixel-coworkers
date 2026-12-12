@@ -94,7 +94,7 @@ export class Civilians implements SocialWorld {
       const heading: Heading = chance(this.rng, 0.5) ? 1 : -1;
       const x = between(this.rng, SCENE_FROM + 12, SCENE_TO - 12);
       const p = this.make(now - 10_000, input, side, heading, x, i >= waiting);
-      const spot = i < waiting ? this.queue.join(p.id) : null;
+      const spot = i < waiting && ARCHETYPES[p.archetype].bus > 0 ? this.queue.join(p.id) : null;
       if (spot) p.waitAt(spot);
       if (this.people.some((o) => o.side === p.side && Math.abs(o.x - p.x) < 1 && Math.abs(o.y - p.y) < 0.6)) {
         this.queue.leave(p.id);

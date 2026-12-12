@@ -4,8 +4,9 @@ import { SHELTER } from '../street-layout';
  * The queue at the bus shelter: the first two to arrive sit on the bench, the rest stand in line
  * along the building side of the pavement beyond the shelter (leaving the kerb side free for
  * walkers). When the bus opens its doors, passengers board one by one in arrival order, a short gap
- * apart; when the doors close, whoever has not boarded keeps their place. Anyone leaving the line
- * lets the people behind step up.
+ * apart; once released a passenger is committed and steps aboard (the bus should hold its doors
+ * while anyone is `boarding`); when the doors close nobody new is released and the rest keep their
+ * place. Anyone leaving the line lets the people behind step up.
  */
 
 export type BusSpot =
@@ -18,7 +19,7 @@ export const BENCH: readonly (readonly [number, number])[] = [
 ];
 const LINE_START = SHELTER.x + SHELTER.w + 0.55;
 /** Along the building-side edge, leaving room for two people to pass on the kerb side. */
-const LINE_Y = SHELTER.y + 0.35;
+const LINE_Y = SHELTER.y + 0.45;
 const LINE_GAP = 0.7;
 export const MAX_LINE = 6;
 /** Time between two passengers stepping onto the bus. */
@@ -70,6 +71,11 @@ export class BusQueue {
     this.boarding.delete(id);
   }
 
+  /** Passengers released and on their way through the doors. */
+  get boardingCount(): number {
+    return this.boarding.size;
+  }
+
   isBoarding(id: string): boolean {
     return this.boarding.has(id);
   }
@@ -79,11 +85,7 @@ export class BusQueue {
    * Returns the id released this tick, if any.
    */
   update(doorsOpen: boolean, now: number): string | null {
-    if (!doorsOpen) {
-      this.boarding.clear();
-      return null;
-    }
-    if (now < this.nextBoardAt) return null;
+    if (!doorsOpen || now < this.nextBoardAt) return null;
     const next = this.order.find((id) => !this.boarding.has(id));
     if (!next) return null;
     this.boarding.add(next);

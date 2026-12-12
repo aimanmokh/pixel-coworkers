@@ -13,8 +13,8 @@ import type { Heading, Side } from './types';
 export const KEEP: 'left' | 'right' = 'left';
 
 /** Where civilians appear and leave: beyond the edges of the frame, so nobody pops in. */
-export const SCENE_FROM = -15;
-export const SCENE_TO = COLS + 15;
+export const SCENE_FROM = -9;
+export const SCENE_TO = COLS + 9;
 
 /** Room a person needs across the pavement, centre to centre, to pass another. */
 export const PASS_GAP = 0.55;

@@ -156,16 +156,19 @@ describe('bus queue', () => {
     expect(q.spotOf('d')!.x).toBeLessThan(dBefore.x);
   });
 
-  it('boards in arrival order, one at a time, only while the doors are open', () => {
+  it('boards in arrival order, one at a time, releasing only while the doors are open', () => {
     const q = new BusQueue();
     ['a', 'b', 'c'].forEach((id) => q.join(id));
     expect(q.update(false, 0)).toBeNull();
     expect(q.update(true, 1000)).toBe('a');
     expect(q.update(true, 1000 + BOARD_GAP_MS / 2)).toBeNull();
     expect(q.update(true, 1000 + BOARD_GAP_MS)).toBe('b');
-    q.leave('a');
     expect(q.update(false, 3000)).toBeNull();
-    expect(q.isBoarding('b')).toBe(false);
-    expect(q.update(true, 5000)).toBe('b');
+    expect(q.isBoarding('b')).toBe(true);
+    expect(q.isBoarding('c')).toBe(false);
+    expect(q.boardingCount).toBe(2);
+    q.leave('a');
+    q.leave('b');
+    expect(q.update(true, 5000)).toBe('c');
   });
 });
