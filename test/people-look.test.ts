@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_LOOK, cuesFor, lookFor, paletteOf, TEAM_HUES, teamHueOf, type Look } from '../src/web/people/look';
+import { AGENT_TOPS, BOSS_LOOK, cuesFor, freeLeadHue, LEAD_HUES, lookFor, paletteOf, TEAM_HUES, teamHueOf, type Look } from '../src/web/people/look';
 
 const sids = Array.from({ length: 4000 }, (_, i) => `session-${i * 7919}-${(i * 31) % 97}`);
 const share = (looks: readonly Look[], test: (l: Look) => boolean): number => looks.filter(test).length / looks.length;
@@ -80,16 +80,35 @@ describe('role looks', () => {
       expect(lead.extras).not.toContain('tie');
     }
   });
-  it('hire: lighter step of the lead hue, lanyard too, and the team follows the lead shirt', () => {
+  it('hire: its own colour (never the team colour), the team on the lanyard, and the team follows the lead shirt', () => {
     for (const sid of sids.slice(0, 200)) {
       const lead = lookFor(sid, { kind: 'lead' });
       const shirt = paletteOf(lead).shirt;
       const hire = lookFor(`${sid}-hire`, { kind: 'hire', type: 'general-purpose', team: shirt });
       expect(hire.team).toBe(lead.team);
-      expect(hire.top).toEqual(TEAM_HUES[lead.team!].light);
+      expect(AGENT_TOPS).toContainEqual(hire.top);
+      expect(hire.top[0]).not.toBe(shirt);
+      expect(hire.strap).toBe(TEAM_HUES[lead.team!].strap);
       expect(hire.extras).toContain('lanyard');
-      expect(paletteOf(hire, shirt).shirt).toBe(shirt);
+      expect(paletteOf(hire, shirt).shirt).toBe(hire.top[0]);
     }
+  });
+  it('a team of hires wears several colours, not one', () => {
+    const team = TEAM_HUES.sky.top[0];
+    const tops = new Set(Array.from({ length: 14 }, (_, i) => lookFor(`hire-${i}`, { kind: 'hire', type: 'general-purpose', team }).top[0]));
+    expect(tops.size).toBeGreaterThanOrEqual(6);
+  });
+  it('gives each lead in the room its own hue while hues last', () => {
+    const own = lookFor('lead-x', { kind: 'lead' }).team!;
+    expect(freeLeadHue('lead-x', [])).toBe(own);
+    const second = freeLeadHue('lead-x', [own]);
+    expect(second).not.toBe(own);
+    expect(LEAD_HUES).toContain(second);
+    expect(freeLeadHue('lead-x', [...LEAD_HUES])).not.toMatch(/^(coral|teal|sky|pink)$/);
+  });
+  it('leads default to hues away from the reserved status colours', () => {
+    const teams = new Set(sids.slice(0, 300).map((s) => lookFor(s, { kind: 'lead' }).team));
+    expect([...teams].sort()).toEqual([...LEAD_HUES].sort());
   });
   it('type cues: Explore cap, Plan pencil, reviewers glasses + pen, general-purpose none', () => {
     expect(cuesFor('Explore')).toEqual(['cap']);
