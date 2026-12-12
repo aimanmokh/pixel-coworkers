@@ -20,6 +20,20 @@ function socketUrl(): string | null {
   return `${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`;
 }
 
+/** Failed attempts in a row (never opened) before we say the link no longer works. */
+const DENIED_AFTER = 3;
+
+/**
+ * What to show after a socket closes. A socket that opened and dropped is a hiccup; attempts that
+ * keep closing before they open mean the server refuses us, most likely because it restarted with
+ * a new token.
+ */
+export function afterClose(wasOpen: boolean, failures: number): { state: ConnState; failures: number } {
+  if (wasOpen) return { state: 'closed', failures: 0 };
+  const next = failures + 1;
+  return { state: next >= DENIED_AFTER ? 'denied' : 'closed', failures: next };
+}
+
 /** Token-authenticated WebSocket with capped exponential backoff. */
 export function connect(onMessage: (m: ServerMessage) => void, onState: (s: ConnState) => void): void {
   const url = socketUrl();
@@ -28,10 +42,13 @@ export function connect(onMessage: (m: ServerMessage) => void, onState: (s: Conn
     return;
   }
   let delay = 500;
+  let failures = 0;
   const open = (): void => {
-    onState('connecting');
+    if (failures < DENIED_AFTER) onState('connecting');
     const ws = new WebSocket(url);
+    let opened = false;
     ws.onopen = () => {
+      opened = true;
       delay = 500;
       onState('open');
     };
@@ -44,7 +61,9 @@ export function connect(onMessage: (m: ServerMessage) => void, onState: (s: Conn
       }
     };
     ws.onclose = () => {
-      onState('closed');
+      const next = afterClose(opened, failures);
+      failures = next.failures;
+      onState(next.state);
       setTimeout(open, delay);
       delay = Math.min(delay * 2, 8000);
     };

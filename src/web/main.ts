@@ -169,10 +169,21 @@ function onMessage(m: ServerMessage): void {
   const now = performance.now();
   if (m.type === 'hello') {
     mode = m.mode;
+    dropUnknown(m.sessions);
     m.sessions.forEach((s) => handleEvent(s, now, false));
     return;
   }
   handleEvent(m.event, now, true);
+}
+
+/** A fresh hello (say after the server restarted) lists who is really here: everyone else leaves. */
+function dropUnknown(sessions: readonly AgentEvent[]): void {
+  const here = new Set(sessions.map((s) => s.sid));
+  const now = performance.now();
+  for (const c of [...chars.values()]) {
+    const lead = c.isSubagent() ? c.parent : c.sid;
+    if (!lead || !here.has(lead)) leave(c, now);
+  }
 }
 
 function onState(s: ConnState): void {
@@ -181,7 +192,7 @@ function onState(s: ConnState): void {
     connecting: 'connecting…',
     open: mode === 'replay' ? 'replay' : 'live',
     closed: 'reconnecting…',
-    denied: 'open the link printed in your terminal',
+    denied: 'cannot connect: open the link Bullpen printed (it changes when Bullpen restarts)',
   };
   ui.mode.textContent = labels[s];
 }
