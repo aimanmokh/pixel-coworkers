@@ -424,7 +424,7 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     if (card) drawCard(ctx, v, c, card, now, safe);
   });
   list.forEach((c) => {
-    if (!c.isSubagent() || c === hovered) drawLabel(ctx, v, c, c === hovered);
+    if (!c.isSubagent() || c === hovered) drawLabel(ctx, v, c, c === hovered, safe);
   });
   const layout = new BubbleLayout(3 * v.dpr);
   if (bossLine && now < bossLine.until) {
@@ -541,7 +541,7 @@ function refreshPanel(now: number): void {
   const leads = list.filter((c) => !c.isSubagent());
   const ordered = leads.flatMap((l) => [l, ...list.filter((c) => c.parent === l.sid)]);
   const orphans = list.filter((c) => c.isSubagent() && !chars.has(c.parent!));
-  renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now);
+  renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now, safe);
   renderProgress(ui.progress, leads, progress, safe);
   drawer.refresh(safe);
   ui.empty.hidden = list.length > 0;

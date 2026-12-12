@@ -134,6 +134,8 @@ export function drawBubble(
 
   const shape = LAYOUT[b.kind];
   const hidden = safe && (b.kind === 'speak' || b.kind === 'note' || b.kind === 'reply' || b.kind === 'thought');
+  // Stream-safe: tool labels (commands, searches, task names), questions and titles stay off screen too.
+  if (safe) b = { ...b, title: undefined, text: b.kind === 'ask' ? 'needs you' : b.kind === 'tag' ? '…' : b.text };
   const paged = !hidden && b.kind === 'reply' ? replyPage(b, now) : null;
   const lines = paged ? paged.lines : wrap(hidden ? '…' : b.text, shape.max, shape.lines);
   if (lines.length === 0) return;
@@ -266,7 +268,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
   ctx.textBaseline = 'top';
   ctx.font = font(v, 10, 700);
   ctx.fillStyle = ch.palette.shirt;
-  const title = card.kind === 'code' ? `EDIT  ${card.title}` : 'TERMINAL';
+  const title = card.kind === 'code' ? `EDIT  ${safe ? greek(card.title) : card.title}` : 'TERMINAL';
   ctx.fillText(title.length > 34 ? `${title.slice(0, 33)}…` : title, x + pad, y + pad);
   ctx.font = font(v, 10.5);
   const maxChars = Math.floor((width - pad * 2) / ctx.measureText('m').width);
@@ -283,12 +285,12 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
 
 const greek = (s: string): string => s.replace(/[^\s+\-$]/g, '▪');
 
-export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character, highlight: boolean): void {
+export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character, highlight: boolean, safe = false): void {
   const [x, y] = toScreen(v, ch.x, ch.y, -2);
   const d = v.dpr;
   ctx.font = font(v, 9.5, 700);
   ctx.textBaseline = 'top';
-  const name = `${ch.firstName()} · ${ch.displayName()}`;
+  const name = safe ? ch.firstName() : `${ch.firstName()} · ${ch.displayName()}`;
   const text = name.length > 26 ? `${name.slice(0, 25)}…` : name;
   const w = ctx.measureText(text).width + 14 * d;
   const bx = Math.round(x - w / 2);

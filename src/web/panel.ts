@@ -117,7 +117,7 @@ export function statusOf(ch: Character, now: number): { text: string; waiting: b
   return { text: 'idle', waiting: false };
 }
 
-export function renderRoster(list: HTMLElement, chars: readonly Character[], overflow: number, now: number): void {
+export function renderRoster(list: HTMLElement, chars: readonly Character[], overflow: number, now: number, safe = false): void {
   const items = chars.map((ch) => {
     const { text, waiting } = statusOf(ch, now);
     const li = document.createElement('li');
@@ -128,8 +128,9 @@ export function renderRoster(list: HTMLElement, chars: readonly Character[], ove
     chip.className = 'chip';
     chip.style.background = ch.palette.shirt;
     const name = document.createElement('b');
-    name.textContent = `${ch.firstName()} · ${ch.displayName()}`;
-    name.title = ch.title ? `${ch.title} (${ch.project})` : ch.project;
+    // Stream-safe hides session titles, project names and task descriptions: first name and agent type only.
+    name.textContent = safe ? [ch.firstName(), ch.role].filter(Boolean).join(' · ') : `${ch.firstName()} · ${ch.displayName()}`;
+    name.title = safe ? '' : ch.title ? `${ch.title} (${ch.project})` : ch.project;
     const state = document.createElement('span');
     state.className = 'state';
     state.textContent = text;
