@@ -1,11 +1,9 @@
 import { DESKS } from '../core/building';
 import { TILE } from '../core/office';
-import type { BubbleLayout } from '../core/layout';
-import type { ContextReading } from '../core/progress';
-import { pageAt, paginate, REPLY_LINES, REPLY_WIDTH } from '../core/text';
 import type { Bubble, Card, Character, Effect } from './character';
+import { STATUS_COLOURS } from './status-tone';
 
-/** Crisp, screen-resolution layer over the pixel world: words, cards and sparks. */
+/** Crisp, screen-resolution layer over the pixel world: code cards and sparks (bubbles, tags and beacons are in scene-overlay.ts). */
 
 export interface View {
   /** Maps top-down world pixels to the drawn canvas (isometric view); identity when absent. */
@@ -21,11 +19,6 @@ export interface View {
 const MONO = '"Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace';
 const INK = '#1b1622';
 const C = {
-  paper: '#fffdf6',
-  note: '#fff1b8',
-  ask: '#ffb547',
-  tagBg: 'rgba(27,22,34,0.86)',
-  tagText: '#f4efe1',
   add: '#7ee2a0',
   del: '#ff8a8a',
   ctx: '#a9b4c8',
@@ -91,7 +84,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
   const x = Math.round(card.kind === 'term' ? ax : Math.min(Math.max(ax - width / 2, 4 * d), v.width - width - 4 * d));
   const y = Math.round(card.kind === 'term' ? ay - h / 2 : ay - h - 4 * d);
 
-  panel(ctx, x, y, width, h, C.cardBg, card.failed ? '#ff6b6b' : ch.palette.shirt, Math.round(2 * d));
+  panel(ctx, x, y, width, h, C.cardBg, card.failed ? STATUS_COLOURS.error : ch.palette.shirt, Math.round(2 * d));
   ctx.textBaseline = 'top';
   ctx.font = font(v, 10, 700);
   ctx.fillStyle = ch.palette.shirt;
@@ -168,7 +161,8 @@ export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, no
     }
   } else {
     const glyph = { pass: '✓', fail: '✗', error: '!', interrupt: '■', denied: '⊘', ship: '⇪', recover: '★', startle: '!' }[e.kind];
-    const color = { pass: '#5fd38a', fail: '#ff6b6b', error: '#ffb547', interrupt: '#c9c3d6', denied: '#ffb547', ship: '#7fb3ff', recover: '#ffd75e', startle: '#ffffff' }[e.kind];
+    // Reserved status colours: green for a pass, red for failures and errors; amber stays for "needs you".
+    const color = { pass: STATUS_COLOURS.working, fail: STATUS_COLOURS.error, error: STATUS_COLOURS.error, interrupt: '#c9c3d6', denied: '#c9c3d6', ship: '#7fb3ff', recover: '#ffe9a8', startle: '#ffffff' }[e.kind];
     const shake = e.kind === 'fail' ? Math.sin(age / 30) * 3 * d * (1 - t) : 0;
     ctx.font = font(v, 20, 800);
     ctx.fillStyle = INK;
