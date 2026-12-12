@@ -332,7 +332,9 @@ sprites, 1 px wide poles, extra hues for one-off props.
 
 ---
 
-## 15. Open decisions for you
+## 15. Decisions (approved by the maintainer on 2026-12-12)
+
+All four recommendations below were approved as written.
 
 - **D1 Person height.** Recommended 34 px standing in a 24x36 frame (fits 40 px walls with 38 px
   doors). Alternative: keep walls and go 36 px (doors become lintel-less), or raise walls to 48 px
