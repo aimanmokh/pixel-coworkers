@@ -202,31 +202,36 @@ export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, 
 
 /* ------------------------------------------------------------------ night vignette */
 
-let vignette: HTMLCanvasElement | null = null;
+const vignette = { canvas: null as HTMLCanvasElement | null, w: 0, h: 0 };
 const PAGE = [20, 17, 27] as const;
 
-/** Night only: the canvas edges sink into the page in three flat steps with dithered seams (no smooth gradient). */
-export function drawNightVignette(ctx: CanvasRenderingContext2D): void {
-  if (!vignette) {
-    const [c, g] = layer();
-    const img = g.createImageData(ISO_W, ISO_H);
-    const [cx, cy] = isoPoint(COLS / 2, ROWS / 2 + 2);
-    const rx = ISO_W * 0.62;
-    const ry = ISO_H * 0.66;
-    for (let y = 0; y < ISO_H; y++) {
-      for (let x = 0; x < ISO_W; x++) {
-        const d = Math.hypot((x - cx) / rx, (y - cy) / ry);
-        const step = Math.max(0, Math.min(3, Math.floor((d - 0.62) * 9 + bayer4(x, y) / 16)));
+/**
+ * Night only, over the whole stage (so it never makes a seam where the scene meets the sky fill):
+ * the sides and the bottom sink into the page in three flat steps with dithered seams, no gradient.
+ */
+export function drawStageVignette(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  if (!vignette.canvas || vignette.w !== w || vignette.h !== h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d')!;
+    const img = g.createImageData(w, h);
+    const unit = Math.max(1, Math.round(Math.min(w, h) / 400));
+    for (let y = 0; y < h; y++) {
+      const dy = Math.max(0, (y - h * 0.45) / (h * 0.62));
+      for (let x = 0; x < w; x++) {
+        const d = Math.hypot((x - w / 2) / (w * 0.62), dy);
+        const step = Math.max(0, Math.min(3, Math.floor((d - 0.6) * 8 + bayer4(Math.floor(x / unit), Math.floor(y / unit)) / 16)));
         if (step === 0) continue;
-        const i = (y * ISO_W + x) * 4;
+        const i = (y * w + x) * 4;
         [img.data[i], img.data[i + 1], img.data[i + 2]] = PAGE;
-        img.data[i + 3] = [0, 70, 140, 210][step]!;
+        img.data[i + 3] = [0, 60, 120, 180][step]!;
       }
     }
     g.putImageData(img, 0, 0);
-    vignette = c;
+    Object.assign(vignette, { canvas: c, w, h });
   }
-  ctx.drawImage(vignette, 0, 0);
+  ctx.drawImage(vignette.canvas!, 0, 0);
 }
 
 /** The ground once its tiles are down: re-keyed colours, day haze, and at night the baked sodium pools and facade spill. */

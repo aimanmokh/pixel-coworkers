@@ -9,8 +9,9 @@ import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, 
 import { drawGround, drawWeather, outsideItems } from './iso-outside';
 // Stream B lighting hooks (docs/JUDGE-REVIEW.md B1): sky, ground light, night ambient and pools.
 import { drawSkyB } from './iso-sky';
-import { drawIndoorAmbient, drawIndoorLight, drawNightVignette, drawOutside, lightGround } from './iso-light';
+import { drawIndoorAmbient, drawIndoorLight, drawOutside, lightGround } from './iso-light';
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
+import { drawRoomDecals } from './room-decals';
 import { weatherFor, type Weather } from './weather';
 
 /** `?weather=rain` (or clear, cloudy, snow) previews the weather without waiting for it. */
@@ -369,6 +370,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
     drawGround(g);
     lightGround(g, isNight(hour));
     drawFloor(g);
+    drawRoomDecals(g);
     drawStaticShadows(g, shownPlan(), [...interiorRuns(), ...outerLowRuns()], doorTiles());
     drawSlabs(g);
     backdrop.key = key;
@@ -391,7 +393,6 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
     drawPanes(ctx);
     drawIndoorGlow(ctx, plan, w);
     drawIndoorLight(ctx, plan, w, here.map(({ c }) => tileOf(c)));
-    drawNightVignette(ctx);
   }
 }
 

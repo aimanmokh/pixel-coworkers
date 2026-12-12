@@ -32,10 +32,14 @@
       <button type="button" id="new-agent" class="snap" hidden title="Start a new Claude Code agent in a terminal">+ Agent</button>
       <button type="button" id="edit-office" class="snap" aria-pressed="false" aria-controls="layout-editor" title="Rearrange the furniture and floors (E)">Edit office</button>
       <button type="button" id="snap" class="snap" title="Save a picture of the office (prompts, replies and code are hidden)">Snapshot</button>
+      <button type="button" id="side-toggle" class="snap side-toggle" aria-controls="side" aria-expanded="true" title="Show or hide the side panel">Panel</button>
     </header>
     <main>
       <section class="stage-wrap" aria-label="Office">
         <canvas id="stage"></canvas>
+        <button type="button" id="camera-mode" class="cam-mode" data-mode="auto" aria-pressed="true" title="Camera. Middle-drag: move camera · wheel or pinch: zoom · drag: pan · WASD / arrows: pan · 0: fit the building · 1 or click here: back to Auto">
+          <span class="cam-icon" aria-hidden="true"></span><span data-cam-label>Auto</span>
+        </button>
         <pre id="debug" class="debug" hidden aria-label="Debug view (press D to close)"></pre>
         <aside id="away" class="away" hidden aria-live="polite" aria-label="While you were away">
           <header><b>While you were away</b><span data-away-for></span><button type="button" data-away-close aria-label="Dismiss">×</button></header>
@@ -76,7 +80,7 @@
           No session yet? Run <b>Bullpen: Play Demo</b> from the command palette, or <code>npm run demo</code>.</p>
         </div>
       </section>
-      <aside class="side">
+      <aside class="side" id="side">
         <h2>On the floor</h2>
         <ul id="roster" class="roster"></ul>
         <section id="progress" class="progress" hidden></section>
@@ -85,5 +89,6 @@
       </aside>
     </main>
     <script type="module" src="./main.ts"></script>
+    <script type="module" src="./chrome.ts"></script>
   </body>
 </html>

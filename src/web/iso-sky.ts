@@ -108,6 +108,9 @@ function drawSkyline(ctx: CanvasRenderingContext2D, night: boolean): void {
   }
 }
 
+/** The sky's top band colour: the stage above the scene is filled with it, so the sky runs on seamlessly. */
+export const skyTopAt = (hour: number): string => skyColoursAt(hour).top;
+
 /** Sky, sun or moon, stars, skyline and a hard horizon. Fills the whole canvas (the ground tiles go over the lower part). */
 export function drawSkyB(ctx: CanvasRenderingContext2D, hour: number): void {
   const night = isNight(hour);

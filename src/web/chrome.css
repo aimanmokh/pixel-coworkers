@@ -1,0 +1,265 @@
+/*
+ * UI chrome pass (docs/JUDGE-REVIEW.md B3/B4): the reserved status colours, one amber accent shared
+ * with the scene's "needs you" beacon, real toggle switches, the camera indicator, the folded roster
+ * and the collapsible side panel. Loaded after style.css, so it wins where they overlap.
+ */
+
+:root {
+  --amber: #ffb224;
+  --good: #3ccf7a;
+  --bad: #e5484d;
+  --tone-working: #3ccf7a;
+  --tone-needs: #ffb224;
+  --tone-thinking: #8b7cf6;
+  --tone-error: #e5484d;
+  --tone-idle: #7d7a8c;
+  --panel: #1c1a26;
+  --line: #3a3550;
+}
+
+#stage {
+  touch-action: none;
+}
+
+/* ---------------------------------------------------------------- toggles: a pixel switch with its state written on it */
+
+.toggle {
+  gap: 10px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.track {
+  width: 40px;
+  height: 20px;
+  border: 2px solid #4a4466;
+  background: #15121d;
+  box-shadow: inset 0 2px 0 #0d0b13;
+}
+
+.track::after {
+  content: 'OFF';
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  font: 700 8px/12px var(--mono);
+  color: #6f6889;
+  letter-spacing: 0.04em;
+}
+
+.knob {
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  background: #8f87a3;
+  box-shadow: inset -2px -2px 0 #5f5875;
+}
+
+.toggle input:checked + .track {
+  background: #3a2a0c;
+  border-color: var(--amber);
+}
+
+.toggle input:checked + .track::after {
+  content: 'ON';
+  left: 5px;
+  right: auto;
+  color: var(--amber);
+}
+
+.toggle input:checked + .track .knob {
+  transform: translateX(20px);
+  background: var(--amber);
+  box-shadow: inset -2px -2px 0 #b97a10;
+}
+
+.toggle:hover .track {
+  border-color: #6f6889;
+}
+
+.toggle:hover input:checked + .track {
+  border-color: #ffd27a;
+}
+
+.snap:focus-visible,
+.cam-mode:focus-visible,
+.team-toggle:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- camera indicator */
+
+.cam-mode {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 8px;
+  font: 700 11px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: rgba(28, 26, 38, 0.92);
+  border: 2px solid var(--line);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.cam-mode:hover {
+  border-color: #6f6889;
+}
+
+.cam-mode[data-mode='manual'] {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.cam-mode[data-mode='manual']::after {
+  content: '1 = auto';
+  margin-left: 4px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--muted);
+}
+
+/* A pixel camera: body, lens and viewfinder bump. */
+.cam-icon {
+  position: relative;
+  width: 14px;
+  height: 10px;
+  background: currentColor;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.cam-icon::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 6px;
+  height: 6px;
+  background: #1c1a26;
+  box-shadow: inset 0 0 0 2px currentColor, inset 0 0 0 3px #1c1a26;
+}
+
+.cam-icon::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: -3px;
+  width: 4px;
+  height: 3px;
+  background: currentColor;
+}
+
+/* ---------------------------------------------------------------- roster: status dots, folded teams, neutral context meter */
+
+.roster .state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tone-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  background: var(--tone-idle);
+  box-shadow: 0 0 0 1px #0d0b13;
+}
+
+.roster li[data-tone='working'] .tone-dot { background: var(--tone-working); }
+.roster li[data-tone='needs'] .tone-dot { background: var(--tone-needs); }
+.roster li[data-tone='thinking'] .tone-dot { background: var(--tone-thinking); }
+.roster li[data-tone='error'] .tone-dot { background: var(--tone-error); }
+.roster li[data-tone='thinking'] .state { color: #b9aefb; }
+.roster li[data-tone='error'] .state { color: #f08a8d; }
+
+.roster li.waiting {
+  background: #2e2410;
+}
+
+.roster .ctx::after {
+  background: #6b9ac4;
+}
+
+.roster .ctx.warm::after {
+  background: #a9c4de;
+}
+
+.roster .ctx.full::after {
+  background: #ecebf2;
+}
+
+.roster li.team {
+  padding: 0 8px 0 26px;
+  border: 0;
+}
+
+.team-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  font: 12px var(--mono);
+  color: var(--muted);
+  background: transparent;
+  border: 2px dashed #2f2a40;
+  cursor: pointer;
+  text-align: left;
+}
+
+.team-toggle:hover {
+  color: var(--text);
+  border-color: #4a4466;
+}
+
+.team-toggle .caret {
+  width: 10px;
+  color: var(--amber);
+}
+
+.team-busy {
+  margin-left: auto;
+  color: #6f6889;
+}
+
+/* ---------------------------------------------------------------- collapsible side panel */
+
+body.side-hidden main {
+  grid-template-columns: 1fr;
+}
+
+body.side-hidden .side {
+  display: none;
+}
+
+.side-toggle[aria-expanded='false'] {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+/* ---------------------------------------------------------------- header buttons: square pixel buttons like the rest of the chrome */
+
+.snap {
+  padding: 4px 10px;
+  border: 2px solid var(--line);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+.snap:hover {
+  border-color: var(--amber);
+  color: #fff;
+}
+
+.snap:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.3);
+}
