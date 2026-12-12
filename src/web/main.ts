@@ -237,7 +237,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   if (ev.t === 'session' || ev.t === 'subagent_start') {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
     const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now, ev.title) : hire(ev, now);
-    if (isNew && log && ch) appendLog(ui.log, ev, ch, safe);
+    if (isNew && log) appendLog(ui.log, ev, ch ?? (ev.t === 'subagent_start' ? chars.get(ev.parent) : undefined), safe);
     if (isNew && log) traffic.call(ev.t === 'session' ? 'taxi' : 'bus', ev.t === 'session' ? DOOR.x : BUS_STOP_X);
     return;
   }
@@ -587,7 +587,7 @@ function refreshPanel(now: number): void {
   const leads = list.filter((c) => !c.isSubagent());
   const ordered = leads.flatMap((l) => [l, ...list.filter((c) => c.parent === l.sid)]);
   const orphans = list.filter((c) => c.isSubagent() && !chars.has(c.parent!));
-  renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now, safe, (sid) => progress.contextOf(sid));
+  renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now, safe, (sid) => progress.contextOf(sid), (lead) => progress.team(lead));
   renderProgress(ui.progress, leads, progress, safe);
   drawer.refresh(safe);
   ui.empty.hidden = list.length > 0;

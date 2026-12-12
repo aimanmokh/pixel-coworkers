@@ -31,7 +31,7 @@ body {
   grid-template-rows: auto 1fr;
 }
 
-.bar {
+header.bar {
   display: flex;
   align-items: center;
   gap: 20px;
@@ -314,7 +314,7 @@ code {
 }
 
 .log time {
-  color: #615a74;
+  color: #8f87a3;
 }
 
 .log b {
@@ -416,20 +416,22 @@ code {
   color: var(--muted);
 }
 
-.bar {
+.prog-bar {
+  display: block;
   height: 8px;
+  padding: 0;
   background: #15121d;
   border: 1px solid var(--line);
 }
 
-.bar i {
+.prog-bar i {
   display: block;
   height: 100%;
-  background: repeating-linear-gradient(90deg, var(--amber) 0 6px, #e09a2c 6px 8px);
+  background: repeating-linear-gradient(90deg, #6b9ac4 0 6px, #5a86b0 6px 8px);
   transition: width 400ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.bar i.full {
+.prog-bar i.full {
   background: var(--good);
 }
 
@@ -458,8 +460,9 @@ code {
 }
 
 .items .note {
-  color: #615a74;
+  color: #8f87a3;
   font-size: 11px;
+  text-transform: lowercase;
 }
 
 .items .st-completed,
@@ -474,12 +477,12 @@ code {
 
 .items .st-in_progress .glyph,
 .items .st-working .glyph {
-  color: var(--amber);
+  color: var(--good);
   animation: pulse 1s steps(2) infinite;
 }
 
 .items .st-pending .glyph {
-  color: #615a74;
+  color: #8f87a3;
 }
 
 .items .st-failed {
@@ -495,12 +498,12 @@ code {
 /* Short panels (e.g. the editor's bottom panel): drop the header, slim the sidebar. */
 @media (max-height: 480px) {
   /* Short editor panels: keep the status and Stream-safe toggle, in a slim bar. */
-  .bar {
+  header.bar {
     gap: 12px;
     padding: 2px 10px;
     font-size: 11px;
   }
-  .bar .tagline {
+  header.bar .tagline {
     display: none;
   }
   main {
