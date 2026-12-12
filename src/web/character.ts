@@ -205,7 +205,19 @@ export class Character {
   private handIn(now: number): void {
     this.reportsHandedIn += 1;
     this.reaction = { arms: 'hold', until: now + 700, bounce: false, bow: true };
-    this.pauseUntil = now + 700;
+    this.pauseUntil = now + 900;
+    this.startPair('give', now);
+    this.handedOver = now;
+  }
+
+  /** When this person last handed a report over (the office pairs it with the receiver). */
+  handedOver = 0;
+
+  private pair: { readonly kind: 'give' | 'receive' | 'highfive'; readonly until: number } | null = null;
+
+  /** Play one side of a two-person moment: handing over, receiving, or a high-five. */
+  startPair(kind: 'give' | 'receive' | 'highfive', now: number, ms = 1100): void {
+    this.pair = { kind, until: now + ms };
   }
 
   /** Only leads, only at real lunchtime, only after a real idle spell, and once a day. */
@@ -347,6 +359,7 @@ export class Character {
 
   /** What the person is doing beyond the pose, for the body animation (ping-pong, hanging a coat, small talk...). */
   activity(now: number): Activity | null {
+    if (this.pair && now < this.pair.until && !this.seated) return this.pair.kind;
     const r = this.reaction && now < this.reaction.until ? this.reaction : null;
     if (r?.arms === 'cheer' && !r.bounce && !r.face) return 'stretch';
     if (this.isOnBreak() && this.breakAt) return this.breakAt;

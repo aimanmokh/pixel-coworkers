@@ -20,7 +20,7 @@ export type Anim = AnimId | WishAnim;
 export type Posture = 'upright' | 'seated' | 'asleep';
 
 /** What a person is doing beyond the pose (Character.activity), for poses the arms alone cannot tell apart. */
-export type Activity = 'pingpong' | 'arcade' | 'snack' | 'terrace' | 'coat' | 'chat' | 'stretch';
+export type Activity = 'pingpong' | 'arcade' | 'snack' | 'terrace' | 'coat' | 'chat' | 'stretch' | 'give' | 'receive' | 'highfive';
 
 const isArtAnim = (a: Anim): a is AnimId => a in ART_ANIMS;
 
@@ -78,6 +78,9 @@ function seatedAnim(p: Pose, activity: Activity | null): Anim {
 
 function standingAnim(p: Pose, activity: Activity | null): Anim {
   if (p.headDown) return 'bow';
+  if (activity === 'give') return 'hand-give';
+  if (activity === 'receive') return 'hand-receive';
+  if (activity === 'highfive') return 'high-five';
   if (activity === 'pingpong') return 'pingpong';
   if (activity === 'stretch' && p.arms === 'cheer') return 'stretch';
   if (activity === 'coat' && p.arms === 'reach') return 'hang-coat';

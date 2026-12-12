@@ -78,3 +78,14 @@ describe('frames and facing', () => {
     expect(facingOf('left')).toEqual({ view: 'ne', flip: true });
   });
 });
+
+describe('two-person moments', () => {
+  const standing: Pose = { dir: 'down', step: 0, seated: false, arms: 'down', frame: 0, headDown: false, lift: 0, blink: false };
+  it.each([
+    ['give', 'hand-give'],
+    ['receive', 'hand-receive'],
+    ['highfive', 'high-five'],
+  ] as const)('%s plays %s', (activity, anim) => {
+    expect(wantedAnim(standing, activity as Activity)).toBe(anim);
+  });
+});

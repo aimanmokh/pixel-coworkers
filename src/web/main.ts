@@ -278,8 +278,22 @@ function reactToColleague(source: Character, e: Effect, now: number): void {
   near.forEach((other, i) => {
     const delay = 200 + i * 250;
     other.lookAt(source.x, source.y, 1400 + delay, now + delay);
-    if (happy) other.cheer(now + delay + 200);
+    const bothStanding = !other.pose(now).seated && !source.pose(now).seated;
+    if (happy && i === 0 && bothStanding) {
+      other.startPair('highfive', now + delay);
+      source.lookAt(other.x, other.y, 1400, now);
+      source.startPair('highfive', now + delay);
+    } else if (happy) other.cheer(now + delay + 200);
   });
+}
+
+/** A hire handing its report to its lead: the lead turns to take the paper. */
+function receiveReport(giver: Character, now: number): void {
+  const lead = giver.parent ? chars.get(giver.parent) : undefined;
+  if (!lead || lead.isHidden(now) || Math.hypot(lead.x - giver.x, lead.y - giver.y) > NEIGHBOUR_PX) return;
+  lead.lookAt(giver.x, giver.y, 1400, now);
+  giver.lookAt(lead.x, lead.y, 1400, now);
+  lead.startPair('receive', now);
 }
 
 function worldState(now: number): WorldState {
@@ -425,6 +439,7 @@ function step(dt: number, now: number): void {
     c.update(dt, now, sim);
     const fresh = c.effects.splice(0);
     fresh.forEach((e) => reactToColleague(c, e, now));
+    if (c.handedOver === now) receiveReport(c, now);
     effects.push(...fresh);
     if (effects.length > 120) effects.splice(0, effects.length - 120);
     if (c.gone) leave(c, now);
