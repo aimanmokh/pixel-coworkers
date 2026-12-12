@@ -17,6 +17,7 @@ const FORCED_WEATHER = ((): Weather | null => {
 })();
 import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, outerLowRuns, outerWallItems, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows } from './iso-shadows';
+import { streetWalkerItems } from './street-life';
 import { BOSS_PALETTE, type Pose } from './person';
 import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
@@ -377,7 +378,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const here = scene.people;
   const night = isNight(w.hour);
   drawBackdrop(ctx, w.hour);
-  [...outsideItems(night, w.t), ...scene.vehicles.map((v) => vehicleItem(v, w.t))].sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
+  [...outsideItems(night, w.t), ...streetWalkerItems(scene.now, night), ...scene.vehicles.map((v) => vehicleItem(v, w.t))].sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
   const plan = shownPlan();
   const decor: Item[] =
     [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w) }];
