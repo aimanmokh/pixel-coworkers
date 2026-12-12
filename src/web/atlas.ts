@@ -23,21 +23,51 @@ export interface DrawOptions {
 
 const cache = new Map<string, HTMLCanvasElement[]>();
 
+const rgbaCache = new Map<string, readonly [number, number, number, number]>();
+
+/** '#rrggbb' or '#rrggbbaa' to channels (magenta for anything else, so mistakes show). */
+function rgba(hex: string): readonly [number, number, number, number] {
+  const hit = rgbaCache.get(hex);
+  if (hit) return hit;
+  const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(hex);
+  const n = m ? parseInt(m[1]!, 16) : 0xff00ff;
+  const out = [(n >> 16) & 255, (n >> 8) & 255, n & 255, m?.[2] ? parseInt(m[2], 16) : 255] as const;
+  rgbaCache.set(hex, out);
+  return out;
+}
+
+/** Paint each frame's pixels into an ImageData in one go (much faster than a fillRect per pixel). */
 function render(sprite: Sprite, recolor: Recolor | undefined): HTMLCanvasElement[] {
   return sprite.frames.map((frame) => {
+    const w = frame[0]?.length ?? 0;
+    const h = frame.length;
     const canvas = document.createElement('canvas');
-    canvas.width = frame[0]?.length ?? 0;
-    canvas.height = frame.length;
+    canvas.width = w;
+    canvas.height = h;
+    if (w === 0 || h === 0) return canvas;
     const g = canvas.getContext('2d')!;
+    const img = g.createImageData(w, h);
     frame.forEach((row, y) => {
-      [...row].forEach((ch, x) => {
-        if (ch === TRANSPARENT) return;
-        g.fillStyle = recolor?.[ch] ?? sprite.palette?.[ch] ?? PALETTE[ch] ?? '#ff00ff';
-        g.fillRect(x, y, 1, 1);
-      });
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x]!;
+        if (ch === TRANSPARENT) continue;
+        const [r, gg, b, a] = rgba(recolor?.[ch] ?? sprite.palette?.[ch] ?? PALETTE[ch] ?? '#ff00ff');
+        const i = (y * w + x) * 4;
+        img.data[i] = r;
+        img.data[i + 1] = gg;
+        img.data[i + 2] = b;
+        img.data[i + 3] = a;
+      }
     });
+    g.putImageData(img, 0, 0);
     return canvas;
   });
+}
+
+/** Drop every cached, recoloured copy made for `key` (someone left the office). */
+export function forgetRecolor(key: string): void {
+  if (!key) return;
+  for (const id of cache.keys()) if (id.endsWith(`|${key}`)) cache.delete(id);
 }
 
 function frames(name: string, recolor?: Recolor, key = ''): HTMLCanvasElement[] | null {

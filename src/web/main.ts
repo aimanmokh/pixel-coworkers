@@ -8,6 +8,7 @@ import { Progress } from '../core/progress';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { Reservations } from '../core/reservations';
 import { OfficeDog } from './dog';
+import { forgetRecolor } from './atlas';
 import { AwayLog, type AwaySummary } from '../core/away';
 import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
 import { SessionDrawer } from './drawer';
@@ -472,6 +473,7 @@ function leave(c: Character, now: number): void {
   sim.crowd.release(c.sid);
   chars.delete(c.sid);
   sim.res.release(c.sid);
+  forgetRecolor(c.sid);
   if (!c.isSubagent()) progress.forget(c.sid);
   if (!drawer.isOpenFor(c.sid)) records.forget(c.sid);
   const waiting = [...overflow.values()].find((ev) => (ev.t === 'session') === !c.isSubagent());
