@@ -94,4 +94,26 @@ describe('status and place agree', () => {
     expect(SLOTS.kiosk!.some((k) => atTile(k, lead.currentTile()))).toBe(true);
     expect(gathered).toBe(false);
   });
+
+  it('a helper whose work is done goes home from the report, not back to the seat first', () => {
+    const o = officeSim();
+    o.lead('lead0', 0, true);
+    const hire = o.hire('hire0', 'lead0', 0);
+    o.run(0, 12_000);
+    expect(atTile(hire.currentTile(), hire.home)).toBe(true);
+    const [start, end] = tool('hire0', 'read', 12_000, 'notes.md');
+    hire.push(start, 12_000);
+    hire.push({ ...end, ts: 13_000 }, 13_000);
+    hire.push({ t: 'turn_end', sid: 'hire0', ts: 13_100 }, 13_100);
+    let reported = false;
+    let backAtSeat = false;
+    o.run(12_000, 60_000, () => {
+      if (!o.chars.has('hire0')) return;
+      if (hire.act() === 'report') reported = true;
+      if (reported && !hire.act() && atTile(hire.currentTile(), hire.home)) backAtSeat = true;
+    });
+    expect(reported).toBe(true);
+    expect(o.chars.has('hire0')).toBe(false);
+    expect(backAtSeat).toBe(false);
+  });
 });

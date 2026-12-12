@@ -173,6 +173,11 @@ export class Character implements Rider {
     return this.foot.tile;
   }
 
+  /** The tile they step onto next, if walking. */
+  nextStep(): Tile | null {
+    return this.foot.path[0] ?? null;
+  }
+
   /** The session was closed (SessionEnd hook): head home once the current work is done. */
   private ended = false;
 
@@ -604,6 +609,8 @@ export class Character implements Rider {
     }
     switch (this.idlePhase) {
       case 'return':
+        // A helper with nothing new to do may be done: give it a moment before walking back to the seat.
+        if (this.parent && this.worked && now - this.idleSince < SUBAGENT_LINGER_MS * 2) return;
         this.idlePhase = 'sit';
         this.phaseAt = now;
         return this.goTo(this.seat(), this.homeSeated, now);

@@ -16,7 +16,7 @@ const [FRONT_X, FRONT_Y] = BUS_STOP_KERB[BUS_STOP_KERB.length - 1]!;
 /** The way along the pavement to and from the office, in its middle. */
 const WALK_Y = PAVEMENT.to;
 /** One place every stride, from the front door back along the bus. */
-const STRIDE = 0.7;
+const STRIDE = 0.9;
 const PLACES = 24;
 /** Nobody waits this close to a post or a bin on the kerb (tiles, centre to centre). */
 const CLEAR_OF_PROPS = 0.65;
