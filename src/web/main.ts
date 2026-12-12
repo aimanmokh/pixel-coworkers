@@ -1,4 +1,4 @@
-import { BOSS_SEAT, DESKS, DOOR, GRID, ROOM_SIGNS, HIRE_SEATS, SLOTS, STANDING } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, GRID, ROOM_SIGNS, HIRE_SEATS, SLOTS } from '../core/building';
 import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { BubbleLayout } from '../core/layout';
@@ -20,7 +20,9 @@ import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overla
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
-import { receiveConfig } from './config';
+import { onConfig, receiveConfig } from './config';
+import '../core/layout-register';
+import { applyLayoutDoc, hireSpots } from './office-reset';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
@@ -30,8 +32,6 @@ import type { Screen, WorldState } from './world';
 import './style.css';
 
 const ASLEEP_IF_QUIET_MS = 10 * 60_000;
-const HIRE_SPOTS: readonly Slot[] = [...HIRE_SEATS, ...STANDING];
-const SEATED_SPOTS = new Set(HIRE_SEATS);
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -110,6 +110,7 @@ const sim: SimContext = {
   locate: (idOrName) => chars.get(idOrName) ?? [...chars.values()].find((c) => c.project === idOrName),
 };
 let mode: 'live' | 'replay' = 'live';
+onConfig('layout', (doc) => applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now()));
 let archived = 0;
 /** Hires walk in one after another, this far apart. */
 const HIRE_GAP_MS = 600;
@@ -118,8 +119,8 @@ let nextHireAt = 0;
 let handedIn = 0;
 /** What you (the boss) last said out loud, shown over your desk for a few seconds. */
 let bossLine: { text: string; to: string; since: number; until: number } | null = null;
-const BOSS_TILE = BOSS_SEAT;
-const BOSS = { x: BOSS_TILE.x * TILE + 8, y: BOSS_TILE.y * TILE + 13, seated: true } as const;
+/** The boss, for speech bubbles and who they turn to (the boss chair can move with the boss desk). */
+const boss = (): { x: number; y: number; seated: true } => ({ x: BOSS_SEAT.x * TILE + 8, y: BOSS_SEAT.y * TILE + 13, seated: true });
 let hovered: Character | null = null;
 let safe = localStorage.getItem('bullpen.safe') === '1';
 ui.safe.checked = safe;
@@ -138,7 +139,7 @@ function freeDesk(): number | null {
 
 function freeHireSpot(): Slot | null {
   const taken = new Set([...chars.values()].map((c) => c.home));
-  return HIRE_SPOTS.find((s) => !taken.has(s)) ?? null;
+  return hireSpots().find((s) => !taken.has(s)) ?? null;
 }
 
 /** Everyone in the office gets their own name. */
@@ -180,7 +181,7 @@ function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Ch
   const ch = new Character(ev.sid, ev.label, spot, null, now, false, ev.parent, ev.role, lead?.palette.shirt ?? '#f4efe1');
   ch.hiddenUntil = Math.max(now, nextHireAt);
   nextHireAt = ch.hiddenUntil + HIRE_GAP_MS;
-  ch.homeSeated = SEATED_SPOTS.has(spot);
+  ch.homeSeated = HIRE_SEATS.includes(spot);
   name(ch);
   chars.set(ev.sid, ch);
   return ch;
@@ -270,7 +271,7 @@ function onState(s: ConnState): void {
 function bossLook(all: readonly Character[]): 'down' | 'left' | 'right' {
   const visitor = all.find((c) => (c.act() === 'report' || c.act() === 'ask') && c.intent?.arrivedAt !== null);
   if (!visitor) return 'down';
-  const dx = visitor.x - BOSS.x;
+  const dx = visitor.x - boss().x;
   return Math.abs(dx) < 6 ? 'down' : dx < 0 ? 'left' : 'right';
 }
 
@@ -476,7 +477,7 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     const to = bossLine.to.length > 22 ? `${bossLine.to.slice(0, 21)}…` : bossLine.to;
     const typeMs = typingMs(bossLine.text, bossLine.until - bossLine.since);
     const note = { kind: 'note', text: bossLine.text, title: `YOU → ${to.toUpperCase()}`, since: bossLine.since, typeMs } as const;
-    drawBubble(ctx, v, BOSS, note, now, safe, layout);
+    drawBubble(ctx, v, boss(), note, now, safe, layout);
   }
   list
     .map((c) => ({ c, b: c.bubble(now) }))
