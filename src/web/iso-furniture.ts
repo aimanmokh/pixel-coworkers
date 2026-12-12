@@ -1,4 +1,5 @@
-import type { Furniture, FurnitureKind, Room } from '../core/office';
+import type { Dir, Furniture, FurnitureKind, Room } from '../core/office';
+import type { Recolor } from './atlas';
 
 /**
  * Which sprite draws a piece of furniture. Pieces that turn (bookcases, lockers, sofas, TVs) pick
@@ -96,4 +97,24 @@ export function chairFamily(room: Room | undefined): string {
   if (/huddle|lobby|meeting/.test(name)) return 'iso-chair-meeting';
   if (/terrace|studio|lounge|canteen|café|cafe/.test(name)) return 'iso-chair-kitchen';
   return 'iso-chair';
+}
+
+/**
+ * Which frame of a chair to draw for a seat facing `face`, and whether the chair goes in front of
+ * its sitter (its backrest is on the camera side). Chairs with four frames turn to face left and
+ * right; older two-frame chairs show their front view for side seats.
+ */
+export function chairPose(face: Dir, frames: number): { frame: number; front: boolean } {
+  if (face === 'up') return { frame: 0, front: true };
+  if (frames >= 4 && face === 'right') return { frame: 2, front: false };
+  if (frames >= 4 && face === 'left') return { frame: 3, front: true };
+  return { frame: 1, front: false };
+}
+
+/** Open-air chairs are powder-coated aluminium to match the bistro tables, not indoor honey wood. */
+const ALUMINIUM: Recolor = { m: '#d9dee4', n: '#b9c1ca', p: '#8e98a5', q: '#5c6573' };
+
+/** A recolour for the chairs of a room, if its chairs are not the family's own finish. */
+export function chairRecolor(room: Room | undefined): Recolor | undefined {
+  return room?.outdoor ? ALUMINIUM : undefined;
 }

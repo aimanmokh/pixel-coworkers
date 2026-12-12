@@ -51,7 +51,8 @@ const WALL_RUNS: readonly WallRun[] = [
   run(25, 8, 5, 'x', 'wall'), // archive | boss
   run(30, 2, 12, 'y', 'wall'), // archive + boss | canteen
   run(36, 2, 5, 'y', 'wall'), // canteen kitchen | terrace
-  run(36, 7, 5, 'x', 'glass'), // canteen | terrace, glazed
+  run(36, 7, 4, 'x', 'glass'), // canteen | terrace, glazed
+  run(40, 7, 1, 'x', 'wall'), // ...ending on a solid pier where it meets the outer wall
   run(1, 14, 40, 'x', 'wall'), // back block | corridor
   // Front block
   run(1, 17, 40, 'x', 'wall'), // corridor | front rooms
@@ -113,11 +114,12 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   p('archiveRow', 26, 2), p('archiveRow', 26, 4), p('archive', 26, 6),
   // Boss: the desk faces the door, the credenza behind, the dog's bed in the corner
   p('credenza', 25, 9), p('bossDesk', 25, 11), p('dogbed', 29, 12), p('plant', 29, 9),
-  // Canteen: kitchen run with the fridge at its end, the snack machine and bins, three tables in a row
-  p('fridge', 31, 2), p('coffee', 32, 2), p('vending', 31, 5), p('recycleBins', 31, 6),
+  // Canteen: kitchen run with the fridge at its end; the bins tucked behind the snack machine so its glass front
+  // faces open floor; a water cooler on the side wall; three tables in a row
+  p('fridge', 31, 2), p('coffee', 32, 2), p('recycleBins', 31, 4), p('vending', 31, 5), p('cooler', 31, 8),
   p('canteenTable', 32, 10), p('canteenTable', 35, 10), p('canteenTable', 38, 10),
-  // Terrace: two bistro tables and planters along the rail
-  p('bistroTable', 38, 3), p('bistroTable', 38, 5), p('planter', 40, 2), p('planter', 40, 6),
+  // Terrace: a pergola over the back half with planters at its posts; one bistro table in its shade, one in the open
+  p('pergola', 37, 2), p('bistroTable', 38, 3), p('bistroTable', 38, 5), p('planter', 40, 2), p('planter', 40, 4),
   // Game lounge: arcades on the back wall, a sofa facing the TV, ping-pong with room at both ends
   p('arcade', 8, 18), p('arcade', 9, 18), p('tvStand', 2, 18), p('rug', 2, 20), p('coffeeTable', 2, 20), p('sofaBack', 2, 22),
   sized('pingpong', 5, 25, 3, 2), p('beanbag', 10, 22), p('beanbag', 11, 22), p('plant', 1, 28), p('plant', 11, 28),
@@ -135,8 +137,8 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   p('easel', 30, 25), sized('table', 34, 26, 3, 1, true), p('materialShelf', 38, 25), p('drawingDesk', 38, 27),
 ];
 
-/** Standing room when every chair is taken: in the lobby, clear of the door and the kiosk. */
-const STANDING: readonly Slot[] = [...row(span(22, 26), 27, 'up'), ...row(span(31, 33), 12, 'up')];
+/** Standing room when every chair is taken: in the lobby clear of the door and the kiosk, and in the canteen by its door, clear of the benches. */
+const STANDING: readonly Slot[] = [...row(span(22, 26), 27, 'up'), ...row(span(36, 38), 13, 'up')];
 
 /** Windows in the tall back wall: one bay of Engineering beside the whiteboard wall. */
 const WINDOWS: readonly Rect[] = [r(2, 0, 2, 2)];

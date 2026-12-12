@@ -1,11 +1,12 @@
 import type { FloorPlan } from '../core/floorplan';
-import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../core/office';
-import { drawSprite, hasSprite } from './atlas';
+import { ROWS, TILE, type Dir, type Furniture, type FurnitureKind, type Slot } from '../core/office';
+import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import { VEHICLE_SIZE, type Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
-import { benchSprite, chairFamily, furnitureSprite } from './iso-furniture';
+import { pergolaItems } from './iso-terrace';
+import { benchSprite, chairFamily, chairPose, chairRecolor, furnitureSprite } from './iso-furniture';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawWeather } from './iso-outside';
 import { streetItems } from './iso-street';
@@ -209,17 +210,19 @@ function drawOwnerTouch(put: (name: string, dx: number, dy: number, frame: numbe
 }
 
 /** Chairs suit their room: one chair family per room (see iso-furniture). */
-function chairSprite(x: number, y: number): string {
+function chairSprite(x: number, y: number): { name: string; recolor?: Recolor } {
   const room = shownPlan().rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h));
   const name = chairFamily(room);
-  return hasSprite(name) ? name : 'iso-chair';
+  const recolor = chairRecolor(room);
+  return { name: hasSprite(name) ? name : 'iso-chair', ...(recolor ? { recolor } : {}) };
 }
 
 function furnitureItems(f: Furniture, w: WorldState): Item[] {
   if (f.kind === 'bossChair' || f.kind === 'whiteboard' || f.kind === 'podGlass' || f.kind === 'rug') return [];
   const { x, y, w: fw, h: fh } = f.rect;
-  if (f.kind === 'staffChair') return [chairItem(x, y, false)];
+  if (f.kind === 'staffChair') return [chairItem(x, y, 'down')];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
+  if (f.kind === 'pergola') return pergolaItems(x, y, fw, fh);
   return [{ depth: x + fw - 1 + y + fh - 1 + 0.9, box: [x, y, x + fw, y + fh], draw: (ctx) => drawFurniture(ctx, f, w) }];
 }
 
@@ -251,13 +254,15 @@ function benchItems(plan: FloorPlan): Item[] {
     }));
 }
 
-function chairItem(x: number, y: number, back: boolean): Item {
+function chairItem(x: number, y: number, face: Dir): Item {
+  const { name: sprite, recolor } = chairSprite(x, y);
+  const { frame, front } = chairPose(face, frameCount(sprite));
   return {
-    depth: x + y + (back ? 0.6 : 0.2),
+    depth: x + y + (front ? 0.6 : 0.2),
     box: [x + 0.15, y + 0.15, x + 0.85, y + 0.85],
     draw: (ctx) => {
       const [ax, ay] = isoPoint(x, y);
-      if (drawSprite(ctx, chairSprite(x, y), ax, ay, { frame: back ? 0 : 1 })) return;
+      if (drawSprite(ctx, sprite, ax, ay, recolor ? { frame, recolor, recolorKey: 'outdoor' } : { frame })) return;
       const [cx, cy] = isoPoint(x + 0.5, y + 0.5);
       ctx.fillStyle = '#1b1622';
       ctx.fillRect(cx - 6, cy - 13, 12, 9);
@@ -303,8 +308,8 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
   return [
     ...outerWallItems(night, people.map(({ c }) => tileOf(c))),
     ...plan.furniture.flatMap((f) => furnitureItems(f, w)),
-    ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, true)),
-    ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face === 'up')),
+    ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, 'up')),
+    ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face)),
     ...benchItems(plan),
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
     ...bossItems(plan, w, scene.now),
@@ -376,7 +381,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
 }
 
 /** Parts that are not solid things on the floor (a pod's glass ring, rugs) cast no block shadow. */
-const NO_SHADOW: ReadonlySet<FurnitureKind> = new Set(['podGlass', 'rug']);
+const NO_SHADOW: ReadonlySet<FurnitureKind> = new Set(['podGlass', 'rug', 'pergola']);
 const castsShadow = (plan: FloorPlan): FloorPlan => ({ ...plan, furniture: plan.furniture.filter((f) => !NO_SHADOW.has(f.kind)) });
 
 /** Rugs lie flat on the floor, under everything that stands on them. */

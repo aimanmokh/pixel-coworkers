@@ -75,6 +75,7 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   sofaBack: { label: 'Sofa (back view)', group: 'decor', sprite: 'iso-sofa-back', sizes: [[3, 1]] },
   coffeeTable: { label: 'Coffee table', group: 'decor', sprite: 'iso-coffee-table', sizes: [[2, 1]] },
   rug: { label: 'Rug', group: 'decor', sprite: 'iso-rug', sizes: [[3, 2]] },
+  pergola: { label: 'Pergola', group: 'decor', sprite: 'iso-pergola', sizes: [[4, 3]] },
   lockers: { label: 'Lockers', group: 'decor', sprite: 'iso-lockers', sizes: [[4, 1], [1, 4]] },
   bookcase: { label: 'Bookcase', group: 'decor', sprite: 'iso-bookcase', sizes: [[3, 1], [1, 3]] },
   tvStand: { label: 'TV', group: 'decor', sprite: 'iso-tv-stand-y', sizes: [[2, 1], [1, 2]] },

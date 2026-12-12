@@ -87,13 +87,15 @@ export type FurnitureKind =
   | 'huddleTable'
   | 'coffeeTable'
   | 'rug'
+  /** An open timber pergola over part of a terrace: four slim posts and a slatted roof; people walk and sit under it. */
+  | 'pergola'
   /** The planning spot under the back-wall whiteboard: a walk-through marker, the board itself hangs on the wall. */
   | 'whiteboard';
 
 /** Furniture you can walk into: a glass pod is an enclosure, the whiteboard spot is open floor. */
-export const WALK_THROUGH: ReadonlySet<FurnitureKind> = new Set(['pod', 'whiteboard', 'rug']);
+export const WALK_THROUGH: ReadonlySet<FurnitureKind> = new Set(['pod', 'whiteboard', 'rug', 'pergola']);
 /** Walk-through furniture that other pieces may stand inside (a table in the glass pod). */
-export const ENCLOSURES: ReadonlySet<FurnitureKind> = new Set(['pod', 'rug']);
+export const ENCLOSURES: ReadonlySet<FurnitureKind> = new Set(['pod', 'rug', 'pergola']);
 
 /** Desks that number as work desks (one per main session). */
 export const DESK_KINDS: ReadonlySet<FurnitureKind> = new Set(['desk', 'deskBack']);

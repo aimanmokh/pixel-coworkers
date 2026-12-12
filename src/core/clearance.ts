@@ -41,7 +41,7 @@ const WALL_MOUNT: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>([
   'drawingDesk', 'sofa', 'planter', 'bookstack', 'parcels', 'recycleBins', 'dogbed', 'desk', 'deskBack', 'terminal', 'studyDesk', 'archive',
 ]);
 /** Floor decals and markers: no body. */
-const NO_BODY: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>(['whiteboard', 'rug']);
+const NO_BODY: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>(['whiteboard', 'rug', 'pergola']);
 
 const key = (t: Tile): string => `${t.x},${t.y}`;
 const where = (p: PlacedPiece): string => `${PIECES[p.kind].label} at ${p.x},${p.y}`;
