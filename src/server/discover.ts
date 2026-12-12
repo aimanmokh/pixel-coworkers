@@ -83,7 +83,7 @@ export interface SessionInfo {
   readonly title: string | null;
 }
 
-async function readSlice(path: string, from: 'head' | 'tail', bytes: number): Promise<string> {
+export async function readSlice(path: string, from: 'head' | 'tail', bytes: number): Promise<string> {
   const { size } = await stat(path);
   const length = Math.min(size, bytes);
   const handle = await open(path, 'r');
