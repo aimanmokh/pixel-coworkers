@@ -17,7 +17,7 @@ import { Character, typingMs, uniqueName, type Effect, type SimContext } from '.
 import { canHighFive } from './character-types';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
-import { bubbleMode, drawBubble, drawBubbleDot, drawCard, drawEffect, drawLabel, type View } from './overlay';
+import { bubbleMode, drawBubble, drawBubbleDot, drawCard, drawEffect, drawLabel, type TagBox, type View } from './overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
@@ -494,8 +494,9 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     const card = c.card();
     if (card) drawCard(ctx, v, c, card, now, safe);
   });
+  const tags: TagBox[] = [];
   list.forEach((c) => {
-    if (!c.isSubagent() || c === hovered) drawLabel(ctx, v, c, c === hovered, safe, progress.contextOf(c.sid));
+    if (!c.isSubagent() || c === hovered) drawLabel(ctx, v, c, c === hovered, safe, progress.contextOf(c.sid), tags);
   });
   const layout = new BubbleLayout(3 * v.dpr);
   if (bossLine && now < bossLine.until) {

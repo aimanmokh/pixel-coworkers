@@ -309,8 +309,23 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
 
 const greek = (s: string): string => s.replace(/[^\s+\-$]/g, '▪');
 
-export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character, highlight: boolean, safe = false, context: ContextReading | null = null): void {
-  const [x, y] = toScreen(v, ch.x, ch.y, -2);
+/** A screen rectangle already used by a name tag: x, y, width, height. */
+export type TagBox = [number, number, number, number];
+
+/** Move a tag down past any tag it would cover, so people standing together keep readable names. */
+export function clearSpot(bx: number, y: number, w: number, h: number, taken: TagBox[]): number {
+  let top = y;
+  for (let tries = 0; tries < 8; tries++) {
+    const hit = taken.find(([tx, ty, tw, th]) => bx < tx + tw && tx < bx + w && top < ty + th && ty < top + h);
+    if (!hit) break;
+    top = hit[1] + hit[3] + 1;
+  }
+  taken.push([bx, top, w, h]);
+  return top;
+}
+
+export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character, highlight: boolean, safe = false, context: ContextReading | null = null, taken: TagBox[] = []): void {
+  const [x, feetY] = toScreen(v, ch.x, ch.y, -2);
   const d = v.dpr;
   ctx.font = font(v, 9.5, 700);
   ctx.textBaseline = 'top';
@@ -318,6 +333,7 @@ export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character,
   const text = name.length > 26 ? `${name.slice(0, 25)}…` : name;
   const w = ctx.measureText(text).width + 14 * d;
   const bx = Math.round(x - w / 2);
+  const y = clearSpot(bx, feetY, w, 14 * d, taken);
   ctx.globalAlpha = highlight ? 1 : 0.82;
   ctx.fillStyle = 'rgba(27,22,34,0.85)';
   ctx.fillRect(bx, y, w, 14 * d);
