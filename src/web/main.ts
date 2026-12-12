@@ -19,6 +19,7 @@ import { connect, type ConnState } from './net';
 import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
+import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
 import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
 import { cameraScale, FIT, frameOffset, stepZoom } from './camera';
@@ -72,6 +73,17 @@ if (soundToggle.checked) {
 soundToggle.addEventListener('change', () => {
   sounds.setEnabled(soundToggle.checked);
   localStorage.setItem('bullpen.sound', soundToggle.checked ? '1' : '0');
+});
+const radio = new RadioPlayer();
+const radioToggle = $<HTMLInputElement>('radio');
+radioToggle.checked = localStorage.getItem('bullpen.radio') === '1';
+if (radioToggle.checked) window.addEventListener('pointerdown', () => radio.setEnabled(radioToggle.checked), { once: true });
+radioToggle.addEventListener('change', () => {
+  radio.setEnabled(radioToggle.checked);
+  localStorage.setItem('bullpen.radio', radioToggle.checked ? '1' : '0');
+});
+$('radio-label').addEventListener('pointerenter', () => {
+  $('radio-label').title = `Office radio: a quiet chiptune loop, bright by day, mellow at night (${radio.label()})`;
 });
 /** Who was waiting on you last frame, so the chime plays once per new question. */
 let waitingBefore = new Set<string>();

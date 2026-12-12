@@ -26,7 +26,9 @@ It is a toy first and a monitor second: pleasant to keep open on a second screen
 | Context compaction | Files boxed up and carried to the archive |
 | Idle | Coffee, then now and then a longer break (ping-pong, the arcade, a snack, the terrace), then dozing at the desk. The office dog wanders over to say hello |
 
-The side panel lists who is on the floor and shows **progress** per session: tasks done and left, and how many hired agents have finished.
+The side panel lists who is on the floor, with a meter for how full each agent's **context window** is (also a thin bar under their name tag: green, amber from 60%, red from 85%), and shows **progress** per session: tasks done and left, and how many hired agents have finished.
+
+Two optional toggles in the header, both off by default: **Sound** (a chime when someone needs you, a ding when tests pass) and **Radio** (a quiet chiptune loop, bright by day and mellow at night, a new song every three hours).
 
 Keys: `+` / `-` zoom, `0` fits the whole office, `1` back to auto, `N` jumps to whoever needs you, `D` toggles a debug view (connection, frame rate, each agent's last activity and context). Double-click resets the zoom. **Snapshot** (top right) saves a picture with prompts and code hidden. Come back after a while away and a small card tells you what happened.
 

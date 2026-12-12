@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { composeSong, hz, SCALES, songCode, songSeed } from '../src/web/radio';
+
+describe('office radio', () => {
+  it('composes the same song from the same seed', () => {
+    expect(composeSong(42, 'day')).toEqual(composeSong(42, 'day'));
+    expect(composeSong(42, 'day')).not.toEqual(composeSong(43, 'day'));
+  });
+
+  it('writes 4 bars of 8 steps, a bass note on every bar start, hats on the off-beats', () => {
+    const song = composeSong(7, 'day');
+    expect(song.steps).toHaveLength(32);
+    for (let bar = 0; bar < 4; bar++) expect(song.steps[bar * 8]!.bass).not.toBeNull();
+    expect(song.steps.filter((s, i) => i % 2 === 1).every((s) => s.hat)).toBe(true);
+  });
+
+  it('keeps every lead note in the mood scale', () => {
+    for (const mood of ['day', 'night'] as const) {
+      const { root, steps } = composeSong(99, mood);
+      for (const s of steps) {
+        if (s.lead === null) continue;
+        expect(SCALES[mood]).toContain((((s.lead - root) % 12) + 12) % 12);
+      }
+    }
+  });
+
+  it('is livelier by day than at night', () => {
+    expect(composeSong(1, 'day').bpm).toBeGreaterThan(composeSong(1, 'night').bpm);
+  });
+
+  it('changes song every three hours, same for everyone at the same time', () => {
+    const a = songSeed(new Date(2026, 11, 12, 9, 5));
+    expect(songSeed(new Date(2026, 11, 12, 11, 59))).toBe(a);
+    expect(songSeed(new Date(2026, 11, 12, 12, 0))).not.toBe(a);
+    expect(songCode(a)).toMatch(/^[0-9A-Z]{4,}$/);
+  });
+
+  it('converts MIDI notes to frequencies', () => {
+    expect(hz(69)).toBeCloseTo(440);
+    expect(hz(57)).toBeCloseTo(220);
+  });
+});
