@@ -116,6 +116,29 @@ function revealed(b: Bubble, total: number, now: number): number {
   return Math.floor(total * Math.min(1, Math.max(0, (now - b.since) / ms)));
 }
 
+/** Below this many screen pixels per world pixel, people are small and full bubbles would bury them. */
+export const COMPACT_BELOW = 2;
+const ALWAYS_FULL = new Set<Bubble['kind']>(['ask', 'zzz', 'think']);
+
+/** Zoomed out, ordinary bubbles shrink to a dot; "needs you" and whoever you point at stay readable. */
+export function bubbleMode(cssScale: number, kind: Bubble['kind'], focused: boolean): 'full' | 'dot' {
+  return cssScale >= COMPACT_BELOW || focused || ALWAYS_FULL.has(kind) ? 'full' : 'dot';
+}
+
+/** A small "…" chip above the head in the bubble's colour: something is being said, point at them to read it. */
+export function drawBubbleDot(ctx: CanvasRenderingContext2D, v: View, ch: Anchor, kind: Bubble['kind']): void {
+  const [hx, hy] = headAnchor(v, ch);
+  const d = v.dpr;
+  const w = Math.round(14 * d);
+  const h = Math.round(8 * d);
+  const x = Math.round(hx - w / 2);
+  const y = Math.round(hy - h - 6 * d);
+  const fill = kind === 'note' ? C.note : kind === 'tag' ? C.tagBg : kind === 'thought' ? '#efeafb' : C.paper;
+  panel(ctx, x, y, w, h, fill, INK, Math.max(1, Math.round(d)));
+  ctx.fillStyle = kind === 'tag' ? C.tagText : INK;
+  for (let i = 0; i < 3; i++) ctx.fillRect(x + Math.round((3 + i * 3) * d), y + Math.round(3.5 * d), Math.max(1, Math.round(d)), Math.max(1, Math.round(d)));
+}
+
 /** Bubbles that must always show; the rest give way when the room is crowded. */
 const MUST_SHOW = new Set<Bubble['kind']>(['ask', 'reply', 'note']);
 

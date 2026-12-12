@@ -16,7 +16,7 @@ import { Character, typingMs, uniqueName, type Effect, type SimContext } from '.
 import { canHighFive } from './character-types';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
-import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
+import { bubbleMode, drawBubble, drawBubbleDot, drawCard, drawEffect, drawLabel, type View } from './overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
@@ -494,14 +494,18 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     const to = bossLine.to.length > 22 ? `${bossLine.to.slice(0, 21)}…` : bossLine.to;
     const typeMs = typingMs(bossLine.text, bossLine.until - bossLine.since);
     const note = { kind: 'note', text: bossLine.text, title: `YOU → ${to.toUpperCase()}`, since: bossLine.since, typeMs } as const;
-    drawBubble(ctx, v, BOSS, note, now, safe, layout);
+    if (bubbleMode(v.scale / v.dpr, 'note', false) === 'dot') drawBubbleDot(ctx, v, BOSS, 'note');
+    else drawBubble(ctx, v, BOSS, note, now, safe, layout);
   }
   list
     .map((c) => ({ c, b: c.bubble(now) }))
     .filter((x): x is { c: Character; b: NonNullable<typeof x.b> } => x.b !== null)
     .filter(({ c, b }) => !(b.kind === 'tag' && c.isSubagent() && c !== hovered))
     .sort((p, q) => (BUBBLE_PRIORITY[p.b.kind] ?? 9) - (BUBBLE_PRIORITY[q.b.kind] ?? 9))
-    .forEach(({ c, b }) => drawBubble(ctx, v, c, b, now, safe, layout));
+    .forEach(({ c, b }) => {
+      if (bubbleMode(v.scale / v.dpr, b.kind, c === hovered) === 'dot') drawBubbleDot(ctx, v, c, b.kind);
+      else drawBubble(ctx, v, c, b, now, safe, layout);
+    });
   if (overflow.size > 0) {
     const door = { x: DOOR.x * TILE + 16, y: DOOR.y * TILE + 14, seated: false };
     drawBubble(ctx, v, door, { kind: 'tag', text: `+${overflow.size} waiting outside` }, now, safe);
