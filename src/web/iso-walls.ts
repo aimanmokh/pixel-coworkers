@@ -320,13 +320,14 @@ const NOTE_COLOURS = ['#ffd86b', '#f28bb0', '#a9d8ff', '#b9e88a'] as const;
 export function stickyNotesItem(run: Run, count: number): Item {
   const [x0, y0, x1, y1] = run.box;
   const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
-  const perRow = Math.max(1, Math.floor((hi - lo - 0.3) / 0.5));
+  // The partition's back end, clear of a screen standing in front of the rest: three notes a row
+  const perRow = Math.max(1, Math.min(3, Math.floor((hi - lo - 0.3) / 0.45)));
   return {
     depth: x1 + y1 - 1 + 0.002,
     box: run.box,
     draw: (ctx) => {
       for (let i = 0; i < Math.min(count, perRow * 2); i++) {
-        const s = lo + 0.35 + (i % perRow) * 0.5;
+        const s = lo + 0.3 + (i % perRow) * 0.45;
         const h = i < perRow ? 19 : 13;
         const [px, py] = run.axis === 'x' ? isoPoint(s, y1) : isoPoint(x1, s);
         ctx.fillStyle = NOTE_COLOURS[i % NOTE_COLOURS.length]!;
