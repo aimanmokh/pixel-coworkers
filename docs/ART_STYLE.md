@@ -8,7 +8,14 @@ sprites: `src/web/sprites/style-demo.ts` (mug, plant, crate). Render any file wi
 Do not copy, trace or recreate any existing game, tileset or asset pack, and do not
 reproduce a recognisable existing character. General inspiration only.
 
-## 1. Grid and perspective
+> **Current projection: 2:1 isometric.** Tiles are 32x16 diamonds; +x runs screen down-right, +y
+> down-left; light comes from the top-left, so tops are lightest, the left (+y) face mid and the right
+> (+x) face darkest. A sprite's anchor is the top (north) corner of its footprint's floor diamond; a
+> w x h footprint is (w+h)*16 px wide with anchor x = h*16. The live art uses the furni palette
+> (`furni-palette.ts`). Sections below describe the older top-down sets and will be replaced by the
+> full style bible (roadmap M2).
+
+## 1. Grid and perspective (older top-down sets)
 
 - Tile = **16x16 px**. Sprites are drawn at 1x; the game scales up with nearest-neighbour.
 - Perspective: **top-down 3/4**. You see the top face *and* the front face. No side faces

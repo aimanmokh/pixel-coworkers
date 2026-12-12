@@ -1,6 +1,6 @@
 # Bullpen
 
-**A living pixel office for your Claude Code sessions.** Every agent gets a desk. When it reads files it walks to the cabinet, when it runs a command it goes to the terminal, when it needs you it raises its hand. Subagents walk in as new hires, work at the meeting table and bring their reports back.
+**A living isometric pixel office for your Claude Code sessions.** Every agent gets a cubicle. When it reads files it walks to the library cabinets, when it runs a command it goes to the server room, when it needs you it raises its hand. Subagents walk in from the street as new hires in their lead's team colour, work in the boardroom and bring their reports back.
 
 It is a toy first and a monitor second: pleasant to keep open on a second screen, and useful when you want to know at a glance who is working, who is stuck, and who is waiting on you.
 
@@ -16,22 +16,24 @@ It is a toy first and a monitor second: pleasant to keep open on a second screen
 | `Bash` | Goes to the terminal; the card shows the command and its output |
 | Tests pass / fail | Fist pump and a green ✓ / facepalm and a red ✗ |
 | `WebSearch` / `WebFetch` / skills | Bookshelf |
-| MCP tools | Calls another department from the phone desk |
+| MCP tools | Checks the mail room |
 | Todo list | Written on the whiteboard, with a progress bar |
-| Subagents | New hires with their lead's lanyard. They sit round the meeting table, spill into the project room when there are more than ten, report back and leave |
+| Subagents | New hires in their lead's shirt colour with a team badge. They fill the boardroom, then the round meeting pod, the lounge, the canteen and the terrace; report back and leave |
 | `SendMessage` between agents | They walk over and talk |
 | Waiting for permission | Hand up, amber bubble, and the tab title says `(1) needs you` |
 | Context compaction | Files boxed up and carried to the archive |
-| Idle | Coffee break, then back to the desk, then asleep |
+| Idle | Coffee, then now and then a longer break (ping-pong, the arcade, a snack, the terrace), then dozing at the desk. The office dog wanders over to say hello |
 
 The side panel lists who is on the floor and shows **progress** per session: tasks done and left, and how many hired agents have finished.
+
+Keys: `+` / `-` zoom, `0` fits the whole office, `1` back to auto, `N` jumps to whoever needs you. Double-click resets the zoom.
 
 ## Quick start
 
 Requires Node 20+.
 
 ```bash
-git clone <this repo> bullpen && cd bullpen
+git clone https://github.com/aimanmokh/bullpen.git && cd bullpen
 npm install
 npm start          # watches your live Claude Code sessions and opens the browser
 npm run demo       # or: a scripted replay with three sessions and a 14-agent brainstorm
@@ -85,7 +87,8 @@ Everything stays on your machine; nothing is sent anywhere. Text is redacted bef
 
 - `src/core/parse.ts` turns transcript lines into a small set of events. The format is undocumented, so unknown lines are ignored rather than trusted.
 - `src/core/director.ts` is the heart of it: it turns a bursty event stream into a calm, readable sequence. Bursts are merged into one trip, every action is held long enough to see, characters only leave a station once the real tool has finished, and a big backlog speeds everyone up.
-- `src/web/` draws the office with plain Canvas 2D. All art is drawn in code (see [ASSETS.md](ASSETS.md)).
+- `src/core/floors/main.ts` is the office plan (rooms, walls, furniture, stations, seats); `src/core/building.ts` turns it into the walkable grid.
+- `src/web/` draws the office in 2:1 isometric with plain Canvas 2D. All art is original text pixel maps (see [ASSETS.md](ASSETS.md)).
 
 ## Development
 
