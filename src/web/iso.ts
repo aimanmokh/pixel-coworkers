@@ -6,8 +6,11 @@ import type { OfficeDog } from './dog';
 import { VEHICLE_SIZE, type Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
-import { drawGround, drawNightGlow, drawSky, drawWeather, outsideItems, skyLowAt } from './iso-outside';
-import { drawGroundVeil, drawHaze, drawNightTint, drawVignette } from './iso-atmosphere';
+import { drawGround, drawWeather, outsideItems } from './iso-outside';
+// Stream B lighting hooks (docs/JUDGE-REVIEW.md B1): sky, ground light, night ambient and pools.
+import { drawSkyB } from './iso-sky';
+import { drawIndoorAmbient, drawIndoorLight, drawNightVignette, drawOutside, lightGround } from './iso-light';
+import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
 import { weatherFor, type Weather } from './weather';
 
 /** `?weather=rain` (or clear, cloudy, snow) previews the weather without waiting for it. */
@@ -362,10 +365,9 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
   if (backdrop.key !== key) {
     const g = backdrop.canvas.getContext('2d')!;
     g.clearRect(0, 0, ISO_W, ISO_H);
-    drawSky(g, hour);
+    drawSkyB(g, hour);
     drawGround(g);
-    drawGroundVeil(g, skyLowAt(hour), isNight(hour));
-    drawHaze(g, skyLowAt(hour), isNight(hour));
+    lightGround(g, isNight(hour));
     drawFloor(g);
     drawStaticShadows(g, shownPlan(), [...interiorRuns(), ...outerLowRuns()], doorTiles());
     drawSlabs(g);
@@ -378,18 +380,19 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const here = scene.people;
   const night = isNight(w.hour);
   drawBackdrop(ctx, w.hour);
-  [...outsideItems(night, w.t), ...streetWalkerItems(scene.now, night), ...scene.vehicles.map((v) => vehicleItem(v, w.t))].sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
+  drawOutside(ctx, [...outsideItems(night, w.t), ...streetWalkerItems(scene.now, night), ...scene.vehicles.map((v) => vehicleItem(v, w.t))].sort((a, b) => a.depth - b.depth), night);
   const plan = shownPlan();
   const decor: Item[] =
     [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w) }];
-  sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));
+  drawOfficeItems(ctx, sortItems([...officeItems(plan, w, here, scene, night), ...decor, ...paneItems(night)]), night);
   drawWeather(ctx, FORCED_WEATHER ?? weatherFor(new Date()), scene.now);
   if (night) {
-    drawNightTint(ctx, shownVersion());
-    drawNightGlow(ctx);
+    drawIndoorAmbient(ctx, shownVersion());
+    drawPanes(ctx);
     drawIndoorGlow(ctx, plan, w);
+    drawIndoorLight(ctx, plan, w, here.map(({ c }) => tileOf(c)));
+    drawNightVignette(ctx);
   }
-  drawVignette(ctx);
 }
 
 /** Things that light up at night are redrawn over the night tint: lamps, the snack machine, the arcade. */
