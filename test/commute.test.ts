@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CALL_AFTER_MS, Commute, type BusStop, type Rider } from '../src/web/commute';
+import { BOARD_GAP_MS, CALL_AFTER_MS, Commute, type BusStop, type Rider } from '../src/web/commute';
 
 function fakeStop(): BusStop & { open: boolean; calls: number } {
   const s = {
@@ -8,6 +8,7 @@ function fakeStop(): BusStop & { open: boolean; calls: number } {
     doorsOpen: () => s.open,
     call: () => void (s.calls += 1),
     door: { x: 4.5, y: 34.5 },
+    doors: [{ x: 4.5, y: 34.5 }],
     queue: [{ x: 3.5, y: 33 }, { x: 4.5, y: 33 }],
     route: [{ x: 7.5, y: 33.4 }, { x: 20.5, y: 28.5 }],
   };
@@ -68,9 +69,12 @@ describe('finished hires leaving by bus', () => {
     stop.open = true;
     c.update(200);
     expect(a.street?.pts).toEqual([stop.door]);
+    expect(b.street?.pts).not.toEqual([stop.door]);
+    c.update(200 + BOARD_GAP_MS);
+    expect(b.street?.pts).toEqual([stop.door]);
     finish(a);
     finish(b);
-    expect(c.update(300).sort()).toEqual(['a', 'b']);
+    expect(c.update(300 + BOARD_GAP_MS).sort()).toEqual(['a', 'b']);
     expect(c.has('a')).toBe(false);
   });
 

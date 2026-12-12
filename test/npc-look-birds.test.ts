@@ -81,7 +81,7 @@ describe('street seam', () => {
     let faded = false;
     for (; now < 10_000 && c.mode !== 'gone'; now += 50) {
       q.update(true, now);
-      c.update({ dt: 50, now, street, bodies: [], queue: q, kerbBlocked: [] });
+      c.update({ dt: 50, now, street, bodies: [], queue: q, kerbBlocked: [], kerbTaken: [] });
       if (c.alpha < 1 && c.alpha > 0) faded = true;
     }
     expect(c.mode).toBe('gone');

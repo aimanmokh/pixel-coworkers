@@ -587,7 +587,7 @@ function step(dt: number, now: number): void {
   traffic.update(dt * 1000, now, FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60, d.getDay() > 0 && d.getDay() < 6);
   traffic.crossingOccupied = street.crossingOccupied();
   // Hold the doors for exactly as long as someone is still stepping aboard (holdBus adds up, to 15 s).
-  if (street.boarding() > 0 && traffic.busAtStop()) traffic.holdBus(dt * 1000);
+  if (street.boarding() + commute.boarding() > 0 && traffic.busAtStop()) traffic.holdBus(dt * 1000);
   street.update(now, { hour: FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60, vehicles: traffic.vehicles, agents: outsideTiles(now), dog });
   const waitingNow = new Set([...chars.values()].filter((c) => !c.isHidden(now) && statusOf(c, now).waiting).map((c) => c.sid));
   if ([...waitingNow].some((sid) => !waitingBefore.has(sid))) sounds.play('needs-you', now);
