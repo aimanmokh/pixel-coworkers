@@ -3,8 +3,8 @@ import { pixelColumn, pixelEdge, pixelPoly, type Pt } from './iso-pixel';
 
 /**
  * Cut-away interior walls: thin planes with a clean outlined cap, so they read as walls and not as
- * counters. Runs join across room-paint changes and meet at T-junctions; a doorway gets a wooden
- * jamb post on each side and a threshold line on the floor. Each run is drawn once into its own
+ * counters. Runs join across room-paint changes and meet at T-junctions; a doorway gets a door
+ * frame (the wall end thickened, in the wall's colours) on each side and a threshold on the floor. Each run is drawn once into its own
  * small canvas (crisp whole pixels) and reused every frame.
  */
 
@@ -12,7 +12,6 @@ import { pixelColumn, pixelEdge, pixelPoly, type Pt } from './iso-pixel';
 export const LOW_WALL_H = 21;
 /** Wall thickness in tiles (about 3 px of cap on screen). */
 export const THICK = 0.18;
-const JAMB_RISE = 4;
 
 const INK = '#2a2233';
 const CAP = '#fbf6ee';
@@ -23,8 +22,7 @@ interface JambPaint {
   readonly lit: string;
   readonly dark: string;
 }
-const WOOD_JAMB: JambPaint = { cap: '#b97c56', lit: '#8c5638', dark: '#5e3824' };
-const STEEL_JAMB: JambPaint = { cap: '#a3aebb', lit: '#6f7b89', dark: '#444d59' };
+const STEEL_JAMB: JambPaint = { cap: '#cfd6de', lit: '#a3aebb', dark: '#6f7b89' };
 
 export interface WallCell {
   readonly x: number;
@@ -143,7 +141,7 @@ function renderRun(run: Run): { canvas: HTMLCanvasElement; x: number; y: number 
   const pts = [isoPoint(x0, y0), isoPoint(x1, y0), isoPoint(x1, y1), isoPoint(x0, y1)];
   const left = Math.floor(Math.min(...pts.map((p) => p[0]))) - 3;
   const right = Math.ceil(Math.max(...pts.map((p) => p[0]))) + 3;
-  const top = Math.floor(Math.min(...pts.map((p) => p[1]))) - LOW_WALL_H - JAMB_RISE - 3;
+  const top = Math.floor(Math.min(...pts.map((p) => p[1]))) - LOW_WALL_H - 3;
   const bottom = Math.ceil(Math.max(...pts.map((p) => p[1]))) + 2;
   const canvas = document.createElement('canvas');
   canvas.width = right - left;
@@ -224,22 +222,28 @@ function drawGlass(g: CanvasRenderingContext2D, run: Run): void {
   capAndEnds(g, run, h, GLASS_CAP, GLASS_FRAME);
 }
 
-/** Wooden jamb posts at the ends that open onto a doorway: a little taller than the wall. */
+/**
+ * Door frames at the ends that open onto a doorway: the wall end thickens a little into a frame in
+ * the wall's own colours, cap height, outlined on the doorway side, so the opening reads without a
+ * post sticking up.
+ */
 function drawJambs(g: CanvasRenderingContext2D, run: Run): void {
   const [x0, y0, x1, y1] = run.box;
   const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
-  const w = 0.16;
-  const ends: number[] = [];
-  if (run.jamb[0]) ends.push(lo);
-  if (run.jamb[1]) ends.push(hi - w);
-  for (const s of ends) {
+  const w = 0.14;
+  const ends: { s: number; paint: string; doorSide: 'low' | 'high' }[] = [];
+  if (run.jamb[0]) ends.push({ s: lo, paint: run.paints[0]!, doorSide: 'low' });
+  if (run.jamb[1]) ends.push({ s: hi - w, paint: run.paints[run.paints.length - 1]!, doorSide: 'high' });
+  for (const e of ends) {
     const box: [number, number, number, number] =
-      run.axis === 'x' ? [s, y0 - 0.03, s + w, y1 + 0.03] : [x0 - 0.03, s, x1 + 0.03, s + w];
-    post(g, box, LOW_WALL_H + JAMB_RISE, run.kind === 'glass' ? STEEL_JAMB : WOOD_JAMB);
+      run.axis === 'x' ? [e.s, y0 - 0.04, e.s + w, y1 + 0.04] : [x0 - 0.04, e.s, x1 + 0.04, e.s + w];
+    const paint: JambPaint = run.kind === 'glass' ? STEEL_JAMB : { cap: CAP, lit: shade(e.paint, 0.95), dark: shade(e.paint, 0.8) };
+    frame(g, box, run.axis, e.doorSide, paint);
   }
 }
 
-function post(g: CanvasRenderingContext2D, [x0, y0, x1, y1]: readonly number[], h: number, paint: JambPaint): void {
+function frame(g: CanvasRenderingContext2D, [x0, y0, x1, y1]: readonly number[], axis: 'x' | 'y', doorSide: 'low' | 'high', paint: JambPaint): void {
+  const h = LOW_WALL_H;
   const a = isoPoint(x0!, y0!);
   const b = isoPoint(x1!, y0!);
   const c = isoPoint(x1!, y1!);
@@ -247,13 +251,12 @@ function post(g: CanvasRenderingContext2D, [x0, y0, x1, y1]: readonly number[], 
   pixelPoly(g, [d, c, up(c, h), up(d, h)], paint.lit);
   pixelPoly(g, [b, c, up(c, h), up(b, h)], paint.dark);
   pixelPoly(g, [up(a, h), up(b, h), up(c, h), up(d, h)], paint.cap);
-  pixelColumn(g, d[0], d[1] - h, d[1], INK);
-  pixelColumn(g, b[0] - 1, b[1] - h, b[1], INK);
-  pixelColumn(g, c[0], c[1] - h, c[1], paint.dark);
   pixelEdge(g, up(a, h), up(b, h), INK);
   pixelEdge(g, up(a, h), up(d, h), INK);
   pixelEdge(g, up(d, h), up(c, h), INK);
   pixelEdge(g, up(b, h), up(c, h), INK);
+  const edge = doorSide === 'high' ? c : axis === 'x' ? d : b;
+  pixelColumn(g, edge[0] - (edge === b || edge === c ? 1 : 0), edge[1] - h, edge[1], INK);
 }
 
 /** Floor polygons (tile units) for a run's contact shadow: a strip on the +x / +y side, light from the top-left. */

@@ -14,7 +14,7 @@ import { runShadow, thresholdOf, type Run } from './iso-walls';
 
 const SHADOW_INK = '#2a2233';
 const SHADOW_ALPHA = 0.24;
-const THRESHOLD = 'rgba(42,34,51,0.16)';
+const THRESHOLD = 'rgba(42,34,51,0.22)';
 
 /** Pieces that stand on a small base (a pot, a pole): a round shadow instead of the whole footprint. */
 const ROUND: ReadonlySet<FurnitureKind> = new Set(['plant', 'coatrack', 'floorLamp', 'cooler', 'easel', 'planter', 'bookstack']);
