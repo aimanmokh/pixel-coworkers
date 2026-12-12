@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { installHooks, loadSecret, uninstallHooks } from '../../src/server/hooks';
 import { startServer, type RunningServer } from '../../src/server/server';
 import { LiveSource, ReplaySource } from '../../src/server/sources';
+import { inWorkspace } from '../../src/server/workspace';
 
 /** Runs the Bullpen server inside the editor and shows the office in a panel. */
 
@@ -24,7 +25,7 @@ async function boot(context: vscode.ExtensionContext): Promise<RunningServer> {
   let lastError: unknown = null;
   for (let i = 0; i < PORT_TRIES; i++) {
     try {
-      const source = new LiveSource(join(homedir(), '.claude', 'projects'));
+      const source = new LiveSource(join(homedir(), '.claude', 'projects'), undefined, sessionFilter());
       const server = await startServer({ port: base + i, webRoot, source, hookSecret, reloadSecret: () => loadSecret(false) });
       livePort = base + i;
       if (i > 0) {
@@ -38,6 +39,13 @@ async function boot(context: vscode.ExtensionContext): Promise<RunningServer> {
     }
   }
   throw lastError instanceof Error ? lastError : new Error('Could not start the Bullpen server');
+}
+
+/** "workspace": only sessions started in the folders open in this window (or below them). */
+function sessionFilter(): (path: string) => boolean {
+  if (vscode.workspace.getConfiguration('bullpen').get<string>('sessions', 'all') !== 'workspace') return () => true;
+  const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+  return (path) => inWorkspace(path, folders);
 }
 
 function ensureServer(context: vscode.ExtensionContext): Promise<RunningServer> {
@@ -184,7 +192,15 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('bullpen.uninstallHooks', () => hooks(context, false)),
     { dispose: () => void running?.then((s) => s.close()) },
     { dispose: () => void demo?.then((s) => s.close()) },
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('bullpen.sessions')) void offerReload();
+    }),
   );
+}
+
+async function offerReload(): Promise<void> {
+  const pick = await vscode.window.showInformationMessage('Bullpen: reload the window to apply the new session filter.', 'Reload');
+  if (pick === 'Reload') await vscode.commands.executeCommand('workbench.action.reloadWindow');
 }
 
 export function deactivate(): void {

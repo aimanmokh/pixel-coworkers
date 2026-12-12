@@ -53,6 +53,16 @@
           "type": "number",
           "default": 4317,
           "description": "Local port for the Bullpen server (127.0.0.1 only)."
+        },
+        "bullpen.sessions": {
+          "type": "string",
+          "enum": ["all", "workspace"],
+          "enumDescriptions": [
+            "Show every Claude Code session on this computer.",
+            "Show only sessions started in the folders open in this window (or below them)."
+          ],
+          "default": "all",
+          "description": "Which Claude Code sessions appear in the office. Takes effect after a window reload."
         }
       }
     },

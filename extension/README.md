@@ -11,6 +11,7 @@ Run **Bullpen: Open Office** from the command palette. The office opens beside y
 ## Settings
 
 - `bullpen.port`: the local port (default `4317`, bound to `127.0.0.1` only).
+- `bullpen.sessions`: `all` (default) shows every Claude Code session on this computer; `workspace` shows only sessions started in the folders open in this window or below them. Reload the window after changing it.
 
 ## Privacy
 

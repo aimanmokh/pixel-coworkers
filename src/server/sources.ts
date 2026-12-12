@@ -57,6 +57,8 @@ export class LiveSource implements EventSource {
   constructor(
     private readonly root: string,
     private readonly activeWindowMs = 30 * 60_000,
+    /** Which session transcripts to follow (say, only those of the open workspace). */
+    private readonly include: (path: string) => boolean = () => true,
   ) {}
 
   start(emit: Emit): void {
@@ -81,7 +83,7 @@ export class LiveSource implements EventSource {
       const files = await listSessionFiles(this.root);
       const cutoff = Math.min(Date.now() - this.activeWindowMs, this.startedAt);
       for (const f of files) {
-        if (this.tracked.has(f.path) || this.claimed.has(f.path) || f.mtime < cutoff) continue;
+        if (this.tracked.has(f.path) || this.claimed.has(f.path) || f.mtime < cutoff || !this.include(f.path)) continue;
         this.claimed.add(f.path);
         await this.trackSession(f.path, f.sid, f.mtime, emit).finally(() => this.claimed.delete(f.path));
       }
