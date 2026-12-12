@@ -27,7 +27,10 @@ Bullpen is one storey: an irregular floor seen in 2:1 isometric, with the street
   work stations (break spots are optional), and any desk seat, chair or station slot not reachable
   from the entrance. The editor is `src/web/layout-editor.ts` (with `layout-panel.ts`,
   `layout-overlay.ts`, `layout-io.ts`); `src/web/office-reset.ts` re-seats everyone when a layout is
-  applied while people are in.
+  applied while people are in. The editor only meets the screen through a `LayoutProjection`
+  (`src/web/layout-projection.ts`: canvas pixel to tile, tile block to canvas polygon, and how far a
+  tall sprite reaches above its tiles for picking). `ISO_PROJECTION` is the iso view's; another view
+  passes its own to `new LayoutEditor({ projection, toCanvas, ... })`.
 - **Tests**: `test/building.test.ts` checks that every desk, station, seat and standing spot is
   reachable from the street door, that everyday tools stay a short walk from every desk, and that the
   footprint is not a plain box.

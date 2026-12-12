@@ -26,6 +26,7 @@ import { castLookFor, validateCast, withProjectLook, type CastFile } from '../co
 import '../core/layout-register';
 import { applyLayoutDoc, hireSpots } from './office-reset';
 import { LayoutEditor } from './layout-editor';
+import { ISO_PROJECTION } from './layout-projection';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
@@ -48,7 +49,7 @@ const isoCanvas = document.createElement('canvas');
 isoCanvas.width = ISO_W;
 isoCanvas.height = ISO_H;
 const ictx = isoCanvas.getContext('2d')!;
-const layoutEditor = new LayoutEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toIso: (cx, cy) => toIso(cx, cy) });
+const layoutEditor = new LayoutEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toCanvas: (cx, cy) => toIso(cx, cy), projection: ISO_PROJECTION });
 const ui = {
   log: $('log'),
   roster: $('roster'),
