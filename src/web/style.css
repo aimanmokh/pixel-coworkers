@@ -941,3 +941,36 @@ pre.entry-body {
   outline: 2px solid #b8f5d0;
   outline-offset: 2px;
 }
+
+.look-packs {
+  padding: 10px 14px 0;
+}
+
+.pack-note {
+  margin: 6px 0 0 94px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.pack-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 6;
+  max-width: min(520px, calc(100% - 24px));
+  margin: 0;
+  padding: 6px 12px;
+  transform: translateX(-50%);
+  background: rgba(22, 19, 31, 0.94);
+  border: 2px solid var(--line);
+  border-left: 4px solid #f2a93b;
+  color: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.pack-notice[hidden] {
+  display: none;
+}

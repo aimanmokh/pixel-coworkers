@@ -37,6 +37,7 @@
     <main>
       <section class="stage-wrap" aria-label="Office">
         <canvas id="stage"></canvas>
+        <p id="pack-notice" class="pack-notice" role="status" aria-live="polite" hidden></p>
         <button type="button" id="camera-mode" class="cam-mode" data-mode="auto" aria-pressed="true" title="Camera. Middle-drag: move camera · wheel or pinch: zoom · drag: pan · WASD / arrows: pan · 0: fit the building · 1 or click here: back to Auto">
           <span class="cam-icon" aria-hidden="true"></span><span data-cam-label>Auto</span>
         </button>
@@ -63,6 +64,7 @@
             <b data-look-title></b>
             <button type="button" data-look-close aria-label="Close">×</button>
           </header>
+          <div data-look-packs class="look-packs"></div>
           <div class="look-body">
             <canvas data-look-preview width="96" height="128" aria-label="Preview"></canvas>
             <div data-look-rows class="look-rows"></div>
