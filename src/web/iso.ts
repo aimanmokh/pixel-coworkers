@@ -235,18 +235,6 @@ function podItems(x: number, y: number, w: number, h: number): Item[] {
   ];
 }
 
-/** Low cubicle panels round each desk: back and left panels behind it, right panel in front. */
-function cubicleItems(plan: FloorPlan): Item[] {
-  return plan.desks.flatMap((d, i) => {
-    const { x, y } = d.rect;
-    const at = (): [number, number] => isoPoint(x, y);
-    return [
-      { depth: x + y - 0.5, box: [x, y - 0.1, x + 3, y] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-back', ...at(), { frame: i % 3 === 0 ? 1 : 0 }) },
-      { depth: x + 3 + y + 1.5, box: [x + 3, y, x + 3.1, y + 2] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-sides', ...at()) },
-    ];
-  });
-}
-
 /** Seats that sit on a canteen bench (the row just above or below a canteen table) rather than a chair. */
 function onBench(plan: FloorPlan, s: Slot): boolean {
   return plan.furniture.some((f) => f.kind === 'canteenTable' && s.x >= f.rect.x && s.x < f.rect.x + f.rect.w && (s.y === f.rect.y - 1 || s.y === f.rect.y + 1));
@@ -317,7 +305,6 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...plan.furniture.flatMap((f) => furnitureItems(f, w)),
     ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, true)),
     ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face === 'up')),
-    ...cubicleItems(plan),
     ...benchItems(plan),
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
     ...bossItems(plan, w, scene.now),
