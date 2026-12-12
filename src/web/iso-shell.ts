@@ -1,4 +1,4 @@
-import { FLOOR_WALLS, FLOORS } from '../core/building';
+import { FLOOR_WALLS, FLOORS, insideOn } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { BUILD_LIGHT, FILE_WALL, LIFT_CAB, LIFT_DOORS, LIFT_SHAFT, RIGHT_WALL, ROWS, WALL_ROWS, WHITEBOARD, type Rect, type WallTile } from '../core/office';
 import type { TodoItem } from '../core/types';
@@ -27,14 +27,23 @@ export function setShellFloor(level: number): void {
   wallAt = new Map(segments.map((w) => [`${w.x},${w.y}`, w] as const));
 }
 
+const inRoom = (x: number, y: number, room: FloorPlan['rooms'][number]): boolean => within(x, y, room.rect) || (room.more ?? []).some((m) => within(x, y, m));
+const roomAt = (x: number, y: number): FloorPlan['rooms'][number] | undefined => plan.rooms.find((z) => inRoom(x, y, z));
+const isLiftDoor = (x: number, y: number): boolean => LIFT_DOORS.some((d) => d.x === x && d.y === y);
+/** Inside the storey being drawn: its footprint plus the lift door thresholds. */
+const inside = (x: number, y: number): boolean => insideOn(plan.level, x, y) || isLiftDoor(x, y);
+const outdoorAt = (x: number, y: number): boolean => roomAt(x, y)?.outdoor === true;
+
 function floorAt(x: number, y: number): { sprite: string; colour: string } {
-  const room = plan.rooms.find((z) => within(x, y, z.rect));
+  const room = roomAt(x, y);
+  if (room?.outdoor) return { sprite: 'iso-floor-deck', colour: '#b98a5e' };
   return room ? { sprite: room.floor, colour: room.colour } : { sprite: 'iso-floor-oak', colour: '#c6a475' };
 }
 
 export function drawFloor(ctx: CanvasRenderingContext2D): void {
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
     for (let x = 1; x < EDGE_X; x++) {
+      if (!inside(x, y)) continue;
       const [tx, ty] = isoPoint(x, y);
       const { sprite, colour } = floorAt(x, y);
       if (hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: (x * 7 + y * 3) % 5 === 0 ? 1 : 0 })) continue;
@@ -111,7 +120,7 @@ function shade(hex: string): string {
 /** The paint on a wall's camera-facing side: the room in front of it (higher x or y). */
 function paintFor(w: WallTile): string {
   const [fx, fy] = w.axis === 'x' ? [w.x, w.y + 1] : [w.x + 1, w.y];
-  const room = plan.rooms.find((z) => within(fx, fy, z.rect));
+  const room = roomAt(fx, fy);
   return (room && ROOM_PAINT[room.name]) ?? '#efe7da';
 }
 
@@ -163,27 +172,72 @@ function drawWallTile(ctx: CanvasRenderingContext2D, w: WallTile, alpha: number)
   ctx.restore();
 }
 
-/** Plaster and light oak for the outer walls, to match the interior palette. */
-const BACK_WALL = { q: '#ebe4d8', i: '#d2c9bb', W: '#e2c79d', V: '#c6a475', U: '#9c7b55', u: '#74593d', z: '#9c7b55', L: '#cfe1e6' } as const;
-
 const isWindow = (x: number): boolean => plan.windows.some((w) => x >= w.x && x < w.x + w.w);
 
-export function drawWalls(ctx: CanvasRenderingContext2D, night: boolean): void {
-  for (let x = 1; x < EDGE_X; x++) {
-    const sprite = isWindow(x) ? 'iso-window-x' : 'iso-wall-x';
-    const [tx, ty] = isoPoint(x, WALL_ROWS);
-    if (hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: night ? 1 : 0, recolor: BACK_WALL, recolorKey: 'backwall' })) continue;
-    const a = isoPoint(x, WALL_ROWS);
-    const b = isoPoint(x + 1, WALL_ROWS);
-    poly(ctx, [a, b, [b[0], b[1] - WALL_H], [a[0], a[1] - WALL_H]], x % 2 === 0 ? '#e8dac0' : '#e2d3b8');
-  }
+/** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
+export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[]): Item[] {
+  const items: Item[] = [];
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
-    const [tx, ty] = isoPoint(1, y);
-    if (hasSprite('iso-wall-y') && drawSprite(ctx, 'iso-wall-y', tx, ty, { recolor: BACK_WALL, recolorKey: 'backwall' })) continue;
-    const a = isoPoint(1, y);
-    const b = isoPoint(1, y + 1);
-    poly(ctx, [a, b, [b[0], b[1] - WALL_H], [a[0], a[1] - WALL_H]], y % 2 === 0 ? '#d6c6a8' : '#cdbd9f');
+    for (let x = 1; x < EDGE_X; x++) {
+      if (!inside(x, y)) continue;
+      if (!inside(x, y - 1)) items.push(edgeItem(x, y, 'x', night, people));
+      if (!inside(x - 1, y)) items.push(edgeItem(x, y, 'y', night, people));
+    }
   }
+  return items;
+}
+
+function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people: readonly (readonly [number, number])[]): Item {
+  const outdoor = outdoorAt(x, y);
+  const near = people.some(([px, py]) => (axis === 'x' ? Math.abs(px - x - 0.5) < 2 && py > y - 0.2 && py < y + 2.4 : Math.abs(py - y - 0.5) < 2 && px > x - 0.2 && px < x + 2.4));
+  const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
+  const alpha = near && !backmost && !outdoor ? 0.35 : 1;
+  const box = axis === 'x' ? ([x, y - 0.1, x + 1, y] as const) : ([x - 0.1, y, x, y + 1] as const);
+  return {
+    depth: x + y - 0.6,
+    box,
+    draw: (ctx) => {
+      const [tx, ty] = isoPoint(x, y);
+      if (outdoor) {
+        const rail = `iso-rail-${axis}`;
+        if (hasSprite(rail)) drawSprite(ctx, rail, tx, ty, { frame: 0 });
+        return;
+      }
+      const windowed = axis === 'x' ? (y === WALL_ROWS ? isWindow(x) : x % 4 === 1 || x % 4 === 2) : y % 5 === 2 || y % 5 === 3;
+      const sprite = axis === 'x' ? (windowed ? 'iso-window-x' : 'iso-wall-x') : windowed && hasSprite('iso-window-y') ? 'iso-window-y' : 'iso-wall-y';
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (!(hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: night ? 1 : 0 }))) {
+        const a = isoPoint(x, y);
+        const b = axis === 'x' ? isoPoint(x + 1, y) : isoPoint(x, y + 1);
+        poly(ctx, [a, b, [b[0], b[1] - WALL_H], [a[0], a[1] - WALL_H]], axis === 'x' ? '#efe6d6' : '#ddd0bb');
+      }
+      ctx.restore();
+    },
+  };
+}
+
+const SLAB_H = 10;
+
+/** The floor's thick edge along the footprint's front edges (facing +y and +x), Habbo-style. */
+export function drawSlabs(ctx: CanvasRenderingContext2D): void {
+  for (let y = WALL_ROWS; y < FRONT_Y; y++) {
+    for (let x = 1; x < EDGE_X + 1; x++) {
+      if (!inside(x, y)) continue;
+      if (!inside(x, y + 1)) slab(ctx, x, y + 1, 'x');
+      if (!inside(x + 1, y) && !isLiftDoor(x + 1, y)) slab(ctx, x + 1, y, 'y');
+    }
+  }
+}
+
+function slab(ctx: CanvasRenderingContext2D, x: number, y: number, axis: 'x' | 'y'): void {
+  const sprite = `iso-slab-${axis}`;
+  const [tx, ty] = isoPoint(x, y);
+  if (hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty)) return;
+  const a = isoPoint(x, y);
+  const b = axis === 'x' ? isoPoint(x + 1, y) : isoPoint(x, y + 1);
+  poly(ctx, [a, b, [b[0], b[1] + SLAB_H], [a[0], a[1] + SLAB_H]], axis === 'x' ? '#bfb09a' : '#8f8170');
+  poly(ctx, [a, b, [b[0], b[1] + 2], [a[0], a[1] + 2]], '#efe6d6', false);
 }
 
 /** A point on the back wall's face: `tx` along the wall, `h` px above the floor. */
@@ -227,40 +281,31 @@ export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState, meet
   }
 }
 
-const SILL = { q: '#ebe4d8', i: '#d2c9bb' } as const;
-
 /** The cut-away walls facing the camera: a low sill along the front and the right side. */
+/** Front railings on terraces, and the revolving door in the ground floor's front edge. */
 export function sillItems(): Item[] {
   const items: Item[] = [];
-  for (let x = 1; x < EDGE_X; x++) {
-    const entrance = plan.entrance && (x === plan.entrance.x || x === plan.entrance.x + 1);
-    items.push({
-      depth: x + FRONT_Y + 0.05,
-      draw: (ctx) => {
-        const [sx, sy] = isoPoint(x, FRONT_Y);
-        if (entrance) {
-          if (x === plan.entrance!.x && hasSprite('iso-revolving-door')) drawSprite(ctx, 'iso-revolving-door', sx, sy, { frame: Math.floor(Date.now() / 400) % 3 });
-          return;
-        }
-        if (hasSprite('iso-sill-x') && drawSprite(ctx, 'iso-sill-x', sx, sy, { recolor: SILL, recolorKey: 'sill' })) return;
-        const b = isoPoint(x + 1, FRONT_Y);
-        poly(ctx, [[sx, sy], b, [b[0], b[1] - 6], [sx, sy - 6]], '#d8cbb3');
-      },
-    });
-  }
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
-    if (LIFT_DOORS.some((d) => d.y === y)) continue;
+    for (let x = 1; x < EDGE_X; x++) {
+      if (!inside(x, y) || !outdoorAt(x, y)) continue;
+      if (!inside(x, y + 1)) items.push(spriteAt('iso-rail-x', x, y + 1, x + y + 1.05));
+      if (!inside(x + 1, y)) items.push(spriteAt('iso-rail-y', x + 1, y, x + y + 1.05));
+    }
+  }
+  const door = plan.entrance;
+  if (door) {
     items.push({
-      depth: EDGE_X + y + 0.05,
+      depth: door.x + door.y + 1.05,
       draw: (ctx) => {
-        const [sx, sy] = isoPoint(EDGE_X, y);
-        if (hasSprite('iso-sill-y') && drawSprite(ctx, 'iso-sill-y', sx, sy, { recolor: SILL, recolorKey: 'sill' })) return;
-        const b = isoPoint(EDGE_X, y + 1);
-        poly(ctx, [[sx, sy], b, [b[0], b[1] - 6], [sx, sy - 6]], '#b9ab92');
+        if (hasSprite('iso-revolving-door')) drawSprite(ctx, 'iso-revolving-door', ...isoPoint(door.x, door.y + 1), { frame: Math.floor(Date.now() / 400) % 3 });
       },
     });
   }
   return items;
+}
+
+function spriteAt(name: string, x: number, y: number, depth: number): Item {
+  return { depth, draw: (ctx) => void (hasSprite(name) && drawSprite(ctx, name, ...isoPoint(x, y))) };
 }
 
 /** Lift doors open while someone is stepping in or out, and close behind them. */

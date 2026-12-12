@@ -32,7 +32,7 @@ function render(sprite: Sprite, recolor: Recolor | undefined): HTMLCanvasElement
     frame.forEach((row, y) => {
       [...row].forEach((ch, x) => {
         if (ch === TRANSPARENT) return;
-        g.fillStyle = recolor?.[ch] ?? PALETTE[ch] ?? '#ff00ff';
+        g.fillStyle = recolor?.[ch] ?? sprite.palette?.[ch] ?? PALETTE[ch] ?? '#ff00ff';
         g.fillRect(x, y, 1, 1);
       });
     });

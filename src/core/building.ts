@@ -43,6 +43,19 @@ function blockedSet(plan: FloorPlan, walls: readonly WallTile[]): Set<number> {
 }
 
 const BLOCKED = FLOORS.map((f, i) => blockedSet(f, FLOOR_WALLS[i]!));
+
+function outlineSet(plan: FloorPlan): Set<number> {
+  const set = new Set<number>();
+  for (const r of plan.outline) for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) set.add((r.y + j) * COLS + r.x + i);
+  return set;
+}
+
+const OUTLINES = FLOORS.map(outlineSet);
+
+/** Is this floor-local tile inside storey `level`'s footprint? */
+export function insideOn(level: number, x: number, y: number): boolean {
+  return x >= 0 && y >= 0 && x < COLS && y < ROWS && OUTLINES[level]!.has(y * COLS + x);
+}
 const LIFT_DOOR_ROWS = new Set([LIFT_CAB.y, LIFT_CAB.y + 1]);
 
 /** Is this floor-local tile on `level` a wall, furniture or outside the floor? */
@@ -50,7 +63,7 @@ export function blockedOn(level: number, x: number, y: number): boolean {
   if (x <= 0 || x >= COLS - 1 || y < WALL_ROWS || y >= ROWS - 1) return true;
   if (x === RIGHT_WALL) return !LIFT_DOOR_ROWS.has(y);
   if (x > RIGHT_WALL) return !inCab(x, y);
-  return BLOCKED[level]!.has(y * COLS + x);
+  return !insideOn(level, x, y) || BLOCKED[level]!.has(y * COLS + x);
 }
 
 /** Seconds of walking a lift ride is worth when choosing a route. */

@@ -7,7 +7,7 @@ import type { Character } from './character';
 import { drawIsoPerson } from './iso-person';
 import { drawBox, isoPoint, ISO_H, ISO_W, setDrawLevel, sortItems, STOREY, type Block, type Item } from './iso-proj';
 import { drawClosedStorey, drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
-import { drawCab, drawFloor, drawShaft, drawWallDecor, drawWalls, interiorWallItems, liftDoorItems, LiftDoors, setShellFloor, sillItems } from './iso-shell';
+import { drawCab, drawFloor, drawShaft, drawSlabs, drawWallDecor, interiorWallItems, liftDoorItems, LiftDoors, outerWallItems, setShellFloor, sillItems } from './iso-shell';
 import { BOSS_PALETTE, type Pose } from './person';
 import { isNight, type WorldState } from './world';
 
@@ -236,8 +236,9 @@ const inMeeting = (c: Character): boolean => {
   return c.level() === 1 && x >= 16 && x < 25 && y >= 17 && y < 26;
 };
 
-function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'], scene: IsoScene): Item[] {
+function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'], scene: IsoScene, night: boolean): Item[] {
   return [
+    ...outerWallItems(night, people.map(({ c }) => tileOf(c))),
     ...plan.furniture.map((f) => furnitureItem(f, w)).filter((i): i is Item => i !== null),
     ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, true)),
     ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face === 'up')),
@@ -285,9 +286,10 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   setDrawLevel(focus);
   setShellFloor(focus);
   drawFloor(ctx);
-  drawWalls(ctx, night);
-  if (focus === 1) drawWallDecor(ctx, w, scene.people.some(({ c }) => inMeeting(c)));
-  sortItems(officeItems(plan, w, here, scene)).forEach((i) => i.draw(ctx));
+  drawSlabs(ctx);
+  const decor: Item[] =
+    focus === 1 ? [{ depth: 40, box: [1, 1.85, 33, 2], draw: (g) => drawWallDecor(g, w, scene.people.some(({ c }) => inMeeting(c))) }] : [];
+  sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));
   drawLift(ctx, scene, focus);
   if (night) {
     ctx.fillStyle = 'rgba(14,16,44,0.38)';

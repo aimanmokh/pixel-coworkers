@@ -94,7 +94,7 @@ const only = process.argv[2];
 const { PALETTE } = (await import(pathToFileURL(join(spriteDir, 'palette.ts')).href)) as { PALETTE: Palette };
 mkdirSync(outDir, { recursive: true });
 let failures = 0;
-for (const file of readdirSync(spriteDir).filter((f) => f.endsWith('.ts') && !['format.ts', 'palette.ts', 'index.ts'].includes(f))) {
+for (const file of readdirSync(spriteDir).filter((f) => f.endsWith('.ts') && !['format.ts', 'palette.ts', 'index.ts', 'furni-palette.ts'].includes(f))) {
   if (only && !file.includes(only)) continue;
   const mod = (await import(pathToFileURL(join(spriteDir, file)).href)) as Record<string, unknown>;
   const set = Object.values(mod).find((v): v is SpriteSet => typeof v === 'object' && v !== null && 'sprites' in v);
@@ -103,9 +103,10 @@ for (const file of readdirSync(spriteDir).filter((f) => f.endsWith('.ts') && !['
     failures++;
     continue;
   }
-  const problems = validate(set, PALETTE);
+  const palette = set.palette ?? PALETTE;
+  const problems = validate(set, palette);
   const out = join(outDir, file.replace(/\.ts$/, '.png'));
-  writeFileSync(out, sheet(set, PALETTE));
+  writeFileSync(out, sheet(set, palette));
   process.stdout.write(`${file}: ${set.sprites.length} sprites -> ${out}${problems.length ? `\n  PROBLEMS:\n  ${problems.join('\n  ')}` : ' (valid)'}\n`);
   if (problems.length) failures++;
 }

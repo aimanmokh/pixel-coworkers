@@ -16,4 +16,7 @@ import { WORK } from './work';
 
 export const SPRITE_SETS: readonly SpriteSet[] = [WORK, DECOR, LOUNGE, TILES, PEOPLE, PET, ISO_ENV, ISO_PEOPLE, ISO_PROPS, ISO_LIFE, ISO_PEOPLE_EXTRA, ISO_BUILDING, ISO_ROOMS, ISO_INTERIOR];
 
-export const SPRITES: ReadonlyMap<string, Sprite> = new Map(SPRITE_SETS.flatMap((set) => set.sprites.map((s) => [s.name, s] as const)));
+/** Every sprite by name; a later set replaces an earlier sprite of the same name. Set palettes travel with their sprites. */
+export const SPRITES: ReadonlyMap<string, Sprite> = new Map(
+  SPRITE_SETS.flatMap((set) => set.sprites.map((s) => [s.name, set.palette ? { ...s, palette: set.palette } : s] as const)),
+);

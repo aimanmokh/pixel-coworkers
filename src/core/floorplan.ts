@@ -13,6 +13,12 @@ export interface FloorPlan {
   readonly level: number;
   readonly name: string;
   readonly rooms: readonly Room[];
+  /**
+   * The storey's footprint: the union of these rects is inside the building.
+   * It need not be a box: notches, setbacks and wings are fine. Outer walls
+   * follow its edges. It must include the lift landing tiles (32,4) and (32,5).
+   */
+  readonly outline: readonly Rect[];
   /** Interior wall runs; doorway tiles listed in `doorways` are cut out of them. */
   readonly wallRuns: readonly WallRun[];
   readonly doorways: readonly Tile[];

@@ -1,3 +1,4 @@
+import { FLOORS, insideOn } from '../core/building';
 import { COLS, ROWS, RIGHT_WALL } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
@@ -112,7 +113,7 @@ const GROUND_FALLBACK: Readonly<Record<Ground, string>> = {
 };
 
 function underBuilding(x: number, y: number): boolean {
-  return x >= LEFT && x < RIGHT && y >= BACK && y < FRONT;
+  return insideOn(0, x, y);
 }
 
 export function drawGround(ctx: CanvasRenderingContext2D): void {
@@ -133,42 +134,47 @@ export function drawGround(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-const FACADE_DOOR = [14, 15];
 
 /** A pane on a vertical face: `at(t, h)` maps a position along the face and a height to the screen. */
 function pane(ctx: CanvasRenderingContext2D, at: (t: number, h: number) => [number, number], t0: number, t1: number, h0: number, h1: number, fill: string): void {
   poly(ctx, [at(t0, h0), at(t1, h0), at(t1, h1), at(t0, h1)], fill, false);
 }
 
-function drawFace(ctx: CanvasRenderingContext2D, at: (t: number, h: number) => [number, number], from: number, to: number, wall: string, night: boolean, door: readonly number[]): void {
-  poly(ctx, [at(from, 0), at(to, 0), at(to, STOREY), at(from, STOREY)], wall);
-  pane(ctx, at, from, to, STOREY - 9, STOREY, '#5e5650');
-  pane(ctx, at, from, to, 0, 3, '#7a7068');
-  for (let t = from; t < to; t++) {
-    if (door.includes(t)) continue;
-    pane(ctx, at, t + 0.12, t + 0.88, 12, 46, night ? '#f2c879' : '#8fb9cc');
-    pane(ctx, at, t + 0.12, t + 0.88, 44, 46, '#4b4550');
+/** A closed storey seen from outside (a floor below the one in view): its front faces follow the footprint, its uncovered roof shows on top. */
+export function drawClosedStorey(ctx: CanvasRenderingContext2D, level: number, night: boolean): void {
+  const faces: { depth: number; draw: () => void }[] = [];
+  for (let y = BACK; y < FRONT; y++) {
+    for (let x = LEFT; x < RIGHT; x++) {
+      if (!insideOn(level, x, y)) continue;
+      if (!insideOn(level, x, y + 1)) faces.push({ depth: x + y + 1, draw: () => facePiece(ctx, level, x, y + 1, 'x', night) });
+      if (!insideOn(level, x + 1, y)) faces.push({ depth: x + y + 1, draw: () => facePiece(ctx, level, x + 1, y, 'y', night) });
+    }
+  }
+  faces.sort((p, q) => p.depth - q.depth).forEach((f) => f.draw());
+  for (let y = BACK; y < FRONT; y++) {
+    for (let x = LEFT; x < RIGHT; x++) {
+      if (insideOn(level, x, y) && !insideOn(level + 1, x, y)) diamond(ctx, ...isoPoint(x, y, level + 1), (x + y) % 2 === 0 ? '#c9c2b6' : '#c2bbaf');
+    }
   }
 }
 
-/** A closed storey seen from outside (a floor below the one in view): front face on y = FRONT, right face on x = RIGHT. */
-export function drawClosedStorey(ctx: CanvasRenderingContext2D, level: number, night: boolean): void {
-  const front = (t: number, h: number): [number, number] => {
-    const [x, y] = isoPoint(t, FRONT, level);
-    return [x, y - h];
+/** One tile of outer wall, a storey high, with a window, along x (front) or y (right side). */
+function facePiece(ctx: CanvasRenderingContext2D, level: number, x: number, y: number, axis: 'x' | 'y', night: boolean): void {
+  const at = (t: number, h: number): [number, number] => {
+    const [px, py] = axis === 'x' ? isoPoint(x + t, y, level) : isoPoint(x, y + t, level);
+    return [px, py - h];
   };
-  const right = (t: number, h: number): [number, number] => {
-    const [x, y] = isoPoint(RIGHT, t, level);
-    return [x, y - h];
-  };
-  const door = level === 0 ? FACADE_DOOR : [];
-  drawFace(ctx, right, BACK, FRONT, '#b9ab92', night, []);
-  drawFace(ctx, front, LEFT, RIGHT, '#d8cbb3', night, door);
-  if (level !== 0) return;
-  const [dx, dy] = groundPoint(FACADE_DOOR[0]!, FRONT);
-  if (!(hasSprite('iso-revolving-door') && drawSprite(ctx, 'iso-revolving-door', dx, dy, { frame: Math.floor(Date.now() / 400) % 3 }))) {
-    pane(ctx, front, FACADE_DOOR[0]! + 0.1, FACADE_DOOR[1]! + 0.9, 0, 40, night ? '#f6d48c' : '#3c4a5a');
+  const entrance = FLOORS[0]!.entrance;
+  const door = level === 0 && axis === 'x' && entrance !== undefined && y === entrance.y + 1 && (x === entrance.x || x === entrance.x + 1);
+  poly(ctx, [at(0, 0), at(1, 0), at(1, STOREY), at(0, STOREY)], axis === 'x' ? '#efe6d6' : '#ddd0bb');
+  pane(ctx, at, 0, 1, STOREY - 9, STOREY, '#8f8170');
+  pane(ctx, at, 0, 1, 0, 3, '#bfb09a');
+  if (door) {
+    pane(ctx, at, 0.05, 0.95, 0, 40, night ? '#f6d48c' : '#3c4a5a');
+    return;
   }
+  pane(ctx, at, 0.14, 0.86, 12, 46, night ? '#ffe9a8' : '#a8d8ee');
+  pane(ctx, at, 0.14, 0.86, 44, 46, '#5f5448');
 }
 
 export const STREET_LAMPS: readonly (readonly [number, number])[] = [[3, ROWS + 1], [14, ROWS + 1], [25, ROWS + 1], [35, ROWS + 1]];

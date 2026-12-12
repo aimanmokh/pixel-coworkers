@@ -17,11 +17,15 @@ export interface Sprite {
   readonly fps?: number;
   /** Short note on what it is and where it goes. */
   readonly note?: string;
+  /** Colours for this sprite's keys (filled in from its set's palette). */
+  readonly palette?: Palette;
 }
 
 export interface SpriteSet {
   readonly title: string;
   readonly sprites: readonly Sprite[];
+  /** The set's own colours; when given, its sprites use these keys instead of the master palette. */
+  readonly palette?: Palette;
 }
 
 export const TRANSPARENT = '.';

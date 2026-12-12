@@ -78,22 +78,44 @@ const slot = (x: number, y: number, face: Dir): Slot => ({ x, y, face });
 export interface Room {
   readonly name: string;
   readonly rect: Rect;
+  /** More areas of the same room, for L-shaped or irregular rooms. */
+  readonly more?: readonly Rect[];
+  /** Open air (a roof terrace): decking floor, railings instead of outer walls. */
+  readonly outdoor?: boolean;
   /** Floor finish: a sprite name in the iso sheet and a flat colour fallback. */
   readonly floor: string;
   readonly colour: string;
 }
 
+/**
+ * F1's footprint is not a box: the front-left corner is cut away beside the
+ * server room, the huddle room stops short of the front so the server room
+ * juts out, the library ends in a notch on the right edge, and the canteen
+ * wing steps back out past it onto an open-air balcony.
+ */
+const F1_OUTLINE: readonly Rect[] = [
+  r(1, 2, 32, 11),
+  r(1, 13, 30, 4),
+  r(1, 17, 32, 4),
+  r(4, 21, 29, 3),
+  r(4, 24, 4, 2),
+  r(16, 24, 17, 2),
+];
+
 export const ROOMS: readonly Room[] = [
-  { name: 'Engineering', rect: r(1, 2, 19, 11), floor: 'iso-floor-carpet-sage', colour: '#95a38e' },
-  { name: 'Boss', rect: r(21, 2, 5, 6), floor: 'iso-floor-oak', colour: '#c6a475' },
-  { name: 'Library', rect: r(21, 9, 5, 4), floor: 'iso-floor-carpet-forest', colour: '#4d6857' },
-  { name: 'Lobby', rect: r(27, 2, 6, 12), floor: 'iso-floor-terrazzo', colour: '#ece5d7' },
-  { name: 'Corridor', rect: r(1, 14, 32, 2), floor: 'iso-floor-oak', colour: '#c6a475' },
+  // L-shaped: the desk floor plus a breakout nook under the boss's corner bay.
+  { name: 'Engineering', rect: r(1, 2, 19, 11), more: [r(20, 8, 6, 5)], floor: 'iso-floor-carpet-sage', colour: '#95a38e' },
+  { name: 'Boss', rect: r(21, 2, 5, 5), floor: 'iso-floor-oak', colour: '#c6a475' },
+  // L-shaped: the arrival hall, then a two-wide lane down to the corridor.
+  { name: 'Lobby', rect: r(27, 2, 6, 6), more: [r(27, 8, 2, 5), r(27, 13, 4, 1)], floor: 'iso-floor-terrazzo', colour: '#ece5d7' },
+  { name: 'Library', rect: r(30, 9, 3, 4), floor: 'iso-floor-carpet-forest', colour: '#4d6857' },
+  { name: 'Corridor', rect: r(1, 14, 30, 2), floor: 'iso-floor-oak', colour: '#c6a475' },
   { name: 'Print room', rect: r(1, 17, 7, 4), floor: 'iso-floor-vinyl', colour: '#d5d8d7' },
-  { name: 'Server room', rect: r(1, 22, 7, 4), floor: 'iso-floor-vinyl', colour: '#d5d8d7' },
-  { name: 'Huddle', rect: r(9, 17, 6, 9), floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
+  { name: 'Server room', rect: r(4, 22, 4, 4), floor: 'iso-floor-vinyl', colour: '#d5d8d7' },
+  { name: 'Huddle', rect: r(9, 17, 6, 7), floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
   { name: 'Boardroom', rect: r(16, 17, 9, 9), floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
-  { name: 'Canteen', rect: r(26, 17, 7, 9), floor: 'iso-floor-terrazzo', colour: '#ece5d7' },
+  { name: 'Canteen', rect: r(26, 17, 7, 5), floor: 'iso-floor-terrazzo', colour: '#ece5d7' },
+  { name: 'Balcony', rect: r(26, 23, 7, 3), outdoor: true, floor: 'iso-floor-oak', colour: '#b08a5a' },
 ];
 
 export type WallKind = 'wall' | 'glass';
@@ -106,25 +128,27 @@ export interface WallTile extends Tile {
 }
 
 const F1_DOORWAYS: readonly Tile[] = [
-  [3, 13], [4, 13], [16, 13], [17, 13], [20, 6], [20, 7], [20, 9], [20, 10], [24, 13], [25, 13],
-  [6, 16], [7, 16], [4, 21], [9, 16], [10, 16], [23, 16], [24, 16], [26, 16], [27, 16],
+  [3, 13], [4, 13], [16, 13], [17, 13], [20, 6], [23, 7], [24, 13], [25, 13], [29, 10], [29, 11],
+  [6, 16], [7, 16], [5, 21], [9, 16], [10, 16], [23, 16], [24, 16], [26, 16], [27, 16], [29, 22],
 ].map(([x, y]) => ({ x: x!, y: y! }));
 
 const run = (x: number, y: number, len: number, axis: 'x' | 'y', kind: WallKind): WallRun => ({ x, y, len, axis, kind });
 
 const F1_WALL_RUNS: readonly WallRun[] = [
   run(1, 13, 25, 'x', 'wall'),
-  run(20, 8, 5, 'y', 'wall'),
   run(20, 2, 6, 'y', 'glass'),
+  run(21, 7, 5, 'x', 'glass'),
   run(26, 2, 12, 'y', 'glass'),
-  run(21, 8, 5, 'x', 'glass'),
-  run(1, 16, 32, 'x', 'wall'),
+  run(29, 8, 5, 'y', 'wall'),
+  run(30, 8, 3, 'x', 'wall'),
+  run(1, 16, 30, 'x', 'wall'),
   run(9, 16, 6, 'x', 'glass'),
   run(16, 16, 9, 'x', 'glass'),
-  run(8, 17, 9, 'y', 'wall'),
-  run(15, 17, 9, 'y', 'glass'),
+  run(8, 17, 7, 'y', 'wall'),
+  run(15, 17, 7, 'y', 'glass'),
   run(25, 17, 9, 'y', 'glass'),
-  run(1, 21, 7, 'x', 'wall'),
+  run(4, 21, 4, 'x', 'wall'),
+  run(26, 22, 7, 'x', 'glass'),
 ];
 
 /** Every interior wall tile of a floor, doorways included and marked. Later runs win where they cross. */
@@ -164,18 +188,24 @@ export const FURNITURE: readonly Furniture[] = [
   f('plant', 1, 2), f('shelf', 2, 2, 4, 1), f('mail', 6, 2, 2, 1), f('plant', 8, 2),
   f('cabinet', 1, 5, 1, 4), f('plant', 1, 9), f('terminal', 1, 10, 1, 2), f('plant', 1, 12),
   ...DESKS.map((d, i) => ({ kind: 'desk' as const, rect: d.rect, desk: i })),
-  f('plant', 21, 2), f('bossChair', 23, 3), f('bossDesk', 22, 4, 3, 1), f('dogbed', 25, 6), f('plant', 25, 2),
-  f('archive', 22, 9, 3, 1), f('plant', 25, 9), f('armchair', 21, 12), f('armchair', 22, 12),
+  // Boss's corner bay
+  f('plant', 21, 2), f('bossChair', 23, 3), f('bossDesk', 22, 4, 3, 1), f('dogbed', 25, 5), f('plant', 25, 2),
+  // Engineering's breakout nook
+  f('cooler', 20, 8), f('arcade', 24, 8), f('arcade', 25, 8), f('pingpong', 21, 9, 3, 2),
+  f('beanbag', 21, 12), f('beanbag', 22, 12), f('plant', 25, 12),
+  // Lobby
   f('plant', 27, 2), f('reception', 28, 3, 3, 1), f('coatrack', 31, 2), f('coatrack', 32, 2),
-  f('sofa', 27, 6, 3, 1), f('armchair', 30, 6),
-  f('pingpong', 28, 9, 3, 2), f('arcade', 27, 12), f('beanbag', 28, 12), f('beanbag', 29, 12), f('cooler', 30, 12),
+  f('armchair', 29, 7), f('sofa', 30, 7, 3, 1),
+  // Library
+  f('archive', 30, 9, 3, 1), f('armchair', 31, 11), f('armchair', 32, 11), f('plant', 32, 12),
+  // Print and server rooms
   f('printer', 1, 17, 2, 1), f('kiosk', 3, 17, 3, 1), f('plant', 1, 20),
-  f('rack', 2, 22, 1, 2), f('rack', 3, 22, 1, 2), f('rack', 5, 22, 1, 2), f('rack', 6, 22, 1, 2),
+  f('rack', 4, 22, 1, 2), f('rack', 6, 22, 1, 2), f('rack', 7, 22, 1, 2),
   f('easel', 12, 17, 3, 1), f('table', 10, 21, 3, 2),
   f('table', 17, 19, 3, 2), f('table', 20, 19, 3, 2), f('plant', 16, 25), f('plant', 24, 25),
+  // Canteen, then the balcony tables outside
   f('vending', 26, 17), f('coffee', 28, 17, 4, 1), f('fridge', 32, 17),
-  f('canteenTable', 26, 20, 3, 1), f('canteenTable', 30, 20, 3, 1), f('canteenTable', 26, 23, 3, 1), f('canteenTable', 30, 23, 3, 1),
-  f('plant', 32, 25),
+  f('canteenTable', 26, 19, 3, 1), f('canteenTable', 30, 19, 3, 1), f('canteenTable', 26, 24, 3, 1), f('canteenTable', 30, 24, 3, 1),
 ];
 
 export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee' | 'coatrack';
@@ -212,9 +242,9 @@ export const HUDDLE_SEATS: readonly Slot[] = [
   slot(13, 22, 'left'),
 ];
 
-/** ...then the canteen benches. */
+/** ...then the canteen benches, indoors and out on the balcony. */
 export const CANTEEN_SEATS: readonly Slot[] = [26, 30].flatMap((x0) =>
-  span(x0, x0 + 2).flatMap((x) => [slot(x, 19, 'down'), slot(x, 21, 'up'), slot(x, 22, 'down'), slot(x, 24, 'up')]),
+  span(x0, x0 + 2).flatMap((x) => [slot(x, 18, 'down'), slot(x, 20, 'up'), slot(x, 23, 'down'), slot(x, 25, 'up')]),
 );
 
 /** Every overflow chair after the boardroom. */
@@ -241,6 +271,7 @@ export const F1: FloorPlan = {
   wallRuns: F1_WALL_RUNS,
   doorways: F1_DOORWAYS,
   furniture: FURNITURE,
+  outline: F1_OUTLINE,
   slots: SLOTS,
   desks: DESKS,
   seats: [...MEETING_SEATS, ...BENCH_SEATS],
@@ -249,6 +280,8 @@ export const F1: FloorPlan = {
 };
 
 const inRect = (x: number, y: number, rc: Rect): boolean => x >= rc.x && x < rc.x + rc.w && y >= rc.y && y < rc.y + rc.h;
+
+const insideOutline = (x: number, y: number): boolean => F1_OUTLINE.some((rc) => inRect(x, y, rc));
 
 const footprint = new Set<number>([
   ...FURNITURE.flatMap(({ rect }) =>
@@ -264,6 +297,6 @@ export const GRID: Grid = {
     if (x <= 0 || x >= COLS - 1 || y < WALL_ROWS || y >= ROWS - 1) return true;
     if (x === RIGHT_WALL) return !LIFT_DOORS.some((d) => d.y === y);
     if (x > RIGHT_WALL) return !inRect(x, y, LIFT_CAB);
-    return footprint.has(y * COLS + x);
+    return !insideOutline(x, y) || footprint.has(y * COLS + x);
   },
 };
