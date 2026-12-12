@@ -5,7 +5,7 @@ import { stepMix } from './pixel-light';
 import { drawKeys, drawSnowCap } from './sprite-fx';
 import type { StreetLife } from './street-state';
 import { drawPoster, drawStopScreen, posterFor } from './street-signs';
-import { BEACONS, BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMPS, SHELTER, SIGN, STREET_PROPS, streetDepth, STRIP_Y, TREES } from './street-layout';
+import { BEACONS, BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMP_TOP_PX, LAMPS, SHELTER, SIGN, STREET_PROPS, streetDepth, STRIP_Y, TREES } from './street-layout';
 import { vehicleItems } from './street-vehicles';
 import type { Vehicle } from './traffic';
 import type { Weather } from './weather';
@@ -105,13 +105,13 @@ function rackItems(s: StreetScene): StreetItem[] {
   });
 }
 
-/** The lamp head redrawn lit at night (sprite rows 0..20: the arm and head; the pole stays dark). */
+/** The lamp head redrawn lit at night (the top 21 sprite rows: the arm and head; the pole stays dark). */
 function lampHead(x: number, y: number): (ctx: CanvasRenderingContext2D) => void {
   const [gx, gy] = groundPoint(x, y);
   return (ctx) => {
     ctx.save();
     ctx.beginPath();
-    ctx.rect(gx - 16, gy - 123, 20, 21);
+    ctx.rect(gx - 16, gy - (LAMP_TOP_PX - 5), 20, 21);
     ctx.clip();
     drawSprite(ctx, 'iso-streetlamp', gx, gy, { frame: 1 });
     ctx.restore();

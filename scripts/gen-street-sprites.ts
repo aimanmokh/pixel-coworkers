@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STREET_PX_PER_M } from '../src/web/scale-spec';
+import { LAMP_TOP_PX } from '../src/web/street-layout';
 import { Canvas, FACES, render, spriteSetFile, type Faces, type Key, type Model, type Pt, type RenderedSprite } from './iso-model';
 
 /**
@@ -379,17 +380,18 @@ function beacon(lit: boolean): (c: Canvas) => void {
   };
 }
 
-/** Street lamp: base plate, slim pole, arm along +y over the road, a head at about 4.5 persons. Frame 1 lit. */
+/** Street lamp: base plate, slim pole, arm along +y over the road, a head at 5 m (about 2.9 persons). Frame 1 lit. */
 function lamp(lit: boolean): (c: Canvas) => void {
+  const top = LAMP_TOP_PX;
   return (c) => {
     slice(c, 0.5, 0.5, 0.34, 0, () => '*');
     c.box(0.32, 0.32, 0.68, 0.68, 0, 2, POLE);
-    c.box(0.41, 0.41, 0.59, 0.59, 2, 14, POLE);
-    c.box(0.44, 0.44, 0.56, 0.56, 14, 128, POLE);
-    c.box(0.46, 0.5, 0.54, 1.25, 125, 128, POLE);
-    c.box(0.38, 1.0, 0.62, 1.45, 119, 125, { top: 'i', left: 'j', right: 'k' });
-    c.sideBand(1.45, 0.4, 0.6, 119, 121, lit ? 'S' : 'h');
-    c.frontBand(0.62, 1.02, 1.43, 119, 121, lit ? 'Y' : 'i');
+    c.box(0.41, 0.41, 0.59, 0.59, 2, 12, POLE);
+    c.box(0.44, 0.44, 0.56, 0.56, 12, top, POLE);
+    c.box(0.46, 0.5, 0.54, 1.25, top - 3, top, POLE);
+    c.box(0.38, 1.0, 0.62, 1.45, top - 9, top - 3, { top: 'i', left: 'j', right: 'k' });
+    c.sideBand(1.45, 0.4, 0.6, top - 9, top - 7, lit ? 'S' : 'h');
+    c.frontBand(0.62, 1.02, 1.43, top - 9, top - 7, lit ? 'Y' : 'i');
   };
 }
 
@@ -490,7 +492,7 @@ const MODELS: readonly Model[] = [
   { name: 'iso-bus-stop', w: 3, h: 1.5, zMax: 38, frames: [shelter], note: 'Bus shelter 3 x 1.5 tiles, back part: glass back panel on the -y side with a small dark info screen, slatted bench at knee height, glass end panel at -x and a plain poster face in the +x end panel (the poster and the screen are drawn in code). Draw iso-bus-stop-roof over it, after anyone inside.' },
   { name: 'iso-bus-stop-roof', w: 3, h: 1.5, zMax: 38, frames: [shelterRoof(false), shelterRoof(true)], note: 'Bus shelter front: posts and the roof at 38 px (1.35 persons) with a lit lip; frame 1 has the strip light under the lip on (night).' },
   { name: 'iso-beacon', w: 1, h: 1, zMax: 44, frames: [beacon(false), beacon(true)], note: 'Belisha beacon at a zebra crossing: black-and-white banded pole 2.6 m (42 px), amber globe. Frame 1 lit; it blinks.' },
-  { name: 'iso-streetlamp', w: 1, h: 1, zMax: 122, frames: [lamp(false), lamp(true)], note: 'Street lamp, footprint 1x1: base plate, 2 px outlined pole, arm along +y (over the road), head at about 4.5 persons (126 px). Frame 0 day (unlit), frame 1 night (lens lit); same geometry.' },
+  { name: 'iso-streetlamp', w: 1, h: 1, zMax: LAMP_TOP_PX - 6, frames: [lamp(false), lamp(true)], note: `Street lamp, footprint 1x1: base plate, 2 px outlined pole, arm along +y (over the road), a 5 m pedestrian column with its head at about 2.9 persons (${LAMP_TOP_PX} px). Frame 0 day (unlit), frame 1 night (lens lit); same geometry.` },
   { name: 'iso-bin-street', w: 1, h: 1, zMax: 13, frames: [bin], note: 'Street litter bin, footprint 1x1: charcoal drum with a teal band and a lid, about half a person (14 px).' },
   treeModel('iso-tree', 'Street tree, round leafy canopy of three clusters.', TREE_A),
   treeModel('iso-tree-b', 'Street tree variant: taller columnar canopy in deeper greens.', TREE_B),

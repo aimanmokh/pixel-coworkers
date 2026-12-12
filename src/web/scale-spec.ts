@@ -107,7 +107,7 @@ export const SCALE_SPEC: readonly ScaleEntry[] = [
   street('iso-sweeper', 'street sweeper 3.6 x 1.6 m, hopper 1.9 m at the north corner (cab 2.2 m)', 3.6, 1.6, 'box', 1.9, 3),
   street('iso-bike', 'cargo bike 2.2 x 0.7 m with its courier, helmet at 1.7 m', 2.2, 0.7, 'box', 1.7, 3),
   street('iso-bus-stop', 'bus shelter 3 x 1.5 m, 1.35 persons tall', 3, 1.5, 'box', 2.4, 3),
-  street('iso-streetlamp', 'street lamp, head at 4.5 persons', 1, 1, 'round', 7.9, 4),
+  street('iso-streetlamp', 'street lamp, a 5 m column, head at about 2.9 persons', 1, 1, 'round', 5.3, 4),
   street('iso-bin-street', 'litter bin, half a person', 1, 1, 'round', 0.875, 1),
   { ...street('iso-tree', 'street tree, about 3.8 persons', 1, 1, 'round', 6.6), pad: 24 },
   { ...street('iso-tree-b', 'street tree, second canopy', 1, 1, 'round', 6.6), pad: 24 },
