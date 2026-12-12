@@ -252,7 +252,13 @@ and type, and use average plus a column stretch for the rarer poses.**
 - `iso-person.ts` loses `FACE_DY`, `FACE_BOB`, `HAIR_STYLES`, `drawRaisedHand` and `drawBadge`. They
   become sprites, layers and the anchor table.
 
-## 14. Decisions for you
+## 14. Decisions (approved by the maintainer on 2026-12-12)
+
+Approved: 34/36 px in a 24x40 frame; tudung in the hair layer at 12 %; **hires also wear the
+lanyard** in the team colour (plus the lighter team hue and their type cue); keep the sweat drop and
+anger mark; new keys `J j A Y Z` with hand-picked pairs; 3 builds for idle/walk/sit/type only;
+independent traits with no gender model. The questions as they were asked:
+
 
 1. **Scale:** 34 px standing (36 tall) in a 24x40 frame, about 3.4 heads instead of 6.5–7, so faces
    stay readable. Approve, or ask for slimmer heads (3.8 heads gives an 8x7 face).
