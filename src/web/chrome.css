@@ -32,7 +32,7 @@
 .track {
   width: 40px;
   height: 20px;
-  border: 2px solid #4a4466;
+  border: 2px solid #5a5378;
   background: #15121d;
   box-shadow: inset 0 2px 0 #0d0b13;
 }
@@ -42,8 +42,8 @@
   position: absolute;
   right: 4px;
   top: 2px;
-  font: 700 8px/12px var(--mono);
-  color: #6f6889;
+  font: 700 9px/12px var(--mono);
+  color: #a59cb8;
   letter-spacing: 0.04em;
 }
 
@@ -114,12 +114,12 @@
 }
 
 .cam-mode[data-mode='manual'] {
-  color: var(--amber);
-  border-color: var(--amber);
+  color: #a9c4de;
+  border-color: #6b9ac4;
 }
 
 .cam-mode[data-mode='manual']::after {
-  content: '1 = auto';
+  content: 'press 1 for auto';
   margin-left: 4px;
   font-weight: 400;
   letter-spacing: 0.04em;
@@ -192,8 +192,12 @@
   background: #a9c4de;
 }
 
+.roster .ctx.full {
+  outline: 1px solid #ecebf2;
+}
+
 .roster .ctx.full::after {
-  background: #ecebf2;
+  background: repeating-linear-gradient(90deg, #ecebf2 0 2px, #a9c4de 2px 4px);
 }
 
 .roster li.team {
@@ -222,7 +226,7 @@
 
 .team-toggle .caret {
   width: 10px;
-  color: var(--amber);
+  color: var(--muted);
 }
 
 .team-busy {
@@ -240,9 +244,14 @@ body.side-hidden .side {
   display: none;
 }
 
+.side-toggle {
+  min-width: 92px;
+  text-align: center;
+}
+
 .side-toggle[aria-expanded='false'] {
-  color: var(--amber);
-  border-color: var(--amber);
+  color: #a9c4de;
+  border-color: #6b9ac4;
 }
 
 /* ---------------------------------------------------------------- header buttons: square pixel buttons like the rest of the chrome */
@@ -255,11 +264,103 @@ body.side-hidden .side {
 }
 
 .snap:hover {
-  border-color: var(--amber);
+  border-color: #8f86a6;
   color: #fff;
 }
 
 .snap:active {
   transform: translate(1px, 1px);
   box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* ---------------------------------------------------------------- scrollbars that belong to the dark panel */
+
+.log,
+.progress,
+.drawer ol {
+  scrollbar-width: thin;
+  scrollbar-color: #3a3550 transparent;
+}
+
+.log::-webkit-scrollbar,
+.progress::-webkit-scrollbar,
+.drawer ol::-webkit-scrollbar {
+  width: 6px;
+}
+
+.log::-webkit-scrollbar-thumb,
+.progress::-webkit-scrollbar-thumb,
+.drawer ol::-webkit-scrollbar-thumb {
+  background: #3a3550;
+}
+
+/* ---------------------------------------------------------------- roster rows: name over status, so neither truncates the other and the dots line up */
+
+.roster li[data-sid] {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) 28px;
+  column-gap: 10px;
+  row-gap: 1px;
+  align-items: center;
+}
+
+.roster li[data-sid] .chip {
+  grid-row: 1 / span 2;
+}
+
+.roster li[data-sid] b {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.roster li[data-sid] .state {
+  grid-column: 2;
+  grid-row: 2;
+  margin-left: 0;
+  overflow: hidden;
+}
+
+.roster li[data-sid] .ctx {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+.roster .ctx.none {
+  visibility: hidden;
+}
+
+/* ---------------------------------------------------------------- team strip: one square per helper */
+
+.team-strip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: 120px;
+}
+
+.team-strip i {
+  width: 5px;
+  height: 5px;
+  background: var(--tone-working);
+}
+
+.team-strip i.sq-needs { background: var(--tone-needs); }
+.team-strip i.sq-error { background: var(--tone-error); }
+.team-strip i.sq-done { background: #4a4466; }
+
+.team-more {
+  margin-left: 2px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- tells: a pointed-at log row lights its person; a hung tool shows in the roster */
+
+.log li[data-sid]:hover {
+  background: var(--panel-2);
+}
+
+.roster li.stuck .state {
+  color: #d8d2ff;
 }

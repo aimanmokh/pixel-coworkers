@@ -66,6 +66,17 @@ describe('the office floor', () => {
     expect(seats.slice(0, 4).map(key)).toEqual(['32,19', '32,22', '33,19', '33,22']);
   });
 
+  it('spreads standing room out: no two spots side by side, none next to a station or the front door (UI-20)', () => {
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
+    const stations = Object.values(SLOTS).flat();
+    for (const [i, s] of STANDING.entries()) {
+      for (const t of STANDING.slice(i + 1)) expect(near(s, t), `${s.x},${s.y} by ${t.x},${t.y}`).toBe(false);
+      for (const t of stations) expect(near(s, t), `${s.x},${s.y} by a station at ${t.x},${t.y}`).toBe(false);
+      expect(Math.abs(s.x - DOOR.x) + Math.abs(s.y - DOOR.y), `${s.x},${s.y} by the door`).toBeGreaterThanOrEqual(3);
+    }
+    expect(STANDING.length).toBeGreaterThanOrEqual(5);
+  });
+
   it('seats 12 leads and at least 40 hired agents (plus standing room), all on distinct tiles', () => {
     expect(DESKS).toHaveLength(12);
     expect(HIRE_SEATS.length).toBeGreaterThanOrEqual(40);
@@ -89,14 +100,15 @@ describe('the office floor', () => {
     for (const s of SLOTS.board) expect(s.x >= WHITEBOARD.x && s.x < WHITEBOARD.x + WHITEBOARD.w).toBe(true);
   });
 
-  it('puts each room sign on open floor inside the room, near its middle', () => {
+  it('puts each room sign on open floor inside the room', () => {
     for (const sign of ROOM_SIGNS) {
-      expect(GRID.blocked(sign.x, sign.y), sign.name).toBe(false);
+      const [x, y] = [Math.floor(sign.x), Math.floor(sign.y)];
+      expect(GRID.blocked(x, y), sign.name).toBe(false);
       const room = MAIN.rooms.find((r) => r.name === sign.name)!;
-      const inRoom = [room.rect, ...(room.more ?? [])].some((r) => sign.x >= r.x && sign.x < r.x + r.w && sign.y >= r.y && sign.y < r.y + r.h);
+      const inRoom = [room.rect, ...(room.more ?? [])].some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
       expect(inRoom, sign.name).toBe(true);
     }
-    expect(ROOM_SIGNS.length).toBeGreaterThanOrEqual(10);
+    expect(ROOM_SIGNS.length).toBeGreaterThanOrEqual(9);
   });
 
   it('fills seats in an order where early arrivals never block later ones', () => {

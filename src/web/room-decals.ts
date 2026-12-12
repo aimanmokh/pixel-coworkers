@@ -1,7 +1,6 @@
 import { ROOM_SIGNS } from '../core/building';
 import { isoPoint } from './iso-proj';
 import { GLYPH_H, textPixels, textWidth } from './pixel-font';
-import { shownPlan } from './shown-plan';
 
 /**
  * Room names painted on the floor (docs/JUDGE-REVIEW.md B3): tone-on-tone capitals in the pixel
@@ -29,19 +28,12 @@ export function decalPixels(text: string, cx: number, cy: number, scale: number)
   return out;
 }
 
-function roomWidth(name: string): number {
-  const room = shownPlan().rooms.find((r) => r.name === name);
-  return room ? room.rect.w : 6;
-}
-
 /** Paint every room's name onto the floor (into the cached backdrop, after the floor tiles). */
 export function drawRoomDecals(g: CanvasRenderingContext2D): void {
   for (const sign of ROOM_SIGNS) {
     const text = sign.name.toUpperCase();
-    const span = roomWidth(sign.name) * 16 - 8;
-    const scale = textWidth(text) * 2 <= span ? 2 : 1;
-    const [cx, cy] = isoPoint(sign.x + 0.5, sign.y + 0.5);
-    const pts = decalPixels(text, cx, cy, scale);
+    const [cx, cy] = isoPoint(sign.x, sign.y);
+    const pts = decalPixels(text, cx, cy, sign.scale);
     g.save();
     g.fillStyle = LIGHT;
     for (const [x, y] of pts) g.fillRect(x, y + 1, 1, 1);

@@ -68,7 +68,41 @@ export interface Measured {
 export const unitOf = (dpr: number): number => Math.max(2, Math.round(2 * dpr));
 const font = (dpr: number, size: number, weight = 400): string => `${weight} ${Math.round(size * dpr)}px ${MONO}`;
 
+/** Greedy wrap at `max` characters, every line (uncut). */
+function greedy(words: readonly string[], max: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length > max && cur) {
+      out.push(cur);
+      cur = w;
+    } else cur = next;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/**
+ * Wrap to at most `lines` lines of `max` characters, balanced (UI-25): the narrowest width that
+ * needs no more lines than `max` does, so no word is left alone on the last line. Text that does not
+ * fit is cut with an ellipsis.
+ */
 export function wrap(text: string, max: number, lines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const full = greedy(words, max);
+  if (full.length <= lines && full.every((l) => l.length <= max)) {
+    const longest = Math.max(0, ...words.map((w) => w.length));
+    for (let w = Math.max(longest, Math.ceil(text.length / full.length)); w < max; w++) {
+      const tried = greedy(words, w);
+      if (tried.length === full.length) return tried;
+    }
+    return full;
+  }
+  return cut(text, max, lines);
+}
+
+function cut(text: string, max: number, lines: number): string[] {
   const out: string[] = [];
   let cur = '';
   for (const w of text.split(/\s+/).filter(Boolean)) {
@@ -92,23 +126,28 @@ export function revealed(b: Bubble, total: number, now: number): number {
   return Math.floor(total * Math.min(1, (now - b.since) / ms));
 }
 
-function replyPage(b: Bubble, now: number): { lines: string[]; shown: number; title: string } {
+function replyPage(b: Bubble, now: number): { lines: string[]; shown: number; title: string; index: number } {
   const pages = paginate(b.text, REPLY_WIDTH, REPLY_LINES);
-  if (pages.length === 0) return { lines: [], shown: 0, title: b.title ?? '' };
+  if (pages.length === 0) return { lines: [], shown: 0, title: b.title ?? '', index: 0 };
   const { index, into } = pageAt(pages, now - (b.since ?? now));
   const page = pages[index]!;
   const lines = [...page, ...Array<string>(pages.length > 1 ? REPLY_LINES - page.length : 0).fill('')];
   const title = pages.length > 1 ? `${b.title ?? 'REPLY'} · ${index + 1}/${pages.length}` : (b.title ?? 'REPLY');
-  return { lines, shown: Math.floor(into / 22), title };
+  return { lines, shown: Math.floor(into / 22), title, index };
 }
 
+/** Letters typed before a bubble appears: about a word, so it never opens as an empty box. */
+const FIRST_WORD = 4;
+
 /**
- * Whether a bubble has anything to draw: no box before its first letter is typed (an empty box with
- * only a caret reads as a glitch). A paged reply stays up between pages.
+ * Whether a bubble has anything to draw: no box before its first word is typed (an empty box with
+ * only a caret reads as a glitch). `page` is the reply page showing (null when not paged): a paged
+ * reply stays up between its later pages.
  */
-export function hasTextToShow(shown: number, total: number, paged: boolean): boolean {
+export function hasTextToShow(shown: number, total: number, page: number | null): boolean {
   if (total <= 0) return false;
-  return paged ? shown >= 0 : shown > 0;
+  if (page !== null && page > 0) return shown >= 0;
+  return shown >= Math.min(total, FIRST_WORD);
 }
 
 /** Text and size of a bubble, or null when there is nothing to show yet (typing has not started). */
@@ -120,7 +159,7 @@ export function measureBubble(ctx: CanvasRenderingContext2D, b: Bubble, now: num
   const lines = b.kind === 'think' ? [b.text] : paged ? paged.lines : wrap(text, shape.max, shape.lines);
   const total = lines.reduce((n, l) => n + l.length, 0);
   const shown = paged ? paged.shown : revealed(b, total, now);
-  if (b.kind !== 'think' && !hasTextToShow(shown, total, paged !== null)) return null;
+  if (b.kind !== 'think' && !hasTextToShow(shown, total, paged ? paged.index : null)) return null;
   const title = safe ? '' : (paged?.title ?? b.title ?? '');
   const u = unitOf(dpr);
   ctx.font = font(dpr, shape.size, b.kind === 'ask' ? 700 : 400);
@@ -176,7 +215,6 @@ export interface PaintAt {
 export function paintBubble(ctx: CanvasRenderingContext2D, m: Measured, at: PaintAt, now: number, dpr: number): void {
   const { unit: u } = m;
   const border = m.kind === 'ask' ? NEEDS_YOU : INK;
-  if (at.lifted) drawLeader(ctx, at, m, u);
   drawFrame(ctx, at.x, at.y, m.w, m.h, u, border);
   if (m.kind === 'ask') drawFrameInner(ctx, at.x, at.y, m.w, m.h, u);
   if (!at.lifted) drawTail(ctx, Math.min(Math.max(at.headX, at.x + 4 * u), at.x + m.w - 4 * u), at.y + m.h, u, border);
@@ -195,7 +233,10 @@ function drawFrameInner(ctx: CanvasRenderingContext2D, x: number, y: number, w: 
   ctx.fillRect(x + u, y + h - u - Math.max(1, u / 2), w - 2 * u, Math.max(1, u / 2));
 }
 
-function drawLeader(ctx: CanvasRenderingContext2D, at: PaintAt, m: Measured, u: number): void {
+/** The dotted line from a lifted bubble down to its speaker. Draw every leader before any bubble, so none crosses another bubble's text. */
+export function drawLeader(ctx: CanvasRenderingContext2D, at: PaintAt, m: Measured): void {
+  if (!at.lifted) return;
+  const u = m.unit;
   const fromX = Math.round(Math.min(Math.max(at.headX, at.x + 2 * u), at.x + m.w - 2 * u));
   const fromY = at.y + m.h;
   const steps = Math.max(1, Math.round(Math.abs(at.headY - fromY) / u));

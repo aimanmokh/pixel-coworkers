@@ -147,8 +147,11 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   p('rug', 31, 26), p('easel', 30, 25), sized('table', 34, 26, 3, 1, true), p('materialShelf', 38, 25), p('drawingDesk', 38, 27), p('plant', 29, 28),
 ];
 
-/** Standing room when every chair is taken: in the lobby, clear of the door and the kiosk. */
-const STANDING: readonly Slot[] = [...row(span(22, 26), 27, 'up'), ...row(span(31, 33), 12, 'up')];
+/**
+ * Standing room when every chair is taken, spread out (UI-20): no two side by side, none next to a
+ * station or the front door, so a full office never lines up shoulder to shoulder at reception.
+ */
+const STANDING: readonly Slot[] = [...row([24, 26], 28, 'up'), ...row([31, 37, 39], 13, 'up'), slot(3, 27, 'up')];
 
 /** Windows in the tall back wall: one bay of Engineering beside the whiteboard wall, one in the Library between the bookshelf and the plant. */
 const WINDOWS: readonly Rect[] = [r(2, 0, 2, 2), r(22, 0, 1, 2)];

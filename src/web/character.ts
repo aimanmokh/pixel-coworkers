@@ -14,6 +14,7 @@ import { endedAfter, pairAt, timeToLeave, typingMs, type Bubble, type Card, type
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
 import { intentBubble } from './character-bubble';
 import { feet, key, NEIGHBOURS, type Reaction } from './character-geometry';
+import { isChair, nearSpot } from './near-spot';
 export { preferredName, uniqueName } from './crew';
 import type { Activity } from './people/poses';
 
@@ -436,10 +437,9 @@ export class Character {
     this.faceTarget = other;
     const t = other.currentTile();
     const spots = NEIGHBOURS.map(([dx, dy, face]) => ({ x: t.x + dx, y: t.y + dy, face })).filter(
-      (s) => !GRID.blocked(s.x, s.y) && !(sim?.occupied(s, this.sid) ?? false),
+      (s) => !GRID.blocked(s.x, s.y) && !isChair(s) && !(sim?.occupied(s, this.sid) ?? false),
     );
-    const dist = (s: Tile): number => Math.abs(s.x - this.tile.x) + Math.abs(s.y - this.tile.y);
-    const best = spots.sort((a, b) => dist(a) - dist(b))[0];
+    const best = nearSpot(spots, this.tile, GRID.blocked);
     if (best) this.goTo(best, false, now);
   }
 

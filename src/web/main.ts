@@ -18,7 +18,8 @@ import { canHighFive } from './character-types';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawEffect, type View } from './overlay';
-import { drawSceneOverlay } from './scene-overlay';
+import { drawSceneOverlay, statusGlow } from './scene-overlay';
+import { bindLogLink, tells } from './tell-hub';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
@@ -80,6 +81,7 @@ const chars = new Map<string, Character>();
 /** Sessions waiting for a desk or seat, with the intro needed to seat them later. */
 const overflow = new Map<string, AgentEvent>();
 const progress = new Progress();
+bindLogLink(ui.log);
 const records = new History();
 const codeboard = new CodeBoard();
 const engWorld = new EngWorld();
@@ -241,6 +243,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   if (log) away.record(ev, ev.t === 'subagent_start' || chars.get(ev.sid)?.isSubagent() === true);
   debug.event(now);
   progress.apply(ev, now);
+  tells.apply(ev, now);
   records.apply(ev, now);
   backrooms.apply(ev, now);
   codeboard.apply(ev, now);
@@ -249,7 +252,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   if (ev.t === 'session' || ev.t === 'subagent_start') {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
     const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now, ev.title) : hire(ev, now);
-    if (isNew && log && ch) appendLog(ui.log, ev, ch, safe);
+    if (isNew && log) appendLog(ui.log, ev, ch ?? (ev.t === 'subagent_start' ? chars.get(ev.parent) : undefined), safe);
     if (isNew && log) traffic.call(ev.t === 'session' ? 'taxi' : 'bus', ev.t === 'session' ? DOOR.x : BUS_STOP_X);
     return;
   }
@@ -481,6 +484,7 @@ function render(now: number, ws: WorldState): void {
     vehicles: traffic.vehicles,
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
+    glow: (c) => statusGlow(c, statusOf(c, now), view()),
   });
   layoutEditor.draw(ictx, now);
   const v = view();
@@ -610,7 +614,7 @@ function refreshPanel(now: number): void {
   const leads = list.filter((c) => !c.isSubagent());
   const ordered = leads.flatMap((l) => [l, ...list.filter((c) => c.parent === l.sid)]);
   const orphans = list.filter((c) => c.isSubagent() && !chars.has(c.parent!));
-  renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now, safe, (sid) => progress.contextOf(sid));
+  renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now, safe, (sid) => progress.contextOf(sid), (lead) => progress.team(lead));
   renderProgress(ui.progress, leads, progress, safe);
   drawer.refresh(safe);
   ui.empty.hidden = list.length > 0;
