@@ -107,6 +107,7 @@ const GROUND_SPRITE: Readonly<Record<GroundKind, string>> = {
   paving: 'iso-paving',
   sidewalk: 'iso-sidewalk',
   kerb: 'iso-kerb',
+  'kerb-far': 'iso-kerb-far',
   road: 'iso-road',
   crossing: 'iso-crosswalk',
 };
@@ -116,6 +117,7 @@ const GROUND_FALLBACK: Readonly<Record<GroundKind, string>> = {
   paving: '#d8d2c6',
   sidewalk: '#b9b3a8',
   kerb: '#8f8a80',
+  'kerb-far': '#8f8a80',
   road: '#4a4a52',
   crossing: '#4a4a52',
 };

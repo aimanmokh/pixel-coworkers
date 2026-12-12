@@ -1,6 +1,6 @@
 import { drawSprite, hasSprite } from './atlas';
 import { groundPoint, type Item } from './iso-proj';
-import { SIGN, inFrontOfBuilding, LAMPS, SHELTER, STREET_PROPS, streetDepth, TREES, HEDGE_Y } from './street-layout';
+import { BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMPS, SHELTER, SIGN, STREET_PROPS, streetDepth, STRIP_Y, TREES } from './street-layout';
 
 /**
  * Street furniture and trees as sortable items, in the same outlined style as the furniture. Every
@@ -28,10 +28,21 @@ function treeVariant(x: number, y: number, month: number): string {
   return Math.abs(x + y) % 2 === 1 ? 'iso-tree-b' : 'iso-tree';
 }
 
+/** Hedge frames: 0 middle, 1 start cap (closed -x end), 2 end cap (closed +x end). */
+function hedgeFrame(x: number): number {
+  if (hedgeGap(x + 1)) return 2;
+  return hedgeGap(x - 1) ? 1 : 0;
+}
+
 function hedgeItems(): StreetItem[] {
   const items: StreetItem[] = [];
-  for (let x = -24; x <= 64; x++) items.push(at('iso-hedge', x, HEDGE_Y, 1, 1, { frame: 0 }));
+  for (let x = -24; x <= 64; x++) if (!hedgeGap(x)) items.push(at('iso-hedge', x, HEDGE_Y, 1, 1, { frame: hedgeFrame(x) }));
   return items;
+}
+
+/** Rack stands by the entrance: frame 1 holds a parked bike (one per lead in today, earliest first). */
+function rackItems(bikes: number): StreetItem[] {
+  return BIKE_RACKS.map((x, i) => at('iso-bike-rack', x, STRIP_Y, 1, 1, { frame: i < bikes ? 1 : 0 }));
 }
 
 /** Lamps, trees (with their pits), the shelter, bins, bike racks and the far hedge. Same assets by day and night. */
@@ -45,6 +56,7 @@ export function streetItems(night: boolean, t: number, month = new Date().getMon
     at('iso-bus-stop', SHELTER.x, SHELTER.y, SHELTER.w, SHELTER.h, { frame: 0 }),
     at('iso-sign', SIGN.x, SIGN.y, 1, 1),
     ...STREET_PROPS.map(([name, x, y, frame]) => at(name, x, y, 1, 1, { frame })),
+    ...rackItems(1),
     ...hedgeItems(),
   ];
 }

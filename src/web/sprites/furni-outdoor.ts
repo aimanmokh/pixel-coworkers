@@ -14,6 +14,8 @@ import { FURNI_PALETTE } from './furni-palette';
 /** One frame (x, y, w, h) out of a contact-sheet block. */
 const cut = (block: readonly string[], x: number, y: number, w: number, h: number): string[] =>
   block.slice(y, y + h).map((row) => row.slice(x, x + w));
+/** A ground tile turned half round (the diamond maps onto itself). */
+const turn = (frame: readonly string[]): string[] => [...frame].reverse().map((row) => [...row].reverse().join(''));
 /** Swap palette keys (day -> night, leaf -> blossom). */
 const recolor = (frame: readonly string[], map: Readonly<Record<string, string>>): string[] =>
   frame.map((row) => row.replace(/./g, (c) => map[c] ?? c));
@@ -27,37 +29,37 @@ const GROUND_A = [
   '...............LL...............................LL...............................ii...............................ii...............................ii...............',
   '.............LLLLLL...........................LLLLLL...........................iihhii...........................iihhii...........................iihhii.............',
   '...........LLLLLLLLLL.......................LLLLLLLLLL.......................iihhhhhhii.......................iihhhhhhii.......................iihhhhhhii...........',
-  '.........LLLLLLLLLLLLLL...................LLLLLLLLLLLLLL...................iihhghhhhhhhii...................iihhghhhhhhhii...................iihhhhhhhhhhii.........',
-  '.......LLLLLLLLKLLLLLLLLL...............LLLLLLLLKLLLLLLLLL...............iihhhhhhhhhhhhhhii...............iihhhhhhhhhhhhhhii...............gggghhhhhhhhhhhhii.......',
-  '.....LLLLLLLLLLLLLLLLLLLLLL...........LLLLLLLLLLLLLLLLLLLLLL...........iihhiihhhhhhhhhhiihhii...........iihhiihhhhhhhhhhiihhii...........&&jjgggghhhhhhhhiihhii.....',
-  '...LLLLLLL0LLLLLLLLLLLLLLLLLL.......LLLLLLL0LLLLLLLLLaLLLLLLLL.......iihhhhhhiihhhhhhiihhhhhhii.......iihhhhhhKihhhhhhiihhhhhhii.......%%%&&&jjgggghhhhiihhhhhhii...',
-  '.LLLLLLLL0LLLLLLLLLLLLLLKLLLLLL...LLLLLLLL0LaLLLLLLLaxaLLKLLLLLL...iihhhhhhhhhhiihhiihhhhhhhhhhii...iihhhhhhhLLLiihhiihhhhhhhhhhii...%%%%%%%&&&jjggggiihhhhhhhhhhii.',
-  '.LLLLLLLLLLLLLLLLLLLLLLLLLLLLLL...LLLLLLLLLaxaLLLLLLLLLLLLLLLLLL...hhhhhhhhhhhhhhiihhhhhhghhhhhhh...hhhhhhhhhhhhhhiihihhhhghhhhhhh...%%%%%%%%%&&&jjgggghhhhhhhhhhhh.',
-  '...LLLLLLLLLLLLLLLLLLL0LLLLLL.......LLLLLLLLLLLLLLLLLLL0LLLLLL.......hhhhhhhhhhiihhiihhhhhhhhhh.......hhhhhhhhhhiihhiiihhhhhhhhh.......%%%%%%%%%&&&jjgggghhhhhhhh...',
-  '.....LLLLLLLLLLLLLLLL0LLLLL...........LLLLLLLLLLLLLLLL0LLLLL...........hhhhhgiihhhhhhiihhhhhh...........hhhhhgiihhhhhhiiihhhhh...........%%%%%%%%%&&&jjgggghhhh.....',
-  '.......LLLLLLLLLLLLLLLLLL...............LLLLLLLLLLLLLLLLLL...............hhiihhhhhhhhhhiihh...............hhiihhhhhhhhhhiihh...............%%%%&&&&%&&&jjgggg.......',
-  '.........LLLLLLLLLLLLLL...................LLLLLLLLLLLLLL...................hhhhhhhhhhhhhh...................hhhhhhhhhhhhhh...................%%%%%%%%%&&&jj.........',
-  '...........LLLLLLLLLL.......................LLLLLLLLLL.......................hhhhhhhhhh.......................hhhhhhhhhh.......................%%%%%%%%%&...........',
-  '.............LLLLLL...........................LLLLLL...........................hhhhhh...........................hhhhhh...........................%%%%%%.............',
-  '...............LL...............................LL...............................hh...............................hh...............................%%...............',
+  '.........LLLLLLLLLLLLLL...................LLLLLLLLLLLLLL...................iihhghhhhhhhii...................iihhghhhhhhhii...................iihhghhhhhhhii.........',
+  '.......LLLLLLLLKLLLLLLLLL...............LLLLLLLLKLLLLLLLLL...............iihhhhhhhhhhhhhhii...............iihhhhhhhhhhhhhhii...............iihhhhhhhhhhhhhhii.......',
+  '.....LLLLLLLLLLLLLLLLLLLLLL...........LLLLLLLLLLLLLLLLLLLLLL...........iihhiihhhhhhhhhhiihhii...........iihhiihhhhhhhhhhiihhii...........iihhiihhhhhhhhhhiihhii.....',
+  '...LLLLLLL0LLLLLLLLLLLLLLLLLL.......LLLLLLL0LLLLLLLLLaLLLLLLLL.......iihhhhhhiihhhhhhiihhhhhhii.......iihhhhhhKihhhhhhiihhhhhhii.......gggghhhhiihhhhhhiihhhhhhii...',
+  '.LLLLLLLL0LLLLLLLLLLLLLLKLLLLLL...LLLLLLLL0LaLLLLLLLaxaLLKLLLLLL...iihhhhhhhhhhiihhiihhhhhhhhhhii...iihhhhhhhLLLiihhiihhhhhhhhhhii...gggggggghhhhiihhiihhhhhhhhhhii.',
+  '.LLLLLLLLLLLLLLLLLLLLLLLLLLLLLL...LLLLLLLLLaxaLLLLLLLLLLLLLLLLLL...hhhhhhhhhhhhhhiihhhhhhghhhhhhh...hhhhhhhhhhhhhhiihihhhhghhhhhhh...jjgggggggghhhhiihhhhhhghhhhhhh.',
+  '...LLLLLLLLLLLLLLLLLLL0LLLLLL.......LLLLLLLLLLLLLLLLLLL0LLLLLL.......hhhhhhhhhhiihhiihhhhhhhhhh.......hhhhhhhhhhiihhiiihhhhhhhhh.......jjggggggggiihhiihhhhhhhhhh...',
+  '.....LLLLLLLLLLLLLLLL0LLLLL...........LLLLLLLLLLLLLLLL0LLLLL...........hhhhhgiihhhhhhiihhhhhh...........hhhhhgiihhhhhhiiihhhhh...........jjgggggggghhhhiihhhhhh.....',
+  '.......LLLLLLLLLLLLLLLLLL...............LLLLLLLLLLLLLLLLLL...............hhiihhhhhhhhhhiihh...............hhiihhhhhhhhhhiihh...............jjgggggggghhhhiihh.......',
+  '.........LLLLLLLLLLLLLL...................LLLLLLLLLLLLLL...................hhhhhhhhhhhhhh...................hhhhhhhhhhhhhh...................jjgggggggghhhh.........',
+  '...........LLLLLLLLLL.......................LLLLLLLLLL.......................hhhhhhhhhh.......................hhhhhhhhhh.......................jjgggggggg...........',
+  '.............LLLLLL...........................LLLLLL...........................hhhhhh...........................hhhhhh...........................jjgggg.............',
+  '...............LL...............................LL...............................hh...............................hh...............................jj...............',
 ];
 
 // prettier-ignore
 const GROUND_B = [
   '...............%%...............................%%...............................%%...............................%%...............',
   '.............%%%%%%...........................%%%%%%...........................%%%%%%...........................%%%%%%.............',
-  '...........%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%.......................%%%ggg%%%%...........',
-  '.........%%%%%%%%%%%%%%...................%%%%%%%%%%%%%%...................%%%%%%%%%%%%%%...................%%%ggggggg%%%%.........',
-  '.......%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%...............%%%%%%gggggggg%%%%.......',
-  '.....%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%yyyy%%%%%%%%%%%%%%...........%%%%%%%%%%gggggggg%%%%.....',
-  '...%%%%%%%%%%%%%%&&%%%%%%%%%%.......%%%%%%%%%%jjjjjjjj%%%%%%%%.......%%%%%%%%yyyy%%&&%%%%%%%%%%.......%%%ggg%%%%%%%%ggghgggg%%%%...',
-  '.%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%...%%%%%%%%%%%kk&&&&&&kk%%%%%%%%%...%%%%%%%%%%%%yyyy%%%%%%%%%%%%%%...%%%ggghhgg%%%%%%%%gggggggg%%%%.',
-  '.%%%%%%%%%%%%%%%%%%%%%%%%%%&&%%...%%%%%%%%%%%kk&kkkk&kk%%%%%&&%%...%%%%%%%%%%%%%%yyyy%%%%%%%%&&%%...%%%%ghgggggg%%%%%%%%ggggggg&%%.',
-  '...%%%%%%%%%%%%%%%%%%%%%%%%%%.......%%%%%%%%%%kkkkkkkk%%%%%%%%.......%%%%%%%%%%%%%%yy%%%%%%%%%%.......%%%%gggggggh%%%%%%%%ggg%%%...',
-  '.....%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%gggggggg%%%%%%%%%%.....',
-  '.......%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%%%%%%%%%...............%%&&gggggggh%%%%%%.......',
-  '.........%%%%%%&&%%%%%%...................%%%%%%&&%%%%%%...................%%%%%%&&%%%%%%...................%%%%ggggggg%%%.........',
-  '...........%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%ggg%%%...........',
+  '...........%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%.......................gggg%%%%%%...........',
+  '.........%%%%%%%%%%%%%%...................%%%%%%%%%%%%%%...................%%%%%%%%%%%%%%...................gggggggg%%%%%%.........',
+  '.......%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%...............gggggggggggg%%%%%%.......',
+  '.....%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%yyyy%%%%%%%%%%%%%%...........hhgggggggggggggg%%%%%%.....',
+  '...%%%%%%%%%%%%%%&&%%%%%%%%%%.......%%%%%%%%%%jjjjjjjj%%%%%%%%.......%%%%%%%%yyyy%%&&%%%%%%%%%%.......%%%%hhgggggggggggggg%%%%%%...',
+  '.%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%...%%%%%%%%%%%kk&&&&&&kk%%%%%%%%%...%%%%%%%%%%%%yyyy%%%%%%%%%%%%%%...%%%%%%%%hhgggggggggggggg%%%%%%.',
+  '.%%%%%%%%%%%%%%%%%%%%%%%%%%&&%%...%%%%%%%%%%%kk&kkkk&kk%%%%%&&%%...%%%%%%%%%%%%%%yyyy%%%%%%%%&&%%...%%%%%%%%%%hhgggggggggggggg&&%%.',
+  '...%%%%%%%%%%%%%%%%%%%%%%%%%%.......%%%%%%%%%%kkkkkkkk%%%%%%%%.......%%%%%%%%%%%%%%yy%%%%%%%%%%.......%%%%%%%%%%hhgggggggggggggg...',
+  '.....%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%hhgggggggggg.....',
+  '.......%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%hhgggggg.......',
+  '.........%%%%%%&&%%%%%%...................%%%%%%&&%%%%%%...................%%%%%%&&%%%%%%...................%%%%%%&&%%hhgg.........',
+  '...........%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%...........',
   '.............%%%%%%...........................%%%%%%...........................%%%%%%...........................%%%%%%.............',
   '...............%%...............................%%...............................%%...............................%%...............',
 ];
@@ -515,8 +517,14 @@ export const FURNI_OUTDOOR: SpriteSet = {
     {
       name: 'iso-kerb',
       anchor: [16, 0],
-      note: 'Pavement-to-road edge along x: slabs on the low-y half, light kerb stone, kerb face, gutter, asphalt on the +y side. 32x16, anchor = north corner.',
+      note: 'Last row of the pavement along x: slabs, then a light kerb stone along the +y edge and a 1 px kerb face where the road starts (the road tile begins at the tile edge, so street furniture on the tile centre stands half a metre back from it). 32x16, anchor = north corner.',
       frames: [cut(GROUND_A, 132, 0, 32, 16)],
+    },
+    {
+      name: 'iso-kerb-far',
+      anchor: [16, 0],
+      note: 'First row of the far pavement: iso-kerb turned half round, the kerb stone along the -y edge facing the road. 32x16, anchor = north corner.',
+      frames: [turn(cut(GROUND_A, 132, 0, 32, 16))],
     },
     {
       name: 'iso-road',
@@ -533,7 +541,7 @@ export const FURNI_OUTDOOR: SpriteSet = {
     {
       name: 'iso-crosswalk',
       anchor: [16, 0],
-      note: 'Zebra crossing tile for a road along x: two white bars parallel to the traffic; stack tiles along y across the road. 32x16, anchor = north corner.',
+      note: 'Zebra crossing tile for a road along x: one white bar 0.45 m wide parallel to the traffic, edge to edge along x, so neighbouring tiles join into one long bar; stack tiles along y across the road. 32x16, anchor = north corner.',
       frames: [cut(GROUND_B, 99, 0, 32, 16)],
     },
     {

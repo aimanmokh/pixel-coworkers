@@ -38,6 +38,7 @@ export const GROUND_TARGETS: Readonly<Record<'day' | 'night', Readonly<Record<st
     'iso-grass': '#1e2b36',
     'iso-sidewalk': '#3a4054',
     'iso-kerb': '#3a4054',
+    'iso-kerb-far': '#3a4054',
     'iso-road': '#1d2030',
     'iso-road-line': '#1d2030',
     'iso-crosswalk': '#1d2030',
