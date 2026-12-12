@@ -1,3 +1,5 @@
+import type { ConfigName } from './configs';
+
 export type ToolKind =
   | 'read'
   | 'edit'
@@ -89,5 +91,13 @@ export type EventType = AgentEvent['t'];
 
 /** Messages the server sends to the browser. */
 export type ServerMessage =
-  | { readonly type: 'hello'; readonly mode: 'live' | 'replay'; readonly sessions: readonly AgentEvent[] }
-  | { readonly type: 'event'; readonly event: AgentEvent };
+  | {
+      readonly type: 'hello';
+      readonly mode: 'live' | 'replay';
+      readonly sessions: readonly AgentEvent[];
+      /** Saved documents (the cast, the layout), already validated by the server. */
+      readonly config?: Partial<Record<ConfigName, unknown>>;
+    }
+  | { readonly type: 'event'; readonly event: AgentEvent }
+  /** A document was saved (from any open view): apply it. */
+  | { readonly type: 'config'; readonly name: ConfigName; readonly doc: unknown };

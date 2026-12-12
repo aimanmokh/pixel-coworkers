@@ -5,6 +5,8 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { HOOK_PATH, hookEventFromBody } from './hooks';
+import { CONFIG_PATH, ConfigStore, handleConfig, type ConfigAccess } from './config-api';
+import { homedir } from 'node:os';
 import type { EventSource } from './sources';
 
 const TYPES: Readonly<Record<string, string>> = {
@@ -34,6 +36,8 @@ export interface ServerOptions {
   readonly source: EventSource;
   /** Shared secret expected on hook POSTs; null disables the hook endpoint. */
   readonly hookSecret: string | null;
+  /** Where the page's saved documents live (default ~/.bullpen). */
+  readonly configDir?: string;
   /** Re-reads the secret while it is still null, so a hook installed after startup works. */
   readonly reloadSecret?: () => Promise<string | null>;
 }
@@ -51,9 +55,20 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     const msg: ServerMessage = { type: 'event', event };
     wss.clients.forEach((ws) => send(ws, msg));
   };
+  const store = new ConfigStore(opts.configDir ?? join(homedir(), '.bullpen'));
+  const originOk = (origin: string): boolean => allowedOrigins.has(origin) || origin.startsWith('vscode-webview://');
+  const configAccess: ConfigAccess = {
+    token,
+    originOk,
+    onSaved: (name, doc) => wss.clients.forEach((ws) => send(ws, { type: 'config', name, doc })),
+  };
   const http = createServer((req, res) => {
-    const handled =
-      req.url?.startsWith(HOOK_PATH) === true ? receiveHook(req, res, currentSecret, broadcast) : serveStatic(root, req, res);
+    const url = req.url ?? '';
+    const handled = url.startsWith(HOOK_PATH)
+      ? receiveHook(req, res, currentSecret, broadcast)
+      : url.startsWith(CONFIG_PATH)
+        ? handleConfig(req, res, store, configAccess)
+        : serveStatic(root, req, res);
     handled.catch(() => reply(res, 500, 'Server error'));
   });
   http.on('clientError', (_err, socket) => socket.destroy());
@@ -62,15 +77,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   http.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://x');
     const origin = req.headers.origin ?? '';
-    const originOk = allowedOrigins.has(origin) || origin.startsWith('vscode-webview://');
-    if (url.pathname !== '/ws' || url.searchParams.get('token') !== token || !originOk) {
+    if (url.pathname !== '/ws' || url.searchParams.get('token') !== token || !originOk(origin)) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.on('error', () => ws.terminate());
-      send(ws, { type: 'hello', mode: opts.source.mode, sessions: opts.source.sessions() });
+      void store.loadAll().then((config) => send(ws, { type: 'hello', mode: opts.source.mode, sessions: opts.source.sessions(), config }));
     });
   });
 

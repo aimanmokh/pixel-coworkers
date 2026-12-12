@@ -20,6 +20,8 @@ import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overla
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
+import { receiveConfig } from './config';
+import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
 import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
@@ -216,10 +218,12 @@ function onMessage(m: ServerMessage): void {
   const now = performance.now();
   if (m.type === 'hello') {
     mode = m.mode;
+    for (const [name, doc] of Object.entries(m.config ?? {})) if (isConfigName(name)) receiveConfig(name, doc);
     dropUnknown(m.sessions);
     m.sessions.forEach((s) => handleEvent(s, now, false));
     return;
   }
+  if (m.type === 'config') return receiveConfig(m.name, m.doc);
   handleEvent(m.event, now, true);
 }
 

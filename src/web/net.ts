@@ -12,7 +12,7 @@ declare global {
   }
 }
 
-function socketUrl(): string | null {
+export function socketUrl(): string | null {
   if (window.__BULLPEN__?.ws) return window.__BULLPEN__.ws;
   const token = new URLSearchParams(location.search).get('token');
   if (!token) return null;

@@ -83,7 +83,7 @@ function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverU
     `style-src ${webview.cspSource} 'unsafe-inline'`,
     `font-src ${webview.cspSource}`,
     `script-src ${webview.cspSource} 'nonce-${nonce}'`,
-    `connect-src ws://${url.host}`,
+    `connect-src ws://${url.host} http://${url.host}`,
     "base-uri 'none'",
     "form-action 'none'",
   ].join('; ');
