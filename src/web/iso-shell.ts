@@ -8,6 +8,8 @@ import type { WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
 import { runItem, runsOf, THICK, type Run, type WallCell } from './iso-walls';
 import { facadeCells, isBayWindow } from './iso-facade';
+import { artColumns, artHidden } from './wall-art';
+import { wallTileFloors } from '../core/floor-halves';
 import { boardLines, drawBoardText } from './whiteboard';
 
 /**
@@ -30,21 +32,57 @@ const roomAt = (x: number, y: number): FloorPlan['rooms'][number] | undefined =>
 const inside = (x: number, y: number): boolean => insideFloor(x, y);
 const outdoorAt = (x: number, y: number): boolean => roomAt(x, y)?.outdoor === true;
 
-function floorAt(x: number, y: number): { sprite: string; colour: string } {
-  const room = roomAt(x, y);
+interface Finish {
+  readonly sprite: string;
+  readonly colour: string;
+}
+const DEFAULT_FINISH: Finish = { sprite: 'iso-floor-oak', colour: '#c6a475' };
+
+function finishOf(room: FloorPlan['rooms'][number] | undefined): Finish {
   if (room?.outdoor) return { sprite: 'iso-floor-deck', colour: '#b98a5e' };
-  return room ? { sprite: room.floor, colour: room.colour } : { sprite: 'iso-floor-oak', colour: '#c6a475' };
+  return room ? { sprite: room.floor, colour: room.colour } : DEFAULT_FINISH;
 }
 
+const floorAt = (x: number, y: number): Finish => finishOf(roomAt(x, y));
+
 export function drawFloor(ctx: CanvasRenderingContext2D): void {
+  const walls = new Map((FLOOR_WALLS[0] ?? []).map((w) => [`${w.x},${w.y}`, w] as const));
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
     for (let x = 1; x < EDGE_X; x++) {
       if (!inside(x, y)) continue;
-      const [tx, ty] = isoPoint(x, y);
-      const { sprite, colour } = floorAt(x, y);
-      if (hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: (x * 7 + y * 3) % 5 === 0 ? 1 : 0 })) continue;
-      diamond(ctx, tx, ty, colour);
+      const wall = roomAt(x, y) ? undefined : walls.get(`${x},${y}`);
+      if (wall) drawWallTileFloor(ctx, x, y, wall.axis);
+      else paintTile(ctx, x, y, floorAt(x, y));
     }
+  }
+}
+
+function paintTile(ctx: CanvasRenderingContext2D, x: number, y: number, { sprite, colour }: Finish): void {
+  const [tx, ty] = isoPoint(x, y);
+  if (hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: (x * 7 + y * 3) % 5 === 0 ? 1 : 0 })) return;
+  diamond(ctx, tx, ty, colour);
+}
+
+/**
+ * The tile under an interior wall: each side of the wall in its own room's floor (no strip of oak
+ * between carpet and vinyl). The tile is painted whole in the first quarter's floor, then any
+ * quarter with another floor is clipped over it, so like floors never get a seam.
+ */
+function drawWallTileFloor(ctx: CanvasRenderingContext2D, x: number, y: number, axis: 'x' | 'y'): void {
+  const quarters = wallTileFloors(x, y, axis, roomAt).map((q) => ({ ...q, finish: finishOf(q.room) }));
+  const base = quarters[0]!.finish;
+  paintTile(ctx, x, y, base);
+  for (const q of quarters) {
+    if (q.finish.sprite === base.sprite && q.finish.colour === base.colour) continue;
+    const [x0, y0] = [x + q.qx / 2, y + q.qy / 2];
+    const corners = [isoPoint(x0, y0), isoPoint(x0 + 0.5, y0), isoPoint(x0 + 0.5, y0 + 0.5), isoPoint(x0, y0 + 0.5)];
+    ctx.save();
+    ctx.beginPath();
+    corners.forEach(([cx, cy], i) => (i === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy)));
+    ctx.closePath();
+    ctx.clip();
+    paintTile(ctx, x, y, q.finish);
+    ctx.restore();
   }
 }
 
@@ -265,14 +303,13 @@ export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): voi
 /** The clock hangs on the wall face at about 0.6 of the wall's height, never up on the cap. */
 const CLOCK_H = Math.round(WALL_H * 0.6) - 4;
 
-/** Posters, pictures and a clock along free stretches of the back wall (not over windows or the whiteboard). */
+/** Posters, pictures and a clock along free, visible stretches of the back wall (not over windows, the whiteboard, interior walls or furniture). */
 function wallArtSpots(): { name: string; x: number; h: number; frame: number }[] {
   const busy = (x: number): boolean =>
-    isWindow(x) || isWindow(x + 1) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(Math.floor(x), WALL_ROWS) || outdoorAt(Math.floor(x), WALL_ROWS) || outdoorAt(Math.floor(x) + 1, WALL_ROWS);
+    isWindow(x) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(x, WALL_ROWS) || !roomAt(x, WALL_ROWS) || outdoorAt(x, WALL_ROWS) || artHidden(plan().furniture, x, WALL_ROWS);
   const spots: { name: string; x: number; h: number; frame: number }[] = [];
   let clock = false;
-  for (let x = 3; x < EDGE_X - 2; x += 5) {
-    if (busy(x)) continue;
+  for (const x of artColumns(1, EDGE_X, (x) => !busy(x), 4)) {
     const h = hashOf(x);
     if (!clock) {
       spots.push({ name: 'iso-wall-clock', x: x + 0.5, h: CLOCK_H, frame: new Date().getHours() % 12 });
