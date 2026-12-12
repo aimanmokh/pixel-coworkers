@@ -25,7 +25,6 @@ export interface Look {
   /** Stable cache key: equal keys mean identical pixels. */
   readonly key: string;
   readonly build: Build;
-  readonly tall: boolean;
   readonly outfit: Outfit;
   readonly hair: Hair;
   readonly extras: readonly Extra[];
@@ -145,11 +144,10 @@ export const OUTFIT_WEIGHTS: ReadonlyArray<readonly [Outfit, number]> = [['tee',
 export const HAIR_WEIGHTS: ReadonlyArray<readonly [Hair, number]> = [
   ['short', 18], ['long', 12], ['bun', 9], ['curly', 11], ['bob', 11], ['buzz', 9], ['tudung', 12], ['bald', 4], ['ponytail', 8], ['swept', 6],
 ];
-const PERCENT = { tall: 30, glasses: 28, beard: 18, headphones: 10, cap: 8, dyed: 8 } as const;
+const PERCENT = { glasses: 28, beard: 18, headphones: 10, cap: 8, dyed: 8 } as const;
 
 interface Traits {
   readonly build: Build;
-  readonly tall: boolean;
   readonly outfit: Outfit;
   readonly hair: Hair;
   readonly extras: readonly Extra[];
@@ -164,7 +162,6 @@ function traits(pick: (salt: string) => number): Traits {
   else if (hair !== 'tudung' && hair !== 'bun' && pick('cap') % 100 < PERCENT.cap) extras.push('cap');
   return {
     build: weighted(pick('build'), BUILD_WEIGHTS),
-    tall: pick('tall') % 100 < PERCENT.tall,
     outfit: weighted(pick('outfit'), OUTFIT_WEIGHTS),
     hair,
     extras,
@@ -172,7 +169,7 @@ function traits(pick: (salt: string) => number): Traits {
 }
 
 const keyOf = (l: Omit<Look, 'key'>): string =>
-  [l.build, l.tall ? 'T' : 's', l.outfit, l.hair, [...l.extras].sort().join('+'), l.skin[0], l.hairColour[0], l.top.join(''), l.bottom[0], l.outer[0], l.shoe, l.accent, l.strap, l.legs].join('|');
+  [l.build, l.outfit, l.hair, [...l.extras].sort().join('+'), l.skin[0], l.hairColour[0], l.top.join(''), l.bottom[0], l.outer[0], l.shoe, l.accent, l.strap, l.legs].join('|');
 
 const withKey = (l: Omit<Look, 'key'>): Look => ({ ...l, key: keyOf(l) });
 
@@ -250,7 +247,6 @@ function leadLook(sid: string, base: Omit<Look, 'key'>): Omit<Look, 'key'> {
 /** Section 9: the only blazer-and-tie person in the room. */
 export const BOSS_LOOK: Look = withKey({
   build: 'average',
-  tall: true,
   outfit: 'blazer',
   hair: 'short',
   extras: ['tie'],

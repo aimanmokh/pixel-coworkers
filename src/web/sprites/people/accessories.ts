@@ -1,242 +1,73 @@
+/**
+ * Head accessories (docs/CHARACTERS.md section 6): head layers, crop 18x18, anchor (2, 3).
+ * Glasses (layer 7, before the face; frames f, light lenses), beard (layer 5, H h, the mouth stays
+ * clear), headphones (band k l, cup A on the visible ear), cap (A, brim toward the facing side),
+ * pencil behind the visible ear (Plan cue). Names: person-acc-<name>-<se|ne>.
+ */
 import type { Sprite, SpriteSet } from '../format';
+import { flipRows, HEAD_CROP, pad, VIEWS, type Rows, type View } from './kit';
 import { PERSON_PALETTE } from './palette';
 
-/**
- * Accessories (docs/CHARACTERS.md section 6).
- * Head layer (16x18, anchor (2, 3), drawn at HEAD): glasses (layer 7, BEFORE the face), beard
- * (layer 5, under the hair), headphones / cap / pencil (layer 9, after the face).
- * Torso layer (24x16, anchor (12, 1), drawn at NECK): lanyard + ID card (A = team colour), tie
- * (boss, A), red pen in the breast pocket (reviewer). Tie and pen are front-only (se): from the back
- * they are hidden, so there is no ne sprite; the composer skips them in ne.
- * Names: person-acc-<glasses|beard|headphones|cap|pencil>-<se|ne>, person-acc-lanyard-<se|ne>,
- * person-acc-tie-se, person-acc-pen-se.
- */
-
-const head = (name: string, note: string, rows: string[]): Sprite => ({ name, anchor: [2, 3], note, frames: [rows] });
-const torso = (name: string, note: string, rows: string[]): Sprite => ({ name, anchor: [12, 1], note, frames: [rows] });
-
-const EMPTY = '........................';
-function torsoRows(px: ReadonlyArray<readonly [number, number, string]>): string[] {
-  const grid = Array.from({ length: 16 }, () => [...EMPTY]);
-  for (const [x, y, k] of px) grid[y - 14]![x] = k;
-  return grid.map((r) => r.join(''));
-}
-
-const ACCESSORIES: Sprite[] = [
-  head('person-acc-glasses-se', 'Glasses: light lenses (U) under the eyes, thin rims, temple arm to the ear. Drawn BEFORE the face so the eyes sit on the lenses.', [
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '...kkkUUkUUk....',
-    '.......UU.UU....',
-    '.......kk.kk....',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
-  head('person-acc-glasses-ne', 'Glasses, back view: only the arm over the ear.', [
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '..........kkk...',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
-  head('person-acc-beard-se', 'Full short beard and moustache in the hair colour; the face draws the mouth on top.', [
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '...OH...........',
-    '...OHh..hHHh.HO.',
-    '...OHHhHHHHHHHO.',
-    '....OHHHHHHHhO..',
-    '.....OOhhhhOO...',
-    '.......OOOO.....',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
-  head('person-acc-beard-ne', 'Beard, back view: the jaw line on the visible cheek.', [
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '...........HO...',
-    '..........hHO...',
-    '.......OhhhO....',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
-  head('person-acc-headphones-se', 'Over-ear headphones: dark band over the crown, accent (A) cup on the near ear.', [
-    '................',
-    '.....OOOOOO.....',
-    '....OkllllkO....',
-    '...Ok......kO...',
-    '..Ok........O...',
-    '.OOO............',
-    'OAAAO...........',
-    'OAAkO...........',
-    'OAAkO...........',
-    '.OOO............',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
-  head('person-acc-headphones-ne', 'Headphones, back view: band over the crown, cup on the visible ear.', [
-    '................',
-    '.....OOOOOO.....',
-    '....OkllllkO....',
-    '...Ok......kO...',
-    '...O........kO..',
-    '............OOO.',
-    '...........OAAAO',
-    '...........OkAAO',
-    '...........OkAAO',
-    '............OOO.',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
-  head('person-acc-cap-se', 'Baseball cap in the accent colour, brim toward the facing direction. Hair shows below it.', [
-    '................',
-    '.....OOOOOO.....',
-    '...OOAAAAAAOO...',
-    '..OAAAAWAAAAAO..',
-    '..OAAAAAAAAAAAO.',
-    '..OAAAAAAAAAAAOO',
-    '..OOOOOOOAAAAAAO',
-    '.........OOOOOO.',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
-  head('person-acc-cap-ne', 'Cap, back view: strap gap at the back.', [
-    '................',
-    '.....OOOOOO.....',
-    '...OOAAAAAAOO...',
-    '..OAAAAAAAAAAO..',
-    '..OAAAAAAAAAAO..',
-    '..OAAAAAAAAAAAOO',
-    '...OOOOAOOOOOAAO',
-    '.............OO.',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
-  head('person-acc-pencil-se', 'Role cue (Plan): a yellow pencil tucked behind the ear.', [
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '..ON............',
-    '..Oyy...........',
-    '...Oyyw.........',
-    '....OO..........',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
-  head('person-acc-pencil-ne', 'Role cue (Plan), back view: the pencil behind the visible (right) ear.', [
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '............NO..',
-    '...........wyyO.',
-    '...........OyO..',
-    '............O...',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-  ]),
+const HEADPHONES_SE: Rows = [
+  '......OOOOOO......',
+  '....OOkllllkOO....',
+  '...Ok........kO...',
+  '..Ok..........kO..',
+  '.Ok...............',
+  '.Ok...............',
+  'OOOO..............',
+  'OAAAO.............',
+  'OAAkO.............',
+  'OAAkO.............',
+  '.OOO..............',
 ];
 
-const TORSO_ACC: Sprite[] = [
-  torso('person-acc-lanyard-se', 'Lanyard (lead, and hires in the team colour): strap and ID card, strap = A.', torsoRows([
-    [9, 16, 'A'], [9, 17, 'A'], [10, 18, 'A'], [13, 16, 'A'], [13, 17, 'A'], [12, 18, 'A'], [11, 19, 'A'],
-    [10, 20, 'O'], [11, 20, 'A'], [12, 20, 'O'], [10, 21, 'W'], [11, 21, 'W'], [12, 21, 'g'], [10, 22, 'g'], [11, 22, 'i'], [12, 22, 'i'],
-  ])),
-  torso('person-acc-lanyard-ne', 'Lanyard, back view: strap round the back of the neck.', torsoRows([[9, 16, 'A'], [10, 16, 'A'], [11, 16, 'A'], [12, 16, 'A'], [13, 16, 'A']])),
-  torso('person-acc-tie-se', 'Boss signature: tie in the accent colour inside the blazer V.', torsoRows([[11, 16, 'A'], [11, 17, 'A'], [11, 18, 'a'], [11, 19, 'A'], [11, 20, 'A'], [10, 20, 'O'], [12, 20, 'O'], [11, 21, 'O']])),
-  torso('person-acc-pen-se', 'Role cue (code-reviewer): red pen clipped in the breast pocket.', torsoRows([[14, 18, 'v'], [14, 19, 'v'], [13, 19, 't'], [13, 20, 't'], [14, 20, 't']])),
-];
+const PENCIL_SE: Rows = ['', '', '', '', '', '', '', '.OOOOOO...........', 'Ouxxxyk...........', '.OOOOOO...........'];
+
+const ACCESSORIES: Readonly<Record<string, Readonly<Record<View, Rows>>>> = {
+  glasses: {
+    se: ['', '', '', '', '', '', '', '', '.....ff...ff......', '.......f..ff..f...', '.......f..ff..f...', '........ff..ff....'],
+    ne: ['', '', '', '', '', '', '', '', '..............ff..'],
+  },
+  beard: {
+    se: ['', '', '', '', '', '', '', '', '', '', '....hO............', '....HhO.......hO..', '....HHhO....OhHO..', '.....OHHhhhhHHO...', '......OHHHHHHO....', '.......OOOOOO.....'],
+    ne: ['', '', '', '', '', '', '', '', '', '', '', '.............hO...', '..........OhHO....', '.......OhhhhO.....', '........OOOO......'],
+  },
+  headphones: { se: HEADPHONES_SE, ne: flipRows(pad(HEADPHONES_SE, 18, 11)) },
+  cap: {
+    se: [
+      '......OOOOOO......',
+      '....OOAAAAAAOO....',
+      '...OAAAAAWAAAAO...',
+      '..OAAAAAAAAAAAAO..',
+      '.OAAAAAAAAAAAAAO..',
+      '.OAAAAAAAAAAAAAOOO',
+      '..OOOOOOOOOAAAAAAO',
+      '...........OOOOOO.',
+    ],
+    ne: [
+      '......OOOOOO......',
+      '....OOAAAAAAOO....',
+      '...OAAAAAWAAAAO...',
+      '..OAAAAAAAAAAAAO..',
+      '.OAAAAAAAAAAAAAAO.',
+      '.OAAAAAOOOAAAAAAOO',
+      '..OOOOOkkkOOOOAAAO',
+      '.......OOO....OOO.',
+    ],
+  },
+  pencil: { se: PENCIL_SE, ne: flipRows(pad(PENCIL_SE, 18, 10)) },
+};
+
+const acc = (name: string, v: View): Sprite => ({
+  name: `person-acc-${name}-${v}`,
+  anchor: HEAD_CROP.anchor,
+  frames: [pad(ACCESSORIES[name]![v], HEAD_CROP.w, HEAD_CROP.h)],
+  note: `Chibi ${name} (${v}): head layer 18x18, anchor (2, 3) = head-box top-left.`,
+});
 
 export const PEOPLE_ACCESSORIES: SpriteSet = {
-  title: 'People: accessories (head and torso layers)',
+  title: 'People: chibi head accessories',
   palette: PERSON_PALETTE,
-  sprites: [...ACCESSORIES, ...TORSO_ACC],
+  sprites: Object.keys(ACCESSORIES).flatMap((name) => VIEWS.map((v) => acc(name, v))),
 };

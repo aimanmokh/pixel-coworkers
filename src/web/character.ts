@@ -18,6 +18,12 @@ import type { Activity } from './people/poses';
 /** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 
 const WALK_TILES_PER_SEC = 4.4;
+/**
+ * The walk cycle advances by distance, not time, so feet never slide: one of its 8 frames per
+ * 6 world px, about 12 fps at the normal pace (docs/CHIBI.md section 3).
+ */
+const WALK_PX_PER_FRAME = 6;
+const WALK_FRAMES = 8;
 /** Thoughts shorter than this stay invisible, or the office would flicker. */
 const THINK_VISIBLE_AFTER_MS = 3_000;
 const THINK_TIMER_AFTER_MS = 15_000;
@@ -700,7 +706,7 @@ export class Character {
     const swivel: Dir[] = ['up', 'left', 'up', 'right'];
     return {
       dir: idle.dir && !(this.glance && now < this.glance.until) ? idle.dir : this.faceDir(walking, thinkingSeated, swivel, now),
-      step: walking ? Math.floor(this.walked / 4) % 4 : 0,
+      step: walking ? Math.floor(this.walked / WALK_PX_PER_FRAME) % WALK_FRAMES : 0,
       moving: walking,
       seated: this.seated && !walking,
       arms: reacting?.arms ?? idle.arms ?? this.arms(walking, now),

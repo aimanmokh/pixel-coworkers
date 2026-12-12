@@ -1,58 +1,48 @@
-import { HEAD as ART_HEAD, HIP_OVERRIDE, NECK_OFFSET as ART_NECK_OFFSET, NECK_OVERRIDE } from '../sprites/people/anchors';
+import { FEET as ART_FEET, HEAD, headAt as artHead, hipAt as artHip, NECK_OFFSET as ART_NECK_OFFSET, neckAt as artNeck } from '../sprites/people/anchors';
 import { postureOf, type Anim, type Posture } from './poses';
-import type { View } from './names';
 
 /**
- * Per-frame anchors (docs/CHARACTERS.md section 11) for the composer. The art's tables in
- * src/web/sprites/people/anchors.ts (keyed by the full body sprite name) come first; the
- * prototype bodies, and bodies the art has not listed yet, use the design-doc values below
- * (keyed person-<anim>-<view>), then a default per posture.
+ * Per-frame anchors for the composer (docs/CHARACTERS.md section 11, docs/CHIBI.md). The art's
+ * tables in src/web/sprites/people/anchors.ts are generated with the bodies; a body without an entry
+ * (none today) falls back to the rest anchors of its posture.
  */
 
 export type Point = readonly [x: number, y: number];
 
 export const NECK_OFFSET: Point = ART_NECK_OFFSET;
-export const FEET: Point = [12, 39];
-/** The tall variant duplicates this row twice (legs 2 px longer). */
-export const STRETCH_ROW = 33;
+export const FEET: Point = ART_FEET;
 
-/** Design-doc anchors by animation, for bodies without their own entry (the prototype idles). */
-export const DOC_HEAD: Readonly<Record<string, readonly Point[]>> = {
-  'person-idle-se': [[6, 5], [6, 6]],
-  'person-idle-ne': [[6, 5], [6, 6]],
-  'person-walk-se': [[6, 5], [6, 4], [6, 5], [6, 4]],
-  'person-walk-ne': [[6, 5], [6, 4], [6, 5], [6, 4]],
-  'person-sit-se': [[6, 13], [6, 14]],
-  'person-sit-ne': [[6, 13], [6, 14]],
-  'person-sit-type-se': [[6, 13], [6, 13]],
-  'person-sit-type-ne': [[6, 13], [6, 13]],
-  'person-sit-sleep-se': [[8, 17], [8, 17]],
-  'person-sit-sleep-ne': [[8, 17], [8, 17]],
-  'person-cheer-se': [[6, 6], [6, 4], [6, 4]],
-  'person-cheer-ne': [[6, 6], [6, 4], [6, 4]],
-};
+const REST_HEAD: Readonly<Record<Posture, Point>> = { upright: [5, 5], seated: [5, 5], asleep: [6, 10] };
+const REST_HIP: Point = [12, 24];
 
-const DEFAULT_HEAD: Readonly<Record<Posture, Point>> = { upright: [6, 5], seated: [6, 13], asleep: [8, 17] };
+/**
+ * Seated people are drawn this far from their seat point (the chair tile centre), unmirrored; the x
+ * mirrors with the sprite. The art already sits the hips at chair height, so this only nudges them
+ * onto the cushion.
+ */
+export const SEAT_OFFSET: Point = [0, 0];
 
-const pick = (list: readonly Point[] | undefined, frame: number): Point | undefined => (list && list.length ? list[frame % list.length] : undefined);
-
-export function headAt(body: string, anim: Anim, view: View, frame: number): Point {
-  return pick(ART_HEAD[body], frame) ?? pick(DOC_HEAD[`person-${anim}-${view}`], frame) ?? DEFAULT_HEAD[postureOf(anim)];
+export function seatOffset(anim: Anim, flip: boolean): Point {
+  if (postureOf(anim) === 'upright') return [0, 0];
+  return [flip ? -SEAT_OFFSET[0] : SEAT_OFFSET[0], SEAT_OFFSET[1]];
 }
 
-export function neckAt(body: string, anim: Anim, view: View, frame: number): Point {
-  const own = pick(NECK_OVERRIDE[body], frame);
-  if (own) return own;
-  const [hx, hy] = headAt(body, anim, view, frame);
+export function headAt(body: string, anim: Anim, frame: number): Point {
+  return HEAD[body] ? artHead(body, frame) : REST_HEAD[postureOf(anim)];
+}
+
+export function neckAt(body: string, anim: Anim, frame: number): Point {
+  if (HEAD[body]) return artNeck(body, frame);
+  const [hx, hy] = headAt(body, anim, frame);
   return [hx + NECK_OFFSET[0], hy + NECK_OFFSET[1]];
 }
 
-/** Where the skirt layer's anchor (12, 19) goes. */
+/** Where the skirt layer's anchor goes. */
 export function hipAt(body: string, frame: number): Point {
-  return pick(HIP_OVERRIDE[body], frame) ?? FEET;
+  return HEAD[body] ? artHip(body, frame) : REST_HIP;
 }
 
 /** True when the art lists anchors for this body (tests check every registered body has them). */
 export function hasArtAnchors(body: string): boolean {
-  return ART_HEAD[body] !== undefined;
+  return HEAD[body] !== undefined;
 }

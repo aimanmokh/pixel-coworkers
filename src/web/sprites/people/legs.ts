@@ -1,79 +1,87 @@
-import { flat, GEO, legStamp, type Build, type Stamp, type View } from './kit';
-
 /**
- * Standing and walking legs per build and view, built from the leg generator so every build uses the
- * same gait. se: the screen-right foot is the near (lower) one; ne: the screen-left foot is.
- * Rows at rest: legs 28-35, shoes 36-37, sole row 38, shadow 39. Row 33 (stretch row) always equals
- * row 32 so the tall row operation lengthens a straight segment.
+ * Legs for the chibi bodies, generated so they always reach the floor whatever the hip height (the
+ * walk bob, a squat or a jump come for free): trousers from the torso bottom to the hip row, two
+ * stubby legs, 2-row shoes with the toe toward the facing side (right in both views) and a sole
+ * outline. Seated legs come forward off the seat (se) or hide behind the hips (ne).
  */
+import { Canvas, GEO, type Build, type Stamp, type View } from './kit';
 
-interface LegPair {
-  readonly L: { x: number; w: number };
-  readonly R: { x: number; w: number };
+export interface Foot {
+  /** Sole rises this many px (passing foot, jump). */
+  readonly lift?: number;
+  /** Sole sits this many px lower (forward foot, nearer the viewer). */
+  readonly drop?: number;
 }
 
-export function legPair(build: Build, view: View): LegPair {
-  const g = GEO[build];
-  const [wl, wr] = view === 'se' ? g.legW : [g.legW[1], g.legW[0]];
-  const lx = g.coreL;
-  return { L: { x: lx, w: wl }, R: { x: lx + wl + 1, w: wr } };
-}
+const SOLE_Y = 30;
 
-/** Standing legs; `top` = first leg row (28 at rest). */
-export function standLegs(build: Build, view: View, top = 28): Stamp[] {
-  const { L, R } = legPair(build, view);
-  const n = 36 - top;
-  const lShoe = view === 'se' ? 'high' : 'low';
-  const rShoe = view === 'se' ? 'low' : 'high';
-  return [legStamp({ xs: flat(L.x, n), top, w: L.w, shoe: lShoe }, view), legStamp({ xs: flat(R.x, n), top, w: R.w, shoe: rShoe }, view)];
-}
-
-/** Legs apart (wide stance, ping-pong ready / cheer squat). `spread` px each side at the feet. */
-export function stanceLegs(build: Build, view: View, spread: 1 | 2, top = 28): Stamp[] {
-  const { L, R } = legPair(build, view);
-  const n = 36 - top;
-  const ramp = (x: number, d: number): number[] => Array.from({ length: n }, (_, i) => x + d * Math.min(spread, Math.floor((i * (spread + 1)) / n)));
-  const lShoe = view === 'se' ? 'high' : 'low';
-  const rShoe = view === 'se' ? 'low' : 'high';
-  return [legStamp({ xs: ramp(L.x, -1), top, w: L.w, shoe: lShoe }, view), legStamp({ xs: ramp(R.x, 1), top, w: R.w, shoe: rShoe }, view)];
-}
-
-/**
- * Walk cycle (4 frames: contact, passing, contact, passing). Contact frames spread the legs 2 px
- * each side with the stepping foot planted low; passing frames have the body 1 px higher (legs start
- * at row 27), one leg straight under the body and the other lifted 2 px.
- */
-export function walkLegs(build: Build, view: View, frame: number): Stamp[] {
-  const { L, R } = legPair(build, view);
-  const out = (x: number): number[] => [x, x, x + 1, x + 1, x + 1, x + 1, x + 2, x + 2];
-  const inn = (x: number): number[] => [x, x, x - 1, x - 1, x - 1, x - 1, x - 2, x - 2];
-  switch (frame % 4) {
-    case 0:
-      return [
-        legStamp({ xs: inn(L.x), top: 28, w: L.w, shoe: 'high' }, view),
-        legStamp({ xs: out(R.x), top: 28, w: R.w, shoe: 'low' }, view),
-      ];
-    case 1:
-      return [
-        legStamp({ xs: [L.x, L.x, L.x, L.x, L.x, L.x, L.x], top: 27, w: L.w, shoe: 'high' }, view),
-        legStamp({ xs: flat(R.x, 9), top: 27, w: R.w, shoe: 'low' }, view),
-      ];
-    case 2:
-      return [
-        legStamp({ xs: inn(L.x), top: 28, w: L.w, shoe: 'low' }, view),
-        legStamp({ xs: out(R.x), top: 28, w: R.w, shoe: 'high' }, view),
-      ];
-    default:
-      return [
-        legStamp({ xs: flat(L.x, 9), top: 27, w: L.w, shoe: 'low' }, view),
-        legStamp({ xs: [R.x, R.x, R.x, R.x, R.x, R.x, R.x], top: 27, w: R.w, shoe: 'high' }, view),
-      ];
+function pants(c: Canvas, b: Build, from: number, to: number, dx: number): void {
+  const g = GEO[b];
+  for (let y = from; y <= to; y++) {
+    c.set(g.outL + dx, y, 'O').set(g.outR + dx, y, 'O');
+    for (let x = g.outL + 1; x < g.outR; x++) c.set(x + dx, y, x === g.outR - 1 ? 'p' : 'P');
   }
 }
 
-/** Shadow span under standing / walking feet. */
-export function feetShadow(build: Build, frame?: number): readonly [number, number] {
-  const g = GEO[build];
-  const spread = frame === undefined || frame % 2 === 1 ? 0 : 2;
-  return [g.coreL - 1 - spread, g.coreR + 1 + spread];
+function leg(c: Canvas, [x0, x1]: readonly [number, number], top: number, f: Foot, shadeLast: boolean, glint: boolean): void {
+  const sole = SOLE_Y - (f.lift ?? 0) + (f.drop ?? 0);
+  const shoeTop = sole - 2;
+  for (let y = top; y < shoeTop; y++) {
+    c.set(x0 - 1, y, 'O').set(x1 + 1, y, 'O');
+    for (let x = x0; x <= x1; x++) c.set(x, y, shadeLast && x === x1 ? 'p' : 'P');
+  }
+  for (let x = x0 - 1; x <= x1 + 1; x++) c.set(x, shoeTop, x === x0 - 1 || x === x1 + 1 ? 'O' : 'B');
+  for (let x = x0 - 1; x <= x1 + 2; x++) c.set(x, shoeTop + 1, x === x0 - 1 || x === x1 + 2 ? 'O' : 'B');
+  for (let x = x0; x <= x1 + 1; x++) c.set(x, sole, 'O');
+  if (glint) c.set(x0, shoeTop, 'i');
+}
+
+/** Standing / walking legs. `torsoBottom` is the last trouser row of the torso (neck + 6). */
+export function legs(b: Build, view: View, hipY: number, torsoBottom: number, l: Foot = {}, r: Foot = {}): Stamp {
+  const g = GEO[b];
+  const c = new Canvas();
+  pants(c, b, torsoBottom + 1, hipY, 0);
+  const glint = view === 'se';
+  // the near leg is drawn last: screen-left in se, screen-right in ne
+  if (view === 'se') {
+    leg(c, g.legR, hipY + 1, r, true, glint);
+    leg(c, g.legL, hipY + 1, l, false, glint);
+  } else {
+    leg(c, g.legL, hipY + 1, l, false, glint);
+    leg(c, g.legR, hipY + 1, r, true, glint);
+  }
+  return { rows: c.rows(), x: 0, y: 0 };
+}
+
+/**
+ * Seated lower body (hips on the seat at the hip row, as high as when standing, so chibis sit
+ * where today's chairs expect a seat). se: thighs come toward the viewer, knees, shins hang down,
+ * shoes pointing right. ne: we see the hips on the seat from behind; the legs are in front, hidden.
+ */
+export function seatedLegs(b: Build, view: View, hipY: number, torsoBottom: number): Stamp {
+  const g = GEO[b];
+  const c = new Canvas();
+  pants(c, b, torsoBottom + 1, hipY + 1, 0);
+  if (view === 'ne') {
+    for (let x = g.outL; x <= g.outR; x++) c.set(x, hipY + 2, 'O');
+    return { rows: c.rows(), x: 0, y: 0 };
+  }
+  // thighs toward the viewer: one row wider to the right, then the knees
+  const y = hipY + 2;
+  c.set(g.outL, y, 'O').set(g.outR + 1, y, 'O');
+  for (let x = g.outL + 1; x <= g.outR; x++) c.set(x, y, x === g.outR ? 'p' : 'P');
+  c.set(g.outR + 1, hipY + 1, 'O').set(g.outR, hipY + 1, 'p');
+  // shins and shoes (two short legs side by side, a little to the right of the lap)
+  const shin = (x0: number, x1: number, shade: boolean): void => {
+    for (let yy = y + 1; yy <= y + 2; yy++) {
+      c.set(x0 - 1, yy, 'O').set(x1 + 1, yy, 'O');
+      for (let x = x0; x <= x1; x++) c.set(x, yy, shade && x === x1 ? 'p' : 'P');
+    }
+    for (let x = x0 - 1; x <= x1 + 2; x++) c.set(x, y + 3, x === x0 - 1 || x === x1 + 2 ? 'O' : 'B');
+    for (let x = x0; x <= x1 + 1; x++) c.set(x, y + 4, 'O');
+    c.set(x0, y + 3, 'i');
+  };
+  shin(g.legR[0] + 1, g.legR[1] + 1, true);
+  shin(g.legL[0] + 1, g.legL[1] + 1, false);
+  return { rows: c.rows(), x: 0, y: 0 };
 }

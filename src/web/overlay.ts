@@ -68,10 +68,10 @@ function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 /** Anything with a head to put a bubble over: a coworker, or the boss at their desk. */
 export type Anchor = Pick<Character, 'x' | 'y' | 'seated'>;
 
-/** Just above the head: people are 34-36 px tall standing (docs/CHARACTERS.md), about 26 seated. */
-const HEAD_LIFT = { standing: 37, seated: 28 } as const;
+/** Just above the head: chibi people are 28 px tall with hair, seated as tall (docs/CHIBI.md). */
+const HEAD_LIFT = { standing: 30, seated: 30 } as const;
 /** Effects (sweat, "!", confetti) float about this high above the feet. */
-const EFFECT_LIFT = 38;
+const EFFECT_LIFT = 31;
 
 function headAnchor(v: View, ch: Anchor): [number, number] {
   return toScreen(v, ch.x, ch.y, ch.seated ? HEAD_LIFT.seated : HEAD_LIFT.standing);

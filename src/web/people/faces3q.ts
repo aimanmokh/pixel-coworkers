@@ -1,14 +1,15 @@
 import type { Face } from '../../core/mood';
 
 /**
- * Faces at 3/4 (docs/CHARACTERS.md section 10), code-drawn so expressions stay live.
- * Coordinates are head-layer coordinates: the 16x18 crop whose head box starts at (2, 3).
- * Eyes at x 8 and 11 on rows 7-8, brows on row 6, mouth on row 10 at x 9-10, cheeks on row 9.
- * `features` show only in the se view; `marks` (sweat drop, anger mark) sit outside the face
- * and show from both views, because at 1x they carry the meaning.
+ * Chibi faces at 3/4 (docs/CHIBI.md section 4), code-drawn so expressions stay live.
+ * Coordinates are head-layer coordinates: the 18x18 crop whose 14x12 head box starts at (2, 3).
+ * Eyes are 2x3 with a white glint top-left at x 8-9 and 12-13, rows 8-10; brows sit on row 7 (over
+ * the fringe), the blush on row 11 (x 6-7 and 14), the mouth at (11, 12). Calm faces blush.
+ * `features` show only in the se view; `marks` (sweat drop, anger mark) sit outside the face and
+ * show from both views, because at 1x they carry the meaning.
  */
 
-export type FaceKey = 'O' | 's' | 'w' | 'u' | 'D' | 'E' | 'v';
+export type FaceKey = 'O' | 's' | 'w' | 'u' | 'D' | 'E' | 'v' | 'W' | 'o';
 export type FacePixel = readonly [x: number, y: number, key: FaceKey];
 export type Expression = Face | 'asleep' | 'talking';
 
@@ -17,9 +18,11 @@ export interface FaceDrawing {
   readonly marks: readonly FacePixel[];
 }
 
-/** Fixed colours (furni palette ink, mouth, blush, sweat, anger); `s` is the person's skin shade. */
+/** Fixed colours (furni palette ink, glint, soft line, mouth, blush, sweat, anger); `s` is the person's skin shade. */
 export const FACE_COLOURS: Readonly<Record<Exclude<FaceKey, 's'>, string>> = {
   O: '#2a2233',
+  W: '#ffffff',
+  o: '#5a4a63',
   w: '#b23a3a',
   u: '#ff9b8a',
   D: '#a9d8ff',
@@ -27,41 +30,32 @@ export const FACE_COLOURS: Readonly<Record<Exclude<FaceKey, 's'>, string>> = {
   v: '#e8584f',
 };
 
-const EYES: readonly FacePixel[] = [[8, 7, 'O'], [8, 8, 'O'], [11, 7, 'O'], [11, 8, 'O']];
-const BLINK: readonly FacePixel[] = [[8, 8, 'O'], [11, 8, 'O']];
-const SWEAT: readonly FacePixel[] = [[14, 5, 'D'], [14, 6, 'E']];
-const ANGER: readonly FacePixel[] = [[13, 3, 'v'], [14, 4, 'v'], [13, 4, 'w']];
-const SOFT_MOUTH: readonly FacePixel[] = [[9, 10, 's'], [10, 10, 's']];
-const OPEN_MOUTH: readonly FacePixel[] = [[9, 10, 'O'], [10, 10, 'O'], [9, 11, 'w'], [10, 11, 'w']];
+type Px = readonly FacePixel[];
 
-const eyes = (blink: boolean): readonly FacePixel[] => (blink ? BLINK : EYES);
+const eye = (x: number): Px => [[x, 8, 'W'], [x + 1, 8, 'O'], [x, 9, 'O'], [x + 1, 9, 'O'], [x, 10, 'O'], [x + 1, 10, 'O']];
+const EYES: Px = [...eye(8), ...eye(12)];
+const CLOSED: Px = [[8, 10, 'O'], [9, 10, 'O'], [12, 10, 'O'], [13, 10, 'O']];
+const BLUSH: Px = [[6, 11, 'u'], [7, 11, 'u'], [14, 11, 'u']];
+const SMILE: Px = [[11, 12, 'w']];
+const OPEN: Px = [[10, 12, 'O'], [11, 12, 'O'], [10, 13, 'w'], [11, 13, 'O']];
+const SWEAT: Px = [[17, 6, 'D'], [17, 7, 'D'], [16, 7, 'E'], [17, 8, 'E'], [16, 8, 'E']];
+const ANGER: Px = [[15, 3, 'v'], [16, 4, 'v'], [15, 4, 'w'], [16, 3, 'w']];
 
-function features(face: Expression, blink: boolean, talkFrame: number): readonly FacePixel[] {
-  switch (face) {
-    case 'focused':
-      return [[7, 6, 'O'], [8, 6, 'O'], [11, 6, 'O'], [12, 6, 'O'], [8, 8, 'O'], [11, 8, 'O'], [9, 10, 'O'], [10, 10, 'O']];
-    case 'thinking':
-      return [[9, 7, 'O'], [12, 7, 'O'], [11, 5, 'O'], [12, 5, 'O'], [8, 6, 'O'], [11, 10, 'O']];
-    case 'happy':
-      return [[7, 8, 'O'], [8, 7, 'O'], [9, 8, 'O'], [10, 8, 'O'], [11, 7, 'O'], [12, 8, 'O'], [9, 10, 'O'], [10, 10, 'O'], [9, 11, 'w'], [10, 11, 'O'], [7, 9, 'u'], [12, 9, 'u']];
-    case 'worried':
-      return [...eyes(blink), [8, 5, 'O'], [7, 6, 'O'], [11, 5, 'O'], [12, 6, 'O'], [9, 10, 'O'], [10, 11, 'O']];
-    case 'frustrated':
-      return [[7, 6, 'O'], [8, 7, 'O'], [12, 6, 'O'], [11, 7, 'O'], [8, 8, 'O'], [11, 8, 'O'], [9, 10, 'O'], [10, 10, 'O'], [8, 11, 'O'], [11, 11, 'O']];
-    case 'surprised':
-      return [...(blink ? BLINK : [...EYES, [8, 6, 'O'] as const, [11, 6, 'O'] as const]), [8, 5, 'O'], [11, 5, 'O'], [9, 10, 'O'], [10, 10, 'O'], [9, 11, 'O'], [10, 11, 'O']];
-    case 'tired':
-      return [[8, 7, 's'], [11, 7, 's'], [8, 8, 'O'], [11, 8, 'O'], [8, 9, 's'], [11, 9, 's'], [9, 10, 'O'], [10, 10, 'O']];
-    case 'yawn':
-      return [[7, 8, 'O'], [8, 8, 'O'], [11, 8, 'O'], [12, 8, 'O'], [9, 9, 'O'], [10, 9, 'O'], [9, 10, 'w'], [10, 10, 'w'], [9, 11, 'O'], [10, 11, 'O']];
-    case 'asleep':
-      return [[7, 8, 'O'], [8, 8, 'O'], [11, 8, 'O'], [12, 8, 'O'], [10, 10, 'O']];
-    case 'talking':
-      return [...eyes(blink), ...(talkFrame % 2 ? OPEN_MOUTH : SOFT_MOUTH)];
-    default:
-      return [...eyes(blink), ...SOFT_MOUTH];
-  }
-}
+const eyes = (blink: boolean): Px => (blink ? CLOSED : EYES);
+
+const FEATURES: Readonly<Record<Expression, (blink: boolean, talk: number) => Px>> = {
+  neutral: (b) => [...eyes(b), ...BLUSH, ...SMILE],
+  focused: () => [[8, 7, 'O'], [9, 7, 'O'], [12, 7, 'O'], [13, 7, 'O'], [8, 9, 'O'], [9, 9, 'O'], [8, 10, 'O'], [9, 10, 'O'], [12, 9, 'O'], [13, 9, 'O'], [12, 10, 'O'], [13, 10, 'O'], ...BLUSH, [10, 12, 'O'], [11, 12, 'O']],
+  thinking: (b) => [...(b ? CLOSED : [[9, 8, 'O'], [9, 9, 'O'], [13, 8, 'O'], [13, 9, 'O']] as Px), [12, 6, 'O'], [13, 6, 'O'], ...BLUSH, [12, 12, 'O']],
+  happy: () => [[7, 10, 'O'], [8, 9, 'O'], [9, 9, 'O'], [10, 10, 'O'], [11, 10, 'O'], [12, 9, 'O'], [13, 9, 'O'], [14, 10, 'O'], ...BLUSH, ...OPEN.map(([x, y]) => [x, y, y === 12 ? 'O' : 'w'] as const)],
+  worried: (b) => [...eyes(b), [7, 7, 'O'], [8, 6, 'O'], [14, 7, 'O'], [13, 6, 'O'], [10, 13, 'O'], [11, 12, 'O']],
+  frustrated: () => [[7, 7, 'O'], [8, 7, 'O'], [9, 8, 'O'], [14, 7, 'O'], [13, 7, 'O'], [12, 8, 'O'], [8, 9, 'O'], [9, 9, 'O'], [8, 10, 'O'], [12, 9, 'O'], [13, 9, 'O'], [13, 10, 'O'], [9, 13, 'O'], [10, 12, 'O'], [11, 12, 'O'], [12, 13, 'O']],
+  surprised: (b) => [...eyes(b), [8, 6, 'O'], [9, 6, 'O'], [12, 6, 'O'], [13, 6, 'O'], [10, 12, 'O'], [11, 12, 'O'], [10, 13, 'O'], [11, 13, 'O']],
+  tired: () => [[8, 9, 's'], [9, 9, 's'], [12, 9, 's'], [13, 9, 's'], ...CLOSED, [8, 11, 's'], [12, 11, 's'], ...BLUSH, [10, 12, 'o'], [11, 12, 'o']],
+  yawn: () => [...CLOSED, ...BLUSH, [10, 11, 'O'], [11, 11, 'O'], [10, 12, 'w'], [11, 12, 'w'], [10, 13, 'O'], [11, 13, 'O']],
+  asleep: () => [...CLOSED, [7, 9, 'o'], [14, 9, 'o'], ...BLUSH, [11, 12, 'o']],
+  talking: (b, t) => [...eyes(b), ...BLUSH, ...(t % 2 ? OPEN : SMILE)],
+};
 
 /** Talking takes over calm faces only; a worried or frustrated face keeps its meaning. */
 const TALK_OVER: ReadonlySet<Expression> = new Set(['neutral', 'focused', 'thinking', 'tired']);
@@ -69,7 +63,7 @@ const TALK_OVER: ReadonlySet<Expression> = new Set(['neutral', 'focused', 'think
 export function face3q(face: Expression, blink: boolean, talking = false, talkFrame = 0): FaceDrawing {
   const shown: Expression = talking && TALK_OVER.has(face) ? 'talking' : face;
   return {
-    features: features(shown, blink, talkFrame),
+    features: (FEATURES[shown] ?? FEATURES.neutral)(blink, talkFrame),
     marks: shown === 'worried' ? SWEAT : shown === 'frustrated' ? ANGER : [],
   };
 }

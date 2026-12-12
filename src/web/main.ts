@@ -495,9 +495,9 @@ function spotlight(now: number): Character[] {
   return waiting.length > 0 ? waiting : busy.length > 0 ? busy : all;
 }
 
-/** People are 34-36 px tall (docs/CHARACTERS.md): the camera centres on their middle, the hit box reaches over the head. */
-const FIGURE_MID = 22;
-const FIGURE_TOP = 38;
+/** Chibi people are 28 px tall (docs/CHIBI.md): the camera centres on their middle, the hit box reaches over the head. */
+const FIGURE_MID = 16;
+const FIGURE_TOP = 30;
 
 /** Where the camera should look. */
 function focusPoint(now: number): [number, number] {

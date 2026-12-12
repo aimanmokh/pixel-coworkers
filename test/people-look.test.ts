@@ -19,7 +19,7 @@ describe('lookFor: deterministic per session', () => {
     for (const sid of sids.slice(0, 100)) {
       const base = lookFor(sid);
       const hire = lookFor(sid, { kind: 'hire', type: 'Plan', team: TEAM_HUES.sky.top[0] });
-      expect([hire.build, hire.tall, hire.hair, hire.skin, hire.outfit]).toEqual([base.build, base.tall, base.hair, base.skin, base.outfit]);
+      expect([hire.build, hire.hair, hire.skin, hire.outfit]).toEqual([base.build, base.hair, base.skin, base.outfit]);
     }
   });
 });
@@ -45,11 +45,11 @@ describe('lookFor: distribution sanity (section 8 weights)', () => {
   const looks = sids.map((s) => lookFor(s));
   const near = (got: number, want: number, tol = 0.03): void => expect(Math.abs(got - want)).toBeLessThan(tol);
   it('tudung about 12 %', () => near(share(looks, (l) => l.hair === 'tudung'), 0.12));
-  it('builds about 35 / 45 / 20 and tall about 30 %', () => {
+  it('builds about 35 / 45 / 20 (no tall variant for chibis)', () => {
     near(share(looks, (l) => l.build === 'slim'), 0.35);
     near(share(looks, (l) => l.build === 'average'), 0.45);
     near(share(looks, (l) => l.build === 'broad'), 0.2);
-    near(share(looks, (l) => l.tall), 0.3);
+    expect(looks.every((l) => !('tall' in l))).toBe(true);
   });
   it('glasses about 28 %, beards about 18 % of the non-tudung', () => {
     near(share(looks, (l) => l.extras.includes('glasses')), 0.28);
@@ -63,10 +63,10 @@ describe('lookFor: distribution sanity (section 8 weights)', () => {
 });
 
 describe('role looks', () => {
-  it('boss: tall, walnut blazer, white shirt, mustard tie, silver short hair', () => {
+  it('boss: walnut blazer, white shirt, mustard tie, silver short hair', () => {
     const boss = lookFor('anything', { kind: 'boss' });
     expect(boss).toBe(BOSS_LOOK);
-    expect(boss).toMatchObject({ tall: true, outfit: 'blazer', hair: 'short', accent: '#f0b43c', outer: ['#8c5638', '#5e3824'] });
+    expect(boss).toMatchObject({ outfit: 'blazer', hair: 'short', accent: '#f0b43c', outer: ['#8c5638', '#5e3824'] });
     expect(boss.extras).toEqual(['tie']);
   });
   it('lead: lanyard, top in a team hue, accent and strap from that hue', () => {

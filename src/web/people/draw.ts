@@ -1,10 +1,11 @@
 import { frameCount, hasSprite } from '../atlas';
 import type { Pose } from '../person';
 import { SPRITES } from '../sprites/index';
+import { seatOffset } from './anchors';
 import { compose, FRAME_H, FRAME_W, FEET, type Grid } from './compose';
 import { face3q, FACE_COLOURS, type Expression, type FacePixel } from './faces3q';
 import { hash, type Look } from './look';
-import { activeNaming, type Naming, type View } from './names';
+import { PERSON_NAMING, type Naming, type View } from './names';
 import { bodyFrame, facingOf, impliedFace, resolveBody, type Activity, type Anim, type ResolvedBody } from './poses';
 
 /**
@@ -113,7 +114,7 @@ export function expressionFor(p: Pose, anim: Anim): Expression {
  * (the caller then uses the legacy sprites).
  */
 export function drawLayered(ctx: CanvasRenderingContext2D, fig: LayeredFigure, p: Pose, now: number, x: number, y: number): boolean {
-  const naming = activeNaming(hasSprite);
+  const naming = PERSON_NAMING;
   const { view, flip } = facingOf(p.dir);
   const activity = fig.activity?.(now) ?? null;
   const body = resolveBody(p, view, fig.look.build, naming, hasSprite, activity);
@@ -123,8 +124,9 @@ export function drawLayered(ctx: CanvasRenderingContext2D, fig: LayeredFigure, p
   const raiseHand = p.arms === 'raise' && activity !== 'pingpong' && !RAISE_ART.has(body.anim);
   const c = composite(fig.look, body, frame, naming, raiseHand);
   const bounce = p.lift >= 2 ? p.lift : 0;
-  const left = Math.round(x) - FEET[0];
-  const top = Math.round(y) - FEET[1] - bounce;
+  const [sx, sy] = seatOffset(body.anim, flip);
+  const left = Math.round(x) + sx - FEET[0];
+  const top = Math.round(y) + sy - FEET[1] - bounce;
   blit(ctx, c.under, left, top, flip);
   const talking = fig.isTalking?.(now) ?? false;
   const face = face3q(expressionFor(p, body.anim), p.blink, talking, Math.floor((now + (hash(`${fig.sid}:talk`) % 400)) / 180));
@@ -150,6 +152,6 @@ let enabled: boolean | null = null;
 export function layeredEnabled(): boolean {
   if (enabled !== null) return enabled;
   const legacy = typeof location !== 'undefined' && new URLSearchParams(location.search).get('people') === 'legacy';
-  enabled = !legacy && coreSetReady(activeNaming(hasSprite), hasSprite);
+  enabled = !legacy && coreSetReady(PERSON_NAMING, hasSprite);
   return enabled;
 }

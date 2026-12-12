@@ -1,17 +1,14 @@
 /**
- * Drawing kit for the production people library (M3, docs/CHARACTERS.md).
+ * Drawing kit for the chibi people library (docs/CHARACTERS.md, docs/CHIBI.md).
  *
- * Body frames are TEXT pixel maps like every other Bullpen sprite, but they are assembled from
- * shared parts (head, torso core, arms, legs, props) so a part is drawn once and stays identical
- * across frames. That is what keeps the layers glued: the head is always stamped at the head
- * anchor from anchors.ts, the torso core at the neck anchor, so hair, faces and outfits that use the
- * same anchors land on exactly the same pixels.
+ * Every body frame is 24x32 with its anchor at (12, 31), the floor point between the feet (row 31
+ * holds the ground shadow). At rest the head box (14x12, outline included) has its top-left at
+ * (5, 5), the neck point is head + (7, 12) = (12, 17) and the hip point is (12, 24).
  *
- * Coordinates are frame coordinates in the 24x40 body frame (anchor (12, 39) = floor between the
- * feet). At rest the head box (12x10) has its top-left at (6, 5) and the neck point is (12, 15).
- *
- * Stamp characters: '.' = leave the pixel alone, '_' = erase it to transparent, anything else is a
- * palette key that overwrites.
+ * Frames are TEXT pixel maps like every other Bullpen sprite, assembled from shared parts (head,
+ * torso, arms, legs, props) stamped at the anchors, so a layer drawn at the same anchors is glued
+ * by construction. Stamp characters: '.' = leave the pixel alone, '_' = erase it, anything else
+ * is a palette key that overwrites.
  */
 
 export type Build = 'slim' | 'average' | 'broad';
@@ -20,14 +17,21 @@ export type Pt = readonly [x: number, y: number];
 export type Rows = readonly string[];
 
 export const FRAME_W = 24;
-export const FRAME_H = 40;
-export const FEET: Pt = [12, 39];
-export const HEAD_REST: Pt = [6, 5];
-export const NECK_REST: Pt = [12, 15];
+export const FRAME_H = 32;
+export const FEET: Pt = [12, 31];
+export const HEAD_REST: Pt = [5, 5];
+export const NECK_OFFSET: Pt = [7, 12];
+export const HIP_REST: Pt = [12, 24];
 export const BUILDS: readonly Build[] = ['slim', 'average', 'broad'];
 export const VIEWS: readonly View[] = ['se', 'ne'];
 
-/** A piece of art placed at a frame position (top-left of `rows`). */
+/** Head layers (hair, headwear, glasses, beard): crop 18x18, anchor (2, 3) = head-box top-left. */
+export const HEAD_CROP = { w: 18, h: 18, anchor: [2, 3] as Pt };
+/** Torso layers (tops, lanyard, tie, pen): crop 16x10, anchor (8, 2) = neck point. */
+export const TORSO_CROP = { w: 16, h: 10, anchor: [8, 2] as Pt };
+/** Lower layers (skirt, dress): crop 16x8, anchor (8, 1) = hip point. */
+export const LOWER_CROP = { w: 16, h: 8, anchor: [8, 1] as Pt };
+
 export interface Stamp {
   readonly rows: Rows;
   readonly x: number;
@@ -35,7 +39,7 @@ export interface Stamp {
 }
 
 export const at = (rows: Rows, x: number, y: number): Stamp => ({ rows, x, y });
-export const move = (s: Stamp, dx: number, dy: number): Stamp => ({ rows: s.rows, x: s.x + dx, y: s.y + dy });
+export const add = ([x, y]: Pt, [dx, dy]: Pt): Pt => [x + dx, y + dy];
 
 /** Mutable working grid; only used inside builders, never exported as sprite data. */
 export class Canvas {
@@ -50,11 +54,7 @@ export class Canvas {
     if (!s) return this;
     s.rows.forEach((row, j) =>
       [...row].forEach((ch, i) => {
-        if (ch === '.') return;
-        const x = s.x + i;
-        const y = s.y + j;
-        if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
-        this.cells[y]![x] = ch === '_' ? '.' : ch;
+        if (ch !== '.') this.set(s.x + i, s.y + j, ch === '_' ? '.' : ch);
       }),
     );
     return this;
@@ -70,226 +70,77 @@ export class Canvas {
     if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.cells[y]![x] = k;
     return this;
   }
-  /** Ground shadow: '*' on the transparent pixels of `y` between x0 and x1. */
-  shadow(x0: number, x1: number, y = FRAME_H - 1): this {
-    for (let x = x0; x <= x1; x++) if (this.get(x, y) === '.') this.set(x, y, '*');
-    return this;
-  }
   rows(): string[] {
     return this.cells.map((r) => r.join(''));
   }
 }
 
-export const EMPTY_FRAME: Rows = Array.from({ length: FRAME_H }, () => '.'.repeat(FRAME_W));
+/** Paint stamps in order onto a fresh frame and return its rows. */
+export const paint = (stamps: readonly (Stamp | undefined)[], w = FRAME_W, h = FRAME_H): string[] => new Canvas(w, h).drawAll(stamps).rows();
 
-/** Breathing frame (doc rule): delete waist row 24, add an empty row on top. */
-export function breathe(rows: Rows): string[] {
-  return ['.'.repeat(rows[0]!.length), ...rows.slice(0, 24), ...rows.slice(25)];
+/** Ground shadow: '*' on the transparent pixels of the last row between x0 and x1. */
+export function withShadow(rows: Rows, x0: number, x1: number): string[] {
+  const last = rows.length - 1;
+  return rows.map((r, y) => (y !== last ? r : [...r].map((ch, x) => (ch === '.' && x >= x0 && x <= x1 ? '*' : ch)).join('')));
 }
+
+export const flipRows = (rows: Rows): string[] => rows.map((r) => [...r].reverse().join(''));
+
+export const swapKeys = (rows: Rows, map: Readonly<Record<string, string>>): string[] =>
+  rows.map((r) => [...r].map((ch) => map[ch] ?? ch).join(''));
+
+/** Pad rows to a fixed crop (missing rows and short rows become transparent). */
+export const pad = (rows: Rows, w: number, h: number): string[] =>
+  Array.from({ length: h }, (_, i) => (rows[i] ?? '').padEnd(w, '.').slice(0, w));
 
 /* ------------------------------------------------------------------ head (shared by every build) */
 
-/** Head art as 13-wide stamps; top-left of the stamp = head-box top-left. */
-export const HEAD: Record<View, Rows> = {
+/** Bald head, 14x12 with outline. se: ear on screen-left, face pushed right. ne: back of the head. */
+export const HEAD_ART: Readonly<Record<View, Rows>> = {
   se: [
-    '...OOOOOO....',
-    '..OSSSSSSO...',
-    '.OSSSSSSSSO..',
-    '.OSSSSSSSSSO.',
-    'OSsSSSSSSSSO.',
-    'OssSSSSSSSSO.',
-    '.OSSSSSSSSsO.',
-    '.OSSSSSSSSsO.',
-    '..OSSSSSSsO..',
-    '...OOOOOOO...',
+    '....OOOOOO....',
+    '..OOSSSSSSOO..',
+    '.OSSSSSSSSSSO.',
+    'OSSSSSSSSSSSSO',
+    'OSSSSSSSSSSSSO',
+    'OSSSSSSSSSSSsO',
+    'OSsSSSSSSSSSsO',
+    'OSsSSSSSSSSSsO',
+    'OSSSSSSSSSSssO',
+    '.OSSSSSSSSSsO.',
+    '..OOSSSSSsOO..',
+    '....OOOOOO....',
   ],
   ne: [
-    '...OOOOOO....',
-    '..OSSSSSSO...',
-    '.OSSSSSSSSO..',
-    '.OSSSSSSSSSO.',
-    '.OSSSSSSSsSSO',
-    '.OSSSSSSSssSO',
-    '.OsSSSSSSSsO.',
-    '.OssSSSSSSsO.',
-    '..OssssssSO..',
-    '...OOOOOOO...',
+    '....OOOOOO....',
+    '..OOSSSSSSOO..',
+    '.OSSSSSSSSSSO.',
+    'OSSSSSSSSSSSSO',
+    'OSSSSSSSSSSSSO',
+    'OSSSSSSSSSSSsO',
+    'OSSSSSSSSSsSsO',
+    'OSSSSSSSSSsSsO',
+    'OSSSSSSSSSSssO',
+    '.OSSSSSSSSSsO.',
+    '..OOSSSSSsOO..',
+    '....OOOOOO....',
   ],
 };
 
-export const head = (view: View, [x, y]: Pt): Stamp => at(HEAD[view], x, y);
+/* ------------------------------------------------------------------ builds */
 
-/* ------------------------------------------------------------------ build geometry */
-
-export interface BuildGeo {
-  /** Left column of the screen-left arm stamp (4 wide, its right column is the torso outline). */
-  readonly armL: number;
-  /** Left column of the screen-right arm stamp (4 wide, its left column is the torso outline). */
-  readonly armR: number;
-  /** Torso outline columns. */
-  readonly coreL: number;
-  readonly coreR: number;
-  /** Leg interiors (screen-left, screen-right) in px. */
-  readonly legW: readonly [number, number];
+export interface Geo {
+  /** Torso outline columns at rest. */
+  readonly outL: number;
+  readonly outR: number;
+  /** Leg interiors [x0, x1] (screen-left, screen-right); a shared outline sits between them. */
+  readonly legL: readonly [number, number];
+  readonly legR: readonly [number, number];
 }
 
-export const GEO: Record<Build, BuildGeo> = {
-  slim: { armL: 4, armR: 15, coreL: 7, coreR: 15, legW: [3, 3] },
-  average: { armL: 4, armR: 16, coreL: 7, coreR: 16, legW: [3, 4] },
-  broad: { armL: 3, armR: 17, coreL: 6, coreR: 17, legW: [4, 5] },
+/** Width with arms: slim 13, average 14 (= the head), broad 16. Same head for every build. */
+export const GEO: Readonly<Record<Build, Geo>> = {
+  slim: { outL: 8, outR: 14, legL: [9, 10], legR: [12, 13] },
+  average: { outL: 8, outR: 15, legL: [9, 10], legR: [12, 14] },
+  broad: { outL: 7, outR: 16, legL: [8, 10], legR: [12, 15] },
 };
-
-/**
- * Torso core at rest: shoulder line (rows 15-16, full width incl. the shoulder caps) and the trunk
- * between the arm lines (rows 17-27: chest, hem row 23, waist row 24, hips, crotch row 27).
- * The arms are separate stamps. Top-left of each stamp is (0, 15) at rest.
- */
-const CORE_SE: Record<Build, Rows> = {
-  slim: [
-    '......OOOOSSsOOOO.......',
-    '.....OTTTTTTTTTTTtO.....',
-    '.......OTTTTTTTO........',
-    '.......OTTTTTTTO........',
-    '.......OTTTTTTTO........',
-    '.......OTTTTTTtO........',
-    '.......OTTTTTTtO........',
-    '.......OTTTTTTtO........',
-    '.......OtttttttO........',
-    '.......OPPPPPPpO........',
-    '.......OPPPPPPpO........',
-    '.......OPPPPPPpO........',
-    '.......OPPPPPPpO........',
-  ],
-  average: [
-    '......OOOOSSsOOOOO......',
-    '.....OTTTTTTTTTTTTtO....',
-    '.......OTTTTTTTTO.......',
-    '.......OTTTTTTTTO.......',
-    '.......OTTTTTTTTO.......',
-    '.......OTTTTTTTtO.......',
-    '.......OTTTTTTTtO.......',
-    '.......OTTTTTTTtO.......',
-    '.......OttttttttO.......',
-    '.......OPPPPPPPpO.......',
-    '.......OPPPPPPPpO.......',
-    '.......OPPPPPPPpO.......',
-    '.......OPPPPPPPpO.......',
-  ],
-  broad: [
-    '.....OOOOOSSsOOOOOO.....',
-    '....OTTTTTTTTTTTTTTtO...',
-    '......OTTTTTTTTTTO......',
-    '......OTTTTTTTTTTO......',
-    '......OTTTTTTTTTTO......',
-    '......OTTTTTTTTTtO......',
-    '......OTTTTTTTTTtO......',
-    '......OTTTTTTTTTtO......',
-    '......OttttttttttO......',
-    '......OPPPPPPPPPpO......',
-    '......OPPPPPPPPPpO......',
-    '......OPPPPPPPPPpO......',
-    '......OPPPPPPPPPpO......',
-  ],
-};
-
-/** Back view: nape instead of throat, the shirt shade on the near (right) side, the far shoulder darker. */
-const NAPE: Record<Build, string> = {
-  slim: '......OOOOSssOOOO.......',
-  average: '......OOOOSssOOOOO......',
-  broad: '.....OOOOOSssOOOOOO.....',
-};
-
-export function coreRows(build: Build, view: View): Rows {
-  const rows = CORE_SE[build];
-  return view === 'se' ? rows : [NAPE[build], ...rows.slice(1)];
-}
-
-/** Torso core placed so that its neck point sits at `neck`. */
-export const core = (build: Build, view: View, [nx, ny]: Pt): Stamp => at(coreRows(build, view), nx - 12, ny);
-
-/**
- * Upper torso only (shoulders to hem, rows 15-23 at rest) for seated bodies, whose hips and lap
- * are drawn by the seat part.
- */
-export const chest = (build: Build, view: View, [nx, ny]: Pt, rows = 9): Stamp => at(coreRows(build, view).slice(0, rows), nx - 12, ny);
-
-/** Hips and crotch only (rows 24-27 at rest), for poses that move the chest alone (bow). */
-export const hips = (build: Build, view: View, dy = 0): Stamp => at(coreRows(build, view).slice(9), 0, 24 + dy);
-
-/* ------------------------------------------------------------------ legs */
-
-export interface Leg {
-  /** Left outline column per leg row, top to bottom. */
-  readonly xs: readonly number[];
-  /** First leg row. */
-  readonly top: number;
-  /** Interior width (P..p). */
-  readonly w: number;
-  /** low: 2-row shoe + sole (planted, near); high: 1-row shoe + sole; none. */
-  readonly shoe: 'low' | 'high' | 'none';
-  /** Toe direction for se low shoes: +1 right (se), 0 none (ne). */
-  readonly toe?: number;
-}
-
-export function legStamp(l: Leg, view: View): Stamp {
-  const c = new Canvas();
-  l.xs.forEach((x, i) => {
-    const y = l.top + i;
-    c.set(x, y, 'O');
-    for (let k = 0; k < l.w; k++) c.set(x + 1 + k, y, k === l.w - 1 ? 'p' : 'P');
-    c.set(x + l.w + 1, y, 'O');
-  });
-  const x = l.xs[l.xs.length - 1]!;
-  const y = l.top + l.xs.length;
-  const fill = (xx: number, yy: number, s: string): void => [...s].forEach((ch, i) => c.set(xx + i, yy, ch));
-  const toe = l.toe ?? (view === 'se' ? 1 : 0);
-  if (l.shoe === 'low') {
-    fill(x, y, `O${'B'.repeat(l.w + toe)}O`);
-    fill(x, y + 1, `O${'B'.repeat(l.w + toe)}O`);
-    fill(x + (toe ? 1 : 0), y + 2, 'O'.repeat(l.w + 1 + (toe ? 1 : 1)));
-  } else if (l.shoe === 'high') {
-    fill(x, y, `O${'B'.repeat(l.w)}O`);
-    fill(x + (view === 'se' ? 1 : 0), y + 1, 'O'.repeat(l.w + (view === 'se' ? 1 : 2)));
-  }
-  return at(c.rows(), 0, 0);
-}
-
-export const flat = (x: number, n: number): number[] => Array.from({ length: n }, () => x);
-
-/* ------------------------------------------------------------------ small helpers */
-
-/** Stamps a list of [x, y, key] pixels. */
-export function px(list: ReadonlyArray<readonly [number, number, string]>): Stamp {
-  const c = new Canvas();
-  for (const [x, y, k] of list) c.set(x, y, k);
-  return at(c.rows(), 0, 0);
-}
-
-/** Shift a full-frame stamp. */
-export const shift = (s: Stamp, dx: number, dy: number): Stamp => move(s, dx, dy);
-
-/** Only the pixels of `front` (for the `-front` layer). */
-export function only(list: readonly (Stamp | undefined)[]): string[] {
-  return new Canvas().drawAll(list).rows();
-}
-
-/**
- * Column operations that turn an average-build part into slim / broad (same width out):
- * slim deletes `del` and pads on the right; broad duplicates `left` (growing leftwards, dropping
- * column 0) and `right` (growing rightwards, dropping the last column). Columns must be interior.
- */
-export interface BuildCols {
-  readonly del: number;
-  readonly left: number;
-  readonly right: number;
-}
-
-export function forBuild(rows: Rows, build: Build, cols: BuildCols): string[] {
-  if (build === 'average') return [...rows];
-  if (build === 'slim') return rows.map((r) => `${r.slice(0, cols.del)}${r.slice(cols.del + 1)}.`);
-  return rows.map((r) => {
-    const a = `${r.slice(1, cols.left + 1)}${r[cols.left]}${r.slice(cols.left + 1)}`;
-    // `right` index is unchanged by the left insertion because one column was dropped at 0
-    return `${a.slice(0, cols.right + 1)}${a[cols.right]}${a.slice(cols.right + 1, a.length - 1)}`;
-  });
-}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Arms, Pose } from '../src/web/person';
-import { PERSON_NAMING, PROTO_NAMING } from '../src/web/people/names';
+import { PERSON_NAMING } from '../src/web/people/names';
+import { PEOPLE_SPRITES } from '../src/web/sprites/people/index';
 import { bodyFrame, fallbackChain, facingOf, postureOf, resolveBody, wantedAnim, type Activity } from '../src/web/people/poses';
 
 const pose = (p: Partial<Pose>): Pose => ({ dir: 'right', step: 0, seated: false, arms: 'down', frame: 0, headDown: false, lift: 0, blink: false, ...p });
@@ -37,14 +38,15 @@ describe('pose -> animation', () => {
 });
 
 describe('resolving a body sprite', () => {
-  it('finds the prototype idle body for every pose today, in the right view and build', () => {
-    const has = (n: string): boolean => /^proto-body-(slim|average|broad)-(se|ne)$/.test(n);
+  it('finds the build\'s own body for every pose in the production library', () => {
+    const has = (n: string): boolean => PEOPLE_SPRITES.has(n);
     for (const arms of ARMS)
-      for (const seated of [false, true]) {
-        const b = resolveBody(pose({ arms, seated, dir: 'up' }), 'ne', 'broad', PROTO_NAMING, has)!;
-        expect(b.name).toBe('proto-body-broad-ne');
-        expect(b.anim).toBe('idle');
-      }
+      for (const seated of [false, true])
+        for (const act of ACTIVITIES) {
+          const b = resolveBody(pose({ arms, seated, dir: 'up' }), 'ne', 'broad', PERSON_NAMING, has, act)!;
+          expect(b.name.startsWith('person-broad-')).toBe(true);
+          expect(b.view).toBe('ne');
+        }
   });
   it('prefers the build, then the average body, then a simpler pose, then the other view', () => {
     const set = new Set(['person-slim-sit-se', 'person-average-sit-se', 'person-average-sit-raise-hand-se', 'person-average-idle-ne', 'person-average-idle-se']);
