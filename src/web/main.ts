@@ -649,3 +649,38 @@ function celebrate(now: number): void {
     } else if (!allDone) finished.delete(c.sid);
   }
 }
+
+/**
+ * Snapshot: draw one frame with stream-safe forced on (no prompts, replies or code), then save it as
+ * a PNG; where downloads are not allowed (editor webviews) it is copied to the clipboard instead.
+ */
+async function snapshot(): Promise<void> {
+  const wasSafe = safe;
+  safe = true;
+  const now = performance.now();
+  render(now, worldState(now));
+  safe = wasSafe;
+  const blob = await new Promise<Blob | null>((ok) => stage.toBlob(ok, 'image/png'));
+  if (!blob) return;
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  if (window.__BULLPEN__) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      flashButton('Copied');
+    } catch {
+      flashButton('Not allowed here');
+    }
+    return;
+  }
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `bullpen-${stamp}.png` });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  flashButton('Saved');
+}
+
+const snapButton = $<HTMLButtonElement>('snap');
+function flashButton(text: string): void {
+  snapButton.textContent = text;
+  setTimeout(() => (snapButton.textContent = 'Snapshot'), 1600);
+}
+snapButton.addEventListener('click', () => void snapshot());

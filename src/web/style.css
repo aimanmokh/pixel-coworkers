@@ -748,3 +748,21 @@ pre.entry-body {
   margin: 0;
   padding-left: 16px;
 }
+
+.snap {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.snap:hover {
+  border-color: #8f86a6;
+}
+.snap:focus-visible {
+  outline: 2px solid #b8f5d0;
+  outline-offset: 2px;
+}
