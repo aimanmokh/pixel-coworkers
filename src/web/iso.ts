@@ -14,7 +14,8 @@ const FORCED_WEATHER = ((): Weather | null => {
   const w = new URLSearchParams(location.search).get('weather');
   return w === 'clear' || w === 'cloudy' || w === 'rain' || w === 'snow' ? w : null;
 })();
-import { drawFloor, drawSlabs, drawWallDecor, interiorWallItems, outerWallItems, sillItems } from './iso-shell';
+import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, outerLowRuns, outerWallItems, sillItems } from './iso-shell';
+import { drawFeetShadow, drawStaticShadows } from './iso-shadows';
 import { BOSS_PALETTE, type Pose } from './person';
 import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
@@ -154,6 +155,7 @@ function dogItem(dog: OfficeDog, now: number): Item {
         return;
       }
       const [px, py] = projectWorld(dog.feet().x, dog.feet().y);
+      drawFeetShadow(ctx, px, py, 14);
       const view = dog.dir === 'up' || dog.dir === 'left' ? 'ne' : 'se';
       const flip = dog.dir === 'left' || dog.dir === 'down';
       const name = dog.state === 'walk' ? `iso-dog-walk-${view}` : 'iso-dog-sit-se';
@@ -312,7 +314,11 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...sillItems(),
     ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);
-      return { depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw: (g: CanvasRenderingContext2D) => drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py)) };
+      const draw = (g: CanvasRenderingContext2D): void => {
+        if (!pose.seated) drawFeetShadow(g, ...projectWorld(c.x, c.y));
+        drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py));
+      };
+      return { depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw };
     }),
   ];
 }
@@ -337,6 +343,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
     drawSky(g, hour);
     drawGround(g);
     drawFloor(g);
+    drawStaticShadows(g, shownPlan(), [...interiorRuns(), ...outerLowRuns()], doorTiles());
     drawSlabs(g);
     backdrop.key = key;
   }
