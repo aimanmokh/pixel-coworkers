@@ -8,6 +8,7 @@ import type { WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
 import { runItem, runsOf, THICK, type Run, type WallCell } from './iso-walls';
 import { facadeCells, isBayWindow } from './iso-facade';
+import { boardLines, drawBoardText } from './whiteboard';
 
 /**
  * The office floor's own shell: floor finishes, the back and left walls with
@@ -221,17 +222,20 @@ function onBackWall(tx: number, h: number): [number, number] {
   return [Math.round(x), Math.round(y - h)];
 }
 
+/** Whiteboard on the back wall, about 1.6 m tall, with the lead's plan written on it in the pixel font. */
+const BOARD_LOW = 8;
+const BOARD_HIGH = 50;
+const BOARD_LINE = 9;
+
 function drawWhiteboard(ctx: CanvasRenderingContext2D, todos: readonly TodoItem[]): void {
   const x0 = WHITEBOARD.x + 0.15;
   const x1 = WHITEBOARD.x + WHITEBOARD.w - 0.15;
-  poly(ctx, [onBackWall(x0, 10), onBackWall(x1, 10), onBackWall(x1, 34), onBackWall(x0, 34)], '#5b5560');
-  poly(ctx, [onBackWall(x0 + 0.1, 12), onBackWall(x1 - 0.1, 12), onBackWall(x1 - 0.1, 32), onBackWall(x0 + 0.1, 32)], '#f4f1e8', false);
-  todos.slice(0, 6).forEach((todo, i) => {
-    const h = 29 - i * 3;
-    const len = 1.2 + (todo.text.length % 4) * 0.6;
-    const colour = todo.status === 'completed' ? '#3f8f55' : todo.status === 'in_progress' ? '#d9822b' : '#3b3946';
-    poly(ctx, [onBackWall(x0 + 0.5, h), onBackWall(x0 + 0.5 + len, h), onBackWall(x0 + 0.5 + len, h - 1), onBackWall(x0 + 0.5, h - 1)], colour, false);
-  });
+  poly(ctx, [onBackWall(x0, BOARD_LOW), onBackWall(x1, BOARD_LOW), onBackWall(x1, BOARD_HIGH), onBackWall(x0, BOARD_HIGH)], '#5b5560');
+  poly(ctx, [onBackWall(x0 + 0.1, BOARD_LOW + 2), onBackWall(x1 - 0.1, BOARD_LOW + 2), onBackWall(x1 - 0.1, BOARD_HIGH - 2), onBackWall(x0 + 0.1, BOARD_HIGH - 2)], '#f4f1e8', false);
+  const widthPx = (x1 - x0) * 16 - 10;
+  const lines = boardLines(todos, Math.max(4, Math.floor((widthPx - 4) / 6)), 3);
+  const [ox, oy] = onBackWall(x0 + 0.3, BOARD_HIGH - 4);
+  drawBoardText(ctx, lines, ox, oy, BOARD_LINE);
 }
 
 /** Status board frames: 0 idle, 1 running, 2 pass, 3 fail; 4 and 5 are running/fail with the lamp off (blink). */
