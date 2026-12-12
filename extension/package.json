@@ -59,7 +59,7 @@
           "enum": ["all", "workspace"],
           "enumDescriptions": [
             "Show every Claude Code session on this computer.",
-            "Show only sessions started in the folders open in this window (or below them)."
+            "Show only sessions started in the folders open in this window or below them (matched on the working folder Claude Code records)."
           ],
           "default": "all",
           "description": "Which Claude Code sessions appear in the office. Takes effect after a window reload."

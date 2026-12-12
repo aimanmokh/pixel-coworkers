@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parseLine } from '../core/parse';
 import type { AgentEvent } from '../core/types';
-import { listSessionFiles, listSubagentFiles, projectFromText, readSessionInfo, type SubagentFile } from './discover';
+import { listSessionFiles, listSubagentFiles, projectFromText, readSessionInfo, readSlice, type SubagentFile } from './discover';
+import { cwdFromText } from './launch';
 import { FileTailer } from './tailer';
 
 export type Emit = (ev: AgentEvent) => void;
@@ -57,8 +58,8 @@ export class LiveSource implements EventSource {
   constructor(
     private readonly root: string,
     private readonly activeWindowMs = 30 * 60_000,
-    /** Which session transcripts to follow (say, only those of the open workspace). */
-    private readonly include: (path: string) => boolean = () => true,
+    /** Which session transcripts to follow (say, only those of the open workspace), given the recorded working folder. */
+    private readonly include: ((path: string, cwd: string | null) => boolean) | null = null,
   ) {}
 
   start(emit: Emit): void {
@@ -83,7 +84,7 @@ export class LiveSource implements EventSource {
       const files = await listSessionFiles(this.root);
       const cutoff = Math.min(Date.now() - this.activeWindowMs, this.startedAt);
       for (const f of files) {
-        if (this.tracked.has(f.path) || this.claimed.has(f.path) || f.mtime < cutoff || !this.include(f.path)) continue;
+        if (this.tracked.has(f.path) || this.claimed.has(f.path) || f.mtime < cutoff || !(await this.allowed(f.path))) continue;
         this.claimed.add(f.path);
         await this.trackSession(f.path, f.sid, f.mtime, emit).finally(() => this.claimed.delete(f.path));
       }
@@ -95,6 +96,19 @@ export class LiveSource implements EventSource {
       this.firstScan = false;
       this.scanning = false;
     }
+  }
+
+  /** Filter decisions per file, made once: a session's working folder never changes. */
+  private decided = new Map<string, boolean>();
+
+  private async allowed(path: string): Promise<boolean> {
+    if (!this.include) return true;
+    const known = this.decided.get(path);
+    if (known !== undefined) return known;
+    const cwd = cwdFromText(await readSlice(path, 'head', 64 * 1024).catch(() => ''));
+    const ok = this.include(path, cwd);
+    this.decided.set(path, ok);
+    return ok;
   }
 
   private async trackSession(path: string, sid: string, mtime: number, emit: Emit): Promise<void> {

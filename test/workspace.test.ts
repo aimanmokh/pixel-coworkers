@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { LiveSource } from '../src/server/sources';
-import { inWorkspace, projectSlug } from '../src/server/workspace';
+import { cwdInFolders, inWorkspace, projectSlug, workspaceFilter } from '../src/server/workspace';
 
 describe('workspace filter', () => {
   it('encodes a folder the way Claude Code names its project directory', () => {
@@ -26,15 +26,37 @@ describe('workspace filter', () => {
   });
 });
 
+describe('matching by the recorded working folder', () => {
+  it('keeps the folder and folders below it, not siblings with a longer name', () => {
+    expect(cwdInFolders('/w/shop', ['/w/shop'], false)).toBe(true);
+    expect(cwdInFolders('/w/shop/api', ['/w/shop/'], false)).toBe(true);
+    expect(cwdInFolders('/w/shop-admin', ['/w/shop'], false)).toBe(false);
+    expect(cwdInFolders('/w/Shop', ['/w/shop'], false)).toBe(false);
+  });
+
+  it('ignores case and separator style where the file system does', () => {
+    expect(cwdInFolders('C:\\Users\\me\\Shop\\api', ['c:\\users\\me\\shop'], true)).toBe(true);
+    expect(cwdInFolders('C:/Users/me/shop', ['C:\\Users\\me\\shop'], true)).toBe(true);
+  });
+
+  it('uses the recorded folder when there is one, else the directory name', () => {
+    const keep = workspaceFilter(['/w/shop'], false);
+    expect(keep('/h/projects/-w-shop-admin/x.jsonl', '/w/shop-admin')).toBe(false);
+    expect(keep('/h/projects/-very-long-truncated-1a2b/x.jsonl', '/w/shop/deep/folder')).toBe(true);
+    expect(keep('/h/projects/-w-shop/x.jsonl', null)).toBe(true);
+    expect(workspaceFilter([], false)('/h/projects/-x/x.jsonl', '/anything')).toBe(true);
+  });
+});
+
 describe('LiveSource with a workspace filter', () => {
   it('follows only the sessions the filter keeps', async () => {
     const root = await mkdtemp(join(tmpdir(), 'bullpen-ws-'));
-    const line = JSON.stringify({ type: 'user', sessionId: 'x', timestamp: new Date().toISOString(), message: { content: 'hi' } });
-    for (const [slug, sid] of [['c--w-shop', 'keep'], ['c--w-other', 'skip']] as const) {
+    const line = (cwd: string): string => JSON.stringify({ type: 'user', sessionId: 'x', cwd, timestamp: new Date().toISOString(), message: { content: 'hi' } });
+    for (const [slug, sid, cwd] of [['-w-shop', 'keep', '/w/shop'], ['-w-shop-admin', 'skip', '/w/shop-admin']] as const) {
       await mkdir(join(root, slug));
-      await writeFile(join(root, slug, `${sid}.jsonl`), `${line}\n`);
+      await writeFile(join(root, slug, `${sid}.jsonl`), `${line(cwd)}\n`);
     }
-    const source = new LiveSource(root, 30 * 60_000, (p) => inWorkspace(p, ['c:\\w\\shop']));
+    const source = new LiveSource(root, 30 * 60_000, workspaceFilter(['/w/shop'], false));
     source.start(() => undefined);
     try {
       await vi.waitFor(() => expect(source.sessions().length).toBeGreaterThan(0), { timeout: 3000 });

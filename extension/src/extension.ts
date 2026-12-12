@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { installHooks, loadSecret, uninstallHooks } from '../../src/server/hooks';
 import { startServer, type RunningServer } from '../../src/server/server';
 import { LiveSource, ReplaySource } from '../../src/server/sources';
-import { inWorkspace } from '../../src/server/workspace';
+import { workspaceFilter } from '../../src/server/workspace';
 
 /** Runs the Bullpen server inside the editor and shows the office in a panel. */
 
@@ -41,11 +41,20 @@ async function boot(context: vscode.ExtensionContext): Promise<RunningServer> {
   throw lastError instanceof Error ? lastError : new Error('Could not start the Bullpen server');
 }
 
+/** The folder with links resolved (symlinks, junctions), since Claude Code records the real path. */
+function realFolder(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
 /** "workspace": only sessions started in the folders open in this window (or below them). */
-function sessionFilter(): (path: string) => boolean {
-  if (vscode.workspace.getConfiguration('bullpen').get<string>('sessions', 'all') !== 'workspace') return () => true;
+function sessionFilter(): ((path: string, cwd: string | null) => boolean) | undefined {
+  if (vscode.workspace.getConfiguration('bullpen').get<string>('sessions', 'all') !== 'workspace') return undefined;
   const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
-  return (path) => inWorkspace(path, folders);
+  return workspaceFilter([...folders, ...folders.map(realFolder)]);
 }
 
 function ensureServer(context: vscode.ExtensionContext): Promise<RunningServer> {
