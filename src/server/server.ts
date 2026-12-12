@@ -34,6 +34,8 @@ export interface ServerOptions {
   readonly source: EventSource;
   /** Shared secret expected on hook POSTs; null disables the hook endpoint. */
   readonly hookSecret: string | null;
+  /** Re-reads the secret while it is still null, so a hook installed after startup works. */
+  readonly reloadSecret?: () => Promise<string | null>;
 }
 
 const MAX_HOOK_BODY = 64 * 1024;
@@ -41,6 +43,8 @@ const MAX_HOOK_BODY = 64 * 1024;
 /** Local-only server: static UI plus a token-protected WebSocket event stream. */
 export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const token = randomBytes(12).toString('hex');
+  let secret = opts.hookSecret;
+  const currentSecret = async (): Promise<string | null> => (secret ??= (await opts.reloadSecret?.()) ?? null);
   const root = resolve(opts.webRoot);
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const broadcast = (event: AgentEvent): void => {
@@ -49,7 +53,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
   const http = createServer((req, res) => {
     const handled =
-      req.url?.startsWith(HOOK_PATH) === true ? receiveHook(req, res, opts.hookSecret, broadcast) : serveStatic(root, req, res);
+      req.url?.startsWith(HOOK_PATH) === true ? receiveHook(req, res, currentSecret, broadcast) : serveStatic(root, req, res);
     handled.catch(() => reply(res, 500, 'Server error'));
   });
   http.on('clientError', (_err, socket) => socket.destroy());
@@ -119,10 +123,11 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 async function receiveHook(
   req: IncomingMessage,
   res: ServerResponse,
-  secret: string | null,
+  currentSecret: () => Promise<string | null>,
   emit: (ev: AgentEvent) => void,
 ): Promise<void> {
   const fromLoopback = LOOPBACK.has(req.socket.remoteAddress ?? '');
+  const secret = await currentSecret();
   const authorized = secret !== null && req.headers['x-bullpen-secret'] === secret;
   if (req.method !== 'POST' || !fromLoopback || !authorized || req.headers.origin) return reply(res, 403, 'Forbidden');
   const chunks: Buffer[] = [];

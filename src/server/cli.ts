@@ -81,7 +81,7 @@ async function main(): Promise<void> {
   const source: EventSource = args.replay ? new ReplaySource(resolve(args.replay), args.speed) : new LiveSource(args.root);
   const hookSecret = await loadSecret(false);
   const server = await startOnFreePort(args.port, (port) =>
-    startServer({ port, webRoot: join(projectDir, 'dist', 'web'), source, hookSecret }),
+    startServer({ port, webRoot: join(projectDir, 'dist', 'web'), source, hookSecret, reloadSecret: () => loadSecret(false) }),
   );
   const what = args.replay ? `replaying ${args.replay}` : `watching ${args.root}`;
   process.stderr.write(`\n  Bullpen is open (${what})\n  ${server.url}\n\n`);
