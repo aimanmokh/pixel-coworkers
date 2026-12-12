@@ -1,5 +1,6 @@
 import type { BuildState, FileCard } from '../core/codeboard';
 import type { DiffLine, TodoItem } from '../core/types';
+import type { EngView } from './eng-world';
 
 /** What the office shows besides the people: screens, stations in use, the boss, the board. */
 
@@ -40,6 +41,8 @@ export interface WorldState {
   readonly build: BuildState;
   readonly files: readonly FileCard[];
   readonly serversUp: number;
+  /** Engineering's props: the terminal's last command, the bin, desk clutter (eng-world.ts). */
+  readonly eng: EngView;
 }
 
 export function isNight(hour: number): boolean {

@@ -23,3 +23,19 @@ describe('whiteboard plan', () => {
     expect(onWallSlope(6, 0)).toEqual([6, 3]);
   });
 });
+
+describe('ticking off the plan', () => {
+  const todos = [t('Write tests', 'completed'), t('Fix rounding', 'in_progress'), t('Docs', 'pending'), t('Ship', 'pending')];
+
+  it('keeps a task just ticked off at the top of the board while the marker strikes it through', () => {
+    const doneAt = (text: string): number | null => (text === 'Write tests' ? 1000 : null);
+    const lines = boardLines(todos, 14, 3, { doneAt, now: 1300 });
+    expect(lines.items[0]).toEqual({ mark: 'done', text: 'WRITE TESTS', fresh: 0.5 });
+    expect(lines.items.map((l) => l.mark)).toEqual(['done', 'doing', 'todo']);
+  });
+
+  it('lets it settle below the open tasks once the stroke is long done', () => {
+    const lines = boardLines(todos, 14, 3, { doneAt: () => 1000, now: 9000 });
+    expect(lines.items.map((l) => l.mark)).toEqual(['doing', 'todo', 'todo']);
+  });
+});

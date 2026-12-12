@@ -31,6 +31,7 @@ import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
 import { deskChairBack, hasDeskFinish, terminalFrame } from './eng-detail';
+import { deskSpot, drawBinPapers, drawDeskExtras, rackFrameOf, serverDoorItems, terminalVerdict } from './eng-room';
 
 export { ISO_H, ISO_W, isoPoint, projectWorld } from './iso-proj';
 
@@ -81,6 +82,8 @@ function stateFrame(f: Furniture, w: WorldState): number | undefined {
       return 1;
     case 'terminal':
       return terminalFrame(w.terminalBusy, isNight(w.hour));
+    case 'rack':
+      return rackFrameOf(f, w);
     case 'mail':
       return w.mailBusy ? 1 : 0;
     case 'archive':
@@ -159,8 +162,13 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
-    if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(hasDeskFinish(f.kind) ? deskFinish(x) : {}) })) {
-      if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
+    const paint = hasDeskFinish(f.kind) ? deskFinish(x) : f.kind === 'terminal' ? (terminalVerdict(w) ?? {}) : {};
+    if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...paint })) {
+      if (hasDeskFinish(f.kind)) {
+        drawDeskClutter(ctx, f.desk ?? 0, f.kind === 'deskBack', ax, ay, w);
+        drawDeskExtras(ctx, f, w, ax, ay);
+      }
+      if (f.kind === 'recycleBins') drawBinPapers(ctx, f, w, ax, ay);
       return;
     }
   }
@@ -177,19 +185,25 @@ function plantVariant(x: number, y: number): string {
 }
 
 /** Desk clutter grows with work: a mug once someone sits there, papers while busy, notes and a second screen after a long spell or failures. */
-function drawDeskClutter(ctx: CanvasRenderingContext2D, desk: number, ax: number, ay: number, w: WorldState): void {
+function drawDeskClutter(ctx: CanvasRenderingContext2D, desk: number, back: boolean, ax: number, ay: number, w: WorldState): void {
   const mode = w.screens.get(desk)?.mode ?? 'off';
   const h = tileHash(desk, 7);
-  const put = (name: string, dx: number, dy: number, frame: number): void => void (hasSprite(name) && drawSprite(ctx, name, ax + dx, ay + dy, { frame }));
+  const put: PutClutter = (name, spot, frame) => {
+    const [dx, dy] = deskSpot(back, spot);
+    if (hasSprite(name)) drawSprite(ctx, name, ax + dx, ay + dy, { frame });
+  };
   if (mode === 'off') return drawOwnerTouch(put, h);
   const busy = w.busyDesks.has(desk);
   const papers = w.deskPapers.get(desk) ?? 0;
-  if (h % 3 === 0) put('iso-desk-monitor2', 34, 5, deskFrame(desk, w));
-  else if (h % 3 === 1) put('iso-desk-succulent', 34, 5, 0);
-  put('iso-desk-mug', 29, 9, h % 3);
-  if (busy || papers > 0) put('iso-desk-papers', 21, 5, papers > 1 ? 1 : 0);
-  if (papers > 0) put('iso-desk-notes', 29, 3, h % 2);
+  // A second monitor faces its sitter: on a back-row desk it would turn its back to them.
+  if (h % 3 === 0 && !back) put('iso-desk-monitor2', 'monitor2', deskFrame(desk, w));
+  else if (h % 3 !== 2) put('iso-desk-succulent', 'succulent', 0);
+  put('iso-desk-mug', 'mug', h % 3);
+  if (busy || papers > 0) put('iso-desk-papers', 'papers', papers > 1 ? 1 : 0);
+  if (papers > 0) put('iso-desk-notes', 'notes', h % 2);
 }
+
+type PutClutter = (name: string, spot: Parameters<typeof deskSpot>[1], frame: number) => void;
 
 /** White laminate: the honey wood keys of a desk, one step into the warm neutrals. */
 const WHITE_DESK = { m: '#fbf6ee', n: '#efe6d6', p: '#ddd0bb', q: '#bfb09a' } as const;
@@ -200,12 +214,12 @@ function deskFinish(x: number): { recolor?: typeof WHITE_DESK; recolorKey?: stri
 }
 
 /** An empty desk still looks owned: a plant, a stack of papers or a note, picked per desk, so a room of desks is not twelve copies. */
-function drawOwnerTouch(put: (name: string, dx: number, dy: number, frame: number) => void, h: number): void {
+function drawOwnerTouch(put: PutClutter, h: number): void {
   const touch = h % 4;
-  if (touch === 0) put('iso-desk-succulent', 34, 5, 0);
-  else if (touch === 1) put('iso-desk-papers', 21, 5, 0);
-  else if (touch === 2) put('iso-desk-notes', 29, 3, h % 2);
-  else put('iso-desk-mug', 29, 9, h % 3);
+  if (touch === 0) put('iso-desk-succulent', 'succulent', 0);
+  else if (touch === 1) put('iso-desk-papers', 'papers', 0);
+  else if (touch === 2) put('iso-desk-notes', 'notes', h % 2);
+  else put('iso-desk-mug', 'mug', h % 3);
 }
 
 /** Chairs suit their room: one chair family per room (see iso-furniture). */
@@ -307,6 +321,7 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face === 'up')),
     ...benchItems(plan),
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
+    ...serverDoorItems(people.map(({ c }) => tileOf(c))),
     ...bossItems(plan, w, scene.now),
     dogItem(scene.dog, scene.now),
     ...sillItems(),
@@ -385,13 +400,16 @@ function drawRugs(ctx: CanvasRenderingContext2D, plan: FloorPlan): void {
 }
 
 /** Things that light up at night are redrawn over the night tint: lamps, the snack machine, the arcade. */
-const GLOW: Partial<Record<FurnitureKind, string>> = { floorLamp: 'iso-floor-lamp-glow', vending: 'iso-vending-glow', arcade: 'iso-arcade-glow' };
+const GLOW: Partial<Record<FurnitureKind, string>> = { floorLamp: 'iso-floor-lamp-glow', vending: 'iso-vending-glow', arcade: 'iso-arcade-glow', rack: 'iso-server-rack-y-glow' };
 
 function drawIndoorGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState): void {
   for (const f of plan.furniture) {
     const at = isoPoint(f.rect.x, f.rect.y);
     const glow = GLOW[f.kind];
-    if (glow && hasSprite(glow)) drawSprite(ctx, glow, at[0], at[1], { t: w.t });
+    if (!glow || !hasSprite(glow)) continue;
+    // The rack's LEDs blink with its own state; the other glows animate on their own clock.
+    const frame = f.kind === 'rack' ? stateFrame(f, w) : undefined;
+    drawSprite(ctx, glow, at[0], at[1], frame === undefined ? { t: w.t } : { frame });
   }
 }
 

@@ -746,18 +746,18 @@ function deskBack(): RenderedSprite {
   const frames = [0, 1, 2].map((fi) => {
     const c = new Canvas(64, 56, 16, 25);
     bareDesk().forEach((row, y) => row.forEach((k, x) => c.set(x, y, k)));
+    // Only the keyboard is part of the desk: mugs, papers and notes are clutter drawn per desk (iso.ts).
     layer(c, (t) => {
       t.box(1.15, 0.12, 1.8, 0.34, 16, 17, CHROME);
       t.topPatch(1.2, 0.16, 1.75, 0.2, 17, 'h');
-      t.box(0.3, 0.12, 0.7, 0.42, 16, 17, CREAM);
-      t.box(2.1, 0.2, 2.26, 0.36, 16, 20, TEAL);
     });
+    // The monitor sits 4 px lower than the front desk's, so the head of whoever sits behind it shows.
     layer(c, (t) => {
       t.box(1.35, 0.6, 1.85, 0.92, 16, 17, SLATE);
-      t.box(1.0, 0.72, 2.3, 0.8, 20, 38, { top: fi === 0 ? 'j' : fi === 1 ? 'E' : 'R', left: 'k', right: 'l' });
-      t.sideBand(0.8, 1.06, 2.24, 36, 37, 'j');
-      t.sideBand(0.8, 1.4, 1.9, 24, 32, 'l');
-      t.box(1.53, 0.8, 1.67, 0.88, 17, 30, SLATE);
+      t.box(1.0, 0.72, 2.3, 0.8, 18, 34, { top: fi === 0 ? 'j' : fi === 1 ? 'E' : 'R', left: 'k', right: 'l' });
+      t.sideBand(0.8, 1.06, 2.24, 32, 33, 'j');
+      t.sideBand(0.8, 1.4, 1.9, 22, 29, 'l');
+      t.box(1.53, 0.8, 1.67, 0.88, 17, 27, SLATE);
     });
     return c.rows();
   });
@@ -765,7 +765,7 @@ function deskBack(): RenderedSprite {
     name: 'iso-desk-back',
     anchor: [16, 25],
     frames,
-    note: 'iso-desk used back-to-back (same 64x56 size, anchor and honey wood): worker sits on the -y side facing +y, so the monitor stands at the +y edge and we see its charcoal back and stand; keyboard, notepad and a teal mug on the -y half. Frames 0 off, 1 idle (blue rim), 2 code (mint rim), like iso-desk. Footprint 3x1. Sprite 64x56, anchor (16, 25) = north corner.',
+    note: 'iso-desk used back-to-back (same 64x56 size, anchor and honey wood): worker sits on the -y side facing +y, so the monitor stands at the +y edge, set low so the sitter\'s head shows over it, and we see its charcoal back and stand; a keyboard on the -y half (other clutter is drawn per desk). Frames 0 off, 1 idle (blue rim), 2 code (mint rim), like iso-desk. Footprint 3x1. Sprite 64x56, anchor (16, 25) = north corner.',
   };
 }
 

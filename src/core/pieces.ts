@@ -69,7 +69,7 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   terraceTable: { label: 'Terrace table', group: 'break', sprite: 'iso-terrace-table', sizes: [[1, 1]], seats: 'always', station: 'terrace' },
   pingpong: { label: 'Ping-pong', group: 'break', sprite: 'iso-pingpong', sizes: [[3, 2]], station: 'pingpong', slots: (w, h) => [s(-1, 0, 'right'), s(w, h - 1, 'left')] },
   arcade: { label: 'Arcade', group: 'break', sprite: 'iso-arcade', sizes: [[1, 1]], station: 'arcade', slots: front(0) },
-  rack: { label: 'Server rack', group: 'decor', sprite: 'iso-server-rack', sizes: [[1, 2]] },
+  rack: { label: 'Server rack', group: 'decor', sprite: 'iso-server-rack-y', sizes: [[1, 2]] },
   reception: { label: 'Reception desk', group: 'decor', sprite: 'iso-reception-desk', sizes: [[3, 1]] },
   sofa: { label: 'Sofa', group: 'decor', sprite: 'iso-sofa', sizes: [[3, 1], [1, 3]] },
   sofaBack: { label: 'Sofa (back view)', group: 'decor', sprite: 'iso-sofa-back', sizes: [[3, 1]] },

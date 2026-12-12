@@ -11,7 +11,7 @@ const FIXED: Partial<Record<FurnitureKind, string>> = {
   deskBack: 'iso-desk-back',
   plant: 'iso-plant',
   cabinet: 'iso-cabinet',
-  rack: 'iso-server-rack',
+  rack: 'iso-server-rack-y',
   bossDesk: 'iso-boss-desk',
   coffee: 'iso-coffee-counter',
   shelf: 'iso-bookshelf',

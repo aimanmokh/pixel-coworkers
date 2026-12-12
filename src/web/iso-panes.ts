@@ -3,6 +3,7 @@ import { COLS, ROWS, WALL_ROWS } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { isoPoint, ISO_H, ISO_W, type Item } from './iso-proj';
 import { shownPlan } from './shown-plan';
+import { leftWindowAt } from './iso-shell';
 
 /**
  * Lit window panes at night. The panes glow over the night ambient, so they are kept on their own
@@ -19,9 +20,9 @@ const EDGE_X = COLS - 1;
 const FRONT_Y = ROWS - 1;
 
 /**
- * The window bays of the backmost walls. This mirrors the rule iso-shell uses to pick
- * iso-window-x / iso-window-y (plan windows on the back wall, y % 5 in 2..3 on the left wall);
- * if that rule changes, change it here too.
+ * The window bays of the backmost walls, by the same rules iso-shell uses to pick iso-window-x /
+ * iso-window-y (plan windows on the back wall, leftWindowAt on the left wall), so a lit pane never
+ * lands on solid wall or behind a bank of lockers.
  */
 export function windowCells(): Array<{ x: number; y: number; axis: 'x' | 'y' }> {
   const plan = shownPlan();
@@ -31,7 +32,7 @@ export function windowCells(): Array<{ x: number; y: number; axis: 'x' | 'y' }> 
     for (let x = 1; x < EDGE_X; x++) {
       if (!insideFloor(x, y) || outdoor(x, y)) continue;
       if (y === WALL_ROWS && !insideFloor(x, y - 1) && plan.windows.some((w) => x >= w.x && x < w.x + w.w)) cells.push({ x, y, axis: 'x' });
-      if (x === 1 && !insideFloor(x - 1, y) && (y % 5 === 2 || y % 5 === 3)) cells.push({ x, y, axis: 'y' });
+      if (x === 1 && !insideFloor(x - 1, y) && leftWindowAt(x, y)) cells.push({ x, y, axis: 'y' });
     }
   }
   return cells;

@@ -94,7 +94,7 @@ const pod = (x: number, y: number): PlacedPiece[] => [p('deskBack', x, y), p('de
  * on the left wall, the lead's standing terminal at the end of the front pod and a server room in the corner.
  */
 const ENGINEERING: readonly PlacedPiece[] = [
-  ...pod(3, 4), ...pod(11, 4), ...pod(3, 9),
+  ...pod(3, 4), ...pod(10, 4), ...pod(3, 9),
   p('whiteboard', 5, 2), p('cooler', 2, 2), sized('cabinet', 1, 3, 1, 4), sized('lockers', 1, 7, 1, 4), p('plant', 1, 11), p('recycleBins', 1, 13),
   p('terminal', 9, 9),
   // Server room: four racks in a row with an aisle front and back, a cooling cabinet, no desk
