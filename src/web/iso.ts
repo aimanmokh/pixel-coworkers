@@ -5,7 +5,9 @@ import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import { VEHICLE_SIZE, type Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
-import { pergolaItems } from './iso-terrace';
+import { drawTerraceLights, pergolaItems } from './iso-terrace';
+import { benchNudge, canteenFrame, canteenRecolor, drawPropExtras, parasolItems } from './iso-canteen';
+import { vendingFrame } from './canteen-life';
 import { benchSprite, chairFamily, chairPose, chairRecolor, furnitureSprite } from './iso-furniture';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawWeather } from './iso-outside';
@@ -13,7 +15,7 @@ import { streetItems } from './iso-street';
 import { streetDepth } from './street-layout';
 // Stream B lighting hooks (docs/JUDGE-REVIEW.md B1): sky, ground light, night ambient and pools.
 import { drawSkyB } from './iso-sky';
-import { drawIndoorAmbient, drawIndoorLight, drawOutside, lightGround } from './iso-light';
+import { drawIndoorAmbient, drawIndoorLight, drawOutside, gradeOpenAirFloor, lightGround } from './iso-light';
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
 import { drawRoomDecals } from './room-decals';
 import { weatherFor, type Weather } from './weather';
@@ -23,7 +25,9 @@ const FORCED_WEATHER = ((): Weather | null => {
   const w = new URLSearchParams(location.search).get('weather');
   return w === 'clear' || w === 'cloudy' || w === 'rain' || w === 'snow' ? w : null;
 })();
-import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, outerLowRuns, outerWallItems, sillItems } from './iso-shell';
+/** The weather the scene shows: the forced preview, or the weather for now. */
+const sceneWeather = (): Weather => FORCED_WEATHER ?? weatherFor(new Date());
+import { doorTiles, drawFloor, drawThresholds, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, outerLowRuns, outerWallItems, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows } from './iso-shadows';
 import { streetWalkerItems } from './street-life';
 import { BOSS_PALETTE, type Pose } from './person';
@@ -71,6 +75,8 @@ function deskFrame(index: number, w: WorldState): number {
 
 /** Which frame a stateful prop shows; undefined lets the sprite animate on its own clock. */
 function stateFrame(f: Furniture, w: WorldState): number | undefined {
+  const own = canteenFrame(f, w, sceneWeather);
+  if (own !== null) return own;
   switch (f.kind) {
     case 'floorLamp':
       return isNight(w.hour) ? 1 : 0;
@@ -93,10 +99,8 @@ function stateFrame(f: Furniture, w: WorldState): number | undefined {
       return w.printBusy ? 1 + (Math.floor(w.t / 700) % 2) : 0;
     case 'easel':
       return w.studioBusy ? 2 : 1;
-    case 'fridge':
     case 'sofa':
     case 'armchair':
-    case 'canteenTable':
       return 0;
     case 'reception':
       return 1;
@@ -159,7 +163,9 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
-    if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(f.kind === 'desk' ? deskFinish(x) : {}) })) {
+    const season = canteenRecolor(f, new Date().getMonth());
+    if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(f.kind === 'desk' ? deskFinish(x) : {}), ...season })) {
+      drawPropExtras(ctx, f, w, ax, ay);
       if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
       if (f.kind === 'terminal' && hasSprite('iso-desk-monitor2')) drawSprite(ctx, 'iso-desk-monitor2', ax + 34, ay + 5, { frame: frame ?? 1 });
       return;
@@ -223,7 +229,7 @@ function furnitureItems(f: Furniture, w: WorldState): Item[] {
   if (f.kind === 'staffChair') return [chairItem(x, y, 'down')];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   if (f.kind === 'pergola') return pergolaItems(x, y, fw, fh);
-  return [{ depth: x + fw - 1 + y + fh - 1 + 0.9, box: [x, y, x + fw, y + fh], draw: (ctx) => drawFurniture(ctx, f, w) }];
+  return [{ depth: x + fw - 1 + y + fh - 1 + 0.9, box: [x, y, x + fw, y + fh], draw: (ctx) => drawFurniture(ctx, f, w) }, ...parasolItems(f, w, sceneWeather)];
 }
 
 /** A round glass pod: its back half goes behind the table and people inside, its front half in front of them. */
@@ -250,7 +256,7 @@ function benchItems(plan: FloorPlan): Item[] {
     .map(({ x, y, w }) => ({
       depth: x + y + 0.1,
       box: [x, y + 0.2, x + w, y + 0.8] as const,
-      draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, benchSprite(w), ...isoPoint(x, y)),
+      draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, benchSprite(w), ...isoPoint(x, y + benchNudge(plan, x, y))),
     }));
 }
 
@@ -306,7 +312,7 @@ const tileOf = (c: Character): [number, number] => [c.x / TILE, (c.y - 6) / TILE
 
 function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'], scene: IsoScene, night: boolean): Item[] {
   return [
-    ...outerWallItems(night, people.map(({ c }) => tileOf(c))),
+    ...outerWallItems(night, people.map(({ c }) => tileOf(c)), sceneWeather() === 'snow'),
     ...plan.furniture.flatMap((f) => furnitureItems(f, w)),
     ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, 'up')),
     ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face)),
@@ -314,12 +320,14 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
     ...bossItems(plan, w, scene.now),
     dogItem(scene.dog, scene.now),
-    ...sillItems(),
+    ...sillItems(sceneWeather() === 'snow'),
     ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);
+      const nudge = pose.seated ? benchNudge(plan, Math.floor(x), Math.floor(y)) : 0;
+      const shown = nudge === 0 ? c : (Object.assign(Object.create(c) as Character, { y: c.y + nudge * TILE }) as Character);
       const draw = (g: CanvasRenderingContext2D): void => {
         if (!pose.seated) drawFeetShadow(g, ...projectWorld(c.x, c.y));
-        drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py));
+        drawIsoPerson(g, shown, pose, scene.now, (px, py) => scene.drawPerson(g, shown, pose, px, py));
       };
       return { depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw };
     }),
@@ -347,6 +355,8 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
     drawGround(g);
     lightGround(g, isNight(hour));
     drawFloor(g);
+    if (isNight(hour)) gradeOpenAirFloor(g, shownPlan());
+    drawThresholds(g);
     drawRugs(g, shownPlan());
     drawRoomDecals(g);
     drawStaticShadows(g, castsShadow(shownPlan()), [...interiorRuns(), ...outerLowRuns()], doorTiles());
@@ -377,7 +387,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   // Street in front of the building and everything that moves, after the indoor light so it is never tinted as indoors.
   const moving = [...streetWalkerItems(scene.now, night), ...scene.vehicles.map((v) => vehicleItem(v, w.t))];
   drawOutside(ctx, [...street.filter((i) => i.front), ...moving].sort(byDepth), night);
-  drawWeather(ctx, FORCED_WEATHER ?? weatherFor(new Date()), scene.now);
+  drawWeather(ctx, sceneWeather(), scene.now);
 }
 
 /** Parts that are not solid things on the floor (a pod's glass ring, rugs) cast no block shadow. */
@@ -393,10 +403,11 @@ function drawRugs(ctx: CanvasRenderingContext2D, plan: FloorPlan): void {
 const GLOW: Partial<Record<FurnitureKind, string>> = { floorLamp: 'iso-floor-lamp-glow', vending: 'iso-vending-glow', arcade: 'iso-arcade-glow' };
 
 function drawIndoorGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState): void {
+  drawTerraceLights(ctx, plan);
   for (const f of plan.furniture) {
     const at = isoPoint(f.rect.x, f.rect.y);
     const glow = GLOW[f.kind];
-    if (glow && hasSprite(glow)) drawSprite(ctx, glow, at[0], at[1], { t: w.t });
+    if (glow && hasSprite(glow)) drawSprite(ctx, glow, at[0], at[1], f.kind === 'vending' ? { frame: vendingFrame(w.t) } : { t: w.t });
   }
 }
 

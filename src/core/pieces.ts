@@ -95,7 +95,7 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   fridge: { label: 'Fridge', group: 'decor', sprite: 'iso-fridge', sizes: [[1, 1]] },
   cooler: { label: 'Water cooler', group: 'decor', sprite: 'iso-water-cooler', sizes: [[1, 1]] },
   plant: { label: 'Plant', group: 'decor', sprite: 'iso-plant', sizes: [[1, 1]] },
-  planter: { label: 'Flower planter', group: 'decor', sprite: 'iso-bush-flower', sizes: [[1, 1]] },
+  planter: { label: 'Flower planter', group: 'decor', sprite: 'iso-planter', sizes: [[1, 1]] },
   floorLamp: { label: 'Floor lamp', group: 'decor', sprite: 'iso-floor-lamp', sizes: [[1, 1]] },
   bookstack: { label: 'Book stack', group: 'decor', sprite: 'iso-bookstack-decor', sizes: [[1, 1]] },
   dogbed: { label: 'Dog bed', group: 'decor', sprite: 'iso-dog-bed', sizes: [[1, 1]] },

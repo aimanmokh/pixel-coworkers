@@ -1,5 +1,6 @@
 import type { BuildState, FileCard } from '../core/codeboard';
 import type { DiffLine, TodoItem } from '../core/types';
+import type { CanteenState } from './canteen-life';
 
 /** What the office shows besides the people: screens, stations in use, the boss, the board. */
 
@@ -22,6 +23,10 @@ export interface WorldState {
   readonly boardTodos: readonly TodoItem[];
   readonly archived: number;
   readonly coffeeBusy: boolean;
+  /** The canteen's fridge, mugs and bins (what breaks leave behind). */
+  readonly canteen: CanteenState;
+  /** Tiles where someone sits on a break at a canteen table right now. */
+  readonly snackSeated: ReadonlySet<string>;
   readonly mailBusy: boolean;
   /** Which way the boss is looking: toward whoever is at the boss desk. */
   readonly bossLook: 'down' | 'left' | 'right';

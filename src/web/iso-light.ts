@@ -51,6 +51,23 @@ function drawIndoorMask(g: CanvasRenderingContext2D, fill: string): void {
   }
 }
 
+/**
+ * At night an open-air floor (the terrace deck) takes the street's night grade, baked into the
+ * floor layer: the deck goes dark under the sky while what stands on it stays lit by the festoon
+ * lights and the canteen's glow, with no seam where the building's light meets the outdoors.
+ */
+export function gradeOpenAirFloor(g: CanvasRenderingContext2D, plan: FloorPlan): void {
+  g.save();
+  g.globalCompositeOperation = 'multiply';
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      if (nightGrade(plan, x, y) !== 'outdoor') continue;
+      pixelPoly(g, [isoPoint(x, y), isoPoint(x + 1, y), isoPoint(x + 1, y + 1), isoPoint(x, y + 1)], OUTDOOR_MULT);
+    }
+  }
+  g.restore();
+}
+
 const indoor = { canvas: null as HTMLCanvasElement | null, key: '' };
 
 /** The building lit from inside: a light cool multiply over the office (the outdoors was graded when drawn). */
@@ -139,18 +156,42 @@ function spill(g: CanvasRenderingContext2D, tiles: readonly (readonly [number, n
 
 const within = (x: number, y: number, r: Rect): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
-/** Ceiling lights on a 4-tile grid, in rooms someone is in right now. */
-/** Ceiling lights in every room (the office stays lit at night), brighter where someone is working. */
-function ceilingSpots(plan: FloorPlan, people: readonly (readonly [number, number])[]): Array<[number, number, number]> {
+/** The room that owns a tile: the first whose rects hold it, so a carved-out room (the terrace) wins over the room it is cut from. */
+function roomOfTile(plan: FloorPlan, x: number, y: number): FloorPlan['rooms'][number] | undefined {
+  return plan.rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => within(x, y, q)));
+}
+
+function wallTiles(plan: FloorPlan): Set<string> {
+  return new Set(plan.wallRuns.flatMap((r) => Array.from({ length: r.len }, (_, i) => (r.axis === 'x' ? `${r.x + i},${r.y}` : `${r.x},${r.y + i}`))));
+}
+
+/** How a floor tile is graded at night: lit from inside, open to the night sky, or not part of the building. */
+export function nightGrade(plan: FloorPlan, x: number, y: number): 'indoor' | 'outdoor' | null {
+  if (!insideFloor(x, y)) return null;
+  return roomOfTile(plan, x, y)?.outdoor ? 'outdoor' : 'indoor';
+}
+
+/**
+ * Ceiling lights in every room (the office stays lit at night), brighter where someone is working.
+ * A light lands only on the room's own floor: never on a wall, nor over a room carved out of it.
+ */
+export function ceilingSpots(plan: FloorPlan, people: readonly (readonly [number, number])[]): Array<[number, number, number]> {
   const spots: Array<[number, number, number]> = [];
+  const walls = wallTiles(plan);
   for (const room of plan.rooms) {
     if (room.outdoor) continue;
-    const rects = [room.rect, ...(room.more ?? [])];
-    const used = people.some(([px, py]) => rects.some((r) => within(Math.floor(px), Math.floor(py), r)));
-    for (const r of rects) {
+    const owns = (x: number, y: number): boolean => roomOfTile(plan, Math.floor(x), Math.floor(y)) === room;
+    const used = people.some(([px, py]) => owns(px, py));
+    for (const r of [room.rect, ...(room.more ?? [])]) {
       const nx = Math.max(1, Math.round(r.w / 4));
       const ny = Math.max(1, Math.round(r.h / 4));
-      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) spots.push([r.x + ((i + 0.5) * r.w) / nx, r.y + ((j + 0.5) * r.h) / ny, used ? 0.3 : 0.18]);
+      for (let i = 0; i < nx; i++) {
+        for (let j = 0; j < ny; j++) {
+          const x = r.x + ((i + 0.5) * r.w) / nx;
+          const y = r.y + ((j + 0.5) * r.h) / ny;
+          if (owns(x, y) && !walls.has(`${Math.floor(x)},${Math.floor(y)}`)) spots.push([x, y, used ? 0.3 : 0.18]);
+        }
+      }
     }
   }
   return spots;
@@ -162,6 +203,7 @@ const FIXTURE_LIGHT: Readonly<Record<string, readonly [r: number, colour: string
   vending: [1.1, '#ffd9a0', 0.26],
   arcade: [1.0, '#b49be6', 0.26],
   coffee: [0.9, INDOOR, 0.2],
+  /** Only while its door is open. */
   fridge: [0.7, '#d8eef8', 0.14],
 };
 
@@ -180,7 +222,7 @@ export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, 
   });
   for (const f of plan.furniture) {
     const light = FIXTURE_LIGHT[f.kind];
-    if (!light) continue;
+    if (!light || (f.kind === 'fridge' && !w.canteen.fridgeOpen)) continue;
     const [r, colour, strength] = light;
     softPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2 + 0.2), r * 1.3, colour, strength);
   }

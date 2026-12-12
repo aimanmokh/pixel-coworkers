@@ -35,7 +35,7 @@ const FIXED: Partial<Record<FurnitureKind, string>> = {
   roundTable: 'iso-kitchen-table',
   terraceTable: 'iso-terrace-table',
   lounger: 'iso-lounger',
-  planter: 'iso-bush-flower',
+  planter: 'iso-planter',
   floorLamp: 'iso-floor-lamp',
   bookstack: 'iso-bookstack-decor',
   sofaBack: 'iso-sofa-back',

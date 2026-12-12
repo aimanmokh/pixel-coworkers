@@ -84,3 +84,48 @@ export function isLunch(hour: number): boolean {
 export function parasolOpen(hour: number, weather: string): boolean {
   return hour >= 8 && hour < 20 && weather !== 'snow';
 }
+
+/* ------------------------------------------------------------------ frames by state */
+
+/** Coffee counter: 0 idle; 1/2 brewing (the steam alternates). */
+export function coffeeFrame(brewing: boolean, t: number): number {
+  return brewing ? 1 + (Math.floor(t / 450) % 2) : 0;
+}
+
+/** The microwave runs at lunch while people are eating or getting a drink: a heat-up now and then, not all hour. */
+export function microwaveOn(hour: number, seated: number, coffeeBusy: boolean, t: number): boolean {
+  return isLunch(hour) && (seated > 0 || coffeeBusy) && t % 40_000 < 14_000;
+}
+
+/** The snack machine's light dips for a blink every few seconds, never a strobe. */
+export function vendingFrame(t: number): number {
+  return t % 7_000 < 120 ? 1 : 0;
+}
+
+/** Canteen table: a tray of food for whoever sits at it over lunch, otherwise one of two laid settings. */
+export function tableFrame(x: number, y: number, lunch: boolean, occupied: boolean): number {
+  if (lunch && occupied) return 0;
+  return 1 + ((x + y) % 2);
+}
+
+/** Recycling bins: the office pair, or the canteen pair (food waste) that fills up through the day. */
+export function binsFrame(inCanteen: boolean, full: boolean): number {
+  if (!inCanteen) return 0;
+  return full ? 2 : 1;
+}
+
+/** Planter: one of three bloom colours per tile, with snow on the crown when it snows. */
+export function planterFrame(x: number, y: number, snow: boolean): number {
+  return ((x * 7 + y) % 3) + (snow ? 3 : 0);
+}
+
+/** Flowers from March to September (month 0..11); leaf only the rest of the year. */
+export function inBloom(month: number): boolean {
+  return month >= 2 && month <= 8;
+}
+
+/** Leaf greens of the furniture palette (J light, K mid). */
+const LEAF_LIGHT = '#b9e88a';
+const LEAF = '#6fc25a';
+/** Bloom keys recoloured to leaf out of season (a recolour maps palette keys to colours). */
+export const OUT_OF_BLOOM: Readonly<Record<string, string>> = { u: LEAF_LIGHT, v: LEAF, M: LEAF_LIGHT, N: LEAF, G: LEAF_LIGHT, H: LEAF };

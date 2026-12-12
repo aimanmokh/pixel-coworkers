@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { BIN_CAPACITY, CanteenLife, FRIDGE_OPEN_AFTER_MS, FRIDGE_OPEN_FOR_MS, isLunch, MAX_MUGS, parasolOpen } from '../src/web/canteen-life';
+import {
+  BIN_CAPACITY,
+  binsFrame,
+  CanteenLife,
+  coffeeFrame,
+  FRIDGE_OPEN_AFTER_MS,
+  FRIDGE_OPEN_FOR_MS,
+  inBloom,
+  isLunch,
+  MAX_MUGS,
+  microwaveOn,
+  OUT_OF_BLOOM,
+  parasolOpen,
+  planterFrame,
+  tableFrame,
+  vendingFrame,
+} from '../src/web/canteen-life';
 import { chairPose, chairRecolor } from '../src/web/iso-furniture';
+import { railFrame, stringLightPoints } from '../src/web/iso-terrace';
+import { benchNudge } from '../src/web/iso-canteen';
+import { FLOORS } from '../src/core/building';
 import { SPRITES } from '../src/web/sprites/index';
 
 describe('chairs face the way their sitter does', () => {
@@ -73,5 +92,83 @@ describe('terrace chairs', () => {
   it('are aluminium outdoors and keep their own finish indoors', () => {
     expect(chairRecolor({ name: 'Terrace', rect: { x: 0, y: 0, w: 1, h: 1 }, outdoor: true, floor: '', colour: '' })).toBeDefined();
     expect(chairRecolor({ name: 'Canteen', rect: { x: 0, y: 0, w: 1, h: 1 }, floor: '', colour: '' })).toBeUndefined();
+  });
+});
+
+describe('canteen objects show their state', () => {
+  it('brews with steam only while someone is at the machine, and the microwave runs at lunch', () => {
+    expect(coffeeFrame(false, 0)).toBe(0);
+    expect([coffeeFrame(true, 0), coffeeFrame(true, 500)].sort()).toEqual([1, 2]);
+    expect(microwaveOn(12.5, 2, false, 1000)).toBe(true);
+    expect(microwaveOn(12.5, 0, false, 1000)).toBe(false);
+    expect(microwaveOn(16, 2, true, 1000)).toBe(false);
+  });
+
+  it('flickers the snack machine only now and then', () => {
+    const dim = Array.from({ length: 700 }, (_, i) => vendingFrame(i * 100)).filter((f) => f === 1).length;
+    expect(dim).toBeGreaterThan(0);
+    expect(dim).toBeLessThan(35);
+  });
+
+  it('lays the tables differently, and serves trays to the occupied ones at lunch', () => {
+    expect(new Set([32, 35, 38].map((x) => tableFrame(x, 10, false, false))).size).toBe(2);
+    expect(tableFrame(32, 10, true, true)).toBe(0);
+    expect(tableFrame(32, 10, true, false)).not.toBe(0);
+    expect(tableFrame(32, 10, false, true)).not.toBe(0);
+  });
+
+  it('gives the canteen food-waste bins that fill up', () => {
+    expect(binsFrame(false, true)).toBe(0);
+    expect(binsFrame(true, false)).toBe(1);
+    expect(binsFrame(true, true)).toBe(2);
+  });
+
+  it('blooms planters in spring and summer and caps them with snow', () => {
+    expect(planterFrame(40, 2, false)).toBeLessThan(3);
+    expect(planterFrame(40, 2, true)).toBeGreaterThanOrEqual(3);
+    expect(inBloom(5)).toBe(true);
+    expect(inBloom(11)).toBe(false);
+  });
+});
+
+describe('festoon lights on the pergola', () => {
+  it('hang inside the pergola, under its beams, sagging toward the middle', () => {
+    const strands = stringLightPoints(37, 2, 4, 3);
+    expect(strands).toHaveLength(3);
+    for (const strand of strands) {
+      for (const b of strand) {
+        expect(b.x).toBeGreaterThanOrEqual(37);
+        expect(b.x).toBeLessThanOrEqual(41);
+        expect(b.y).toBeGreaterThan(2);
+        expect(b.y).toBeLessThan(5);
+        expect(b.h).toBeLessThanOrEqual(44);
+      }
+      const mid = strand[Math.floor(strand.length / 2)]!;
+      expect(mid.h).toBeLessThan(strand[0]!.h);
+    }
+  });
+});
+
+describe('terrace railings', () => {
+  it('close the start of a run and post its end', () => {
+    expect(railFrame(false, true)).toBe(1);
+    expect(railFrame(true, true)).toBe(0);
+    expect(railFrame(true, false)).toBe(2);
+  });
+});
+
+describe('canteen benches', () => {
+  it('tuck toward their table: the back bench down, the front bench up, anything else stays put', () => {
+    const plan = FLOORS[0]!;
+    const t = plan.furniture.find((f) => f.kind === 'canteenTable')!;
+    expect(benchNudge(plan, t.rect.x, t.rect.y - 1)).toBeGreaterThan(0);
+    expect(benchNudge(plan, t.rect.x, t.rect.y + 1)).toBeLessThan(0);
+    expect(benchNudge(plan, t.rect.x, t.rect.y + 3)).toBe(0);
+  });
+});
+
+describe('seasonal recolours', () => {
+  it('map palette keys to real colours', () => {
+    for (const v of Object.values(OUT_OF_BLOOM)) expect(v).toMatch(/^#[0-9a-f]{6}$/i);
   });
 });

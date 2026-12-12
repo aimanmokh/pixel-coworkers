@@ -9,6 +9,8 @@ import { shownPlan, shownVersion } from './shown-plan';
 import { runItem, runsOf, THICK, type Run, type WallCell } from './iso-walls';
 import { facadeCells, isBayWindow } from './iso-facade';
 import { boardLines, drawBoardText } from './whiteboard';
+import { railFrame } from './iso-terrace';
+import { isLunch } from './canteen-life';
 
 /**
  * The office floor's own shell: floor finishes, the back and left walls with
@@ -86,6 +88,8 @@ const ROOM_PAINT: Readonly<Record<string, string>> = {
   Archive: '#d5dccf',
   Lounge: '#e4e7de',
   Canteen: '#efe3cc',
+  /** The terrace side of a wall is outside: the warmer, darker render of the facade, not interior paint. */
+  Terrace: '#dccdb3',
   Pantry: '#efe3cc',
   'Café': '#efe3cc',
   'Coat check': '#e9dfd0',
@@ -126,7 +130,7 @@ const tallAgainstWall = (x: number, y: number): boolean =>
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
-export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[]): Item[] {
+export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[], snow = false): Item[] {
   const items: Item[] = [];
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
     for (let x = 1; x < EDGE_X; x++) {
@@ -135,7 +139,7 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
         const open = axis === 'x' ? !inside(x, y - 1) : !inside(x - 1, y);
         if (!open) continue;
         const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
-        if (backmost || outdoorAt(x, y)) items.push(edgeItem(x, y, axis, night, people));
+        if (backmost || outdoorAt(x, y)) items.push(edgeItem(x, y, axis, night, people, snow));
       }
     }
   }
@@ -162,7 +166,7 @@ export function facadeRuns(): Run[] {
   return [...runsOf(cells.filter((c) => c.axis === 'x'), 1 - THICK, all, doors), ...runsOf(cells.filter((c) => c.axis === 'y'), 1 - THICK, all, doors)];
 }
 
-function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people: readonly (readonly [number, number])[]): Item {
+function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people: readonly (readonly [number, number])[], snow: boolean): Item {
   const outdoor = outdoorAt(x, y);
   const near = people.some(([px, py]) => (axis === 'x' ? Math.abs(px - x - 0.5) < 2 && py > y - 0.2 && py < y + 2.4 : Math.abs(py - y - 0.5) < 2 && px > x - 0.2 && px < x + 2.4));
   const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
@@ -175,7 +179,8 @@ function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people:
       const [tx, ty] = isoPoint(x, y);
       if (outdoor) {
         const rail = `iso-rail-${axis}`;
-        if (hasSprite(rail)) drawSprite(ctx, rail, tx, ty, { frame: 0 });
+        if (hasSprite(rail)) drawSprite(ctx, rail, tx, ty, { frame: railFrame(backRail(x - 1, y), backRail(x + 1, y)) });
+        if (snow) drawRailSnow(ctx, axis, x, y);
         return;
       }
       const windowed = axis === 'x' ? (y === WALL_ROWS ? isWindow(x) : isBayWindow(x)) : isBayWindow(y - 1) && !tallAgainstWall(x, y);
@@ -260,7 +265,18 @@ export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): voi
   hang(ctx, 'iso-status-board', BUILD_LIGHT.x + BUILD_LIGHT.w / 2, 13, boardFrame(w.build, w.t));
   hang(ctx, 'iso-file-wall', FILE_WALL.x + FILE_WALL.w / 2, 8, w.files.length > 4 ? 1 : 0);
   for (const spot of wallArtSpots()) hang(ctx, spot.name, spot.x, spot.h, spot.frame);
+  for (const counter of plan().furniture.filter((f) => f.kind === 'coffee' && f.rect.y === WALL_ROWS)) {
+    hang(ctx, 'iso-menu-board', counter.rect.x + (counter.rect.w - 2) / 2, MENU_H, isLunch(w.hour) ? 1 : 0);
+  }
 }
+
+/** The canteen's chalk menu hangs over the coffee counter, clear of the jars on its wall shelf (1.75 m) and under the wall top. */
+const MENU_H = 41;
+
+/** Pieces that stand against the back wall tall enough to hide anything hung low behind them. */
+const HIDES_WALL = new Set([...TALL, 'coffee']);
+const hiddenBehind = (x: number): boolean =>
+  plan().furniture.some((f) => HIDES_WALL.has(f.kind) && f.rect.y === WALL_ROWS && x + 1 > f.rect.x && x < f.rect.x + f.rect.w);
 
 /** The clock hangs on the wall face at about 0.6 of the wall's height, never up on the cap. */
 const CLOCK_H = Math.round(WALL_H * 0.6) - 4;
@@ -268,7 +284,7 @@ const CLOCK_H = Math.round(WALL_H * 0.6) - 4;
 /** Posters, pictures and a clock along free stretches of the back wall (not over windows or the whiteboard). */
 function wallArtSpots(): { name: string; x: number; h: number; frame: number }[] {
   const busy = (x: number): boolean =>
-    isWindow(x) || isWindow(x + 1) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(Math.floor(x), WALL_ROWS) || outdoorAt(Math.floor(x), WALL_ROWS) || outdoorAt(Math.floor(x) + 1, WALL_ROWS);
+    isWindow(x) || isWindow(x + 1) || hiddenBehind(x) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(Math.floor(x), WALL_ROWS) || outdoorAt(Math.floor(x), WALL_ROWS) || outdoorAt(Math.floor(x) + 1, WALL_ROWS);
   const spots: { name: string; x: number; h: number; frame: number }[] = [];
   let clock = false;
   for (let x = 3; x < EDGE_X - 2; x += 5) {
@@ -285,13 +301,13 @@ function wallArtSpots(): { name: string; x: number; h: number; frame: number }[]
 
 /** The cut-away walls facing the camera: a low sill along the front and the right side. */
 /** Front railings on terraces, and the revolving door in the ground floor's front edge. */
-export function sillItems(): Item[] {
+export function sillItems(snow = false): Item[] {
   const items: Item[] = [];
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
     for (let x = 1; x < EDGE_X; x++) {
       if (!inside(x, y) || !outdoorAt(x, y)) continue;
-      if (!inside(x, y + 1)) items.push(spriteAt('iso-rail-x', x, y + 1, x + y + 1.05));
-      if (!inside(x + 1, y)) items.push(spriteAt('iso-rail-y', x + 1, y, x + y + 1.05));
+      if (!inside(x, y + 1)) items.push(railAt('x', x, y, railFrame(frontRail(x - 1, y), frontRail(x + 1, y)), snow));
+      if (!inside(x + 1, y)) items.push(railAt('y', x, y, railFrame(sideRail(x, y - 1), sideRail(x, y + 1)), snow));
     }
   }
   const door = plan().entrance;
@@ -306,6 +322,55 @@ export function sillItems(): Item[] {
   return items;
 }
 
-function spriteAt(name: string, x: number, y: number, depth: number): Item {
-  return { depth, draw: (ctx) => void (hasSprite(name) && drawSprite(ctx, name, ...isoPoint(x, y))) };
+/** Terrace railings, by edge: along the back (y = WALL_ROWS side), the front (+y) and the right (+x). */
+const backRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x, y - 1);
+const frontRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x, y + 1);
+const sideRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x + 1, y);
+
+/** A front or right railing on tile (x, y)'s outer edge, sorted by a thin box along that edge (so props inside stay behind it). */
+function railAt(axis: 'x' | 'y', x: number, y: number, frame: number, snow: boolean): Item {
+  const [ex, ey] = axis === 'x' ? [x, y + 1] : [x + 1, y];
+  const box = axis === 'x' ? ([x, y + 0.9, x + 1, y + 1] as const) : ([x + 0.9, y, x + 1, y + 1] as const);
+  const draw = (ctx: CanvasRenderingContext2D): void => {
+    if (!hasSprite(`iso-rail-${axis}`)) return;
+    drawSprite(ctx, `iso-rail-${axis}`, ...isoPoint(ex, ey), { frame });
+    if (snow) drawRailSnow(ctx, axis, ex, ey);
+  };
+  return { depth: x + y + 1.05, box, draw };
 }
+
+/** Height of a railing's handrail above the floor (px), where snow settles. */
+const HANDRAIL_H = 15;
+const SNOW = '#fbf6ee';
+
+/** A line of settled snow along the handrail of the railing drawn at tile point (x, y). */
+function drawRailSnow(ctx: CanvasRenderingContext2D, axis: 'x' | 'y', x: number, y: number): void {
+  const a = isoPoint(x, y);
+  const b = axis === 'x' ? isoPoint(x + 1, y) : isoPoint(x, y + 1);
+  ctx.save();
+  ctx.fillStyle = SNOW;
+  const steps = Math.abs(b[0] - a[0]);
+  for (let i = 0; i <= steps; i++) {
+    const t = steps === 0 ? 0 : i / steps;
+    ctx.fillRect(Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t) - HANDRAIL_H, 1, 1);
+  }
+  ctx.restore();
+}
+
+/** Doorways between a room and an open-air one get an aluminium threshold strip along the wall line, so the door reads as a door. */
+export function drawThresholds(g: CanvasRenderingContext2D): void {
+  for (const d of doorTiles()) {
+    const outside = d.axis === 'x' ? outdoorAt(d.x, d.y - 1) || outdoorAt(d.x, d.y + 1) : outdoorAt(d.x - 1, d.y) || outdoorAt(d.x + 1, d.y);
+    if (!outside) continue;
+    const [a0, a1] = [0.5 - THRESHOLD / 2, 0.5 + THRESHOLD / 2];
+    const quad = (u0: number, u1: number): Array<[number, number]> =>
+      d.axis === 'x'
+        ? [isoPoint(d.x, d.y + u0), isoPoint(d.x + 1, d.y + u0), isoPoint(d.x + 1, d.y + u1), isoPoint(d.x, d.y + u1)]
+        : [isoPoint(d.x + u0, d.y), isoPoint(d.x + u0, d.y + 1), isoPoint(d.x + u1, d.y + 1), isoPoint(d.x + u1, d.y)];
+    poly(g, quad(a0, a1), '#b9c1ca', false);
+    poly(g, quad(a1 - 0.03, a1), '#8e98a5', false);
+  }
+}
+
+/** Width of a threshold strip across a doorway (tiles). */
+const THRESHOLD = 0.16;
