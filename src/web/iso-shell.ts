@@ -20,11 +20,9 @@ const within = (x: number, y: number, r: Rect): boolean => x >= r.x && x < r.x +
 /** The storey whose shell is being drawn. */
 let plan: FloorPlan = FLOORS[0]!;
 let segments: readonly WallTile[] = FLOOR_WALLS[0]!;
-let wallAt = new Map(segments.map((w) => [`${w.x},${w.y}`, w] as const));
 export function setShellFloor(level: number): void {
   plan = FLOORS[level]!;
   segments = FLOOR_WALLS[level]!;
-  wallAt = new Map(segments.map((w) => [`${w.x},${w.y}`, w] as const));
 }
 
 const inRoom = (x: number, y: number, room: FloorPlan['rooms'][number]): boolean => within(x, y, room.rect) || (room.more ?? []).some((m) => within(x, y, m));
@@ -68,19 +66,82 @@ function drawRoomLabels(ctx: CanvasRenderingContext2D): void {
 }
 
 /** Low cut-away interior walls and glass partitions, one tile each. */
-/** True when a person stands just behind this wall tile, where a full-height wall would hide them. */
-function hides(w: WallTile, people: readonly (readonly [number, number])[]): boolean {
-  return people.some(([px, py]) =>
-    w.axis === 'x' ? px > w.x - 1.2 && px < w.x + 2.2 && py < w.y + 0.3 && py > w.y - 2.6 : py > w.y - 1.2 && py < w.y + 2.2 && px < w.x + 0.3 && px > w.x - 2.6,
-  );
+/** Low walls, Habbo-style: about half a person tall, so every room stays in view. */
+const LOW_WALL_H = 15;
+const LOW_GLASS_H = 18;
+const THICK = 0.22;
+
+interface Run {
+  readonly axis: 'x' | 'y';
+  readonly kind: 'wall' | 'glass';
+  /** Footprint in tiles: [x0, y0, x1, y1). */
+  readonly box: readonly [number, number, number, number];
+  readonly paint: string;
 }
 
-/** Full-height interior walls, glass and doorways, one tile each; they fade where they would hide someone. */
-export function interiorWallItems(people: readonly (readonly [number, number])[]): Item[] {
-  return segments.map((w) => {
-    const alpha = hides(w, people) ? 0.28 : 1;
-    return { depth: w.x + w.y + 0.5, box: [w.x, w.y, w.x + 1, w.y + 1] as const, draw: (ctx: CanvasRenderingContext2D) => drawWallTile(ctx, w, alpha) };
-  });
+/** Join neighbouring wall tiles of the same kind and direction into straight runs (doorways break them). */
+function runsOf(tiles: readonly { x: number; y: number; axis: 'x' | 'y'; kind: 'wall' | 'glass'; paint: string }[], offset: number): Run[] {
+  const runs: Run[] = [];
+  const key = (t: { x: number; y: number }): string => `${t.x},${t.y}`;
+  const byKey = new Map(tiles.map((t) => [key(t), t] as const));
+  const used = new Set<string>();
+  for (const t of tiles) {
+    if (used.has(key(t))) continue;
+    const [dx, dy] = t.axis === 'x' ? [1, 0] : [0, 1];
+    let start = t;
+    for (;;) {
+      const prev = byKey.get(`${start.x - dx},${start.y - dy}`);
+      if (!prev || prev.axis !== t.axis || prev.kind !== t.kind || prev.paint !== t.paint || used.has(key(prev))) break;
+      start = prev;
+    }
+    let len = 0;
+    for (let cur: typeof t | undefined = start; cur && cur.axis === t.axis && cur.kind === t.kind && cur.paint === t.paint && !used.has(key(cur)); cur = byKey.get(`${cur.x + dx},${cur.y + dy}`)) {
+      used.add(key(cur));
+      len++;
+    }
+    const box: Run['box'] =
+      t.axis === 'x' ? [start.x, start.y + offset, start.x + len, start.y + offset + THICK] : [start.x + offset, start.y, start.x + offset + THICK, start.y + len];
+    runs.push({ axis: t.axis, kind: t.kind, box, paint: t.paint });
+  }
+  return runs;
+}
+
+function runItem(run: Run): Item {
+  const [x0, y0, x1, y1] = run.box;
+  return { depth: x1 + y1 - 1, box: run.box, draw: (ctx) => drawLowWall(ctx, run) };
+}
+
+/** A thin low prism: top cap, the +y face and the +x face, with a skirting line; glass is see-through with a rail. */
+function drawLowWall(ctx: CanvasRenderingContext2D, run: Run): void {
+  const [x0, y0, x1, y1] = run.box;
+  const glass = run.kind === 'glass';
+  const h = glass ? LOW_GLASS_H : LOW_WALL_H;
+  const up = (p: [number, number]): [number, number] => [p[0], p[1] - h];
+  const a = isoPoint(x0, y0);
+  const b = isoPoint(x1, y0);
+  const c = isoPoint(x1, y1);
+  const d = isoPoint(x0, y1);
+  if (glass) {
+    poly(ctx, [d, c, up(c), up(d)], 'rgba(190,228,242,0.32)', false);
+    poly(ctx, [b, c, up(c), up(b)], 'rgba(160,205,225,0.4)', false);
+    poly(ctx, [up(a), up(b), up(c), up(d)], '#6f7b89');
+    for (let t = run.axis === 'x' ? x0 : y0; t <= (run.axis === 'x' ? x1 : y1) + 1e-6; t += 1) {
+      const p = run.axis === 'x' ? isoPoint(t, y1) : isoPoint(x1, t);
+      ctx.fillStyle = '#6f7b89';
+      ctx.fillRect(Math.round(p[0]) - 1, Math.round(p[1]) - h, 1, h);
+    }
+    return;
+  }
+  poly(ctx, [d, c, up(c), up(d)], run.paint);
+  poly(ctx, [b, c, up(c), up(b)], shade(run.paint));
+  poly(ctx, [d, c, [c[0], c[1] - 3], [d[0], d[1] - 3]], '#bd8346', false);
+  poly(ctx, [up(a), up(b), up(c), up(d)], '#fbf6ee');
+}
+
+/** Interior walls and glass, as low runs. */
+export function interiorWallItems(_people: readonly (readonly [number, number])[]): Item[] {
+  const tiles = segments.filter((w) => !w.door).map((w) => ({ x: w.x, y: w.y, axis: w.axis, kind: w.kind, paint: paintFor(w) }));
+  return runsOf(tiles, 0.5 - THICK / 2).map(runItem);
 }
 
 const ROOM_PAINT: Readonly<Record<string, string>> = {
@@ -122,67 +183,28 @@ function paintFor(w: WallTile): string {
   return (room && ROOM_PAINT[room.name]) ?? '#efe7da';
 }
 
-const WALL_LOW = 14;
-const GLASS_H = 22;
 
 
-/** Segment frame: 1 opens a run, 2 closes it, 0 joins on both sides. */
-function segmentFrame(w: WallTile): number {
-  const [dx, dy] = w.axis === 'x' ? [1, 0] : [0, 1];
-  const same = (x: number, y: number): boolean => {
-    const n = wallAt.get(`${x},${y}`);
-    return n !== undefined && n.kind === w.kind && n.axis === w.axis && !n.door;
-  };
-  if (!same(w.x - dx, w.y - dy)) return 1;
-  return same(w.x + dx, w.y + dy) ? 0 : 2;
-}
-
-
-function wallSprite(w: WallTile): string {
-  const axis = w.axis;
-  if (w.kind === 'glass') return w.door ? `iso-iglass-door-${axis}` : `iso-iglass-${axis}`;
-  return w.door ? `iso-iwall-door-${axis}` : `iso-iwall-${axis}`;
-}
-
-function drawWallTile(ctx: CanvasRenderingContext2D, w: WallTile, alpha: number): void {
-  const along = w.axis === 'x';
-  const [ax, ay] = along ? isoPoint(w.x, w.y + 0.375) : isoPoint(w.x + 0.375, w.y);
-  const sprite = wallSprite(w);
-  if (hasSprite(sprite)) {
-    const paint = paintFor(w);
-    drawSprite(ctx, sprite, ax, ay, { frame: w.door ? 0 : segmentFrame(w), alpha, recolor: { b: paint, c: shade(paint) }, recolorKey: `paint:${paint}` });
-    return;
-  }
-  if (w.door) return;
-  const a = along ? isoPoint(w.x, w.y + 0.4) : isoPoint(w.x + 0.4, w.y);
-  const b = along ? isoPoint(w.x + 1, w.y + 0.4) : isoPoint(w.x + 0.4, w.y + 1);
-  const h = WALL_H - 4;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  if (w.kind === 'glass') {
-    poly(ctx, [a, b, [b[0], b[1] - h], [a[0], a[1] - h]], 'rgba(190,228,242,0.35)', false);
-    poly(ctx, [[a[0], a[1] - h], [b[0], b[1] - h], [b[0], b[1] - h + 2], [a[0], a[1] - h + 2]], '#6d7a86', false);
-  } else {
-    poly(ctx, [a, b, [b[0], b[1] - h], [a[0], a[1] - h]], paintFor(w));
-    poly(ctx, [[a[0], a[1] - h], [b[0], b[1] - h], [b[0], b[1] - h - 3], [a[0], a[1] - h - 3]], '#6b5b4d', false);
-    poly(ctx, [a, b, [b[0], b[1] - 3], [a[0], a[1] - 3]], '#a07a52', false);
-  }
-  ctx.restore();
-}
 
 const isWindow = (x: number): boolean => plan.windows.some((w) => x >= w.x && x < w.x + w.w);
 
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
 export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[]): Item[] {
   const items: Item[] = [];
+  const low: { x: number; y: number; axis: 'x' | 'y'; kind: 'wall'; paint: string }[] = [];
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
     for (let x = 1; x < EDGE_X; x++) {
       if (!inside(x, y)) continue;
-      if (!inside(x, y - 1)) items.push(edgeItem(x, y, 'x', night, people));
-      if (!inside(x - 1, y)) items.push(edgeItem(x, y, 'y', night, people));
+      for (const axis of ['x', 'y'] as const) {
+        const open = axis === 'x' ? !inside(x, y - 1) : !inside(x - 1, y);
+        if (!open) continue;
+        const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
+        if (backmost || outdoorAt(x, y)) items.push(edgeItem(x, y, axis, night, people));
+        else low.push({ x, y, axis, kind: 'wall', paint: ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6' });
+      }
     }
   }
-  return items;
+  return [...items, ...runsOf(low, -THICK).map(runItem)];
 }
 
 function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people: readonly (readonly [number, number])[]): Item {
