@@ -1,7 +1,8 @@
 import { insideFloor } from '../core/building';
 import { COLS, ROWS } from '../core/office';
 import type { Rect } from './camera';
-import { HALF_H, HALF_W, isoPoint, ISO_H, ISO_W, WALL_H } from './iso-proj';
+import { groundPoint, HALF_H, HALF_W, isoPoint, ISO_H, ISO_W, WALL_H } from './iso-proj';
+import { BUS_STOP_X, NEAR_LANE_Y } from './street-layout';
 
 /**
  * What the camera frames, in iso-canvas pixels: the building (floor, walls up to their tops, the
@@ -27,9 +28,16 @@ export function buildingRect(): Rect {
   return Number.isFinite(x0) ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: ISO_W, h: ISO_H };
 }
 
-/** The building plus one tile of pavement on every side. */
+/**
+ * The fit view: the building plus one tile of pavement on every side, widened just enough to take in
+ * the bus at its stop as far as its middle door (so the doors, the destination band and the shelter
+ * are in frame) and the near lane past the crossing, but no more, so people stay large.
+ */
 export function fitRect(b: Rect = buildingRect()): Rect {
-  return { x: b.x - 2 * HALF_W, y: b.y - 2 * HALF_H, w: b.w + 4 * HALF_W, h: b.h + 4 * HALF_H };
+  const pad = { x: b.x - 2 * HALF_W, y: b.y - 2 * HALF_H, w: b.w + 4 * HALF_W, h: b.h + 4 * HALF_H };
+  const [busX] = groundPoint(BUS_STOP_X, NEAR_LANE_Y + 1.25);
+  const left = Math.min(pad.x, Math.floor(busX) - HALF_W / 2);
+  return { x: left, y: pad.y, w: pad.x + pad.w - left, h: pad.h };
 }
 
 export const SCENE_RECT: Rect = { x: 0, y: 0, w: ISO_W, h: ISO_H };
