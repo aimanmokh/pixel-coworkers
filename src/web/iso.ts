@@ -30,7 +30,7 @@ import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
-import { armchairLook, rugLook } from './iso-backrooms';
+import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 
 export { ISO_H, ISO_W, isoPoint, projectWorld } from './iso-proj';
 
@@ -161,6 +161,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
     if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(f.kind === 'desk' ? deskFinish(x) : {}), ...(f.kind === 'armchair' ? armchairLook(f, shownPlan()) : {}) })) {
       if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
+      drawBackroomProps(ctx, f, ax, ay, w, shownPlan());
       if (f.kind === 'terminal' && hasSprite('iso-desk-monitor2')) drawSprite(ctx, 'iso-desk-monitor2', ax + 34, ay + 5, { frame: frame ?? 1 });
       return;
     }
@@ -284,6 +285,7 @@ function bossItems(plan: FloorPlan, w: WorldState, now: number): Item[] {
     lift: 0,
     blink: blinking('boss', now),
     face: w.bossLook === 'down' ? 'neutral' : 'focused',
+    ...bossReaction(w),
   };
   return [{ depth: bx + by + 0.8, box: [bx + 0.1, by + 0.1, bx + 0.9, by + 0.9], draw: (g) => drawIsoPerson(g, boss, pose, now, () => undefined) }];
 }
@@ -393,6 +395,7 @@ function drawRugs(ctx: CanvasRenderingContext2D, plan: FloorPlan): void {
 const GLOW: Partial<Record<FurnitureKind, string>> = { floorLamp: 'iso-floor-lamp-glow', vending: 'iso-vending-glow', arcade: 'iso-arcade-glow' };
 
 function drawIndoorGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState): void {
+  drawBackroomGlow(ctx, plan, w);
   for (const f of plan.furniture) {
     const at = isoPoint(f.rect.x, f.rect.y);
     const glow = GLOW[f.kind];

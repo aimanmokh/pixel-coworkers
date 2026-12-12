@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN } from '../src/core/floors/main';
 import type { Furniture } from '../src/core/office';
-import { armchairLook, roomNameAt, rugLook } from '../src/web/iso-backrooms';
+import { archiveBoxSpots, armchairLook, bookFrame, bossReaction, quietPlaqueX, roomNameAt, rugLook } from '../src/web/iso-backrooms';
+import { QUIET_BACKROOMS } from '../src/web/backrooms-state';
+import type { WorldState } from '../src/web/world';
 
 const at = (kind: Furniture['kind'], x: number, y: number): Furniture => {
   const f = MAIN.furniture.find((o) => o.kind === kind && o.rect.x === x && o.rect.y === y);
@@ -44,5 +46,31 @@ describe('back rooms: how pieces look', () => {
 
   it('falls back to the first rug when a drawing is missing', () => {
     expect(rugLook(at('rug', 19, 10), MAIN, () => false).name).toBe('iso-rug');
+  });
+});
+
+describe('back rooms: touches that follow the agents', () => {
+  it('stacks one book, three, then five on the nook table as the agents look things up', () => {
+    expect([0, 1, 3, 4, 8, 9, 40].map(bookFrame)).toEqual([null, 0, 0, 1, 1, 2, 2]);
+  });
+
+  it('files a box per compaction: the empty unit of each row first, then on top of the boxes, eight at most', () => {
+    expect(archiveBoxSpots(0, 2)).toEqual([]);
+    expect(archiveBoxSpots(3, 2)).toEqual([
+      { row: 0, unit: 1, level: 0 },
+      { row: 1, unit: 1, level: 0 },
+      { row: 0, unit: 3, level: 1 },
+    ]);
+    expect(archiveBoxSpots(50, 2)).toHaveLength(8);
+  });
+
+  it('hangs the quiet plaque over the middle of the library bookshelf', () => {
+    expect(quietPlaqueX(MAIN)).toBe(20);
+  });
+
+  it('lets the boss react: a face after a report, a raised hand at an interrupt, nothing otherwise', () => {
+    const w = (b: Partial<typeof QUIET_BACKROOMS>): WorldState => ({ backrooms: { ...QUIET_BACKROOMS, ...b } }) as unknown as WorldState;
+    expect(bossReaction(w({}))).toEqual({});
+    expect(bossReaction(w({ bossMood: 'worried', bossHand: true }))).toEqual({ face: 'worried', arms: 'raise' });
   });
 });

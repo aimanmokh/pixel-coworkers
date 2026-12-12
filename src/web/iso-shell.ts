@@ -9,6 +9,7 @@ import { shownPlan, shownVersion } from './shown-plan';
 import { runItem, runsOf, THICK, type Run, type WallCell } from './iso-walls';
 import { facadeCells, isBayWindow } from './iso-facade';
 import { artColumns, artHidden } from './wall-art';
+import { quietPlaqueFrame, quietPlaqueX } from './iso-backrooms';
 import { wallTileFloors } from '../core/floor-halves';
 import { boardLines, drawBoardText } from './whiteboard';
 
@@ -297,6 +298,8 @@ export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): voi
   drawWhiteboard(ctx, w.boardTodos);
   hang(ctx, 'iso-status-board', BUILD_LIGHT.x + BUILD_LIGHT.w / 2, 13, boardFrame(w.build, w.t));
   hang(ctx, 'iso-file-wall', FILE_WALL.x + FILE_WALL.w / 2, 8, w.files.length > 4 ? 1 : 0);
+  const plaque = quietPlaqueX(plan());
+  if (plaque !== null) hang(ctx, 'iso-quiet-plaque', plaque, 40, quietPlaqueFrame(w));
   for (const spot of wallArtSpots()) hang(ctx, spot.name, spot.x, spot.h, spot.frame);
 }
 
