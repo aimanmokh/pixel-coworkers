@@ -1,4 +1,5 @@
-import { DESKS, TILE } from '../core/office';
+import { DESKS } from '../core/building';
+import { TILE } from '../core/office';
 import type { BubbleLayout } from '../core/layout';
 import { pageAt, paginate, REPLY_LINES, REPLY_WIDTH } from '../core/text';
 import type { Bubble, Card, Character, Effect } from './character';

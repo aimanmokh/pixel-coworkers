@@ -8,13 +8,16 @@ import { ISO_PEOPLE_EXTRA } from './iso-people-extra';
 import { ISO_PROPS } from './iso-props';
 import { ISO_ROOMS } from './iso-rooms';
 import type { Sprite, SpriteSet } from './format';
+import { FURNI_LOUNGE } from './furni-lounge';
+import { FURNI_SHELL } from './furni-shell';
+import { FURNI_WORK } from './furni-work';
 import { LOUNGE } from './lounge';
 import { PEOPLE } from './people';
 import { PET } from './pet';
 import { TILES } from './tiles';
 import { WORK } from './work';
 
-export const SPRITE_SETS: readonly SpriteSet[] = [WORK, DECOR, LOUNGE, TILES, PEOPLE, PET, ISO_ENV, ISO_PEOPLE, ISO_PROPS, ISO_LIFE, ISO_PEOPLE_EXTRA, ISO_BUILDING, ISO_ROOMS, ISO_INTERIOR];
+export const SPRITE_SETS: readonly SpriteSet[] = [WORK, DECOR, LOUNGE, TILES, PEOPLE, PET, ISO_ENV, ISO_PEOPLE, ISO_PROPS, ISO_LIFE, ISO_PEOPLE_EXTRA, ISO_BUILDING, ISO_ROOMS, ISO_INTERIOR, FURNI_SHELL, FURNI_WORK, FURNI_LOUNGE];
 
 /** Every sprite by name; a later set replaces an earlier sprite of the same name. Set palettes travel with their sprites. */
 export const SPRITES: ReadonlyMap<string, Sprite> = new Map(

@@ -1,9 +1,9 @@
-import { FLOORS, insideOn } from '../core/building';
-import { COLS, ROWS, RIGHT_WALL } from '../core/office';
+import { insideOn } from '../core/building';
+import { COLS, ROWS } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
 import { isNight } from './world';
-import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, isoPoint, ISO_W, ISO_H, poly, STOREY, type Item } from './iso-proj';
+import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, ISO_W, ISO_H, type Item } from './iso-proj';
 
 /**
  * Everything outside the office floor: sky and skyline (following the real
@@ -13,9 +13,7 @@ import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, isoPoint, ISO_W, ISO_H,
 
 /** The building's outer edge lines: front face on y = FRONT, right face on x = RIGHT. */
 export const FRONT = ROWS - 1;
-export const RIGHT = RIGHT_WALL + 1;
-const LEFT = 1;
-const BACK = 2;
+export const RIGHT = COLS - 1;
 const HORIZON = 150;
 
 type Stop = readonly [hour: number, colour: string];
@@ -134,48 +132,6 @@ export function drawGround(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-
-/** A pane on a vertical face: `at(t, h)` maps a position along the face and a height to the screen. */
-function pane(ctx: CanvasRenderingContext2D, at: (t: number, h: number) => [number, number], t0: number, t1: number, h0: number, h1: number, fill: string): void {
-  poly(ctx, [at(t0, h0), at(t1, h0), at(t1, h1), at(t0, h1)], fill, false);
-}
-
-/** A closed storey seen from outside (a floor below the one in view): its front faces follow the footprint, its uncovered roof shows on top. */
-export function drawClosedStorey(ctx: CanvasRenderingContext2D, level: number, night: boolean): void {
-  const faces: { depth: number; draw: () => void }[] = [];
-  for (let y = BACK; y < FRONT; y++) {
-    for (let x = LEFT; x < RIGHT; x++) {
-      if (!insideOn(level, x, y)) continue;
-      if (!insideOn(level, x, y + 1)) faces.push({ depth: x + y + 1, draw: () => facePiece(ctx, level, x, y + 1, 'x', night) });
-      if (!insideOn(level, x + 1, y)) faces.push({ depth: x + y + 1, draw: () => facePiece(ctx, level, x + 1, y, 'y', night) });
-    }
-  }
-  faces.sort((p, q) => p.depth - q.depth).forEach((f) => f.draw());
-  for (let y = BACK; y < FRONT; y++) {
-    for (let x = LEFT; x < RIGHT; x++) {
-      if (insideOn(level, x, y) && !insideOn(level + 1, x, y)) diamond(ctx, ...isoPoint(x, y, level + 1), (x + y) % 2 === 0 ? '#c9c2b6' : '#c2bbaf');
-    }
-  }
-}
-
-/** One tile of outer wall, a storey high, with a window, along x (front) or y (right side). */
-function facePiece(ctx: CanvasRenderingContext2D, level: number, x: number, y: number, axis: 'x' | 'y', night: boolean): void {
-  const at = (t: number, h: number): [number, number] => {
-    const [px, py] = axis === 'x' ? isoPoint(x + t, y, level) : isoPoint(x, y + t, level);
-    return [px, py - h];
-  };
-  const entrance = FLOORS[0]!.entrance;
-  const door = level === 0 && axis === 'x' && entrance !== undefined && y === entrance.y + 1 && (x === entrance.x || x === entrance.x + 1);
-  poly(ctx, [at(0, 0), at(1, 0), at(1, STOREY), at(0, STOREY)], axis === 'x' ? '#efe6d6' : '#ddd0bb');
-  pane(ctx, at, 0, 1, STOREY - 9, STOREY, '#8f8170');
-  pane(ctx, at, 0, 1, 0, 3, '#bfb09a');
-  if (door) {
-    pane(ctx, at, 0.05, 0.95, 0, 40, night ? '#f6d48c' : '#3c4a5a');
-    return;
-  }
-  pane(ctx, at, 0.14, 0.86, 12, 46, night ? '#ffe9a8' : '#a8d8ee');
-  pane(ctx, at, 0.14, 0.86, 44, 46, '#5f5448');
-}
 
 export const STREET_LAMPS: readonly (readonly [number, number])[] = [[3, ROWS + 1], [14, ROWS + 1], [25, ROWS + 1], [35, ROWS + 1]];
 const TREES: readonly (readonly [number, number])[] = [[-2, ROWS], [RIGHT + 2, 15], [RIGHT + 1, 10], [RIGHT + 3, 21], [-3, 12]];

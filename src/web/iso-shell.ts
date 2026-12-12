@@ -1,6 +1,6 @@
-import { FLOOR_WALLS, FLOORS, insideOn } from '../core/building';
+import { BUILD_LIGHT, FILE_WALL, FLOOR_WALLS, FLOORS, insideOn, WHITEBOARD } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
-import { BUILD_LIGHT, FILE_WALL, LIFT_CAB, LIFT_DOORS, LIFT_SHAFT, RIGHT_WALL, ROWS, WALL_ROWS, WHITEBOARD, type Rect, type WallTile } from '../core/office';
+import { COLS, ROWS, WALL_ROWS, type Rect, type WallTile } from '../core/office';
 import type { TodoItem } from '../core/types';
 import { drawSprite, hasSprite } from './atlas';
 import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
@@ -12,14 +12,14 @@ import type { WorldState } from './world';
  * on the right facade.
  */
 
-const EDGE_X = RIGHT_WALL + 1;
+const EDGE_X = COLS - 1;
 const FRONT_Y = ROWS - 1;
 
 const within = (x: number, y: number, r: Rect): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
 /** The storey whose shell is being drawn. */
-let plan: FloorPlan = FLOORS[1]!;
-let segments: readonly WallTile[] = FLOOR_WALLS[1]!;
+let plan: FloorPlan = FLOORS[0]!;
+let segments: readonly WallTile[] = FLOOR_WALLS[0]!;
 let wallAt = new Map(segments.map((w) => [`${w.x},${w.y}`, w] as const));
 export function setShellFloor(level: number): void {
   plan = FLOORS[level]!;
@@ -29,9 +29,8 @@ export function setShellFloor(level: number): void {
 
 const inRoom = (x: number, y: number, room: FloorPlan['rooms'][number]): boolean => within(x, y, room.rect) || (room.more ?? []).some((m) => within(x, y, m));
 const roomAt = (x: number, y: number): FloorPlan['rooms'][number] | undefined => plan.rooms.find((z) => inRoom(x, y, z));
-const isLiftDoor = (x: number, y: number): boolean => LIFT_DOORS.some((d) => d.x === x && d.y === y);
-/** Inside the storey being drawn: its footprint plus the lift door thresholds. */
-const inside = (x: number, y: number): boolean => insideOn(plan.level, x, y) || isLiftDoor(x, y);
+/** Inside the storey being drawn. */
+const inside = (x: number, y: number): boolean => insideOn(plan.level, x, y);
 const outdoorAt = (x: number, y: number): boolean => roomAt(x, y)?.outdoor === true;
 
 function floorAt(x: number, y: number): { sprite: string; colour: string } {
@@ -50,8 +49,7 @@ export function drawFloor(ctx: CanvasRenderingContext2D): void {
       diamond(ctx, tx, ty, colour);
     }
   }
-  if (plan.level === 1 && hasSprite('iso-rug')) drawSprite(ctx, 'iso-rug', ...isoPoint(28, 4));
-  drawRoomLabels(ctx);
+    drawRoomLabels(ctx);
 }
 
 /** Room names painted flat on the floor, so they never cover people. */
@@ -148,11 +146,11 @@ function wallSprite(w: WallTile): string {
 
 function drawWallTile(ctx: CanvasRenderingContext2D, w: WallTile, alpha: number): void {
   const along = w.axis === 'x';
-  const [ax, ay] = along ? isoPoint(w.x, w.y + 0.4) : isoPoint(w.x + 0.4, w.y);
+  const [ax, ay] = along ? isoPoint(w.x, w.y + 0.375) : isoPoint(w.x + 0.375, w.y);
   const sprite = wallSprite(w);
   if (hasSprite(sprite)) {
     const paint = paintFor(w);
-    drawSprite(ctx, sprite, ax, ay, { frame: w.door ? 0 : segmentFrame(w), alpha, recolor: { '7': paint, '8': shade(paint) }, recolorKey: `paint:${paint}` });
+    drawSprite(ctx, sprite, ax, ay, { frame: w.door ? 0 : segmentFrame(w), alpha, recolor: { b: paint, c: shade(paint) }, recolorKey: `paint:${paint}` });
     return;
   }
   if (w.door) return;
@@ -224,18 +222,19 @@ export function drawSlabs(ctx: CanvasRenderingContext2D): void {
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
     for (let x = 1; x < EDGE_X + 1; x++) {
       if (!inside(x, y)) continue;
-      if (!inside(x, y + 1)) slab(ctx, x, y + 1, 'x');
-      if (!inside(x + 1, y) && !isLiftDoor(x + 1, y)) slab(ctx, x + 1, y, 'y');
+      if (!inside(x, y + 1)) slab(ctx, x, y, 'x', !inside(x - 1, y) || inside(x - 1, y + 1));
+      if (!inside(x + 1, y)) slab(ctx, x, y, 'y', !inside(x, y - 1) || inside(x + 1, y - 1));
     }
   }
 }
 
-function slab(ctx: CanvasRenderingContext2D, x: number, y: number, axis: 'x' | 'y'): void {
+/** The slab under floor tile (x, y)'s front edge; `end` closes the run at an outer corner. */
+function slab(ctx: CanvasRenderingContext2D, x: number, y: number, axis: 'x' | 'y', end: boolean): void {
   const sprite = `iso-slab-${axis}`;
   const [tx, ty] = isoPoint(x, y);
-  if (hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty)) return;
-  const a = isoPoint(x, y);
-  const b = axis === 'x' ? isoPoint(x + 1, y) : isoPoint(x, y + 1);
+  if (hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: end ? 1 : 0 })) return;
+  const a = axis === 'x' ? isoPoint(x, y + 1) : isoPoint(x + 1, y);
+  const b = axis === 'x' ? isoPoint(x + 1, y + 1) : isoPoint(x + 1, y + 1);
   poly(ctx, [a, b, [b[0], b[1] + SLAB_H], [a[0], a[1] + SLAB_H]], axis === 'x' ? '#bfb09a' : '#8f8170');
   poly(ctx, [a, b, [b[0], b[1] + 2], [a[0], a[1] + 2]], '#efe6d6', false);
 }
@@ -306,45 +305,4 @@ export function sillItems(): Item[] {
 
 function spriteAt(name: string, x: number, y: number, depth: number): Item {
   return { depth, draw: (ctx) => void (hasSprite(name) && drawSprite(ctx, name, ...isoPoint(x, y))) };
-}
-
-/** Lift doors open while someone is stepping in or out, and close behind them. */
-export class LiftDoors {
-  private open = 0;
-
-  update(dt: number, someoneNear: boolean): void {
-    this.open = Math.max(0, Math.min(1, this.open + (someoneNear ? 3 : -2) * dt));
-  }
-
-  frame(): number {
-    return Math.round(this.open * 3);
-  }
-}
-
-/** The office-storey half of the glass lift: back glass, cab, doors and front glass. Riders sort between. */
-/** Lift doors, call panel and floor indicator on the storey being drawn. */
-export function liftDoorItems(doors: LiftDoors): Item[] {
-  const door = LIFT_DOORS[0]!;
-  const at = (name: string, x: number, y: number, frame: number) => (ctx: CanvasRenderingContext2D) => {
-    if (hasSprite(name)) drawSprite(ctx, name, ...isoPoint(x, y), { frame });
-  };
-  return [
-    { depth: door.x + door.y + 0.5, draw: at('iso-elevator-doors', EDGE_X, door.y, doors.frame()) },
-    { depth: door.x + door.y + 0.6, draw: at('iso-elevator-panel', EDGE_X, door.y + 2, doors.frame() > 0 ? 1 : 0) },
-    { depth: door.x + door.y + 0.6, draw: at('iso-elevator-indicator', EDGE_X, door.y + 0.65, plan.level) },
-  ];
-}
-
-/** One storey of the glass shaft: back glass (before the cab and riders) or front glass (after). */
-export function drawShaft(ctx: CanvasRenderingContext2D, level: number, part: 'back' | 'front'): void {
-  const name = `iso-elevator-shaft-${part}`;
-  if (hasSprite(name)) drawSprite(ctx, name, ...isoPoint(LIFT_SHAFT.x, LIFT_SHAFT.y, level));
-}
-
-/** The cab at a height between storeys (level may be fractional while it travels). */
-export function drawCab(ctx: CanvasRenderingContext2D, level: number, lit: boolean): void {
-  if (!hasSprite('iso-elevator-cab')) return;
-  const low = Math.floor(level);
-  const [x, y] = isoPoint(LIFT_CAB.x + 0.5, LIFT_CAB.y, low);
-  drawSprite(ctx, 'iso-elevator-cab', x, Math.round(y - (level - low) * (isoPoint(0, 0, 0)[1] - isoPoint(0, 0, 1)[1])), { frame: lit ? 1 : 0 });
 }

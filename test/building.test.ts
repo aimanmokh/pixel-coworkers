@@ -1,48 +1,76 @@
 import { describe, expect, it } from 'vitest';
-import { DESKS, DOOR, FLOORS, GRID, HIRE_SEATS, levelOf, SLOTS, STANDING } from '../src/core/building';
-import type { SlotStation } from '../src/core/office';
+import { BOSS_SEAT, DESKS, DOOR, FLOOR_WALLS, FLOORS, GRID, HIRE_SEATS, insideOn, SLOTS, STANDING, WHITEBOARD } from '../src/core/building';
+import { COLS, ROWS, type SlotStation } from '../src/core/office';
 import { findPath } from '../src/core/path';
 
 const key = (t: { x: number; y: number }): string => `${t.x},${t.y}`;
+const MAIN = FLOORS[0]!;
+const STATIONS: SlotStation[] = ['cabinet', 'terminal', 'shelf', 'board', 'boss', 'mail', 'archive', 'kiosk', 'print', 'studio', 'coffee', 'coatrack'];
 
-describe('Bullpen Tower', () => {
-  it('has three storeys: ground, F1 and F2', () => {
-    expect(FLOORS.map((f) => f.level)).toEqual([0, 1, 2]);
+describe('the office floor', () => {
+  it('is a single storey', () => {
+    expect(FLOORS).toHaveLength(1);
   });
 
-  it('enters from the street on the ground floor', () => {
-    expect(levelOf(DOOR)).toBe(0);
+  it('has the rooms of a real office', () => {
+    const names = MAIN.rooms.map((r) => r.name.toLowerCase()).join(' ');
+    for (const room of ['engineering', 'boss', 'library', 'lobby', 'boardroom', 'canteen', 'lounge', 'terrace']) expect(names).toContain(room);
+  });
+
+  it('is not a plain box: the footprint has notches', () => {
+    let tiles = 0;
+    let minX = COLS, maxX = 0, minY = ROWS, maxY = 0;
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (!insideOn(0, x, y)) continue;
+        tiles++;
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+    }
+    expect(tiles).toBeLessThan((maxX - minX + 1) * (maxY - minY + 1));
+  });
+
+  it('enters from the street through a door on the front edge', () => {
     expect(GRID.blocked(DOOR.x, DOOR.y)).toBe(false);
+    expect(insideOn(0, DOOR.x, DOOR.y + 1)).toBe(false);
   });
 
-  it('gives every station exactly one floor', () => {
-    const stations: SlotStation[] = ['cabinet', 'terminal', 'shelf', 'board', 'boss', 'mail', 'archive', 'kiosk', 'print', 'studio', 'coffee', 'coatrack'];
-    for (const s of stations) {
-      expect(SLOTS[s]?.length, s).toBeGreaterThan(0);
-      expect(new Set(SLOTS[s]!.map(levelOf)).size, s).toBe(1);
+  it('gives every station some slots', () => {
+    for (const s of STATIONS) expect(SLOTS[s]?.length, s).toBeGreaterThan(0);
+  });
+
+  it('reaches every desk, station, seat and standing spot from the street door', () => {
+    const spots = [...Object.values(SLOTS).flat(), ...DESKS.map((d) => d.seat), ...HIRE_SEATS, ...STANDING];
+    for (const s of spots) {
+      expect(GRID.blocked(s.x, s.y), key(s)).toBe(false);
+      expect(findPath(GRID, DOOR, s), key(s)).not.toBeNull();
     }
   });
 
-  it('reaches every desk, station, seat and standing spot from the street, using the lift', () => {
-    const spots = [...Object.values(SLOTS).flat(), ...DESKS.map((d) => d.seat), ...HIRE_SEATS, ...STANDING];
-    for (const s of spots) expect(findPath(GRID, DOOR, s), `${key(s)} (floor ${levelOf(s)})`).not.toBeNull();
+  it('keeps everyday tools a short walk from every desk', () => {
+    for (const station of ['cabinet', 'terminal', 'shelf', 'board', 'boss'] as const) {
+      for (const d of DESKS) expect(findPath(GRID, d.seat, SLOTS[station][0]!)!.length, `${station} from ${key(d.seat)}`).toBeLessThanOrEqual(30);
+    }
   });
 
-  it('keeps the everyday stations on the desks floor', () => {
-    const deskLevel = levelOf(DESKS[0]!.seat);
-    for (const s of ['cabinet', 'terminal', 'shelf', 'board', 'boss'] as const) expect(levelOf(SLOTS[s][0]!), s).toBe(deskLevel);
+  it('seats 12 leads and at least 50 hired agents, all on distinct tiles', () => {
+    expect(DESKS).toHaveLength(12);
+    expect(HIRE_SEATS.length).toBeGreaterThanOrEqual(50);
+    const spots = [...HIRE_SEATS, ...STANDING, ...DESKS.map((d) => d.seat)];
+    expect(new Set(spots.map(key)).size).toBe(spots.length);
   });
 
-  it('seats at least 12 leads and 60 hired agents, all on distinct tiles', () => {
-    expect(DESKS.length).toBeGreaterThanOrEqual(12);
-    expect(HIRE_SEATS.length).toBeGreaterThanOrEqual(60);
-    expect(new Set([...HIRE_SEATS, ...STANDING].map(key)).size).toBe(HIRE_SEATS.length + STANDING.length);
+  it('never puts a station slot on a seat', () => {
+    const seats = new Set([...HIRE_SEATS, ...STANDING, ...DESKS.map((d) => d.seat)].map(key));
+    for (const s of Object.values(SLOTS).flat()) expect(seats.has(key(s)), key(s)).toBe(false);
   });
 
-  it('routes a trip to another floor through the lift', () => {
-    const path = findPath(GRID, DOOR, SLOTS.studio[0]!)!;
-    const levels = path.map(levelOf);
-    expect(levels.at(-1)).toBe(2);
-    expect(levels).toContain(0);
+  it('blocks interior walls but leaves doorways open', () => {
+    for (const w of FLOOR_WALLS[0]!) expect(GRID.blocked(w.x, w.y), key(w)).toBe(!w.door);
+  });
+
+  it('blocks the boss chair, and hangs the whiteboard over the planning spot', () => {
+    expect(GRID.blocked(BOSS_SEAT.x, BOSS_SEAT.y)).toBe(true);
+    for (const s of SLOTS.board) expect(s.x >= WHITEBOARD.x && s.x < WHITEBOARD.x + WHITEBOARD.w).toBe(true);
   });
 });

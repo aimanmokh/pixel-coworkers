@@ -1,5 +1,5 @@
-import { DESKS, DOOR, FLOORS, GRID, HIRE_SEATS, levelOf, SLOTS, STANDING, up } from '../core/building';
-import { BOSS_SEAT, TILE, type Slot } from '../core/office';
+import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, HIRE_SEATS, levelOf, SLOTS, STANDING } from '../core/building';
+import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { BubbleLayout } from '../core/layout';
 import { CodeBoard } from '../core/codeboard';
@@ -14,7 +14,6 @@ import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overla
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { drawBody } from './body';
 import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
-import { STOREY } from './iso-proj';
 import { cameraScale, frameOffset, stepZoom } from './camera';
 import type { Screen, WorldState } from './world';
 import './style.css';
@@ -74,7 +73,7 @@ let nextHireAt = 0;
 let handedIn = 0;
 /** What you (the boss) last said out loud, shown over your desk for a few seconds. */
 let bossLine: { text: string; to: string; since: number; until: number } | null = null;
-const BOSS_TILE = up(BOSS_SEAT, 1);
+const BOSS_TILE = BOSS_SEAT;
 const BOSS = { x: BOSS_TILE.x * TILE + 8, y: BOSS_TILE.y * TILE + 13, seated: true } as const;
 let hovered: Character | null = null;
 let safe = localStorage.getItem('bullpen.safe') === '1';
@@ -392,8 +391,8 @@ function step(dt: number, now: number): void {
 }
 
 /** Iso camera: zoom (0 = auto) and the content point it is centred on. */
-const [homeX, homeY] = isoPoint(20, 9);
-const cam = { zoom: Number(localStorage.getItem('bullpen.zoom') ?? '0') || 0, fx: homeX, fy: homeY, level: 1, lockedUntil: 0, wanted: 1, wantedSince: 0 };
+const [homeX, homeY] = isoPoint(20, 14, 0);
+const cam = { zoom: Number(localStorage.getItem('bullpen.zoom') ?? '0') || 0, fx: homeX, fy: homeY, level: 0, lockedUntil: 0, wanted: 1, wantedSince: 0 };
 
 /** Who the camera cares about: whoever needs the boss, else whoever is busy, else everyone. */
 function spotlight(now: number): Character[] {
@@ -418,7 +417,7 @@ function busiestLevel(now: number): number {
 /** Where on the storey in view the camera should look. */
 function focusPoint(now: number): [number, number] {
   const here = spotlight(now).filter((c) => onScreen(c, now));
-  if (here.length === 0) return [homeX, homeY - (cam.level - 1) * STOREY];
+  if (here.length === 0) return [homeX, homeY];
   const pts = here.map((c) => projectWorld(c.x, c.y));
   return [pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length - 20];
 }
@@ -444,6 +443,8 @@ function followAction(dt: number, now: number): void {
 
 /** The floor rail: one button per storey, top floor first, with headcount and who needs you. */
 function renderFloors(now: number): void {
+  ui.floors.hidden = FLOORS.length < 2;
+  if (ui.floors.hidden) return;
   const list = [...chars.values()].filter((c) => !c.isHidden(now));
   ui.floors.innerHTML = [...FLOORS]
     .reverse()

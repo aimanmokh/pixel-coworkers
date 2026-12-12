@@ -1,13 +1,13 @@
-import { FLOOR_COUNT, FLOORS } from '../core/building';
+import { FLOORS } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { drawBody, personRecolor } from './body';
 import type { Character } from './character';
 import { drawIsoPerson } from './iso-person';
-import { drawBox, isoPoint, ISO_H, ISO_W, setDrawLevel, sortItems, STOREY, type Block, type Item } from './iso-proj';
-import { drawClosedStorey, drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
-import { drawCab, drawFloor, drawShaft, drawSlabs, drawWallDecor, interiorWallItems, liftDoorItems, LiftDoors, outerWallItems, setShellFloor, sillItems } from './iso-shell';
+import { drawBox, isoPoint, ISO_H, ISO_W, setDrawLevel, sortItems, type Block, type Item } from './iso-proj';
+import { drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
+import { drawFloor, drawSlabs, drawWallDecor, interiorWallItems, outerWallItems, setShellFloor, sillItems } from './iso-shell';
 import { BOSS_PALETTE, type Pose } from './person';
 import { isNight, type WorldState } from './world';
 
@@ -140,9 +140,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     }
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
-    const tint = TINT[f.kind];
-    const look = tint ? { recolor: tint, recolorKey: `tint:${f.kind}` } : {};
-    if (drawSprite(ctx, sprite, ax, ay, frame === undefined ? { t: w.t, ...look } : { frame, ...look })) return;
+    if (drawSprite(ctx, sprite, ax, ay, frame === undefined ? { t: w.t } : { frame })) return;
   }
   const block = BLOCKS[f.kind];
   if (block) drawBox(ctx, x, y, fw, fh, block);
@@ -160,8 +158,8 @@ function cubicleItems(plan: FloorPlan): Item[] {
     const { x, y } = d.rect;
     const at = (): [number, number] => isoPoint(x, y);
     return [
-      { depth: x + y - 0.5, box: [x, y - 0.1, x + 3, y] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-back', ...at(), { frame: i % 3 === 0 ? 1 : 0, recolor: CUBICLE, recolorKey: 'cubicle' }) },
-      { depth: x + 3 + y + 1.5, box: [x + 3, y, x + 3.1, y + 2] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-sides', ...at(), { recolor: CUBICLE, recolorKey: 'cubicle' }) },
+      { depth: x + y - 0.5, box: [x, y - 0.1, x + 3, y] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-back', ...at(), { frame: i % 3 === 0 ? 1 : 0 }) },
+      { depth: x + 3 + y + 1.5, box: [x + 3, y, x + 3.1, y + 2] as const, draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-cubicle-sides', ...at()) },
     ];
   });
 }
@@ -179,7 +177,7 @@ function benchItems(plan: FloorPlan): Item[] {
     .filter(({ x, y }) => plan.seats.some((s) => s.y === y && s.x >= x && s.x < x + 3))
     .map(({ x, y }) => ({
       depth: x + y + 0.1,
-      draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-canteen-bench', ...isoPoint(x, y), { recolor: OAK, recolorKey: 'oak' }),
+      draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-canteen-bench', ...isoPoint(x, y)),
     }));
 }
 
@@ -188,7 +186,7 @@ function chairItem(x: number, y: number, back: boolean): Item {
     depth: x + y + (back ? 0.6 : 0.2),
     draw: (ctx) => {
       const [ax, ay] = isoPoint(x, y);
-      if (hasSprite('iso-chair') && drawSprite(ctx, 'iso-chair', ax, ay, { frame: back ? 0 : 1, recolor: CHAIR, recolorKey: 'chair' })) return;
+      if (hasSprite('iso-chair') && drawSprite(ctx, 'iso-chair', ax, ay, { frame: back ? 0 : 1 })) return;
       const [cx, cy] = isoPoint(x + 0.5, y + 0.5);
       ctx.fillStyle = '#1b1622';
       ctx.fillRect(cx - 6, cy - 13, 12, 9);
@@ -222,18 +220,14 @@ export interface IsoScene {
   drawPerson(ctx: CanvasRenderingContext2D, c: Character, pose: Pose, x: number, y: number): void;
 }
 
-const doors = new LiftDoors();
-let lastFrame = 0;
 
 /** Floor-local tile position of a person, and their storey. */
-const tileOf = (c: Character): [number, number] => [c.x / TILE, (c.y - 6) / TILE - c.level() * ROWS];
-const nearLift = (c: Character): boolean => {
-  const [x, y] = tileOf(c);
-  return x >= 31.5 && y >= 2.5 && y <= 6.5;
-};
+const tileOf = (c: Character): [number, number] => [c.x / TILE, (c.y - 6) / TILE];
+/** Rooms where a busy meeting turns the TV on. */
+const MEETING = FLOORS[0]!.rooms.filter((r) => /board|huddle/i.test(r.name));
 const inMeeting = (c: Character): boolean => {
   const [x, y] = tileOf(c);
-  return c.level() === 1 && x >= 16 && x < 25 && y >= 17 && y < 26;
+  return MEETING.some((r) => x >= r.rect.x && x < r.rect.x + r.rect.w && y >= r.rect.y && y < r.rect.y + r.rect.h);
 };
 
 function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'], scene: IsoScene, night: boolean): Item[] {
@@ -247,7 +241,6 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
     ...bossItems(plan, w),
     ...sillItems(),
-    ...liftDoorItems(doors),
     ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);
       return { depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw: (g: CanvasRenderingContext2D) => drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py)) };
@@ -255,32 +248,12 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
   ];
 }
 
-/** The glass lift up the side of the tower: every storey's shaft, the cab and whoever is riding it. */
-function drawLift(ctx: CanvasRenderingContext2D, scene: IsoScene, focus: number): void {
-  const riders = scene.people.map((p) => ({ ...p, ride: p.c.riding(scene.now) })).filter((p) => p.ride !== null);
-  for (let l = 0; l < FLOOR_COUNT; l++) drawShaft(ctx, l, 'back');
-  const cabLevel = riders[0]?.ride ? riders[0].ride.from + (riders[0].ride.to - riders[0].ride.from) * riders[0].ride.p : focus;
-  drawCab(ctx, cabLevel, riders.length > 0 || doors.frame() > 0);
-  for (const { c, pose, ride } of riders) {
-    const lift = (ride!.to - ride!.from) * ride!.p * STOREY;
-    ctx.save();
-    ctx.translate(0, -Math.round(lift));
-    drawIsoPerson(ctx, c, { ...pose, moving: false, seated: false }, scene.now, (px, py) => scene.drawPerson(ctx, c, pose, px, py));
-    ctx.restore();
-  }
-  for (let l = 0; l < FLOOR_COUNT; l++) drawShaft(ctx, l, 'front');
-}
-
 /** Render the building into `ctx` (an ISO_W x ISO_H canvas) with storey `focus` opened up. */
 export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene, focus: number): void {
-  const dt = Math.min(0.1, Math.max(0, (scene.now - lastFrame) / 1000));
-  lastFrame = scene.now;
-  const here = scene.people.filter(({ c }) => c.level() === focus && !c.riding(scene.now));
-  doors.update(dt, here.some(({ c }) => nearLift(c)));
+  const here = scene.people;
   const night = isNight(w.hour);
   drawSky(ctx, w.hour);
   drawGround(ctx);
-  for (let l = 0; l < focus; l++) drawClosedStorey(ctx, l, night);
   outsideItems(night, w.t).sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
   const plan = FLOORS[focus]!;
   setDrawLevel(focus);
@@ -288,29 +261,11 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   drawFloor(ctx);
   drawSlabs(ctx);
   const decor: Item[] =
-    focus === 1 ? [{ depth: 40, box: [1, 1.85, 33, 2], draw: (g) => drawWallDecor(g, w, scene.people.some(({ c }) => inMeeting(c))) }] : [];
+    focus === 0 ? [{ depth: 40, box: [1, 1.85, 33, 2], draw: (g) => drawWallDecor(g, w, scene.people.some(({ c }) => inMeeting(c))) }] : [];
   sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));
-  drawLift(ctx, scene, focus);
   if (night) {
     ctx.fillStyle = 'rgba(14,16,44,0.38)';
     ctx.fillRect(0, 0, ISO_W, ISO_H);
     drawNightGlow(ctx);
   }
 }
-
-/** Light oak for wood furniture and warm grey fabric for cubicles (the interior palette). */
-const OAK = { W: '#e2c79d', V: '#c6a475', U: '#9c7b55', u: '#74593d' } as const;
-const CHAIR = { L: '#8a8d94', l: '#5b5e66', J: '#45484f', j: '#34363c' } as const;
-const WALNUT = { V: '#8a6a4c', U: '#6b4f3a', u: '#4f3a2b' } as const;
-/** Furniture recoloured into the interior palette: light oak wood, a walnut boss desk. */
-const TINT: Partial<Record<FurnitureKind, Readonly<Record<string, string>>>> = {
-  desk: OAK,
-  table: OAK,
-  canteenTable: OAK,
-  bench: OAK,
-  shelf: OAK,
-  reception: OAK,
-  coffee: OAK,
-  bossDesk: WALNUT,
-};
-const CUBICLE = { F: '#d8d2c7', f: '#c9c2b6', v: '#b3ab9e', M: '#e2c79d', m: '#c6a475', N: '#9c7b55' } as const;
