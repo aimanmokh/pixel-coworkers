@@ -9,6 +9,7 @@
   --good: #3ccf7a;
   --bad: #e5484d;
   --tone-working: #3ccf7a;
+  --tone-reading: #4ea8de;
   --tone-needs: #ffb224;
   --tone-thinking: #8b7cf6;
   --tone-error: #e5484d;
@@ -174,6 +175,7 @@
 }
 
 .roster li[data-tone='working'] .tone-dot { background: var(--tone-working); }
+.roster li[data-tone='reading'] .tone-dot { background: var(--tone-reading); }
 .roster li[data-tone='needs'] .tone-dot { background: var(--tone-needs); }
 .roster li[data-tone='thinking'] .tone-dot { background: var(--tone-thinking); }
 .roster li[data-tone='error'] .tone-dot { background: var(--tone-error); }
@@ -229,7 +231,23 @@
   color: var(--muted);
 }
 
+.team-toggle > span {
+  white-space: nowrap;
+}
+
+.team-count {
+  flex: none;
+}
+
+.team-toggle .team-strip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-height: 12px;
+  overflow: hidden;
+}
+
 .team-busy {
+  flex: none;
   margin-left: auto;
   color: #6f6889;
 }
@@ -364,3 +382,12 @@ body.side-hidden .side {
 .roster li.stuck .state {
   color: #d8d2ff;
 }
+
+/* ---------------------------------------------------------------- activity log: red for failures only, work by kind (round 2 colour review) */
+
+.log .tone-work b { color: var(--tone-working); }
+.log .tone-read b { color: var(--tone-reading); }
+.log .tone-plan b { color: #b9aefb; }
+.log .tone-bad b,
+.log .tone-bad .text { color: #f08a8d; }
+.log .tone-warn b { color: var(--tone-needs); }

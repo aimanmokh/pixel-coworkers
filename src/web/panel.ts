@@ -3,6 +3,7 @@ import type { AgentEvent, TodoItem, ToolKind } from '../core/types';
 import type { Character } from './character';
 import { rosterRows } from './roster-groups';
 import { toneOf, type Tone } from './status-tone';
+import { displaySwatch } from './swatch';
 import { teamSummary, type TeamSummary } from './team-strip';
 import { tells, waited } from './tell-hub';
 import { clock } from './tells';
@@ -30,8 +31,27 @@ const TOOL_TAG: Readonly<Record<ToolKind, string>> = {
 export interface LogLine {
   readonly tag: string;
   readonly text: string;
-  readonly tone: 'neutral' | 'good' | 'bad' | 'you' | 'warn';
+  readonly tone: LogTone;
 }
+
+/** Red is for failures only, amber for asks; work rows say what kind of work it is. */
+export type LogTone = 'neutral' | 'good' | 'bad' | 'you' | 'warn' | 'work' | 'read' | 'plan';
+
+const TOOL_TONE: Readonly<Record<ToolKind, LogTone>> = {
+  read: 'read',
+  edit: 'work',
+  bash: 'work',
+  web: 'read',
+  plan: 'plan',
+  agent: 'neutral',
+  skill: 'read',
+  mcp: 'work',
+  ask: 'warn',
+  browser: 'read',
+  publish: 'work',
+  design: 'work',
+  other: 'neutral',
+};
 
 /** One activity-log row for an event, or null when it adds nothing. `fromHelper`: the event is a hire's. */
 export function logLine(ev: AgentEvent, safe: boolean, fromHelper: boolean): LogLine | null {
@@ -43,7 +63,7 @@ export function logLine(ev: AgentEvent, safe: boolean, fromHelper: boolean): Log
       return { tag: 'HIRE', text: `${hide(ev.label)} · ${ev.role}`, tone: 'neutral' };
     case 'todos': {
       const done = ev.items.filter((i) => i.status === 'completed').length;
-      return { tag: 'PLAN', text: `${done}/${ev.items.length} tasks done`, tone: done === ev.items.length ? 'good' : 'neutral' };
+      return { tag: 'PLAN', text: `${done}/${ev.items.length} tasks done`, tone: done === ev.items.length ? 'good' : 'plan' };
     }
     case 'prompt':
       // A hire's prompt is its lead's brief: only your own words get your colour.
@@ -53,7 +73,7 @@ export function logLine(ev: AgentEvent, safe: boolean, fromHelper: boolean): Log
     case 'tool_start':
       // Hiring is logged once, as the HIRE row of the new helper.
       if (ev.kind === 'agent') return null;
-      return { tag: TOOL_TAG[ev.kind], text: ev.label || ev.tool, tone: ev.kind === 'ask' ? 'warn' : 'neutral' };
+      return { tag: TOOL_TAG[ev.kind], text: ev.label || ev.tool, tone: TOOL_TONE[ev.kind] };
     case 'tool_end':
       if (ev.denied) return { tag: 'DENY', text: 'you said no', tone: 'warn' };
       return ev.ok ? null : { tag: 'FAIL', text: ev.output.at(-1) ?? 'tool failed', tone: 'bad' };
@@ -90,7 +110,7 @@ export function appendLog(list: HTMLElement, ev: AgentEvent, who: Character | un
   time.title = at.toLocaleTimeString();
   const chip = document.createElement('span');
   chip.className = 'chip';
-  chip.style.background = who?.palette.shirt ?? '#888';
+  chip.style.background = who ? displaySwatch(who.palette.shirt) : '#888';
   chip.title = who?.project ?? '';
   li.dataset.sid = who?.sid ?? ev.sid;
   const tag = document.createElement('b');
@@ -142,7 +162,14 @@ function statusText(ch: Character, waiting: boolean): string {
 /** What someone is doing, whether they are waiting on you, and the reserved status colour for it. */
 export function statusOf(ch: Character, now: number): { text: string; waiting: boolean; tone: Tone } {
   const waiting = ch.isWaiting(now);
-  return { text: statusText(ch, waiting), waiting, tone: toneOf({ waiting, act: ch.act(), failStreak: ch.failStreak() }) };
+  const tone = toneOf({ waiting, act: ch.act(), failStreak: ch.failStreak() });
+  const text = statusText(ch, waiting);
+  return { text: tone === 'error' ? failNote(text, ch.failStreak()) : text, waiting, tone };
+}
+
+/** A red row names its failure: the status word, then how many tool calls failed in a row. */
+export function failNote(text: string, failStreak: number): string {
+  return failStreak > 0 ? `${text} · ${failStreak} failed` : text;
 }
 
 /** The roster's status line, with how long you have kept them waiting (UI-F03) or how long a tool has hung (UI-F04). */
@@ -177,7 +204,7 @@ function agentRow(ch: Character, now: number, safe: boolean, depth: 0 | 1, conte
   li.dataset.tone = tone;
   li.title = 'Click to read everything this agent did';
   const chip = el('span', 'chip');
-  chip.style.background = ch.palette.shirt;
+  chip.style.background = displaySwatch(ch.palette.shirt);
   const name = document.createElement('b');
   // Stream-safe hides session titles, project names and task descriptions: first name and agent type only.
   name.textContent = safe ? [ch.firstName(), ch.role].filter(Boolean).join(' · ') : `${ch.firstName()} · ${ch.displayName()}`;
@@ -203,7 +230,7 @@ function teamRow(lead: string, count: number, open: boolean, summary: TeamSummar
   summary.tones.forEach((t) => strip.append(el('i', `sq-${t}`)));
   if (summary.more > 0) strip.append(el('span', 'team-more', `+${summary.more}`));
   const busy = summary.busy;
-  button.append(el('span', 'caret', open ? '▾' : '▸'), `${count} helper${count === 1 ? '' : 's'}`, strip, el('span', 'team-busy', busy > 0 ? `${busy} at work` : 'all done'));
+  button.append(el('span', 'caret', open ? '▾' : '▸'), el('span', 'team-count', `${count} helper${count === 1 ? '' : 's'}`), strip, el('span', 'team-busy', busy > 0 ? `${busy} at work` : 'all done'));
   li.append(button);
   return li;
 }
@@ -286,7 +313,7 @@ export function renderProgress(root: HTMLElement, leads: readonly Character[], p
     const block = el('section', 'prog');
     const head = el('header', '');
     const chip = el('span', 'chip');
-    chip.style.background = lead.palette.shirt;
+    chip.style.background = displaySwatch(lead.palette.shirt);
     head.append(chip, el('b', '', safe ? lead.firstName() : `${lead.firstName()} · ${lead.displayName()}`));
     if (lead.title) head.append(el('span', 'where', lead.project));
     block.append(head);
