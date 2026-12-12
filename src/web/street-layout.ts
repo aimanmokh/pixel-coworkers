@@ -25,11 +25,11 @@ export const HEDGE_Y = 43;
 export const CROSSING = { from: 19, to: 22 } as const;
 /** Zig-zag kerb markings either side of the crossing (tile x ranges, ends exclusive): no stopping on them. */
 export const ZIGZAGS: readonly (readonly [number, number])[] = [
-  [CROSSING.from - 5, CROSSING.from - 1],
-  [CROSSING.to + 2, CROSSING.to + 6],
+  [CROSSING.from - 3, CROSSING.from - 1],
+  [CROSSING.to + 2, CROSSING.to + 4],
 ];
 /** Where nothing may stop: the crossing with its zig-zags (tile x, ends exclusive). */
-export const NO_STOPPING = { from: CROSSING.from - 5, to: CROSSING.to + 6 } as const;
+export const NO_STOPPING = { from: CROSSING.from - 3, to: CROSSING.to + 4 } as const;
 
 export type GroundKind = 'grass' | 'paving' | 'sidewalk' | 'kerb' | 'kerb-far' | 'road' | 'crossing';
 
@@ -101,13 +101,19 @@ export const TREES: readonly Tree[] = [
   { x: -5, y: 20, pit: false },
   { x: 46, y: 5, pit: false },
   { x: 47, y: 19, pit: false },
-  ...[-16, -9, -2, 5, 12, 27, 34, 41, 48, 55].map((x) => ({ x, y: HEDGE_Y + 2, pit: false })),
+  // The far tree line leaves a gap where, on screen, it would stand in front of the crossing.
+  ...[-16, -9, -2, 5, 12, 19, 36, 43, 50, 57].map((x) => ({ x, y: HEDGE_Y + 2, pit: false })),
 ];
 
 /** Bins on the strip, by the shelter and at the forecourt's mouth. */
 export const STREET_PROPS: readonly (readonly [name: string, x: number, y: number, frame: number])[] = [
   ['iso-bin-street', 8, STRIP_Y, 0],
   ['iso-bin-street', 28, STRIP_Y, 0],
+];
+/** Belisha beacons: one on each pavement at the crossing (the near one past it, the far one before it; a lamp stands at the near end). */
+export const BEACONS: readonly (readonly [number, number])[] = [
+  [CROSSING.to + 1, STRIP_Y],
+  [CROSSING.from - 1, FAR_PAVEMENT.from],
 ];
 /** Bike rack stands on the strip by the entrance: one bike each for the leads in today. */
 export const BIKE_RACKS: readonly number[] = [24, 25, 26, 27];

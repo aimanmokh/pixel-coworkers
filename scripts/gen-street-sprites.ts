@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STREET_PX_PER_M } from '../src/web/scale-spec';
-import { Canvas, FACES, render, spriteSetFile, type Faces, type Key, type Model, type Pt } from './iso-model';
+import { Canvas, FACES, render, spriteSetFile, type Faces, type Key, type Model, type Pt, type RenderedSprite } from './iso-model';
 
 /**
  * Builds the street layer (judge item A4) in the outlined furniture style, to one scale sheet:
@@ -146,30 +146,71 @@ function limb(c: Canvas, a: Pt, b: Pt, key: Key, width = 1): void {
 
 // ---- vehicles ------------------------------------------------------------------------------
 
-/** City bus 12 x 2.5 x 3.2 m: 12 x 2.5 tiles, body 51 px. Doors mid and front; the stripe stops at them. */
-function bus(c: Canvas): void {
-  const H = 2.5;
-  shadow(c, 12, H);
-  c.box(0, 0, 12, H, 5, 51, BODY_BUS);
-  c.box(3.2, 0.6, 6.4, 1.9, 51, 53, ROOF_GREY);
-  c.sideBand(H, 0, 12, 5, 8, 'w');
-  for (const [a, b] of [[0.15, 5.3], [6.7, 10.4]] as const) c.sideBand(H, a, b, 16, 19, 'b');
-  const panes: [number, number][] = [[0.35, 1.9], [2.05, 3.6], [3.75, 5.2], [6.8, 8.5], [8.65, 10.3]];
-  for (const [a, b] of panes) sidePane(c, H, a, b, 26, 43);
+/** Keys that give off light: lit glass, lamps, tail lights. The "-lights" sprites keep only these. */
+const EMISSIVE = new Set(['S', 'Y', 'V']);
+
+/** A seated passenger seen through a side window: head and shoulders on the pane plane. */
+function passenger(c: Canvas, y: number, x: number, key: Key): void {
+  c.sideBand(y, x - 0.16, x + 0.5, 26, 32, key);
+  c.sideBand(y, x + 0.02, x + 0.32, 32, 38, key);
+}
+
+/** A pane lit from inside: warm glass, a lighter top row. */
+function litPane(c: Canvas, y: number, x0: number, x1: number, z0: number, z1: number): void {
+  c.sideBand(y, x0 - 0.07, x1 + 0.07, z0 - 1, z1 + 1, 'o');
+  c.sideBand(y, x0, x1, z0, z1, 'Y');
+  c.sideBand(y, x0, x1, z1 - 2, z1, 'S');
+}
+
+/** The bus's two doors: closed, two glazed leaves; open, the leaves folded back on a lit or dark doorway and its step. */
+function busDoors(c: Canvas, H: number, open: boolean, lit: boolean): void {
   for (const [a, b] of [[5.45, 6.55], [10.6, 11.75]] as const) {
     c.sideBand(H, a - 0.07, b + 0.07, 6, 45, 'o');
-    c.sideBand(H, a, (a + b) / 2 - 0.04, 7, 44, 'X');
-    c.sideBand(H, (a + b) / 2 + 0.04, b, 7, 44, 'X');
+    if (open) {
+      c.sideBand(H, a, b, 7, 44, lit ? 'Y' : 'l');
+      c.sideBand(H, a, b, 7, 10, 'k');
+      c.sideBand(H, a, a + 0.14, 7, 44, 'X');
+      c.sideBand(H, b - 0.14, b, 7, 44, 'X');
+      continue;
+    }
+    c.sideBand(H, a, (a + b) / 2 - 0.04, 7, 44, lit ? 'Y' : 'X');
+    c.sideBand(H, (a + b) / 2 + 0.04, b, 7, 44, lit ? 'Y' : 'X');
     c.sideBand(H, a, b, 7, 16, 'Q');
-    c.line(c.at(a + 0.12, H, 24), c.at(a + 0.32, H, 40), 'T');
+    if (!lit) c.line(c.at(a + 0.12, H, 24), c.at(a + 0.32, H, 40), 'T');
   }
-  frontPane(c, 12, 0.2, 2.3, 21, 44);
-  c.frontBand(12, 0.35, 2.15, 46, 50, 'Q');
-  c.frontBand(12, 0, H, 5, 8, 'k');
-  c.frontBand(12, 0.2, 0.6, 10, 13, 'S');
-  c.frontBand(12, 1.9, 2.3, 10, 13, 'S');
-  wheel(c, 2.4, H, 8, 5);
-  wheel(c, 9.3, H, 8, 5);
+}
+
+const BUS_PANES: readonly (readonly [number, number])[] = [[0.35, 1.9], [2.05, 3.6], [3.75, 5.2], [6.8, 8.5], [8.65, 10.3]];
+/** Panes with someone sitting in them (x of the head). */
+const BUS_SEATED: readonly number[] = [0.9, 4.3, 7.4, 9.5];
+
+/**
+ * City bus 12 x 2.5 x 3.2 m: 12 x 2.5 tiles, body 51 px. Doors mid and front; the stripe stops at
+ * them. A dark LED band over the front windows carries the destination (drawn in code); tail
+ * lights at the rear corner. `lit` is the night bus: warm interior and passengers in silhouette.
+ */
+function bus(open: boolean, lit: boolean): (c: Canvas) => void {
+  return (c) => {
+    const H = 2.5;
+    shadow(c, 12, H);
+    c.box(0, 0, 12, H, 5, 51, BODY_BUS);
+    c.box(3.2, 0.6, 6.4, 1.9, 51, 53, ROOF_GREY);
+    c.sideBand(H, 0, 12, 5, 8, 'w');
+    for (const [a, b] of [[0.15, 5.3], [6.7, 10.4]] as const) c.sideBand(H, a, b, 16, 19, 'b');
+    for (const [a, b] of BUS_PANES) (lit ? litPane : sidePane)(c, H, a, b, 26, 43);
+    for (const x of BUS_SEATED) passenger(c, H, x, lit ? 'k' : 'j');
+    c.sideBand(H, 6.8, 10.3, 45, 50, 'Q');
+    busDoors(c, H, open, lit);
+    frontPane(c, 12, 0.2, 2.3, 21, 44);
+    c.frontBand(12, 1.2, 1.6, 30, 38, lit ? 'k' : 'j');
+    c.frontBand(12, 0.35, 2.15, 46, 50, 'Q');
+    c.frontBand(12, 0, H, 5, 8, 'k');
+    c.frontBand(12, 0.2, 0.6, 10, 13, 'S');
+    c.frontBand(12, 1.9, 2.3, 10, 13, 'S');
+    c.sideBand(H, 0.02, 0.2, 9, 14, 'V');
+    wheel(c, 2.4, H, 8, 5);
+    wheel(c, 9.3, H, 8, 5);
+  };
 }
 
 /** Courier van 5.5 x 2 x 2.4 m: 5.5 x 2 tiles, 38 px; sloped windscreen, short nose, sliding door. */
@@ -194,12 +235,21 @@ function van(c: Canvas): void {
   c.frontBand(5.5, 0.55, 1.45, 9, 13, 'k');
   c.frontBand(5.5, 0.12, 0.45, 10, 13, 'S');
   c.frontBand(5.5, 1.55, 1.88, 10, 13, 'S');
+  c.sideBand(H, 0.02, 0.18, 8, 13, 'V');
   wheel(c, 1.1, H, 6, 4);
   wheel(c, 4.5, H, 6, 4);
 }
 
-/** Taxi 4.5 x 1.8 x 1.5 m: 4.5 x 1.8 tiles, roof at 24 px plus a plain roof light (no text). */
+/** Taxi 4.5 x 1.8 x 1.5 m: 4.5 x 1.8 tiles, roof at 24 px plus a plain roof light (no text), lit when it is for hire at night. */
 function taxi(c: Canvas): void {
+  taxiBody(c, false);
+}
+
+function taxiLit(c: Canvas): void {
+  taxiBody(c, true);
+}
+
+function taxiBody(c: Canvas, lit: boolean): void {
   const H = 1.8;
   const body = FACES.mustard;
   shadow(c, 4.5, H);
@@ -217,18 +267,72 @@ function taxi(c: Canvas): void {
   for (const x of [2.08, 3.2]) seam(c, H, x, 5, 12, 'z');
   c.sideBand(H, 1.75, 1.9, 10, 11, 'k');
   c.sideBand(H, 2.85, 3.0, 10, 11, 'k');
-  c.box(1.75, 0.6, 2.4, 1.2, 24, 27, FACES.cream);
+  c.box(1.75, 0.6, 2.4, 1.2, 24, 27, lit ? { top: 'S', left: 'S', right: 'Y' } : FACES.cream);
   c.frontBand(4.5, 0, H, 3, 5, 'j');
   c.frontBand(4.5, 0.55, 1.25, 6, 10, 'k');
   c.frontBand(4.5, 0.12, 0.45, 7, 10, 'S');
   c.frontBand(4.5, 1.35, 1.68, 7, 10, 'S');
+  c.sideBand(H, 0.02, 0.16, 6, 10, 'V');
   wheel(c, 0.9, H, 5, 3);
   wheel(c, 3.6, H, 5, 3);
 }
 
+/** Street sweeper 3.6 x 1.6 x 2.2 m: teal hopper, cream cab at the front, a round brush that turns (two frames), an amber roof beacon. */
+function sweeper(frame: number): (c: Canvas) => void {
+  return (c) => {
+    const H = 1.6;
+    shadow(c, 3.6, H);
+    c.box(0, 0.05, 2.3, H - 0.05, 4, 30, FACES.teal);
+    c.box(2.3, 0, 3.6, H, 4, 35, FACES.cream);
+    c.poly([c.at(2.3, H, 33), c.at(3.6, H, 33), c.at(3.6, H, 20), c.at(2.3, H, 20)], 'o');
+    sidePane(c, H, 2.45, 3.45, 21, 32);
+    frontPane(c, 3.6, 0.2, 1.4, 21, 32);
+    c.frontBand(3.6, 0.15, 0.45, 8, 11, 'S');
+    c.frontBand(3.6, 1.15, 1.45, 8, 11, 'S');
+    c.sideBand(H - 0.05, 0.02, 0.16, 8, 12, 'V');
+    c.sideBand(H - 0.05, 0.2, 2.1, 12, 14, 'C');
+    c.box(2.75, 0.6, 3.05, 1.0, 35, 39, frame % 2 === 0 ? { top: 'x', left: 'y', right: 'z' } : { top: 'S', left: 'Y', right: 'Y' });
+    wheel(c, 0.6, H, 5, 3);
+    wheel(c, 3.0, H, 5, 3);
+    c.groundDisc(3.15, H + 0.15, 0.32, 1, 'p');
+    const [bx, by] = c.at(3.15, H + 0.15, 1);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI + (frame % 2) * (Math.PI / 8);
+      c.line([bx - Math.cos(a) * 6, by - Math.sin(a) * 3], [bx + Math.cos(a) * 6, by + Math.sin(a) * 3], 'q');
+    }
+  };
+}
+
+/** Cargo bike 2.2 x 0.7 m with its courier: a teal box ahead of the handlebars, a rider in a dark jacket and helmet; frames pedal. */
+function cargoBike(frame: number): (c: Canvas) => void {
+  return (c) => {
+    const H = 0.7;
+    c.topPatch(0.1, 0.1, 2.2, H, 0, '*');
+    c.wheel(0.35, 0.45, 5, 'l', 'i');
+    c.wheel(1.85, 0.45, 5, 'l', 'i');
+    c.box(1.3, 0.1, 2.15, 0.65, 7, 17, FACES.teal);
+    c.line(c.at(0.35, 0.45, 5), c.at(1.05, 0.45, 12), 'k');
+    c.line(c.at(1.05, 0.45, 12), c.at(1.3, 0.45, 8), 'k');
+    c.line(c.at(1.2, 0.45, 12), c.at(1.25, 0.45, 22), 'k');
+    const pedal = frame % 2 === 0 ? 0.1 : -0.1;
+    c.box(0.62 + pedal, 0.3, 0.75 + pedal, 0.42, 4, 14, FACES.ink);
+    c.box(0.62 - pedal, 0.48, 0.75 - pedal, 0.6, 4, 14, FACES.ink);
+    c.box(0.55, 0.3, 0.9, 0.6, 14, 27, FACES.dark);
+    c.box(0.9, 0.38, 1.25, 0.52, 21, 24, FACES.dark);
+    c.box(0.6, 0.34, 0.86, 0.56, 27, 32, { top: '6', left: '7', right: '8' });
+    c.box(0.58, 0.32, 0.88, 0.58, 32, 34, FACES.ink);
+    c.frontBand(2.15, 0.25, 0.5, 10, 13, 'S');
+  };
+}
+
 // ---- street furniture ---------------------------------------------------------------------
 
-/** Bus shelter 3 x 1.5 tiles, roof at 38 px (1.35 persons); back panel on -y, open to +y, poster in the +x end panel. */
+/**
+ * Bus shelter 3 x 1.5 tiles, roof at 38 px (1.35 persons); back panel on -y, open to +y, poster
+ * in the +x end panel. Drawn in two parts so people can stand inside it: this back part (panel,
+ * bench, end panels, the info screen) sorts behind them, iso-bus-stop-roof (front posts, roof)
+ * in front. The poster face and the screen are left plain for the code to fill.
+ */
 function shelter(c: Canvas): void {
   c.topPatch(0.1, 0.1, 3, 1.5, 0, '*');
   for (const x of [0.06, 2.8]) c.box(x, 0.06, x + 0.14, 0.2, 0, 36, POLE);
@@ -236,7 +340,9 @@ function shelter(c: Canvas): void {
   c.sideBand(0.16, 0.2, 2.8, 32, 34, 'X');
   c.sideBand(0.16, 0.2, 2.8, 2, 4, 'o');
   for (const x of [0.95, 1.9]) seam(c, 0.16, x, 4, 32, 'o');
-  for (const x of [0.4, 1.15, 2.1]) c.line(c.at(x, 0.16, 10), c.at(x + 0.35, 0.16, 26), 'T');
+  for (const x of [1.15, 2.1]) c.line(c.at(x, 0.16, 10), c.at(x + 0.35, 0.16, 26), 'T');
+  c.sideBand(0.16, 0.3, 0.88, 17, 27, 'o');
+  c.sideBand(0.16, 0.34, 0.84, 18, 26, 'Q');
   // bench: two slats at knee height (0.45 m) on two legs, a back slat on the panel
   for (const x of [0.6, 2.25]) c.box(x, 0.3, x + 0.12, 0.62, 0, 7, POLE);
   c.box(0.45, 0.22, 2.55, 0.42, 7, 8, FACES.oak);
@@ -249,21 +355,34 @@ function shelter(c: Canvas): void {
   c.line(c.at(0.14, 0.85, 11), c.at(0.14, 0.55, 27), 'T');
   c.frontBand(2.94, 0.27, 0.98, 6, 31, 'o');
   c.frontBand(2.94, 0.32, 0.93, 7, 30, 'a');
-  c.frontBand(2.94, 0.32, 0.93, 7, 14, 'B');
-  c.frontBand(2.94, 0.45, 0.8, 17, 26, 'N');
-  c.frontBand(2.94, 0.55, 0.7, 20, 24, 'M');
-  // front posts and the roof with a lit lip and a shaded underside line
-  for (const x of [0.06, 2.8]) c.box(x, 1.3, x + 0.14, 1.44, 0, 36, POLE);
-  c.box(0, 0, 3, 1.5, 35, 38, ROOF_GREY);
-  c.sideBand(1.5, 0, 3, 35, 36, 'k');
-  c.frontBand(3, 0, 1.5, 35, 36, 'l');
-  c.line(c.at(0.02, 1.5, 38), c.at(2.98, 1.5, 38), 'g');
-  c.line(c.at(3, 0.05, 38), c.at(3, 1.48, 38), 'g');
+}
+
+/** The shelter's front posts and roof with a lit lip, and a strip light hanging under the roof, on at night (`lit`). */
+function shelterRoof(lit: boolean): (c: Canvas) => void {
+  return (c) => {
+    for (const x of [0.06, 2.8]) c.box(x, 1.3, x + 0.14, 1.44, 0, 36, POLE);
+    c.box(0, 0, 3, 1.5, 35, 38, ROOF_GREY);
+    c.sideBand(1.5, 0, 3, 35, 36, 'k');
+    c.box(0.3, 1.1, 2.7, 1.25, 32, 35, lit ? { top: 'S', left: 'S', right: 'Y' } : { top: 'h', left: 'i', right: 'j' });
+    c.frontBand(3, 0, 1.5, 35, 36, 'l');
+    c.line(c.at(0.02, 1.5, 38), c.at(2.98, 1.5, 38), 'g');
+    c.line(c.at(3, 0.05, 38), c.at(3, 1.48, 38), 'g');
+  };
+}
+
+/** Belisha beacon: a black-and-white banded pole 2.6 m (42 px) with an amber globe; frame 1 the globe lit. */
+function beacon(lit: boolean): (c: Canvas) => void {
+  return (c) => {
+    slice(c, 0.5, 0.5, 0.2, 0, () => '*');
+    for (let z = 0; z < 36; z += 6) c.box(0.45, 0.45, 0.55, 0.55, z, z + 6, (z / 6) % 2 === 0 ? FACES.ink : FACES.light);
+    cylinder(c, 0.5, 0.5, 0.17, 36, 43, lit ? { top: 'S', left: 'Y', right: 'Y' } : { top: 'x', left: 'y', right: 'z' });
+  };
 }
 
 /** Street lamp: base plate, slim pole, arm along +y over the road, a head at about 4.5 persons. Frame 1 lit. */
 function lamp(lit: boolean): (c: Canvas) => void {
   return (c) => {
+    slice(c, 0.5, 0.5, 0.34, 0, () => '*');
     c.box(0.32, 0.32, 0.68, 0.68, 0, 2, POLE);
     c.box(0.41, 0.41, 0.59, 0.59, 2, 14, POLE);
     c.box(0.44, 0.44, 0.56, 0.56, 14, 128, POLE);
@@ -302,6 +421,7 @@ const TREE_B: Canopy = { clusters: [[1, 95, 14], [-8, 79, 16], [8, 72, 16], [-3,
 const TREE_BLOSSOM: Canopy = { ...TREE_A, leaves: BLOSSOM };
 
 function trunk(c: Canvas, top: number): void {
+  slice(c, 0.5, 0.5, 0.42, 0, () => '*');
   c.box(0.38, 0.38, 0.62, 0.62, 0, 3, TRUNK);
   c.box(0.42, 0.42, 0.58, 0.58, 0, top, TRUNK);
 }
@@ -362,10 +482,14 @@ const treeModel = (name: string, note: string, cn: Canopy): Model => ({
 });
 
 const MODELS: readonly Model[] = [
-  { name: 'iso-bus', w: 12, h: 2.5, zMax: 54, frames: [bus], note: 'City bus 12 x 2.5 x 3.2 m: footprint 12 x 2.5 tiles along x, body 51 px (1.8 persons), terracotta with a cream stripe that stops at the doors, framed windows, a dark destination display (no text), roof unit, 2:1 wheels in shaded arches. Drives along +x, seen from its +y side.' },
-  { name: 'iso-van', w: 5.5, h: 2, zMax: 38, frames: [van], note: 'Courier van 5.5 x 2 x 2.4 m: footprint 5.5 x 2 tiles, 38 px (1.35 persons), cream with a plain stripe (no logo), sloped windscreen, sliding-door seams. Drives along +x.' },
-  { name: 'iso-taxi', w: 4.5, h: 1.8, zMax: 27, frames: [taxi], note: 'Mustard taxi 4.5 x 1.8 x 1.5 m: footprint 4.5 x 1.8 tiles, roof at 24 px (0.85 persons) plus a plain roof light (no text). Drives along +x.' },
-  { name: 'iso-bus-stop', w: 3, h: 1.5, zMax: 38, frames: [shelter], note: 'Bus shelter 3 x 1.5 tiles, roof at 38 px (1.35 persons): grey roof with a lit lip, glass back panel on the -y side, slatted bench at knee height, an abstract poster in the +x end panel. Open side faces +y (the road).' },
+  { name: 'iso-bus', w: 12, h: 2.5, zMax: 54, frames: [bus(false, false), bus(true, false), bus(false, true), bus(true, true)], note: 'City bus 12 x 2.5 x 3.2 m: footprint 12 x 2.5 tiles along x, body 51 px (1.8 persons), terracotta with a cream stripe that stops at the doors, framed windows with seated passengers, a dark LED band over the front windows for the destination (lettered in code), roof unit, tail lights, 2:1 wheels in shaded arches. Frames: 0 day doors shut, 1 day doors open, 2 night (lit inside) shut, 3 night open. Drives along +x, seen from its +y side.' },
+  { name: 'iso-van', w: 5.5, h: 2, zMax: 38, frames: [van], note: 'Courier van 5.5 x 2 x 2.4 m: footprint 5.5 x 2 tiles, 38 px (1.35 persons), cream with a plain stripe (no logo), sloped windscreen, sliding-door seams, tail lights. Drives along +x.' },
+  { name: 'iso-taxi', w: 4.5, h: 1.8, zMax: 27, frames: [taxi, taxiLit], note: 'Mustard taxi 4.5 x 1.8 x 1.5 m: footprint 4.5 x 1.8 tiles, roof at 24 px (0.85 persons) plus a plain roof light (no text), tail lights. Frame 1 the roof light on (night). Drives along +x.' },
+  { name: 'iso-sweeper', w: 3.6, h: 1.6, zMax: 39, frames: [sweeper(0), sweeper(1)], fps: 6, note: 'Street sweeper 3.6 x 1.6 x 2.2 m: teal hopper, cream cab, a round brush at the front kerb corner that turns, an amber roof beacon that flashes. Frames 0/1 animate. Drives along +x.' },
+  { name: 'iso-bike', w: 2.2, h: 0.7, zMax: 34, frames: [cargoBike(0), cargoBike(1)], fps: 4, note: 'Cargo bike 2.2 x 0.7 m with its courier (rider about 1.7 m seated, helmet at 34 px): teal box ahead of the bars. Frames 0/1 pedal. Rides along +x.' },
+  { name: 'iso-bus-stop', w: 3, h: 1.5, zMax: 38, frames: [shelter], note: 'Bus shelter 3 x 1.5 tiles, back part: glass back panel on the -y side with a small dark info screen, slatted bench at knee height, glass end panel at -x and a plain poster face in the +x end panel (the poster and the screen are drawn in code). Draw iso-bus-stop-roof over it, after anyone inside.' },
+  { name: 'iso-bus-stop-roof', w: 3, h: 1.5, zMax: 38, frames: [shelterRoof(false), shelterRoof(true)], note: 'Bus shelter front: posts and the roof at 38 px (1.35 persons) with a lit lip; frame 1 has the strip light under the lip on (night).' },
+  { name: 'iso-beacon', w: 1, h: 1, zMax: 44, frames: [beacon(false), beacon(true)], note: 'Belisha beacon at a zebra crossing: black-and-white banded pole 2.6 m (42 px), amber globe. Frame 1 lit; it blinks.' },
   { name: 'iso-streetlamp', w: 1, h: 1, zMax: 122, frames: [lamp(false), lamp(true)], note: 'Street lamp, footprint 1x1: base plate, 2 px outlined pole, arm along +y (over the road), head at about 4.5 persons (126 px). Frame 0 day (unlit), frame 1 night (lens lit); same geometry.' },
   { name: 'iso-bin-street', w: 1, h: 1, zMax: 13, frames: [bin], note: 'Street litter bin, footprint 1x1: charcoal drum with a teal band and a lid, about half a person (14 px).' },
   treeModel('iso-tree', 'Street tree, round leafy canopy of three clusters.', TREE_A),
@@ -385,13 +509,35 @@ const MODELS: readonly Model[] = [
   { name: 'iso-tree-pit', w: 1, h: 1, zMax: 2, frames: [treePit], note: 'Tree pit: a flat square grate set into the paving (2 px), soil at the centre for a street tree. Footprint 1x1; draw it under an iso-tree on the same tile.' },
 ];
 
+/** A "-lights" sprite: the same frames keeping only pixels that give off light, for redrawing over the night tint. */
+function lightsOf(s: RenderedSprite, frames: readonly number[], note: string): RenderedSprite {
+  return {
+    name: `${s.name}-lights`,
+    anchor: s.anchor,
+    frames: frames.map((i) => s.frames[i]!.map((row) => row.replace(/./g, (k) => (EMISSIVE.has(k) ? k : '.')))),
+    note,
+  };
+}
+
+const RENDERED = MODELS.map(render);
+const byName = (name: string): RenderedSprite => RENDERED.find((s) => s.name === name)!;
+const LIGHTS: readonly RenderedSprite[] = [
+  lightsOf(byName('iso-bus'), [2, 3], 'Night lights of iso-bus: lit windows and doorway, headlights, tail light. Frames: 0 doors shut, 1 open.'),
+  lightsOf(byName('iso-van'), [0], 'Night lights of iso-van: headlights and tail light.'),
+  lightsOf(byName('iso-taxi'), [0, 1], 'Night lights of iso-taxi: headlights and tail light; frame 1 also the roof light (for hire).'),
+  lightsOf(byName('iso-sweeper'), [0, 1], 'Night lights of iso-sweeper: headlights, tail light and the flashing beacon (frame 1).'),
+  lightsOf(byName('iso-bike'), [0], 'Night light of iso-bike: its front lamp.'),
+  lightsOf(byName('iso-bus-stop-roof'), [1], 'Night light of the shelter roof: the strip under the lip.'),
+  lightsOf(byName('iso-beacon'), [1], 'The Belisha beacon globe, lit.'),
+];
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const file = spriteSetFile(
   'FURNI_STREET',
   'Street, to one scale: vehicles, shelter, lamp, bin, trees',
   'The street layer at one scale (src/web/scale-spec.ts: 1 tile = 1 m, 16 px per metre, a person 28 px), in the outlined furniture style.',
   'scripts/gen-street-sprites.ts',
-  MODELS.map(render),
+  [...RENDERED, ...LIGHTS],
 );
 writeFileSync(join(root, 'src', 'web', 'sprites', 'furni-street.ts'), file);
 process.stdout.write(`wrote ${MODELS.length} street sprites\n`);

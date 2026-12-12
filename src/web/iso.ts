@@ -3,15 +3,15 @@ import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../co
 import { drawSprite, hasSprite } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
-import { VEHICLE_SIZE, type Vehicle } from './traffic';
+import type { Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
 import { benchSprite, chairFamily, furnitureSprite } from './iso-furniture';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawPrecipitation } from './iso-outside';
 import { groundWeatherAt } from './ground-weather';
+import { QUIET_STREET, type StreetLife } from './street-state';
 import { drawSkyLife } from './sky-life';
 import { streetItems } from './iso-street';
-import { streetDepth } from './street-layout';
 // Stream B lighting hooks (docs/JUDGE-REVIEW.md B1): sky, ground light, night ambient and pools.
 import { drawSkyB } from './iso-sky';
 import { drawIndoorAmbient, drawIndoorLight, drawOutside, lightGround } from './iso-light';
@@ -287,6 +287,8 @@ export interface IsoScene {
   readonly people: readonly { readonly c: Character; readonly pose: Pose }[];
   readonly dog: OfficeDog;
   readonly vehicles: readonly Vehicle[];
+  /** Today's work as the street shows it (bikes, the shelter's screen and poster). */
+  readonly street?: StreetLife;
   readonly now: number;
   drawPerson(ctx: CanvasRenderingContext2D, c: Character, pose: Pose, x: number, y: number): void;
 }
@@ -354,7 +356,8 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const weather = weatherNow();
   drawSkyLife(ctx, w.hour, scene.now, weather);
   const byDepth = (p: { depth: number }, q: { depth: number }): number => p.depth - q.depth;
-  const street = streetItems(night, w.t);
+  const ground = groundWeatherAt(w.hour);
+  const street = streetItems({ night, t: w.t, now: scene.now, month: new Date().getMonth(), weather, wet: ground.wet, life: scene.street ?? QUIET_STREET, vehicles: scene.vehicles });
   // Street behind the building, graded for night as one layer (Stream B), lamps from the street plan (Stream A).
   drawOutside(ctx, street.filter((i) => !i.front).sort(byDepth), night);
   const plan = shownPlan();
@@ -368,9 +371,8 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
     drawIndoorLight(ctx, plan, w, here.map(({ c }) => tileOf(c)));
   }
   // Street in front of the building and everything that moves, after the indoor light so it is never tinted as indoors.
-  const moving = [...streetWalkerItems(scene.now, night), ...scene.vehicles.map((v) => vehicleItem(v, w.t))];
-  drawOutside(ctx, [...street.filter((i) => i.front), ...moving].sort(byDepth), night);
-  drawPrecipitation(ctx, weather, scene.now, groundWeatherAt(w.hour).autumn);
+  drawOutside(ctx, [...street.filter((i) => i.front), ...streetWalkerItems(scene.now, night)].sort(byDepth), night);
+  drawPrecipitation(ctx, weather, scene.now, ground.autumn);
 }
 
 /** Parts that are not solid things on the floor (a pod's glass ring, rugs) cast no block shadow. */
@@ -391,11 +393,4 @@ function drawIndoorGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: World
     const glow = GLOW[f.kind];
     if (glow && hasSprite(glow)) drawSprite(ctx, glow, at[0], at[1], { t: w.t });
   }
-}
-
-/** A car on the street: drawn in the lane it drives in, wheels bobbing as it moves. */
-function vehicleItem(v: Vehicle, t: number): Item {
-  const [len, wide] = VEHICLE_SIZE[v.kind];
-  const [x0, y0] = [v.x - len / 2, v.y - wide / 2];
-  return { depth: streetDepth(x0, y0, len, wide), draw: (ctx) => void drawSprite(ctx, `iso-${v.kind}`, ...groundPoint(x0, y0), { t }) };
 }

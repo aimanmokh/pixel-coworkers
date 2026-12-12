@@ -71,7 +71,10 @@ describe('the street to one scale (1 tile = 1 m)', () => {
 
   it('keeps trees off the crossing line and grounded below the horizon', () => {
     for (const t of TREES) {
-      expect(t.x >= CROSSING.from - 2 && t.x <= CROSSING.to + 2 && t.y > ROAD.to).toBe(false);
+      // On screen a thing stands in column x - y; the crossing spans these columns, a canopy 1.5 either side.
+      const col = t.x - t.y;
+      const crossing = [CROSSING.from - (ROAD.to + 1), CROSSING.to + 1 - ROAD.from];
+      if (t.y > ROAD.to) expect(col + 1.5 < crossing[0]! || col - 1.5 > crossing[1]!).toBe(true);
       expect(groundPoint(t.x + 0.5, t.y + 0.5)[1]).toBeGreaterThan(HORIZON + 24);
     }
   });

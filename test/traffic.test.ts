@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { stopFor, Traffic, VEHICLE_SIZE } from '../src/web/traffic';
-import { BUS_STOP_X, CROSSING } from '../src/web/street-layout';
+import { BUS_STOP_KERB, BUS_STOP_X, CROSSING, NO_STOPPING } from '../src/web/street-layout';
+import { busHeadway, DEFAULT_SIGN, doorsOpen, GIVE_WAY_X, rushHour, type BusDoorEvent } from '../src/web/traffic';
 
 const run = (t: Traffic, ms: number, from = 0): number => {
   let now = from;
-  for (let i = 0; i < ms / 50; i++) t.update(50, (now += 50), false);
+  for (let i = 0; i < ms / 50; i++) t.update(50, (now += 50), 12);
   return now;
 };
 
 describe('street traffic', () => {
-  it('pulls a taxi over by the door, short of the crossing, waits, then drives on and away', () => {
+  it('pulls a taxi over near the door, clear of the crossing and its zig-zags, waits, then drives on and away', () => {
     const t = new Traffic();
     t.call('taxi', 20);
     const stop = stopFor('taxi', 20);
-    expect(stop + VEHICLE_SIZE.taxi[0] / 2).toBeLessThanOrEqual(CROSSING.from);
+    const half = VEHICLE_SIZE.taxi[0] / 2;
+    expect(stop + half <= NO_STOPPING.from || stop - half >= NO_STOPPING.to).toBe(true);
+    expect(Math.abs(stop - 20)).toBeLessThan(10);
     let now = run(t, 6500);
     const taxi = t.vehicles.find((v) => v.stopAt === stop)!;
     expect(taxi.x).toBeCloseTo(stop, 1);
@@ -37,7 +40,7 @@ describe('street traffic', () => {
     let seen = 0;
     let now = 0;
     for (let i = 0; i < 1200; i++) {
-      t.update(50, (now += 50), false);
+      t.update(50, (now += 50), 12);
       seen = Math.max(seen, t.vehicles.length);
     }
     expect(seen).toBeGreaterThan(0);
@@ -60,15 +63,107 @@ describe('street traffic spacing', () => {
     const t = new Traffic();
     t.call('bus', 21);
     let now = 0;
-    for (let i = 0; i < 30; i++) t.update(50, (now += 50), true);
+    for (let i = 0; i < 30; i++) t.update(50, (now += 50), 3);
     t.call('taxi', 20);
     for (let i = 0; i < 600; i++) {
-      t.update(50, (now += 50), true);
+      t.update(50, (now += 50), 3);
       const bus = t.vehicles.find((v) => v.kind === 'bus');
       const taxi = t.vehicles.find((v) => v.kind === 'taxi');
       if (!bus || !taxi) continue;
       const gap = bus.x - VEHICLE_SIZE.bus[0] / 2 - (taxi.x + VEHICLE_SIZE.taxi[0] / 2);
       expect(gap).toBeGreaterThanOrEqual(1.5 - 1e-6);
     }
+  });
+});
+
+const ticks = (t: Traffic, n: number, from: number, hour = 3): number => {
+  let now = from;
+  for (let i = 0; i < n; i++) t.update(50, (now += 50), hour);
+  return now;
+};
+
+describe('the bus stop, for the people side', () => {
+  it('opens the doors at the stop, tells listeners where to step off, and closes them before leaving', () => {
+    const t = new Traffic();
+    const events: BusDoorEvent[] = [];
+    t.onBusDoors((e) => events.push(e));
+    t.call('bus', BUS_STOP_X);
+    expect(t.busArrivingAt(0)).not.toBeNull();
+    let now = 0;
+    let open = false;
+    for (let i = 0; i < 400; i++) {
+      now = ticks(t, 1, now);
+      const bus = t.vehicles.find((v) => v.kind === 'bus')!;
+      if (bus && doorsOpen(bus)) open = true;
+      if (bus && doorsOpen(bus)) expect(t.busAtStop()).toBe(bus);
+    }
+    expect(open).toBe(true);
+    expect(events.map((e) => e.phase)).toEqual(['open', 'close']);
+    expect(events[0]!.kerb).toBe(BUS_STOP_KERB);
+    expect(events[0]!.bus.sign).toEqual(DEFAULT_SIGN);
+  });
+
+  it('holds the doors open while people board', () => {
+    const t = new Traffic();
+    t.call('bus', BUS_STOP_X);
+    let now = 0;
+    while (!t.busAtStop() || !doorsOpen(t.busAtStop()!)) now = ticks(t, 1, now);
+    t.holdBus(4000);
+    now = ticks(t, 60, now);
+    expect(doorsOpen(t.busAtStop()!)).toBe(true);
+  });
+
+  it('carries the destination it was called with', () => {
+    const t = new Traffic();
+    t.call('bus', BUS_STOP_X, { text: 'SHOP-API', colour: '#e05d5d' });
+    expect(t.vehicles[0]!.sign!.text).toBe('SHOP-API');
+  });
+
+  it('runs to a timetable, most often at rush hour, none in the small hours', () => {
+    expect(busHeadway(8.5, true)!).toBeLessThan(busHeadway(13, true)!);
+    expect(busHeadway(3, true)).toBeNull();
+    expect(rushHour(8.5, false)).toBe(false);
+    expect(rushHour(17.2, true)).toBe(true);
+  });
+});
+
+describe('the zebra crossing', () => {
+  it('stops cars at the give-way line while someone is on it, then lets them go', () => {
+    const t = new Traffic();
+    t.crossingOccupied = true;
+    t.call('van', null);
+    let now = ticks(t, 200, 0);
+    const van = t.vehicles.find((v) => v.kind === 'van')!;
+    expect(van.x + VEHICLE_SIZE.van[0] / 2).toBeCloseTo(GIVE_WAY_X, 1);
+    t.crossingOccupied = false;
+    now = ticks(t, 40, now);
+    expect(van.x + VEHICLE_SIZE.van[0] / 2).toBeGreaterThan(CROSSING.to + 1);
+  });
+
+  it('lets a car already over the line drive on', () => {
+    const t = new Traffic();
+    t.call('taxi', null);
+    let now = 0;
+    while (t.vehicles[0]!.x + VEHICLE_SIZE.taxi[0] / 2 < GIVE_WAY_X + 0.5) now = ticks(t, 1, now);
+    t.crossingOccupied = true;
+    const x = t.vehicles[0]!.x;
+    ticks(t, 10, now);
+    expect(t.vehicles[0]!.x).toBeGreaterThan(x + 1);
+  });
+});
+
+describe('hazard lights', () => {
+  it('flash on a vehicle standing at a stop first', () => {
+    const t = new Traffic();
+    t.call('bus', BUS_STOP_X);
+    let now = 0;
+    while (!t.busAtStop()) now = ticks(t, 1, now);
+    const v = t.hazard(now);
+    expect(v?.kind).toBe('bus');
+    expect(v!.hazardUntil).toBe(now + 3000);
+  });
+
+  it('do nothing on an empty street', () => {
+    expect(new Traffic().hazard(0)).toBeNull();
   });
 });

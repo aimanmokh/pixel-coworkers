@@ -2,7 +2,6 @@ import { insideFloor } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, WALL_ROWS, type Rect } from '../core/office';
 import { LAMPS } from './street-layout';
-import { drawLampHeads } from './iso-street';
 import { groundPoint, isoPoint, ISO_H, ISO_W, WALL_H, type Item } from './iso-proj';
 import { pixelPoly } from './iso-pixel';
 import { softPool } from './pixel-draw';
@@ -67,27 +66,33 @@ export function drawIndoorAmbient(ctx: CanvasRenderingContext2D, key: string): v
   ctx.restore();
 }
 
-/** Multiply a region of the backdrop (the ground) by the outdoor night ambient. */
-export function gradeOutdoors(g: CanvasRenderingContext2D, top: number): void {
-  g.save();
-  g.globalCompositeOperation = 'multiply';
-  g.fillStyle = OUTDOOR_MULT;
-  g.fillRect(0, top, ISO_W, ISO_H - top);
-  g.restore();
-}
-
 /* ------------------------------------------------------------------ outdoor items */
 
-let outLayers: { items: [HTMLCanvasElement, CanvasRenderingContext2D]; mask: [HTMLCanvasElement, CanvasRenderingContext2D] } | null = null;
+type Layer = [HTMLCanvasElement, CanvasRenderingContext2D];
+let outLayers: { items: Layer; mask: Layer; glow: Layer } | null = null;
 
-/** Street items (lamps, trees, cars, walkers) in their sort order; at night graded as one layer, so the light pools under them stay on the ground. */
+/**
+ * Street items (lamps, trees, cars, walkers) in their sort order; at night graded as one layer, so
+ * the light pools under them stay on the ground. What gives off light (item.glow) goes on a glow
+ * layer laid over the graded items: each later item first erases the glow under its own pixels, so
+ * a lamp head or a headlight is hidden by whatever stands in front of it.
+ */
 export function drawOutside(ctx: CanvasRenderingContext2D, items: readonly Item[], night: boolean): void {
   if (!night) return items.forEach((i) => i.draw(ctx));
-  outLayers ??= { items: layer(), mask: layer() };
+  outLayers ??= { items: layer(), mask: layer(), glow: layer() };
   const [c, g] = outLayers.items;
   const [m, mg] = outLayers.mask;
+  const [gc, gg] = outLayers.glow;
   g.clearRect(0, 0, ISO_W, ISO_H);
-  items.forEach((i) => i.draw(g));
+  gg.clearRect(0, 0, ISO_W, ISO_H);
+  for (const i of items) {
+    i.draw(g);
+    gg.save();
+    gg.globalCompositeOperation = 'destination-out';
+    i.draw(gg);
+    gg.restore();
+    i.glow?.(gg);
+  }
   mg.clearRect(0, 0, ISO_W, ISO_H);
   mg.drawImage(c, 0, 0);
   g.save();
@@ -98,7 +103,7 @@ export function drawOutside(ctx: CanvasRenderingContext2D, items: readonly Item[
   g.drawImage(m, 0, 0);
   g.restore();
   ctx.drawImage(c, 0, 0);
-  drawLampHeads(ctx);
+  ctx.drawImage(gc, 0, 0);
 }
 
 /* ------------------------------------------------------------------ street light */

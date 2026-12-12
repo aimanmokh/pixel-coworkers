@@ -90,10 +90,10 @@ function drawCrossingPaint(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-/** A 1 px line between two screen points, whole pixels. */
+/** A line 1 px wide and 2 px tall (like the lane line) between two screen points, whole pixels. */
 function line(ctx: CanvasRenderingContext2D, ax: number, ay: number, bx: number, by: number): void {
   const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
-  for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(ax + ((bx - ax) * i) / n), Math.round(ay + ((by - ay) * i) / n), 1, 1);
+  for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(ax + ((bx - ax) * i) / n), Math.round(ay + ((by - ay) * i) / n), 1, 2);
 }
 
 /** Every outdoor ground tile on the canvas, with what lies on it in this weather and season. */
