@@ -5,8 +5,11 @@ import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import { VEHICLE_SIZE, type Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
+import { benchSprite, chairFamily, furnitureSprite } from './iso-furniture';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
-import { drawGround, drawNightGlow, drawSky, drawWeather, outsideItems, skyLowAt } from './iso-outside';
+import { drawGround, drawSky, drawWeather, skyLowAt } from './iso-outside';
+import { drawLampHeads, drawLampPools, streetItems } from './iso-street';
+import { streetDepth } from './street-layout';
 import { drawGroundVeil, drawHaze, drawNightTint, drawVignette } from './iso-atmosphere';
 import { weatherFor, type Weather } from './weather';
 
@@ -55,40 +58,6 @@ const BLOCKS: Partial<Record<FurnitureKind, Block>> = {
   cooler: { top: '#cfe9f3', left: '#a8d4e4', right: '#8bbfd3', height: 24 },
 };
 
-const ISO_SPRITE: Partial<Record<FurnitureKind, string>> = {
-  desk: 'iso-desk',
-  plant: 'iso-plant',
-  cabinet: 'iso-cabinet',
-  rack: 'iso-server-rack',
-  bossDesk: 'iso-boss-desk',
-  table: 'iso-meeting-table',
-  coffee: 'iso-coffee-counter',
-  shelf: 'iso-bookshelf',
-  archive: 'iso-archive',
-  mail: 'iso-mail',
-  terminal: 'iso-desk',
-  coatrack: 'iso-coatrack',
-  kiosk: 'iso-kiosk',
-  printer: 'iso-printer',
-  easel: 'iso-easel',
-  sofa: 'iso-sofa',
-  fridge: 'iso-fridge',
-  cooler: 'iso-water-cooler',
-  dogbed: 'iso-dog-bed',
-  armchair: 'iso-armchair',
-  reception: 'iso-reception-desk',
-  pingpong: 'iso-pingpong',
-  arcade: 'iso-arcade',
-  beanbag: 'iso-beanbag',
-  vending: 'iso-vending',
-  canteenTable: 'iso-canteen-table',
-  roundTable: 'iso-kitchen-table',
-  terraceTable: 'iso-terrace-table',
-  lounger: 'iso-lounger',
-  planter: 'iso-bush-flower',
-  floorLamp: 'iso-floor-lamp',
-  bookstack: 'iso-bookstack-decor',
-};
 
 function deskFrame(index: number, w: WorldState): number {
   const mode = w.screens.get(index)?.mode ?? 'off';
@@ -101,7 +70,10 @@ function stateFrame(f: Furniture, w: WorldState): number | undefined {
     case 'floorLamp':
       return isNight(w.hour) ? 1 : 0;
     case 'desk':
+    case 'deskBack':
       return deskFrame(f.desk ?? 0, w);
+    case 'tvStand':
+      return 1;
     case 'terminal':
       return w.terminalBusy ? 2 : 1;
     case 'mail':
@@ -168,7 +140,7 @@ function dogItem(dog: OfficeDog, now: number): Item {
 
 function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
   const { x, y, w: fw, h: fh } = f.rect;
-  const sprite = f.kind === 'glass' ? 'iso-glass' : f.kind === 'bench' ? 'iso-bench' : ISO_SPRITE[f.kind];
+  const sprite = f.kind === 'glass' ? 'iso-glass' : f.kind === 'bench' ? 'iso-bench' : furnitureSprite(f);
   if (sprite && hasSprite(sprite)) {
     if (f.kind === 'glass' || f.kind === 'bench') return drawSegments(ctx, f, sprite);
     if (f.kind === 'dogbed') return drawDogBed(ctx, f);
@@ -181,7 +153,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     }
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
-    const name = f.kind === 'plant' ? plantVariant(x, y) : f.kind === 'table' && fw === 3 && fh === 1 ? 'iso-meeting-table-long' : sprite;
+    const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
     if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(f.kind === 'desk' ? deskFinish(x) : {}) })) {
       if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
       if (f.kind === 'terminal' && hasSprite('iso-desk-monitor2')) drawSprite(ctx, 'iso-desk-monitor2', ax + 34, ay + 5, { frame: frame ?? 1 });
@@ -232,18 +204,17 @@ function drawOwnerTouch(put: (name: string, dx: number, dy: number, frame: numbe
   else put('iso-desk-mug', 29, 9, h % 3);
 }
 
-/** Chairs suit their room: meeting chairs in meeting rooms, wooden chairs on the terrace and in the lounge. */
+/** Chairs suit their room: one chair family per room (see iso-furniture). */
 function chairSprite(x: number, y: number): string {
   const room = shownPlan().rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h));
-  const name = room?.name.toLowerCase() ?? '';
-  if (/board|huddle|meeting/.test(name) && hasSprite('iso-chair-meeting')) return 'iso-chair-meeting';
-  if (/terrace|lounge|canteen|café|cafe/.test(name) && hasSprite('iso-chair-kitchen')) return 'iso-chair-kitchen';
-  return 'iso-chair';
+  const name = chairFamily(room);
+  return hasSprite(name) ? name : 'iso-chair';
 }
 
 function furnitureItems(f: Furniture, w: WorldState): Item[] {
-  if (f.kind === 'bossChair' || f.kind === 'whiteboard') return [];
+  if (f.kind === 'bossChair' || f.kind === 'whiteboard' || f.kind === 'podGlass' || f.kind === 'rug') return [];
   const { x, y, w: fw, h: fh } = f.rect;
+  if (f.kind === 'staffChair') return [chairItem(x, y, false)];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   return [{ depth: x + fw - 1 + y + fh - 1 + 0.9, box: [x, y, x + fw, y + fh], draw: (ctx) => drawFurniture(ctx, f, w) }];
 }
@@ -251,9 +222,10 @@ function furnitureItems(f: Furniture, w: WorldState): Item[] {
 /** A round glass pod: its back half goes behind the table and people inside, its front half in front of them. */
 function podItems(x: number, y: number, w: number, h: number): Item[] {
   const at = (): [number, number] => isoPoint(x, y);
+  const [back, front] = w === 5 ? ['iso-pod5-back', 'iso-pod5-front'] : ['iso-round-pod-back', 'iso-round-pod-front'];
   return [
-    { depth: x + y - 0.5, draw: (ctx) => void drawSprite(ctx, 'iso-round-pod-back', ...at()) },
-    { depth: x + w + y + h - 1.1, draw: (ctx) => void drawSprite(ctx, 'iso-round-pod-front', ...at()) },
+    { depth: x + y - 0.5, box: [x, y, x + w, y + 0.01] as const, draw: (ctx) => void drawSprite(ctx, back, ...at()) },
+    { depth: x + w + y + h - 1.1, box: [x, y + h - 0.01, x + w, y + h] as const, draw: (ctx) => void drawSprite(ctx, front, ...at()) },
   ];
 }
 
@@ -266,12 +238,12 @@ function onBench(plan: FloorPlan, s: Slot): boolean {
 function benchItems(plan: FloorPlan): Item[] {
   return plan.furniture
     .filter((f) => f.kind === 'canteenTable')
-    .flatMap((f) => [f.rect.y - 1, f.rect.y + 1].map((y) => ({ x: f.rect.x, y })))
-    .filter(({ x, y }) => plan.seats.some((s) => s.y === y && s.x >= x && s.x < x + 3))
-    .map(({ x, y }) => ({
+    .flatMap((f) => [f.rect.y - 1, f.rect.y + 1].map((y) => ({ x: f.rect.x, y, w: f.rect.w })))
+    .filter(({ x, y, w }) => plan.seats.some((s) => s.y === y && s.x >= x && s.x < x + w))
+    .map(({ x, y, w }) => ({
       depth: x + y + 0.1,
-      box: [x, y + 0.2, x + 3, y + 0.8] as const,
-      draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-canteen-bench', ...isoPoint(x, y)),
+      box: [x, y + 0.2, x + w, y + 0.8] as const,
+      draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, benchSprite(w), ...isoPoint(x, y)),
     }));
 }
 
@@ -367,6 +339,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
     drawGroundVeil(g, skyLowAt(hour), isNight(hour));
     drawHaze(g, skyLowAt(hour), isNight(hour));
     drawFloor(g);
+    drawRugs(g, shownPlan());
     drawStaticShadows(g, shownPlan(), [...interiorRuns(), ...outerLowRuns()], doorTiles());
     drawSlabs(g);
     backdrop.key = key;
@@ -378,18 +351,27 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const here = scene.people;
   const night = isNight(w.hour);
   drawBackdrop(ctx, w.hour);
-  [...outsideItems(night, w.t), ...streetWalkerItems(scene.now, night), ...scene.vehicles.map((v) => vehicleItem(v, w.t))].sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
+  if (night) drawLampPools(ctx);
+  const street = streetItems(night, w.t);
+  street.filter((i) => !i.front).sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
   const plan = shownPlan();
   const decor: Item[] =
     [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w) }];
   sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));
+  const moving = [...streetWalkerItems(scene.now, night), ...scene.vehicles.map((v) => vehicleItem(v, w.t))];
+  [...street.filter((i) => i.front), ...moving].sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
   drawWeather(ctx, FORCED_WEATHER ?? weatherFor(new Date()), scene.now);
   if (night) {
     drawNightTint(ctx, shownVersion());
-    drawNightGlow(ctx);
+    drawLampHeads(ctx);
     drawIndoorGlow(ctx, plan, w);
   }
   drawVignette(ctx);
+}
+
+/** Rugs lie flat on the floor, under everything that stands on them. */
+function drawRugs(ctx: CanvasRenderingContext2D, plan: FloorPlan): void {
+  for (const f of plan.furniture) if (f.kind === 'rug') drawSprite(ctx, (f.rect.x + f.rect.y) % 2 === 0 ? 'iso-rug' : hasSprite('iso-rug-2') ? 'iso-rug-2' : 'iso-rug', ...isoPoint(f.rect.x, f.rect.y));
 }
 
 /** Things that light up at night are redrawn over the night tint: lamps, the snack machine, the arcade. */
@@ -407,5 +389,5 @@ function drawIndoorGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: World
 function vehicleItem(v: Vehicle, t: number): Item {
   const [len, wide] = VEHICLE_SIZE[v.kind];
   const [x0, y0] = [v.x - len / 2, v.y - wide / 2];
-  return { depth: x0 + len + y0 + wide, draw: (ctx) => void drawSprite(ctx, `iso-${v.kind}`, ...groundPoint(x0, y0), { t }) };
+  return { depth: streetDepth(x0, y0, len, wide), draw: (ctx) => void drawSprite(ctx, `iso-${v.kind}`, ...groundPoint(x0, y0), { t }) };
 }

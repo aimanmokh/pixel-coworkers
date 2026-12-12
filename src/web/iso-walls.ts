@@ -14,7 +14,16 @@ export const LOW_WALL_H = 26;
 export const THICK = 0.18;
 
 const INK = '#2a2233';
-const CAP = '#fbf6ee';
+/** Solid wall caps (colour judge): a warm white top over a darker under-edge; the ink only on the back silhouette. */
+const CAP = '#fffaf2';
+const CAP_EDGE = '#8c7a66';
+const CAP_INK = '#3a2f2a';
+/** Window bays in outer walls: the sill height and the glass above it. */
+const SILL_H = 9;
+const PANE = 'rgba(190,226,244,0.55)';
+const PANE_SIDE = 'rgba(150,196,220,0.6)';
+const PANE_GLINT = 'rgba(255,255,255,0.7)';
+const MULLION = '#8c7a66';
 const GLASS_FRAME = '#6f7b89';
 const GLASS_CAP = '#cfd6de';
 interface JambPaint {
@@ -30,6 +39,8 @@ export interface WallCell {
   readonly axis: 'x' | 'y';
   readonly kind: 'wall' | 'glass';
   readonly paint: string;
+  /** A window bay: a low sill with glass above it, up to the cut. */
+  readonly glazed?: boolean;
 }
 
 export interface Run {
@@ -39,6 +50,8 @@ export interface Run {
   readonly box: readonly [number, number, number, number];
   /** Paint per tile along the run, from the start. */
   readonly paints: readonly string[];
+  /** Window bays per tile along the run (outer walls only). */
+  readonly glazed?: readonly boolean[];
   /** First wall tile along the run (x for x runs, y for y runs), before any corner extension. */
   readonly from: number;
   /** Whether each end stops free (drawn with an outlined end) or runs into another wall. */
@@ -74,11 +87,14 @@ export function runsOf(cells: readonly WallCell[], offset: number, others: Reado
     const start = runStart(t, byKey, used);
     const [dx, dy] = t.axis === 'x' ? [1, 0] : [0, 1];
     const paints: string[] = [];
+    const glazed: boolean[] = [];
     for (let cur: WallCell | undefined = start; cur && cur.axis === t.axis && cur.kind === t.kind && !used.has(key(cur.x, cur.y)); cur = byKey.get(key(cur.x + dx, cur.y + dy))) {
       used.add(key(cur.x, cur.y));
       paints.push(cur.paint);
+      glazed.push(cur.glazed === true);
     }
-    runs.push(makeRun(t, start, paints, offset, others, doors));
+    const run = makeRun(t, start, paints, offset, others, doors);
+    runs.push(glazed.some(Boolean) ? { ...run, glazed } : run);
   }
   return runs;
 }
@@ -199,14 +215,14 @@ function slice(run: Run, s0: number, s1: number): { a: Pt; b: Pt; c: Pt; d: Pt }
 }
 
 /** The tile-unit stretch of a run, cut per tile so each piece takes its room's paint. */
-function pieces(run: Run): { s0: number; s1: number; paint: string }[] {
+function pieces(run: Run): { s0: number; s1: number; paint: string; glazed: boolean }[] {
   const [x0, y0, x1, y1] = run.box;
   const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
-  const out: { s0: number; s1: number; paint: string }[] = [];
+  const out: { s0: number; s1: number; paint: string; glazed: boolean }[] = [];
   for (let s = lo; s < hi - 1e-6; ) {
     const e = Math.min(hi, Math.floor(s + 1e-6) + 1);
     const i = Math.min(run.paints.length - 1, Math.max(0, Math.floor((s + e) / 2 - run.from)));
-    out.push({ s0: s, s1: e, paint: run.paints[i]! });
+    out.push({ s0: s, s1: e, paint: run.paints[i]!, glazed: run.glazed?.[i] === true && e - s > 0.5 });
     s = e;
   }
   return out;
@@ -218,24 +234,43 @@ function drawWall(g: CanvasRenderingContext2D, run: Run): void {
     const { b, c, d } = slice(run, p.s0, p.s1);
     const lit = p.paint;
     const dark = shade(p.paint, 0.86);
-    pixelPoly(g, [d, c, up(c, h), up(d, h)], lit);
-    pixelPoly(g, [b, c, up(c, h), up(b, h)], dark);
+    const top = p.glazed ? SILL_H : h;
+    pixelPoly(g, [d, c, up(c, top), up(d, top)], lit);
+    pixelPoly(g, [b, c, up(c, top), up(b, top)], dark);
     pixelPoly(g, [d, c, up(c, 2), up(d, 2)], shade(lit, 0.8));
     pixelPoly(g, [b, c, up(c, 2), up(b, 2)], shade(dark, 0.8));
+    if (p.glazed) drawPane(g, run, p.s0, p.s1);
   }
-  capAndEnds(g, run, h, CAP, INK);
+  capAndEnds(g, run, h, CAP, CAP_INK);
+}
+
+/** A window above the sill: glass faces, a sill line, mullions at the bay ends and a 1 px glint. */
+function drawPane(g: CanvasRenderingContext2D, run: Run, s0: number, s1: number): void {
+  const h = LOW_WALL_H;
+  const { b, c, d } = slice(run, s0, s1);
+  const face: [Pt, Pt] = run.axis === 'x' ? [d, c] : [b, c];
+  pixelPoly(g, [d, c, up(c, h), up(d, h)], PANE);
+  pixelPoly(g, [b, c, up(c, h), up(b, h)], PANE_SIDE);
+  pixelEdge(g, up(face[0], SILL_H), up(face[1], SILL_H), MULLION);
+  pixelColumn(g, face[0][0], face[0][1] - h, face[0][1] - SILL_H, MULLION);
+  const mid: Pt = [(face[0][0] + face[1][0]) / 2, (face[0][1] + face[1][1]) / 2];
+  pixelEdge(g, up(mid, h - 6), up([mid[0] + (run.axis === 'x' ? 4 : -4), mid[1] + 2], h - 6), PANE_GLINT);
 }
 
 /** The top cap with its outline, and outlined vertical edges where the run stops free. */
-function capAndEnds(g: CanvasRenderingContext2D, run: Run, h: number, cap: string, ink: string): void {
+function capAndEnds(g: CanvasRenderingContext2D, run: Run, h: number, cap: string, ink: string, edge = CAP_EDGE): void {
   const [x0, y0, x1, y1] = run.box;
   const { a, b, c, d } = slice(run, run.axis === 'x' ? x0 : y0, run.axis === 'x' ? x1 : y1);
   const [ua, ub, uc, ud] = [up(a, h), up(b, h), up(c, h), up(d, h)];
   pixelPoly(g, [ua, ub, uc, ud], cap);
-  pixelEdge(g, ua, ub, ink);
-  pixelEdge(g, ua, ud, ink);
-  pixelEdge(g, ud, uc, ink);
-  pixelEdge(g, ub, uc, ink);
+  // The camera-facing top edge is the cap's under-edge, not an outline: no zipper of ink and white
+  if (run.axis === 'x') {
+    pixelEdge(g, ua, ub, ink);
+    pixelEdge(g, ud, uc, edge);
+  } else {
+    pixelEdge(g, ua, ud, ink);
+    pixelEdge(g, ub, uc, edge);
+  }
   const start = run.axis === 'x' ? d : b;
   if (run.open[0]) pixelColumn(g, start[0] - (run.axis === 'x' ? 0 : 1), start[1] - h, start[1], ink);
   if (run.open[1]) pixelColumn(g, c[0] - (run.axis === 'x' ? 1 : 0), c[1] - h, c[1], ink);
@@ -254,7 +289,7 @@ function drawGlass(g: CanvasRenderingContext2D, run: Run): void {
     const p = run.axis === 'x' ? isoPoint(t, y1) : isoPoint(x1, t);
     pixelColumn(g, p[0] - 1, p[1] - h, p[1], GLASS_FRAME);
   }
-  capAndEnds(g, run, h, GLASS_CAP, GLASS_FRAME);
+  capAndEnds(g, run, h, GLASS_CAP, GLASS_FRAME, GLASS_FRAME);
 }
 
 /**

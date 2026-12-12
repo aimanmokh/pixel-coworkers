@@ -7,6 +7,7 @@ import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
 import { runItem, runsOf, THICK, type Run, type WallCell } from './iso-walls';
+import { facadeCells, isBayWindow } from './iso-facade';
 
 /**
  * The office floor's own shell: floor finishes, the back and left walls with
@@ -116,6 +117,11 @@ function outerLowCells(): WallCell[] {
   return low;
 }
 
+/** Tall pieces that stand against a wall leave the bay behind them solid (a reason, not a gap in the rhythm). */
+const TALL = new Set(['cabinet', 'lockers', 'bookcase', 'shelf', 'fridge', 'vending', 'archiveRow', 'materialShelf', 'coolingCabinet', 'rack']);
+const tallAgainstWall = (x: number, y: number): boolean =>
+  plan().furniture.some((f) => TALL.has(f.kind) && x >= f.rect.x && x < f.rect.x + f.rect.w && y >= f.rect.y && y < f.rect.y + f.rect.h);
+
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
@@ -132,7 +138,27 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
       }
     }
   }
-  return [...items, ...outerLowRuns().map((r) => runItem(r, shownVersion(), people))];
+  return [...items, ...[...outerLowRuns(), ...facadeRuns()].map((r) => runItem(r, shownVersion(), people))];
+}
+
+/** The cut-away front and right walls: window bays on the bay grid, the lobby's glazed shop front. */
+export function facadeRuns(): Run[] {
+  const door = plan().entrance;
+  const doorTiles = door ? [door, { x: door.x + 1, y: door.y }] : [];
+  const cells = facadeCells(
+    {
+      inside,
+      outdoor: outdoorAt,
+      storefront: (x, y) => roomAt(x, y)?.name === 'Lobby' && !inside(x, y + 1),
+      doors: doorTiles,
+      paint: (x, y) => ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6',
+    },
+    COLS,
+    ROWS,
+  );
+  const doors = new Set(doorTiles.map((d) => `${d.x},${d.y}`));
+  const all = new Set([...cells.map((c) => `${c.x},${c.y}`), ...doors]);
+  return [...runsOf(cells.filter((c) => c.axis === 'x'), 1 - THICK, all, doors), ...runsOf(cells.filter((c) => c.axis === 'y'), 1 - THICK, all, doors)];
 }
 
 function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people: readonly (readonly [number, number])[]): Item {
@@ -151,7 +177,7 @@ function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people:
         if (hasSprite(rail)) drawSprite(ctx, rail, tx, ty, { frame: 0 });
         return;
       }
-      const windowed = axis === 'x' ? (y === WALL_ROWS ? isWindow(x) : x % 4 === 1 || x % 4 === 2) : y % 5 === 2 || y % 5 === 3;
+      const windowed = axis === 'x' ? (y === WALL_ROWS ? isWindow(x) : isBayWindow(x)) : isBayWindow(y - 1) && !tallAgainstWall(x, y);
       const sprite = axis === 'x' ? (windowed ? 'iso-window-x' : 'iso-wall-x') : windowed && hasSprite('iso-window-y') ? 'iso-window-y' : 'iso-wall-y';
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -235,7 +261,7 @@ export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): voi
 /** Posters, pictures and a clock along free stretches of the back wall (not over windows or the whiteboard). */
 function wallArtSpots(): { name: string; x: number; h: number; frame: number }[] {
   const busy = (x: number): boolean =>
-    isWindow(x) || isWindow(x + 1) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(Math.floor(x), WALL_ROWS);
+    isWindow(x) || isWindow(x + 1) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(Math.floor(x), WALL_ROWS) || outdoorAt(Math.floor(x), WALL_ROWS) || outdoorAt(Math.floor(x) + 1, WALL_ROWS);
   const spots: { name: string; x: number; h: number; frame: number }[] = [];
   let clock = false;
   for (let x = 3; x < EDGE_X - 2; x += 5) {
