@@ -13,6 +13,13 @@ const RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/g, '[key]'],
   [/\bAIza[0-9A-Za-z_-]{35}/g, '[key]'],
   [/\bnpm_[A-Za-z0-9]{36}/g, '[key]'],
+  [/\bglpat-[A-Za-z0-9_-]{20,}/g, '[key]'],
+  [/\bhf_[A-Za-z0-9]{30,}/g, '[key]'],
+  [/\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g, '[key]'],
+  [/(hooks\.slack\.com\/services\/)[A-Za-z0-9/]+/g, '$1[redacted]'],
+  [/\b(AccountKey|SharedAccessKey)=[^;\s"']+/gi, '$1=[redacted]'],
+  [/(\b(?:mysql|mysqldump|mariadb)\b[^\n]*?\s-p)(?=[^\s-])\S{4,}/g, '$1[redacted]'],
+  [/(["'][\w.-]{0,40}(?:password|passwd|secret|token|api[_-]?key|credential)[\w.-]{0,40}["']\s*[:=]\s*["'])[^"'\n]{4,}/gi, '$1[redacted]'],
   [/\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+/g, '[jwt]'],
   [/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{16,}/gi, '$1 [token]'],
   [/(:\/\/)[^/\s:@]+:[^/\s@]+@/g, '$1[cred]@'],
@@ -44,16 +51,34 @@ export function redactLong(text: string, max: number): string {
   const capped = text.length > max ? text.slice(0, max) : text;
   const parts: string[] = [];
   for (let i = 0; i < capped.length; ) {
-    let end = Math.min(capped.length, i + REDACT_LIMIT);
-    if (end < capped.length) {
-      const newline = capped.lastIndexOf('\n', end - 1);
-      if (newline > i) end = newline + 1;
-    }
+    const end = cutPoint(capped, i, Math.min(capped.length, i + REDACT_LIMIT));
     parts.push(redact(capped.slice(i, end)));
     i = end;
   }
   const body = parts.join('');
   return text.length > max ? `${body}\n… [truncated ${text.length - max} more characters]` : body;
+}
+
+/** How far back to look for a safe place to cut a chunk. */
+const SEAM_SEARCH = 2_048;
+/** Separators that never sit inside a token; a cut right after one cannot split a secret. */
+const SEPARATOR = /[\s,;{}()[\]<>|]/;
+
+/**
+ * Where to end a chunk that would otherwise end at `end`: after the last newline, else after the
+ * last separator that is not part of a `key: value` / `key = value` pair, so no secret or keyword
+ * assignment is ever split between two chunks.
+ */
+function cutPoint(text: string, start: number, end: number): number {
+  if (end >= text.length) return text.length;
+  const newline = text.lastIndexOf('\n', end - 1);
+  if (newline > start) return newline + 1;
+  for (let i = end - 1; i > Math.max(start, end - SEAM_SEARCH); i--) {
+    if (!SEPARATOR.test(text[i]!)) continue;
+    const before = text.slice(Math.max(start, i - 3), i).trimEnd();
+    if (!before.endsWith(':') && !before.endsWith('=')) return i + 1;
+  }
+  return end;
 }
 
 const SECRET_FILES: readonly RegExp[] = [
