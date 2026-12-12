@@ -2,7 +2,7 @@
   "name": "bullpen",
   "displayName": "Bullpen",
   "description": "A living pixel office: watch your Claude Code agents work, think, ask and hand in reports.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "bullpen",
   "license": "MIT",
   "engines": {
@@ -65,12 +65,24 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "package": "node build.mjs && vsce package --no-dependencies --allow-missing-repository --out bullpen.vsix"
+    "package": "node build.mjs && vsce package --no-dependencies --out bullpen.vsix"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^3.2.1",
     "esbuild": "^0.24.0"
   },
-  "icon": "icon.png"
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aimanmokh/bullpen.git"
+  },
+  "homepage": "https://github.com/aimanmokh/bullpen#readme",
+  "bugs": {
+    "url": "https://github.com/aimanmokh/bullpen/issues"
+  },
+  "galleryBanner": {
+    "color": "#2a2233",
+    "theme": "dark"
+  }
 }

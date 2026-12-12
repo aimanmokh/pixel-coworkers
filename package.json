@@ -1,8 +1,23 @@
 {
   "name": "bullpen",
-  "version": "0.1.0",
+  "version": "0.8.0",
   "private": true,
   "description": "A living pixel office that turns your coding-agent sessions into animated coworkers.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aimanmokh/bullpen.git"
+  },
+  "homepage": "https://github.com/aimanmokh/bullpen#readme",
+  "bugs": {
+    "url": "https://github.com/aimanmokh/bullpen/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "bullpen": "bin/bullpen.mjs"
+  },
   "type": "module",
   "scripts": {
     "dev:web": "vite",
@@ -11,15 +26,16 @@
     "demo": "vite build --logLevel warn && tsx src/server/cli.ts --demo",
     "make-demo": "tsx scripts/make-demo.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "tsc --noEmit && vitest run && vite build --logLevel warn"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "tsx": "^4.19.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/ws": "^8.5.13",
-    "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.3",
     "vitest": "^3.0.0"
