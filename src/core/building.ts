@@ -57,6 +57,11 @@ function roomOf(plan: FloorPlan, t: Tile): string {
   return plan.rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => t.x >= q.x && t.x < q.x + q.w && t.y >= q.y && t.y < q.y + q.h))?.name ?? '';
 }
 
+/**
+ * Seats fill the far end of a room first, so newcomers never squeeze past the seated. A room with a
+ * screen fills from the screen end instead (its rows are reached from aisles, so nobody squeezes),
+ * alternating sides, so a small meeting sits round the screen rather than at the far end.
+ */
 function farFirstByRoom(plan: FloorPlan, seats: readonly Slot[]): Slot[] {
   const walk = (s: Slot): number => findPath(GRID, DOOR, s)?.length ?? 0;
   const groups: Slot[][] = [];
@@ -65,7 +70,18 @@ function farFirstByRoom(plan: FloorPlan, seats: readonly Slot[]): Slot[] {
     if (last && roomOf(plan, last[0]!) === roomOf(plan, s)) last.push(s);
     else groups.push([s]);
   }
-  return groups.flatMap((g) => [...g].sort((a, b) => walk(b) - walk(a)));
+  return groups.flatMap((g) => {
+    const screen = screenIn(plan, roomOf(plan, g[0]!));
+    if (!screen) return [...g].sort((a, b) => walk(b) - walk(a));
+    const near = (s: Slot): number => Math.abs(s.x + 0.5 - screen.x) + Math.abs(s.y + 0.5 - screen.y);
+    return [...g].sort((a, b) => near(a) - near(b));
+  });
+}
+
+/** The centre of the TV in a room, if it has one. */
+function screenIn(plan: FloorPlan, room: string): Tile | null {
+  const tv = plan.furniture.find((f) => f.kind === 'tvStand' && roomOf(plan, f.rect) === room);
+  return tv ? { x: tv.rect.x + tv.rect.w / 2, y: tv.rect.y + tv.rect.h / 2 } : null;
 }
 
 function signFor(room: FloorPlan['rooms'][number]): RoomSign | null {

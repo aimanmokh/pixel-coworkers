@@ -126,13 +126,13 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   // Lobby: reception facing the door with the logo wall behind, the check-in kiosk, waiting seats facing reception
   p('logoWall', 17, 23), p('reception', 19, 25), p('kiosk', 23, 25),
   sized('sofa', 13, 23, 1, 3), p('rug', 14, 23), p('coffeeTable', 15, 24), p('coatrack', 13, 27), p('coatrack', 13, 28),
-  p('plant', 17, 28), p('plant', 27, 28), p('plant', 27, 24),
+  p('plant', 17, 28), p('plant', 27, 28),
   // Boardroom: one long table for twelve, the screen on the short wall, a credenza
   sized('tvStand', 29, 20, 1, 2), sized('table', 32, 20, 6, 2, true), p('credenza', 38, 18), p('plant', 29, 18),
   // Huddle: a round glass pod with its door to the lobby, four seats round a small table
   sized('pod', 22, 18, 5, 5), p('huddleTable', 24, 20),
-  // Studio: boards on the solid wall, a table for six, a drawing desk by the window
-  p('easel', 30, 25), sized('table', 34, 26, 3, 1, true), p('materialShelf', 38, 25), p('drawingDesk', 38, 27),
+  // Studio: the board on the solid wall over a rug, a table for six, a drawing desk by the window, a plant on the corner pier
+  p('rug', 31, 26), p('easel', 30, 25), sized('table', 34, 26, 3, 1, true), p('materialShelf', 38, 25), p('drawingDesk', 38, 27), p('plant', 29, 28),
 ];
 
 /** Standing room when every chair is taken: in the lobby, clear of the door and the kiosk. */

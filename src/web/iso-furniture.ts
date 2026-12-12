@@ -1,4 +1,4 @@
-import type { Furniture, FurnitureKind, Room } from '../core/office';
+import type { Dir, Furniture, FurnitureKind, Room } from '../core/office';
 
 /**
  * Which sprite draws a piece of furniture. Pieces that turn (bookcases, lockers, sofas, TVs) pick
@@ -105,4 +105,17 @@ export function chairFamily(room: Room | undefined): string {
  */
 export function chairDepth(x: number, y: number, back: boolean): number {
   return x + y + (back ? 1.15 : 0.2);
+}
+
+/**
+ * How a chair facing `face` is drawn. Chairs have a back view (frame 0: backrest on the +y side,
+ * the sitter faces up the screen) and a front view (frame 1: backrest on the -y side); mirrored,
+ * they put the backrest on the +x or -x side for chairs at a table's ends. `back` is true when the
+ * backrest stands between the camera and the sitter.
+ */
+export function chairPose(face: Dir): { frame: 0 | 1; flip: boolean; back: boolean } {
+  if (face === 'up') return { frame: 0, flip: false, back: true };
+  if (face === 'left') return { frame: 0, flip: true, back: true };
+  if (face === 'right') return { frame: 1, flip: true, back: false };
+  return { frame: 1, flip: false, back: false };
 }

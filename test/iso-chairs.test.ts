@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chairDepth } from '../src/web/iso-furniture';
+import { chairDepth, chairPose } from '../src/web/iso-furniture';
 
 /** Someone sitting on the chair at tile (x, y) is drawn at the tile's centre: depth x + y + 1. */
 const sitter = (x: number, y: number): number => x + 0.5 + y + 0.5;
@@ -15,5 +15,14 @@ describe('chairs and the people on them', () => {
 
   it('still draws a back-view chair before anyone a tile further forward', () => {
     expect(chairDepth(33, 22, true)).toBeLessThan(sitter(33, 23));
+  });
+});
+
+describe('which way a chair is drawn', () => {
+  it('turns a chair to face its table on every side, mirroring the back and front views for the ends', () => {
+    expect(chairPose('up')).toEqual({ frame: 0, flip: false, back: true });
+    expect(chairPose('down')).toEqual({ frame: 1, flip: false, back: false });
+    expect(chairPose('left')).toEqual({ frame: 0, flip: true, back: true });
+    expect(chairPose('right')).toEqual({ frame: 1, flip: true, back: false });
   });
 });
