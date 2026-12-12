@@ -1,6 +1,6 @@
 import type { ContextReading } from '../core/progress';
 import { drawBeaconHand, drawBeaconRing, beaconBoxes } from './beacon';
-import { drawFrame, drawIcon, measureBubble, paintBubble, unitOf, type Measured } from './bubble-draw';
+import { drawFrame, drawIcon, drawLeader, measureBubble, paintBubble, unitOf, type Measured } from './bubble-draw';
 import { layoutBubbles, type Box, type BubbleRequest } from './bubble-layout';
 import type { Bubble, Character } from './character';
 import { bubbleMode, drawCard, toScreen, type Anchor, type View } from './overlay';
@@ -129,11 +129,19 @@ function drawBubbles(o: OverlayInput, avoid: readonly Box[]): void {
   const anyWaiting = all.some((s) => s.bubble.kind === 'ask');
   for (const id of collapsed) dots.push(measured.get(id)!.s);
   for (const s of dots) drawDot(ctx, ...head(v, s.at), s.bubble.kind, v.dpr);
-  for (const p of placed) {
+  const painted = placed.map((p) => {
     const { s, m } = measured.get(p.id)!;
     const [hx, hy] = bubbleAnchor(v, s);
-    ctx.globalAlpha = anyWaiting && s.bubble.kind !== 'ask' ? DIMMED : 1;
-    paintBubble(ctx, m, { x: p.x, y: p.y, headX: hx, headY: hy, lifted: p.lifted }, now, v.dpr);
+    return { s, m, at: { x: p.x, y: p.y, headX: hx, headY: hy, lifted: p.lifted } };
+  });
+  const alphaOf = (s: Speaker): number => (anyWaiting && s.bubble.kind !== 'ask' ? DIMMED : 1);
+  for (const { s, m, at } of painted) {
+    ctx.globalAlpha = alphaOf(s);
+    drawLeader(ctx, at, m);
+  }
+  for (const { s, m, at } of painted) {
+    ctx.globalAlpha = alphaOf(s);
+    paintBubble(ctx, m, at, now, v.dpr);
   }
   ctx.globalAlpha = 1;
   if (collapsed.length > 0) drawMore(ctx, collapsed.length, v.dpr);

@@ -20,13 +20,22 @@ describe('bubbles when zoomed out', () => {
 });
 
 describe('typed bubbles', () => {
-  it('waits for the first letter before drawing a box', () => {
-    expect(hasTextToShow(-1, 10, false)).toBe(false);
-    expect(hasTextToShow(0, 10, false)).toBe(false);
-    expect(hasTextToShow(1, 10, false)).toBe(true);
+  it('waits for the first word before drawing a box (a box with only a caret reads as a glitch)', () => {
+    expect(hasTextToShow(-1, 10, null)).toBe(false);
+    expect(hasTextToShow(0, 10, null)).toBe(false);
+    expect(hasTextToShow(1, 10, null)).toBe(false);
+    expect(hasTextToShow(3, 10, null)).toBe(false);
+    expect(hasTextToShow(4, 10, null)).toBe(true);
   });
-  it('keeps a paged reply on screen between pages, and empty-text bubbles never show', () => {
-    expect(hasTextToShow(0, 10, true)).toBe(true);
-    expect(hasTextToShow(0, 0, false)).toBe(false);
+  it('shows a very short text as soon as it is all typed', () => {
+    expect(hasTextToShow(2, 2, null)).toBe(true);
+  });
+  it('waits for the first word of a reply too, then keeps it up between later pages', () => {
+    expect(hasTextToShow(0, 10, 0)).toBe(false);
+    expect(hasTextToShow(4, 10, 0)).toBe(true);
+    expect(hasTextToShow(0, 10, 1)).toBe(true);
+  });
+  it('never shows an empty text', () => {
+    expect(hasTextToShow(0, 0, null)).toBe(false);
   });
 });
