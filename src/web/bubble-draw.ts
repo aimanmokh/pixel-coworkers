@@ -68,7 +68,41 @@ export interface Measured {
 export const unitOf = (dpr: number): number => Math.max(2, Math.round(2 * dpr));
 const font = (dpr: number, size: number, weight = 400): string => `${weight} ${Math.round(size * dpr)}px ${MONO}`;
 
+/** Greedy wrap at `max` characters, every line (uncut). */
+function greedy(words: readonly string[], max: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length > max && cur) {
+      out.push(cur);
+      cur = w;
+    } else cur = next;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/**
+ * Wrap to at most `lines` lines of `max` characters, balanced (UI-25): the narrowest width that
+ * needs no more lines than `max` does, so no word is left alone on the last line. Text that does not
+ * fit is cut with an ellipsis.
+ */
 export function wrap(text: string, max: number, lines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const full = greedy(words, max);
+  if (full.length <= lines && full.every((l) => l.length <= max)) {
+    const longest = Math.max(0, ...words.map((w) => w.length));
+    for (let w = Math.max(longest, Math.ceil(text.length / full.length)); w < max; w++) {
+      const tried = greedy(words, w);
+      if (tried.length === full.length) return tried;
+    }
+    return full;
+  }
+  return cut(text, max, lines);
+}
+
+function cut(text: string, max: number, lines: number): string[] {
   const out: string[] = [];
   let cur = '';
   for (const w of text.split(/\s+/).filter(Boolean)) {

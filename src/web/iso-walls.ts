@@ -142,6 +142,21 @@ export function runItem(run: Run, version: string, people: readonly (readonly [n
 const BEHIND = 2.4;
 const FADED = 0.35;
 
+/** Columns over which a see-through span eases back to solid, so it never shows a hard-edged window (UI-18). */
+const FEATHER = 4;
+
+/** The wall's opacity at screen column x: FADED inside a span, easing to solid over its last FEATHER columns. */
+export function fadeAlpha(x: number, spans: readonly (readonly [number, number])[]): number {
+  let alpha = 1;
+  for (const [a, b] of spans) {
+    if (x < a || x >= b) continue;
+    const edge = Math.min(x - a, b - 1 - x);
+    const t = Math.min(1, (edge + 1) / (FEATHER + 1));
+    alpha = Math.min(alpha, Math.round((1 - (1 - FADED) * t) * 100) / 100);
+  }
+  return alpha;
+}
+
 /**
  * Screen-x spans where the wall turns see-through because someone stands just behind it, so a
  * cut-away wall never hides a person (a seated worker, someone in the corridor).
@@ -176,7 +191,7 @@ function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string,
 /** Draw a cached run in vertical slices, see-through where someone stands behind it. */
 function drawSliced(ctx: CanvasRenderingContext2D, hit: { canvas: HTMLCanvasElement; x: number; y: number }, faded: readonly [number, number][]): void {
   const w = hit.canvas.width;
-  const alphaAt = (col: number): number => (faded.some(([a, b]) => hit.x + col >= a && hit.x + col < b) ? FADED : 1);
+  const alphaAt = (col: number): number => fadeAlpha(hit.x + col, faded);
   let start = 0;
   for (let col = 1; col <= w; col++) {
     if (col < w && alphaAt(col) === alphaAt(start)) continue;

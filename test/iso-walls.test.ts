@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runsOf, THICK, type WallCell } from '../src/web/iso-walls';
+import { fadeAlpha, runsOf, THICK, type WallCell } from '../src/web/iso-walls';
 
 const cell = (x: number, y: number, axis: 'x' | 'y', paint = '#eeeeee', kind: 'wall' | 'glass' = 'wall'): WallCell => ({ x, y, axis, kind, paint });
 const keys = (cells: readonly { x: number; y: number }[]): Set<string> => new Set(cells.map((c) => `${c.x},${c.y}`));
@@ -34,3 +34,16 @@ describe('interior wall runs', () => {
     expect(runs.every((r) => r.open.every(Boolean))).toBe(true);
   });
 });
+
+describe('see-through wall edges (UI-18)', () => {
+  it('fade in over a few columns instead of cutting a hard-edged window', () => {
+    const span: [number, number][] = [[100, 122]];
+    expect(fadeAlpha(99, span)).toBe(1);
+    expect(fadeAlpha(122, span)).toBe(1);
+    expect(fadeAlpha(100, span)).toBeGreaterThan(fadeAlpha(102, span));
+    expect(fadeAlpha(102, span)).toBeGreaterThan(fadeAlpha(110, span));
+    expect(fadeAlpha(110, span)).toBeCloseTo(0.35);
+    expect(fadeAlpha(121, span)).toBe(fadeAlpha(100, span));
+  });
+});
+
