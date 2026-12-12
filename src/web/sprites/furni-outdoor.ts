@@ -17,6 +17,8 @@ const cut = (block: readonly string[], x: number, y: number, w: number, h: numbe
   block.slice(y, y + h).map((row) => row.slice(x, x + w));
 /** A ground tile turned half round (the diamond maps onto itself). */
 const turn = (frame: readonly string[]): string[] => [...frame].reverse().map((row) => [...row].reverse().join(''));
+/** Pavement slabs without their lone near-white glints, which tiled into a snow-like speckle (round 2). */
+const calm = (frame: readonly string[]): string[] => frame.map((row) => row.replace(/(?<=[hi])g(?=[hi])/g, 'h'));
 /** Swap palette keys (day -> night, leaf -> blossom). */
 const recolor = (frame: readonly string[], map: Readonly<Record<string, string>>): string[] =>
   frame.map((row) => row.replace(/./g, (c) => map[c] ?? c));
@@ -425,20 +427,20 @@ export const FURNI_OUTDOOR: SpriteSet = {
     {
       name: 'iso-sidewalk',
       anchor: [16, 0],
-      note: 'Pavement tile, 2x2 cool-grey slabs, joints one step darker. Frame 0 plain, frame 1 cracked slab + weed tuft (variant). 32x16, anchor = north corner.',
-      frames: [cut(GROUND_A, 66, 0, 32, 16), cut(GROUND_A, 99, 0, 32, 16)],
+      note: 'Pavement tile, 2x2 cool-grey slabs, joints one step darker, no glints (they tiled into a speckle). Frame 0 plain, frame 1 cracked slab + weed tuft (variant). 32x16, anchor = north corner.',
+      frames: [calm(cut(GROUND_A, 66, 0, 32, 16)), calm(cut(GROUND_A, 99, 0, 32, 16))],
     },
     {
       name: 'iso-kerb',
       anchor: [16, 0],
       note: 'Last row of the pavement along x: slabs, then a light kerb stone along the +y edge and a 1 px kerb face where the road starts (the road tile begins at the tile edge, so street furniture on the tile centre stands half a metre back from it). 32x16, anchor = north corner.',
-      frames: [cut(GROUND_A, 132, 0, 32, 16)],
+      frames: [calm(cut(GROUND_A, 132, 0, 32, 16))],
     },
     {
       name: 'iso-kerb-far',
       anchor: [16, 0],
       note: 'First row of the far pavement: iso-kerb turned half round, the kerb stone along the -y edge facing the road. 32x16, anchor = north corner.',
-      frames: [turn(cut(GROUND_A, 132, 0, 32, 16))],
+      frames: [turn(calm(cut(GROUND_A, 132, 0, 32, 16)))],
     },
     {
       name: 'iso-road',

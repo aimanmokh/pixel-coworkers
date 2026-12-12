@@ -1,4 +1,3 @@
-import type { FloorPlan } from '../core/floorplan';
 import type { Furniture, Room } from '../core/office';
 import { drawSprite, hasSprite, type Recolor } from './atlas';
 import { binsFrame, coffeeFrame, inBloom, isLunch, microwaveOn, OUT_OF_BLOOM, parasolOpen, planterFrame, tableFrame, vendingFrame } from './canteen-life';
@@ -89,20 +88,7 @@ export function parasolItems(f: Furniture, w: WorldState, weather: () => Weather
   return [{ depth: x + y + 30, draw: (ctx) => void drawSprite(ctx, 'iso-parasol', ...isoPoint(x, y), { frame }) }];
 }
 
-/** Tables in the pergola's shade need no parasol. */
-function underPergola(x: number, y: number): boolean {
-  return shownPlan().furniture.some((p) => p.kind === 'pergola' && x >= p.rect.x && x < p.rect.x + p.rect.w && y >= p.rect.y && y < p.rect.y + p.rect.h);
-}
-
-/** How far a canteen bench (and whoever sits on it) is drawn toward its table, so the seat tucks under the table's edge. */
-export const BENCH_TUCK = 0.2;
-
-/** The draw offset along y (tiles) for a bench row at (x, y): toward the table it serves, or 0 if it is not a bench row. */
-export function benchNudge(plan: FloorPlan, x: number, y: number): number {
-  for (const f of plan.furniture) {
-    if (f.kind !== 'canteenTable' || x < f.rect.x || x >= f.rect.x + f.rect.w) continue;
-    if (y === f.rect.y - 1) return BENCH_TUCK;
-    if (y === f.rect.y + f.rect.h) return -BENCH_TUCK;
-  }
-  return 0;
+/** Tables in the pergola's shade, or a tile from it, need no parasol: an open parasol would push into its beams. */
+export function underPergola(x: number, y: number, furniture: readonly Furniture[] = shownPlan().furniture): boolean {
+  return furniture.some((p) => p.kind === 'pergola' && x >= p.rect.x - 1 && x <= p.rect.x + p.rect.w && y >= p.rect.y - 1 && y <= p.rect.y + p.rect.h);
 }

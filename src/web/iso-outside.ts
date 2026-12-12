@@ -5,7 +5,7 @@ import { hashString } from './person';
 import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, HALF_H, HALF_W, ISO_H, ISO_W, tileAt, WALL_H } from './iso-proj';
 import { HORIZON } from './iso-atmosphere';
 import { fallingPoint, type Weather } from './weather';
-import { CENTRE_LINE_Y, CROSSING, groundKind, ROAD, ZIGZAGS, type GroundKind } from './street-layout';
+import { CENTRE_LINE_Y, CROSSING, groundKind, ROAD, type GroundKind } from './street-layout';
 import { ROAD_PAINT } from './ground-palette';
 import { drawPuddles, drawSnowGround, drawStrewnLeaves, drawWetSheen, type GroundWeather } from './ground-weather';
 import type { SceneGrade } from './scene-grade';
@@ -36,8 +36,8 @@ const GROUND_FALLBACK: Readonly<Record<GroundKind, string>> = {
   crossing: '#4a4a52',
 };
 
-/** One tile in n shows the kind's variant frame (daisies, a cracked slab, a manhole cover). */
-const VARIANT_EVERY: Readonly<Record<GroundKind, number>> = { grass: 7, sidewalk: 7, paving: 9, road: 23, kerb: Infinity, 'kerb-far': Infinity, crossing: Infinity };
+/** One tile in n shows the kind's variant frame (daisies, a cracked slab, a manhole cover): rare enough not to read as a speckle. */
+const VARIANT_EVERY: Readonly<Record<GroundKind, number>> = { grass: 19, sidewalk: 11, paving: 9, road: 23, kerb: Infinity, 'kerb-far': Infinity, crossing: Infinity };
 
 /** Ground tiles reach past the street in every direction, so the scene has no dead edge. */
 const REACH = 48;
@@ -71,30 +71,17 @@ function drawLaneLine(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-/** Zig-zag kerb markings (one 1 m zig per tile) and the give-way line across the road before the crossing. */
+/**
+ * The give-way line across the road before the crossing. The zig-zag kerb markings are not painted:
+ * at this size their 1 m zigs read as white cracks in the asphalt (round 2); the no-stopping zone
+ * still holds (street-layout NO_STOPPING).
+ */
 function drawCrossingPaint(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = ROAD_PAINT.day;
-  for (const y of [ROAD.from + 0.2, ROAD.to + 0.8]) {
-    for (const [from, to] of ZIGZAGS) {
-      for (let x = from; x < to; x++) {
-        const [ax, ay] = groundPoint(x, y);
-        const [bx, by] = groundPoint(x + 0.5, y + (y < CENTRE_LINE_Y ? 0.3 : -0.3));
-        const [cx, cy] = groundPoint(x + 1, y);
-        line(ctx, ax, ay, bx, by);
-        line(ctx, bx, by, cx, cy);
-      }
-    }
-  }
   for (let y = ROAD.from; y <= ROAD.to; y += 0.5) {
     const [ax, ay] = groundPoint(CROSSING.from - 0.6, y);
     ctx.fillRect(Math.round(ax) - 2, Math.round(ay), 4, 1);
   }
-}
-
-/** A line 1 px wide and 2 px tall (like the lane line) between two screen points, whole pixels. */
-function line(ctx: CanvasRenderingContext2D, ax: number, ay: number, bx: number, by: number): void {
-  const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
-  for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(ax + ((bx - ax) * i) / n), Math.round(ay + ((by - ay) * i) / n), 1, 2);
 }
 
 /** Every outdoor ground tile on the canvas, with what lies on it in this weather and season. */

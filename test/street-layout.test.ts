@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUS_STOP_X, CROSSING, FAR_LANE_Y, FAR_PAVEMENT, groundKind, HEDGE_Y, hedgeGap, KERB_Y, LAMPS, NEAR_LANE_Y, PAVEMENT, ROAD, SHELTER, streetDepth, STRIP_Y, TREES } from '../src/web/street-layout';
-import { isBayWindow } from '../src/web/iso-facade';
+import { BEACONS, BIKE_RACKS, BUS_STOP_KERB, BUS_STOP_X, CROSSING, FAR_LANE_Y, FAR_PAVEMENT, groundKind, HEDGE_Y, hedgeGap, KERB_Y, LAMP_TOP_PX, LAMPS, NEAR_LANE_Y, PAVEMENT, ROAD, SHELTER, STREET_PROPS, streetDepth, STRIP_Y, TREES } from '../src/web/street-layout';
 import { groundPoint } from '../src/web/iso-proj';
 import { HORIZON } from '../src/web/iso-atmosphere';
 import { STREET_SIZE } from '../src/web/scale-spec';
@@ -31,7 +30,15 @@ describe('the street to one scale (1 tile = 1 m)', () => {
       expect(x + 1 <= CROSSING.from || x >= CROSSING.to + 1).toBe(true);
     }
     const xs = LAMPS.map(([x]) => x).sort((a, b) => a - b);
-    for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBe(12);
+    for (let i = 1; i < xs.length; i++) {
+      expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(8);
+      expect(xs[i]! - xs[i - 1]!).toBeLessThanOrEqual(16);
+    }
+  });
+
+  it('keeps lamp poles off the bus doors, the bike racks, the beacons and the bins', () => {
+    const taken = [...BUS_STOP_KERB.map(([x]) => Math.floor(x)), ...BIKE_RACKS, ...BEACONS.filter(([, y]) => y === STRIP_Y).map(([x]) => x), ...STREET_PROPS.map(([, x]) => x)];
+    for (const [x] of LAMPS) expect(taken, `lamp at ${x}`).not.toContain(x);
   });
 
   it('plants trees in grass or in a pavement pit, never in a planter or on the road', () => {
@@ -47,14 +54,13 @@ describe('the street to one scale (1 tile = 1 m)', () => {
     expect(BUS_STOP_X + 6).toBeLessThanOrEqual(CROSSING.from - 1);
   });
 
-  it('keeps every lamp pole in front of a solid pier, never a window bay or the door', () => {
-    for (const [x] of LAMPS) {
-      const facade = x + 0.5 - (STRIP_Y + 0.5 - 29);
-      if (facade < 1 || facade > 41) continue;
-      for (const n of [Math.floor(facade - 0.3), Math.floor(facade + 0.3)]) {
-        expect(isBayWindow(n)).toBe(false);
-        expect(n === 20 || n === 21).toBe(false);
-      }
+  it('keeps every lamp below the building on screen: no pole against the glazing or through a room (round 2)', () => {
+    for (const [x, y] of LAMPS) {
+      const [, foot] = groundPoint(x + 0.5, y + 0.5);
+      // The building's front edge (y 29) or its east side (x 41), in the pole's screen column.
+      const col = x - y;
+      const edge = col <= 12 ? groundPoint(col + 29, 29)[1] : groundPoint(41, 41 - col)[1];
+      expect(foot - LAMP_TOP_PX, `lamp at ${x}`).toBeGreaterThan(edge);
     }
   });
 
@@ -67,6 +73,15 @@ describe('the street to one scale (1 tile = 1 m)', () => {
     expect(hedgeGap(15)).toBe(false);
     expect(groundKind(20, HEDGE_Y)).toBe('paving');
     expect(groundKind(FAR_PAVEMENT.from - 6, FAR_PAVEMENT.from)).toBe('kerb-far');
+  });
+
+  it('stands no tree or beacon in front of the far-lane queue at the give-way line (round 2: vans on the hedge and trees)', () => {
+    // Vehicles wait with their fronts at the give-way line, up to four long; on screen a thing stands in column x - y.
+    const front = CROSSING.from - 0.6;
+    const queue = [front - 24 - (FAR_LANE_Y + 1), front - (FAR_LANE_Y - 1)];
+    const clear = (col: number, half: number): boolean => col + half < queue[0]! || col - half > queue[1]!;
+    for (const t of TREES.filter((tr) => tr.y > FAR_LANE_Y)) expect(clear(t.x + 0.5 - (t.y + 0.5), 1.5), `tree at ${t.x},${t.y}`).toBe(true);
+    for (const [x, y] of BEACONS.filter(([, by]) => by > FAR_LANE_Y)) expect(clear(x + 0.5 - (y + 0.5), 0.3), `beacon at ${x},${y}`).toBe(true);
   });
 
   it('keeps trees off the crossing line and grounded below the horizon', () => {

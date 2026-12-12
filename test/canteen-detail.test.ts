@@ -16,9 +16,8 @@ import {
   tableFrame,
   vendingFrame,
 } from '../src/web/canteen-life';
-import { chairPose, chairRecolor } from '../src/web/iso-furniture';
+import { chairFamily, chairPose, chairRecolor, furnitureSprite } from '../src/web/iso-furniture';
 import { railFrame, stringLightPoints } from '../src/web/iso-terrace';
-import { benchNudge } from '../src/web/iso-canteen';
 import { FLOORS } from '../src/core/building';
 import { SPRITES } from '../src/web/sprites/index';
 
@@ -157,13 +156,19 @@ describe('terrace railings', () => {
   });
 });
 
-describe('canteen benches', () => {
-  it('tuck toward their table: the back bench down, the front bench up, anything else stays put', () => {
+describe('canteen tables (round 2: no picnic benches indoors)', () => {
+  it('are café tables with a kitchen chair at every seat, in each of the table states', () => {
     const plan = FLOORS[0]!;
-    const t = plan.furniture.find((f) => f.kind === 'canteenTable')!;
-    expect(benchNudge(plan, t.rect.x, t.rect.y - 1)).toBeGreaterThan(0);
-    expect(benchNudge(plan, t.rect.x, t.rect.y + 1)).toBeLessThan(0);
-    expect(benchNudge(plan, t.rect.x, t.rect.y + 3)).toBe(0);
+    const tables = plan.furniture.filter((f) => f.kind === 'canteenTable');
+    expect(tables.length).toBeGreaterThan(0);
+    for (const t of tables) {
+      const sprite = furnitureSprite(t)!;
+      expect(sprite).toMatch(/^iso-cafe-table-/);
+      expect(SPRITES.get(sprite)!.frames).toHaveLength(3);
+      const around = plan.seats.filter((s) => s.x >= t.rect.x && s.x < t.rect.x + t.rect.w && Math.abs(s.y - t.rect.y) === 1);
+      expect(around).toHaveLength(2 * t.rect.w);
+    }
+    expect(chairFamily(plan.rooms.find((r) => r.name === 'Canteen'))).toBe('iso-chair-kitchen');
   });
 });
 

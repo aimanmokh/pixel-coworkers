@@ -64,9 +64,15 @@ describe('street scale sheet, in person units (judge item A4)', () => {
     expect(Math.abs(persons('iso-bus-stop') - 1.35)).toBeLessThanOrEqual(0.15);
   });
 
-  it('a street lamp is about 4.5 people tall', () => {
-    expect(persons('iso-streetlamp')).toBeGreaterThanOrEqual(3.8);
-    expect(persons('iso-streetlamp')).toBeLessThanOrEqual(5);
+  it('a street lamp is a 5 m pedestrian column, about 2.9 people tall', () => {
+    expect(persons('iso-streetlamp')).toBeGreaterThanOrEqual(2.6);
+    expect(persons('iso-streetlamp')).toBeLessThanOrEqual(3.1);
+  });
+
+  it('vehicles stand at their real heights against a 1.75 m person: van 1.4, bus 1.8; the shelter 1.4 (the car is checked by its spec, at its set-back cabin)', () => {
+    expect(Math.abs(persons('iso-van') - 1.4)).toBeLessThanOrEqual(0.12);
+    expect(Math.abs(persons('iso-bus') - 1.8)).toBeLessThanOrEqual(0.12);
+    expect(Math.abs(measureSprite('iso-bus-stop-roof', 3, 1.5, 'box')!.height / PERSON_PX - 1.4)).toBeLessThanOrEqual(0.12);
   });
 
   it('a litter bin is half a person', () => {

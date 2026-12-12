@@ -2,6 +2,7 @@ import { DESKS } from '../core/building';
 import { TILE } from '../core/office';
 import type { Bubble, Card, Character, Effect } from './character';
 import { STATUS_COLOURS } from './status-tone';
+import { displaySwatch } from './swatch';
 import { figureHeadLift } from './people/pack-draw';
 
 /** Crisp, screen-resolution layer over the pixel world: code cards and sparks (bubbles, tags and beacons are in scene-overlay.ts). */
@@ -21,7 +22,8 @@ const MONO = '"Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospa
 const INK = '#1b1622';
 const C = {
   add: '#7ee2a0',
-  del: '#ff8a8a',
+  // Removed lines are normal work: lilac, so red stays for failures only.
+  del: '#c9a8f0',
   ctx: '#a9b4c8',
   term: '#8ff0b0',
   cardBg: 'rgba(18,16,28,0.94)',
@@ -109,12 +111,12 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
   const x = Math.round(card.kind === 'term' ? ax : Math.min(Math.max(ax - width / 2, 4 * d), v.width - width - 4 * d));
   const y = Math.round(card.kind === 'term' ? ay - h / 2 : ay - h - 4 * d);
 
-  const border = card.failed ? STATUS_COLOURS.error : ch.palette.shirt;
+  const border = card.failed ? STATUS_COLOURS.error : displaySwatch(ch.palette.shirt);
   panel(ctx, x, y, width, h, C.cardBg, border, Math.round(2 * d));
   if (card.kind !== 'term') cardTail(ctx, Math.min(Math.max(ax, x + 8 * d), x + width - 8 * d), y + h + Math.round(2 * d), d, border);
   ctx.textBaseline = 'top';
   ctx.font = font(v, 10, 700);
-  ctx.fillStyle = ch.palette.shirt;
+  ctx.fillStyle = displaySwatch(ch.palette.shirt);
   const title = card.kind === 'code' ? `EDIT  ${safe ? greek(card.title) : card.title}` : 'TERMINAL';
   ctx.fillText(title.length > 34 ? `${title.slice(0, 33)}…` : title, x + pad, y + pad);
   ctx.font = font(v, 10.5);

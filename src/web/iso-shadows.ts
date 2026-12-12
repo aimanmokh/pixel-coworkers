@@ -21,7 +21,7 @@ const THRESHOLD = SHADOW_INDOOR;
 /** Pieces that stand on a small base (a pot, a pole): a round shadow instead of the whole footprint. */
 const ROUND: ReadonlySet<FurnitureKind> = new Set(['plant', 'coatrack', 'floorLamp', 'cooler', 'easel', 'planter', 'bookstack']);
 /** Pieces that cast no floor shadow of their own (glass, the pod, things that hang on walls). */
-const NONE: ReadonlySet<FurnitureKind> = new Set(['glass', 'pod', 'whiteboard', 'bossChair']);
+const NONE: ReadonlySet<FurnitureKind> = new Set(['glass', 'pod', 'whiteboard', 'bossChair', 'guestChair']);
 
 type TilePoly = readonly (readonly [number, number])[];
 

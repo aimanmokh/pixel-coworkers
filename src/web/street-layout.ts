@@ -23,12 +23,7 @@ export const FAR_PAVEMENT = { from: 41, to: 42 } as const;
 export const HEDGE_Y = 43;
 /** The zebra crossing, in line with the revolving door (x 20..21). */
 export const CROSSING = { from: 19, to: 22 } as const;
-/** Zig-zag kerb markings either side of the crossing (tile x ranges, ends exclusive): no stopping on them. */
-export const ZIGZAGS: readonly (readonly [number, number])[] = [
-  [CROSSING.from - 3, CROSSING.from - 1],
-  [CROSSING.to + 2, CROSSING.to + 4],
-];
-/** Where nothing may stop: the crossing with its zig-zags (tile x, ends exclusive). */
+/** Where nothing may stop: the crossing and 3 m either side of it (tile x, ends exclusive). */
 export const NO_STOPPING = { from: CROSSING.from - 3, to: CROSSING.to + 4 } as const;
 
 export type GroundKind = 'grass' | 'paving' | 'sidewalk' | 'kerb' | 'kerb-far' | 'road' | 'crossing';
@@ -62,11 +57,14 @@ export function groundKind(x: number, y: number): GroundKind {
 }
 
 /**
- * Street lamps every 12 tiles on the strip, clear of the crossing. A pole at x stands, on screen, in
- * front of facade tile x - 5 (six rows nearer); x = 2 mod 4 puts every pole on the middle of a solid
- * pier of the 4-tile bay grid (iso-facade), never across a window or the door (x 20..21).
+ * Street lamps on the kerb strip, their heads out over the near lane: 5 m pedestrian columns
+ * (LAMP_TOP_PX), short enough that on screen a pole never reaches the building behind it (round 2:
+ * no pole against the glazing or through the studio). Every 8 tiles, with a longer span past the
+ * bus doors, and one at the near end of the crossing; clear of the bike racks, beacons and bins.
  */
-export const LAMPS: readonly (readonly [number, number])[] = [-18, -6, 6, 18, 30, 42, 54].map((x) => [x, STRIP_Y] as const);
+export const LAMPS: readonly (readonly [number, number])[] = [-14, -6, 2, 18, 30, 38, 46, 54].map((x) => [x, STRIP_Y] as const);
+/** The top of a street lamp above the ground, px (scripts/gen-street-sprites.ts draws it to this). */
+export const LAMP_TOP_PX = 80;
 
 /** The entrance sign, beside the forecourt path to the revolving door (x 20..21). */
 export const SIGN = { x: 24, y: 30 } as const;
@@ -101,8 +99,9 @@ export const TREES: readonly Tree[] = [
   { x: -5, y: 20, pit: false },
   { x: 46, y: 5, pit: false },
   { x: 47, y: 19, pit: false },
-  // The far tree line leaves a gap where, on screen, it would stand in front of the crossing.
-  ...[-16, -9, -2, 5, 12, 19, 36, 43, 50, 57].map((x) => ({ x, y: HEDGE_Y + 2, pit: false })),
+  // The far tree line leaves a gap where, on screen, it would stand in front of the crossing or of the
+  // traffic queueing in the far lane at the give-way line (a van then looked parked in the trees).
+  ...[-16, -9, 36, 43, 50, 57].map((x) => ({ x, y: HEDGE_Y + 2, pit: false })),
 ];
 
 /** Bins on the strip, by the shelter and at the forecourt's mouth. */
@@ -110,10 +109,13 @@ export const STREET_PROPS: readonly (readonly [name: string, x: number, y: numbe
   ['iso-bin-street', 8, STRIP_Y, 0],
   ['iso-bin-street', 28, STRIP_Y, 0],
 ];
-/** Belisha beacons: one on each pavement at the crossing (the near one past it, the far one before it; a lamp stands at the near end). */
+/**
+ * Belisha beacons: one on each pavement at the far end of the crossing (a lamp stands at the near
+ * end), so the far one never stands in front of traffic waiting at the give-way line.
+ */
 export const BEACONS: readonly (readonly [number, number])[] = [
   [CROSSING.to + 1, STRIP_Y],
-  [CROSSING.from - 1, FAR_PAVEMENT.from],
+  [CROSSING.to + 1, FAR_PAVEMENT.from],
 ];
 /** Bike rack stands on the strip by the entrance: one bike each for the leads in today. */
 export const BIKE_RACKS: readonly number[] = [24, 25, 26, 27];

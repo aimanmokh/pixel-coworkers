@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GRID, noWaiting } from '../src/core/building';
+import { FLOORS, GRID, noWaiting, SLOTS } from '../src/core/building';
+import { podDoor } from '../src/core/pieces';
 import type { ToolKind } from '../src/core/types';
 import { clashes, officeSim, standers, tool, type OfficeSim } from './helpers/office-sim';
 
@@ -65,7 +66,23 @@ describe('office occupancy', () => {
   });
 
   it('keeps the tiles round the lobby kiosks and the pod door clear for walking', () => {
-    for (const k of [{ x: 22, y: 25 }, { x: 24, y: 25 }, { x: 23, y: 24 }, { x: 24, y: 22 }]) expect(noWaiting(k.x, k.y)).toBe(true);
-    expect(noWaiting(23, 26)).toBe(false);
+    // Read from the shipped plan, so the rule follows the kiosks and the pod wherever the layout puts them.
+    const plan = FLOORS[0]!;
+    const kiosks = plan.furniture.filter((f) => f.kind === 'kiosk');
+    expect(kiosks.length).toBeGreaterThan(0);
+    const users = new Set(Object.values(SLOTS).flat().map((s) => `${s.x},${s.y}`));
+    for (const k of kiosks) {
+      const { x, y, w } = k.rect;
+      const beside = [[x - 1, y], [x + w, y]].filter(([tx, ty]) => !users.has(`${tx},${ty}`) && !GRID.blocked(tx!, ty!));
+      for (const [tx, ty] of beside) expect(noWaiting(tx!, ty!), `${tx},${ty} beside the kiosk`).toBe(true);
+    }
+    for (const u of users) {
+      const [ux, uy] = u.split(',').map(Number);
+      if (kiosks.some((k) => Math.abs(k.rect.x - ux!) + Math.abs(k.rect.y - uy!) === 1)) expect(noWaiting(ux!, uy!), `kiosk user spot ${u}`).toBe(false);
+    }
+    for (const pod of plan.furniture.filter((f) => f.kind === 'pod')) {
+      const door = podDoor(pod.rect);
+      expect(noWaiting(door.x, door.y), 'pod door').toBe(true);
+    }
   });
 });

@@ -12,6 +12,7 @@ import { clock, STAMP_MS } from './tells';
 import { drawPixelText } from './pixel-font';
 import { drawTags, tagMode, type TagSpec } from './scene-tags';
 import { STATUS_COLOURS, toneOf, type Tone } from './status-tone';
+import { displaySwatch } from './swatch';
 import { figureHeadLift } from './people/pack-draw';
 import { drawFollowMarker } from './follow-marker';
 
@@ -88,13 +89,13 @@ function tagsFor(o: OverlayInput): TagSpec[] {
       const [x, y] = feet(o.view, c);
       const tone = toneOf({ waiting: o.waiting(c), act: c.act(), failStreak: c.failStreak() });
       const stuck = tells.stuck(c.sid, o.now) !== null;
-      return { x, y: y + 2 * o.view.dpr, name: c.firstName(), colour: c.palette.shirt, status: STATUS_COLOURS[tone], highlight: c === o.hovered || c.sid === linked() || c.sid === o.followed, context: o.contextOf(c.sid)?.share ?? null, stuck };
+      return { x, y: y + 2 * o.view.dpr, name: c.firstName(), colour: displaySwatch(c.palette.shirt), status: STATUS_COLOURS[tone], highlight: c === o.hovered || c.sid === linked() || c.sid === o.followed, context: o.contextOf(c.sid)?.share ?? null, stuck };
     });
 }
 
 function speakers(o: OverlayInput): Speaker[] {
   const list: Speaker[] = o.people
-    .map((c) => ({ id: c.sid, at: c as Anchor, bubble: withWaitClock(c, c.bubble(o.now), o), focused: c === o.hovered, sub: c.isSubagent(), colour: c.palette.shirt }))
+    .map((c) => ({ id: c.sid, at: c as Anchor, bubble: withWaitClock(c, c.bubble(o.now), o), focused: c === o.hovered, sub: c.isSubagent(), colour: displaySwatch(c.palette.shirt) }))
     .filter((s): s is typeof s & { bubble: Bubble } => s.bubble !== null && !(s.bubble.kind === 'tag' && s.sub && !s.focused));
   if (o.bossNote) list.push({ id: 'boss', at: o.bossNote.at, bubble: o.bossNote.bubble, focused: false, colour: INK });
   if (o.door) list.push({ id: 'door', at: o.door.at, bubble: { kind: 'tag', text: `+${o.door.count} waiting outside` }, focused: false, colour: INK });
@@ -119,6 +120,8 @@ function drawZzz(ctx: CanvasRenderingContext2D, x: number, y: number, now: numbe
 }
 
 const INK = '#1c1a26';
+/** Removed lines are normal work, not a failure: lilac, never red. */
+const REMOVED = '#c9a8f0';
 
 /**
  * A small pixel chip over someone whose bubble did not make the cut (point at them to read it):
@@ -239,7 +242,7 @@ function drawStamps(o: OverlayInput): void {
     const top = Math.round(y - (6 + t * 14) * v.dpr);
     ctx.globalAlpha = t < 0.7 ? 1 : (1 - t) / 0.3;
     drawPixelText(ctx, add!, left, top, px, '#7ee2a0', INK);
-    drawPixelText(ctx, del!.replace('−', '-'), left + (add!.length + 1) * 6 * px, top, px, '#ff8a8a', INK);
+    drawPixelText(ctx, del!.replace('−', '-'), left + (add!.length + 1) * 6 * px, top, px, REMOVED, INK);
   }
   ctx.globalAlpha = 1;
 }
@@ -275,19 +278,19 @@ function drawFailingMonitors(o: OverlayInput, cards: readonly Box[]): void {
 function drawLinked(o: OverlayInput): void {
   const sid = linked();
   const c = sid ? o.people.find((p) => p.sid === sid) : undefined;
-  if (c) drawBeaconRing(o.ctx, ...feet(o.view, c), o.view.dpr, o.now, c.palette.shirt);
+  if (c) drawBeaconRing(o.ctx, ...feet(o.view, c), o.view.dpr, o.now, displaySwatch(c.palette.shirt));
 }
 
 /** The followed person: a ring in their shirt colour, and a chevron over the head (unless their raised hand is already there). */
 function drawFollowed(o: OverlayInput, waiting: readonly Character[]): Box[] {
   const c = o.followed ? o.people.find((p) => p.sid === o.followed) : undefined;
   if (!c) return [];
-  drawBeaconRing(o.ctx, ...feet(o.view, c), o.view.dpr, o.now, c.palette.shirt);
+  drawBeaconRing(o.ctx, ...feet(o.view, c), o.view.dpr, o.now, displaySwatch(c.palette.shirt));
   if (waiting.includes(c)) return [];
   const [x, y] = head(o.view, c);
   // Grows with the zoom so it reads as well as the person it points at.
   const unit = Math.max(2 * o.view.dpr, Math.round(o.view.scale));
-  return [drawFollowMarker(o.ctx, x, y, unit, o.now, c.palette.shirt)];
+  return [drawFollowMarker(o.ctx, x, y, unit, o.now, displaySwatch(c.palette.shirt))];
 }
 
 export function drawSceneOverlay(o: OverlayInput): void {

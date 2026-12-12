@@ -1,12 +1,14 @@
 /**
- * Reserved status colours (docs/review/report-colour.md): one hue per state, used by the scene
+ * Reserved status colours (docs/review/report-colour.md): one hue per state; red only for errors,
+ * amber only for "needs you", work in green (making), blue (reading, talking) or violet (thinking), used by the scene
  * markers and the sidebar alike. Nothing decorative may use them.
  */
 
-export type Tone = 'working' | 'needs' | 'thinking' | 'error' | 'idle';
+export type Tone = 'working' | 'reading' | 'needs' | 'thinking' | 'error' | 'idle';
 
 export const STATUS_COLOURS: Readonly<Record<Tone, string>> = {
   working: '#3ccf7a',
+  reading: '#4ea8de',
   needs: '#ffb224',
   thinking: '#8b7cf6',
   error: '#e5484d',
@@ -17,6 +19,8 @@ export const STATUS_COLOURS: Readonly<Record<Tone, string>> = {
 export const NEEDS_YOU = STATUS_COLOURS.needs;
 
 const THINKING_ACTS: ReadonlySet<string> = new Set(['think', 'plan']);
+/** Taking in or passing on information: reading, research, the brief, talking and reporting (blue). */
+const READING_ACTS: ReadonlySet<string> = new Set(['read', 'browse', 'surf', 'skill', 'note', 'speak', 'message', 'mail', 'report']);
 
 export interface ToneInput {
   readonly waiting: boolean;
@@ -28,5 +32,6 @@ export function toneOf(s: ToneInput): Tone {
   if (s.waiting) return 'needs';
   if (s.failStreak > 0) return 'error';
   if (s.act && THINKING_ACTS.has(s.act)) return 'thinking';
+  if (s.act && READING_ACTS.has(s.act)) return 'reading';
   return s.act ? 'working' : 'idle';
 }

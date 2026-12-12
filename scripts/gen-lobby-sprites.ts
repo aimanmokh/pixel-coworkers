@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Canvas, FACES, spriteSetFile, type Key, type Model, type RenderedSprite } from './iso-model';
-import { tinyStepped } from '../src/web/tiny-font';
+import { tinySign } from '../src/web/tiny-font';
 
 /**
  * The lobby's own pieces (docs/review lobby pass): the check-in totem, a smaller logo wall, the
@@ -230,7 +230,8 @@ function parcels(n: number): (c: Canvas) => void {
 
 /* ---------------------------------------------------------------- mail-room plate */
 
-const PLATE: readonly [y0: number, y1: number, z0: number, z1: number] = [-0.05, 1.05, 15, 24];
+/** Long enough for MAIL in sign lettering (20 px, a wide M and two clear columns between letters), and hung above the 1.3 m cut-away walls. */
+const PLATE: readonly [y0: number, y1: number, z0: number, z1: number] = [-0.4, 1.05, 36, 47];
 
 /** A blade sign off the mail-room door jamb, on the +x face: cream plate, steel bracket. */
 function plate(c: Canvas): void {
@@ -239,11 +240,11 @@ function plate(c: Canvas): void {
   c.box(0, 0.9, 0.06, 1.05, z1, z1 + 2, FACES.steel);
 }
 
-/** The word on the plate in the tiny font, rising half a pixel a column like the face. */
+/** The word on the plate in sign lettering, each letter stepped up the face like the plate. */
 function plateText(word: string): (c: Canvas) => void {
   return (c) => {
     const [left, top] = c.at(0.06, PLATE[1] - 0.1, PLATE[3] - 1);
-    for (const [x, y] of tinyStepped(word, -1)) c.set(Math.round(left) + x, Math.round(top) + y, 'k');
+    for (const [x, y] of tinySign(word, -1)) c.set(Math.round(left) + x, Math.round(top) + y, 'k');
   };
 }
 
@@ -257,7 +258,7 @@ const SOLID: readonly Model[] = [
   { name: 'iso-coffee-table-y', w: 1, h: 3, zMax: 16, frames: [coffeeTableY], note: 'Long low honey coffee table turned along y to serve a three-seat sofa: two magazines and a mug. Footprint 1x3.' },
   { name: 'iso-umbrella-stand', w: 1, h: 1, zMax: 25, frames: [umbrellaStand(0), umbrellaStand(1), umbrellaStand(1)], overlay: [() => undefined, () => undefined, puddle], note: 'Steel umbrella stand by the door. Frame 0 empty, 1 two closed umbrellas, 2 dripping into a puddle (rain). Footprint 1x1.' },
   { name: 'iso-parcels-pile', w: 1, h: 1, zMax: 16, frames: [1, 2, 3, 4].map(parcels), note: 'Taped parcels in the mail room. Frame n holds n + 1 boxes (1..4). Footprint 1x1.' },
-  { name: 'iso-sign-mail', w: 1, h: 1, zMax: 27, pad: 2, frames: [plate], overlay: [plateText('MAIL')], note: 'Blade sign off the mail-room door jamb: a cream plate on its +x face reading MAIL in the 3x5 font. Footprint 1x1 (the plate is 0.06 thick at the low-x edge).' },
+  { name: 'iso-sign-mail', w: 1, h: 1, zMax: 50, pad: 8, frames: [plate], overlay: [plateText('MAIL')], note: 'Blade sign off the mail-room door jamb: a cream plate on its +x face reading MAIL in sign lettering (a wide M, two clear columns between letters). Hung 1.8 to 2.35 m up, over head height and above the cut-away walls, so no wall hides its first letter. Footprint 1x1; the plate is 0.06 thick at the low-x edge and runs y -0.4..1.05.' },
 ];
 
 const GLASS: readonly Model[] = [

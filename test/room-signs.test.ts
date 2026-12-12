@@ -61,13 +61,14 @@ describe('room names on the floor (UI-04)', () => {
     }
   });
 
-  it('labels the Boss office off its rug, and the Lobby name on the open terrazzo by the kiosks (LIB-14)', () => {
+  it('labels the Boss office off its rug, and the Lobby name on the open terrazzo in front of the pod (LIB-14)', () => {
     // The boss office's open floor is its rug (LIB-03), so its name reads small on the bare boards.
     const boss = byName.get('Boss')!;
     expect(boss.scale).toBe(1);
     for (const x of wordTiles(boss)) expect(roomAt(MAIN, x, Math.floor(boss.y))).toBe('Boss');
     const lobby = byName.get('Lobby')!;
-    expect(Math.floor(lobby.y)).toBeGreaterThanOrEqual(25);
+    expect(Math.floor(lobby.y)).toBeGreaterThanOrEqual(23);
+    for (const x of wordTiles(lobby)) expect(roomAt(MAIN, x, Math.floor(lobby.y))).toBe('Lobby');
   });
 
   it('skips rooms under the size limit', () => {

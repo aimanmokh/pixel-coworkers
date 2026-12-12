@@ -14,11 +14,28 @@ export const LOW_WALL_H = 26;
 /** Wall thickness in tiles (about 3 px of cap on screen). */
 export const THICK = 0.18;
 
-const INK = '#2a2233';
 /** Solid wall caps (colour judge): a warm white top over a darker under-edge; the ink only on the back silhouette. */
 const CAP = '#fffaf2';
 const CAP_EDGE = '#8c7a66';
-const CAP_INK = '#3a2f2a';
+
+/** How a cap is painted: its top, its back edge, the camera-facing under-edge and the lip of shade under that. */
+export interface CapPaint {
+  readonly top: string;
+  readonly back: string;
+  readonly under: string;
+  readonly lip: string;
+}
+
+/**
+ * Round 2 (pixel and colour judges): a dark back edge stepping along a white top read as a dashed
+ * black-and-white zipper. The cap is now one solid light band, its back edge only a shade off the
+ * top, over a darker under-edge with a softer lip of shade below it.
+ */
+const WALL_CAP: CapPaint = { top: CAP, back: '#eee3d3', under: CAP_EDGE, lip: '#c4b29c' };
+
+export function wallCapPaint(): CapPaint {
+  return WALL_CAP;
+}
 /** Window bays in outer walls: the sill height and the glass above it. */
 const SILL_H = 9;
 
@@ -72,8 +89,11 @@ interface JambPaint {
   readonly cap: string;
   readonly lit: string;
   readonly dark: string;
+  /** The cap's back edges (a shade off the cap) and its camera-facing edges and doorway post. */
+  readonly back: string;
+  readonly edge: string;
 }
-const STEEL_JAMB: JambPaint = { cap: '#cfd6de', lit: '#a3aebb', dark: '#6f7b89' };
+const STEEL_JAMB: JambPaint = { cap: '#cfd6de', lit: '#a3aebb', dark: '#6f7b89', back: '#b9c2cc', edge: GLASS_FRAME };
 
 export interface WallCell {
   readonly x: number;
@@ -300,7 +320,7 @@ function drawWall(g: CanvasRenderingContext2D, run: Run, look: RunLook = DAY): v
     pixelPoly(g, [b, c, up(c, 2), up(b, 2)], shade(dark, 0.8));
     if (p.glazed) drawPane(g, run, p.s0, p.s1, frames[i]!, paneLook(look.night, look.lit?.[p.tile] === true));
   });
-  capAndEnds(g, run, h, CAP, CAP_INK);
+  capAndEnds(g, run, h, WALL_CAP);
 }
 
 /**
@@ -370,24 +390,22 @@ function drawPane(g: CanvasRenderingContext2D, run: Run, s0: number, s1: number,
   pixelEdge(g, up(mid, h - 6), up([mid[0] + (run.axis === 'x' ? 4 : -4), mid[1] + 2], h - 6), look.glint);
 }
 
-/** The top cap with its outline, and outlined vertical edges where the run stops free. */
-function capAndEnds(g: CanvasRenderingContext2D, run: Run, h: number, cap: string, ink: string, edge = CAP_EDGE): void {
+/** The solid top cap, its under-edge and lip, and edges where the run stops free. */
+function capAndEnds(g: CanvasRenderingContext2D, run: Run, h: number, paint: CapPaint): void {
   const [x0, y0, x1, y1] = run.box;
   const { a, b, c, d } = slice(run, run.axis === 'x' ? x0 : y0, run.axis === 'x' ? x1 : y1);
   const [ua, ub, uc, ud] = [up(a, h), up(b, h), up(c, h), up(d, h)];
-  pixelPoly(g, [ua, ub, uc, ud], cap);
-  // The camera-facing top edge is the cap's under-edge, not an outline: no zipper of ink and white
-  if (run.axis === 'x') {
-    pixelEdge(g, ua, ub, ink);
-    pixelEdge(g, ud, uc, edge);
-  } else {
-    pixelEdge(g, ua, ud, ink);
-    pixelEdge(g, ub, uc, edge);
-  }
+  pixelPoly(g, [ua, ub, uc, ud], paint.top);
+  const [back, front] = run.axis === 'x' ? [[ua, ub], [ud, uc]] : [[ua, ud], [ub, uc]];
+  pixelEdge(g, back[0]!, back[1]!, paint.back);
+  if (paint.lip !== paint.under) pixelEdge(g, down(front[0]!, 1), down(front[1]!, 1), paint.lip);
+  pixelEdge(g, front[0]!, front[1]!, paint.under);
   const start = run.axis === 'x' ? d : b;
-  if (run.open[0]) pixelColumn(g, start[0] - (run.axis === 'x' ? 0 : 1), start[1] - h, start[1], ink);
-  if (run.open[1]) pixelColumn(g, c[0] - (run.axis === 'x' ? 1 : 0), c[1] - h, c[1], ink);
+  if (run.open[0]) pixelColumn(g, start[0] - (run.axis === 'x' ? 0 : 1), start[1] - h, start[1], paint.under);
+  if (run.open[1]) pixelColumn(g, c[0] - (run.axis === 'x' ? 1 : 0), c[1] - h, c[1], paint.under);
 }
+
+const down = (p: Pt, n: number): Pt => [p[0], p[1] + n];
 
 export interface GlassLook {
   /** Fill of the camera-facing faces up to `bandFrom` (or all the way when it is 0). */
@@ -436,7 +454,7 @@ function drawGlass(g: CanvasRenderingContext2D, run: Run, lit = false): void {
     const p = run.axis === 'x' ? isoPoint(t, y1) : isoPoint(x1, t);
     pixelColumn(g, p[0] - 1, p[1] - h, p[1], GLASS_FRAME);
   }
-  capAndEnds(g, run, h, GLASS_CAP, GLASS_FRAME, GLASS_FRAME);
+  capAndEnds(g, run, h, { top: GLASS_CAP, back: GLASS_FRAME, under: GLASS_FRAME, lip: GLASS_FRAME });
 }
 
 /**
@@ -454,7 +472,7 @@ function drawJambs(g: CanvasRenderingContext2D, run: Run): void {
   for (const e of ends) {
     const box: [number, number, number, number] =
       run.axis === 'x' ? [e.s, y0 - 0.04, e.s + w, y1 + 0.04] : [x0 - 0.04, e.s, x1 + 0.04, e.s + w];
-    const paint: JambPaint = run.kind !== 'wall' ? STEEL_JAMB : { cap: CAP, lit: shade(e.paint, 0.95), dark: shade(e.paint, 0.8) };
+    const paint: JambPaint = run.kind !== 'wall' ? STEEL_JAMB : { cap: CAP, lit: shade(e.paint, 0.95), dark: shade(e.paint, 0.8), back: WALL_CAP.back, edge: WALL_CAP.under };
     frame(g, box, run.axis, e.doorSide, paint);
   }
 }
@@ -468,12 +486,12 @@ function frame(g: CanvasRenderingContext2D, [x0, y0, x1, y1]: readonly number[],
   pixelPoly(g, [d, c, up(c, h), up(d, h)], paint.lit);
   pixelPoly(g, [b, c, up(c, h), up(b, h)], paint.dark);
   pixelPoly(g, [up(a, h), up(b, h), up(c, h), up(d, h)], paint.cap);
-  pixelEdge(g, up(a, h), up(b, h), INK);
-  pixelEdge(g, up(a, h), up(d, h), INK);
-  pixelEdge(g, up(d, h), up(c, h), INK);
-  pixelEdge(g, up(b, h), up(c, h), INK);
+  pixelEdge(g, up(a, h), up(b, h), paint.back);
+  pixelEdge(g, up(a, h), up(d, h), paint.back);
+  pixelEdge(g, up(d, h), up(c, h), paint.edge);
+  pixelEdge(g, up(b, h), up(c, h), paint.edge);
   const edge = doorSide === 'high' ? c : axis === 'x' ? d : b;
-  pixelColumn(g, edge[0] - (edge === b || edge === c ? 1 : 0), edge[1] - h, edge[1], INK);
+  pixelColumn(g, edge[0] - (edge === b || edge === c ? 1 : 0), edge[1] - h, edge[1], paint.edge);
 }
 
 /** Floor polygons (tile units) for a run's contact shadow: a strip on the +x / +y side, light from the top-left. */

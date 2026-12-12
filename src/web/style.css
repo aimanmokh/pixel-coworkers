@@ -346,10 +346,10 @@ code {
   color: var(--amber);
 }
 
+/* A new row flashes in place: fading it in from nothing left a blank gap at the top of a busy log. */
 @keyframes slide-in {
   from {
-    opacity: 0;
-    transform: translateY(-6px);
+    background: #2f2940;
   }
 }
 
