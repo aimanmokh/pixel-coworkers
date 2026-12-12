@@ -29,7 +29,7 @@ export const POD_GAP = 0.35;
 const BODY_INSET: Partial<Record<FurnitureKind, number>> = {
   plant: 0.25, planter: 0.25, floorLamp: 0.3, coatrack: 0.3, cooler: 0.25, beanbag: 0.15, bookstack: 0.25,
   huddleTable: 0.15, bistroTable: 0.2, terraceTable: 0.1, roundTable: 0.1, armchair: 0.1, dogbed: 0.15,
-  parcels: 0.2, recycleBins: 0.2, pod: 0,
+  parcels: 0.2, recycleBins: 0.2, pod: 0, umbrellaStand: 0.3, bin: 0.3,
 };
 const DEFAULT_INSET = 0.1;
 const SEAT_INSET = 0.15;
@@ -38,10 +38,10 @@ const SEAT_INSET = 0.15;
 const WALL_MOUNT: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>([
   'shelf', 'cabinet', 'bookcase', 'lockers', 'coffee', 'vending', 'fridge', 'cooler', 'archiveRow', 'mail', 'printer',
   'credenza', 'tvStand', 'coolingCabinet', 'rack', 'kiosk', 'arcade', 'easel', 'materialShelf', 'logoWall', 'sortingCounter',
-  'drawingDesk', 'sofa', 'planter', 'bookstack', 'parcels', 'recycleBins', 'dogbed', 'desk', 'deskBack', 'terminal', 'studyDesk', 'archive',
+  'drawingDesk', 'sofa', 'planter', 'bookstack', 'parcels', 'recycleBins', 'umbrellaStand', 'bin', 'dogbed', 'desk', 'deskBack', 'terminal', 'studyDesk', 'archive',
 ]);
 /** Floor decals and markers: no body. */
-const NO_BODY: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>(['whiteboard', 'rug']);
+const NO_BODY: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>(['whiteboard', 'rug', 'mat']);
 
 const key = (t: Tile): string => `${t.x},${t.y}`;
 const where = (p: PlacedPiece): string => `${PIECES[p.kind].label} at ${p.x},${p.y}`;

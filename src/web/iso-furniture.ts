@@ -19,7 +19,6 @@ const FIXED: Partial<Record<FurnitureKind, string>> = {
   mail: 'iso-mail',
   terminal: 'iso-desk',
   coatrack: 'iso-coatrack',
-  kiosk: 'iso-kiosk',
   printer: 'iso-printer',
   easel: 'iso-easel',
   fridge: 'iso-fridge',
@@ -38,17 +37,18 @@ const FIXED: Partial<Record<FurnitureKind, string>> = {
   floorLamp: 'iso-floor-lamp',
   bookstack: 'iso-bookstack-decor',
   sofaBack: 'iso-sofa-back',
-  coffeeTable: 'iso-coffee-table',
   rug: 'iso-rug',
   credenza: 'iso-credenza',
   coolingCabinet: 'iso-cooling-cabinet',
   sortingCounter: 'iso-sorting-counter',
-  parcels: 'iso-parcel-boxes',
+  parcels: 'iso-parcels-pile',
+  mat: 'iso-door-mat',
+  umbrellaStand: 'iso-umbrella-stand',
+  bin: 'iso-bin',
   recycleBins: 'iso-bins-recycle',
   archiveRow: 'iso-archive-row',
   drawingDesk: 'iso-drawing-desk',
   materialShelf: 'iso-material-shelf',
-  logoWall: 'iso-logo-wall',
   bistroTable: 'iso-bistro-table',
   studyDesk: 'iso-study-desk',
   huddleTable: 'iso-huddle-table',
@@ -79,6 +79,12 @@ export function furnitureSprite(f: Furniture): string | undefined {
       return alongY(f) ? 'iso-lockers-side' : 'iso-lockers';
     case 'tvStand':
       return alongY(f) ? 'iso-tv-stand' : 'iso-tv-stand-y';
+    case 'coffeeTable':
+      return alongY(f) ? 'iso-coffee-table-y' : 'iso-coffee-table';
+    case 'logoWall':
+      return f.rect.w === 4 ? 'iso-logo-wall' : 'iso-logo-wall-3';
+    case 'kiosk':
+      return f.rect.w === 3 ? 'iso-kiosk' : 'iso-checkin-kiosk';
     case 'pod':
       return f.rect.w === 5 ? 'iso-pod5-back' : 'iso-round-pod-back';
     default:
