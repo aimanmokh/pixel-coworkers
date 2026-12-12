@@ -424,6 +424,7 @@ function step(dt: number, now: number): void {
   }
   listen(now);
   smallTalk(now);
+  celebrate(now);
   dog.update(dt, now, [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived()).map((c) => c.currentTile()));
   followAction(dt, now);
 }
@@ -616,3 +617,20 @@ document.addEventListener('visibilitychange', () => {
   const summary = away.summary(Date.now());
   if (summary) showAway(summary);
 });
+
+/** Sessions whose todo list was all done last time we looked, so each finish is celebrated once. */
+const finished = new Set<string>();
+
+/** Confetti over a lead (and their team) the moment their whole todo list is done. */
+function celebrate(now: number): void {
+  for (const c of chars.values()) {
+    if (c.isSubagent()) continue;
+    const { done, total } = progress.todoCount(c.sid);
+    const allDone = total > 0 && done === total;
+    if (allDone && !finished.has(c.sid)) {
+      finished.add(c.sid);
+      effects.push({ kind: 'confetti', x: c.x, y: c.y - 6, born: now });
+      for (const mate of chars.values()) if (mate.parent === c.sid && !mate.isHidden(now)) effects.push({ kind: 'confetti', x: mate.x, y: mate.y - 6, born: now + 150 });
+    } else if (!allDone) finished.delete(c.sid);
+  }
+}

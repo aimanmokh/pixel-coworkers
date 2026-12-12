@@ -62,7 +62,7 @@ const COFFEE_STAY_MS = 9_000;
 const LEAVE_AFTER_MS = 30 * 60_000;
 
 export interface Effect {
-  readonly kind: FlashKind | 'puff' | 'sweat' | 'startle';
+  readonly kind: FlashKind | 'puff' | 'sweat' | 'startle' | 'confetti';
   readonly x: number;
   readonly y: number;
   readonly born: number;

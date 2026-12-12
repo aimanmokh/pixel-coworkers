@@ -299,6 +299,20 @@ export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character,
 
 const EFFECT_MS = 1100;
 
+const CONFETTI = ['#ff9b8a', '#ffd86b', '#8fe3d2', '#a9d8ff', '#d9c6ff', '#b9e88a'];
+
+/** A burst of confetti that rises, spreads and falls over the team that just finished everything. */
+function drawConfetti(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, d: number): void {
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2 + i;
+    const speed = 18 + (i * 37) % 22;
+    const px = x + Math.cos(a) * speed * t * 2.2 * d;
+    const py = y - 30 * d + (-Math.abs(Math.sin(a)) * speed * 1.6 * t + 60 * t * t) * d;
+    ctx.fillStyle = CONFETTI[i % CONFETTI.length]!;
+    ctx.fillRect(px, py, (i % 2 ? 3 : 2) * d, (i % 2 ? 2 : 3) * d);
+  }
+}
+
 export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, now: number): boolean {
   const age = now - e.born;
   if (age > EFFECT_MS) return false;
@@ -313,6 +327,8 @@ export function drawEffect(ctx: CanvasRenderingContext2D, v: View, e: Effect, no
     const fall = t * 10 * d;
     ctx.fillRect(x, y + fall, 3 * d, 4 * d);
     ctx.fillRect(x + d, y + fall - d, d, d);
+  } else if (e.kind === 'confetti') {
+    drawConfetti(ctx, x, y, t, d);
   } else if (e.kind === 'puff') {
     ctx.fillStyle = '#e9e4f2';
     for (let i = 0; i < 5; i++) {
