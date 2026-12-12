@@ -2,6 +2,8 @@
 
 **A living isometric pixel office for your Claude Code sessions.** Every agent gets a cubicle. When it reads files it walks to the library cabinets, when it runs a command it goes to the server room, when it needs you it raises its hand. Subagents walk in from the street as new hires in their lead's team colour, work in the boardroom and bring their reports back.
 
+![Bullpen: an isometric pixel office with agents at work, a boardroom brainstorm, the canteen and the street outside](docs/screenshot.png)
+
 It is a toy first and a monitor second: pleasant to keep open on a second screen, and useful when you want to know at a glance who is working, who is stuck, and who is waiting on you.
 
 ## What you see
@@ -26,7 +28,7 @@ It is a toy first and a monitor second: pleasant to keep open on a second screen
 
 The side panel lists who is on the floor and shows **progress** per session: tasks done and left, and how many hired agents have finished.
 
-Keys: `+` / `-` zoom, `0` fits the whole office, `1` back to auto, `N` jumps to whoever needs you. Double-click resets the zoom.
+Keys: `+` / `-` zoom, `0` fits the whole office, `1` back to auto, `N` jumps to whoever needs you. Double-click resets the zoom. **Snapshot** (top right) saves a picture with prompts and code hidden. Come back after a while away and a small card tells you what happened.
 
 ## Quick start
 
