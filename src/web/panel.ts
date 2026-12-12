@@ -1,6 +1,8 @@
 import { contextText, type ContextReading, type Count, type MemberState, type Progress } from '../core/progress';
 import type { AgentEvent, TodoItem, ToolKind } from '../core/types';
 import type { Character } from './character';
+import { rosterRows } from './roster-groups';
+import { toneOf, type Tone } from './status-tone';
 
 /** Side panel: who is on the team right now, and a running activity log. */
 
@@ -108,15 +110,69 @@ const ACT_WORDS: Readonly<Record<string, string>> = {
   other: 'working',
 };
 
-export function statusOf(ch: Character, now: number): { text: string; waiting: boolean } {
-  if (ch.isWaiting(now)) return { text: 'needs you', waiting: true };
+function statusText(ch: Character, waiting: boolean): string {
+  if (waiting) return 'needs you';
   const act = ch.act();
-  if (ch.isAway()) return { text: 'out for lunch', waiting: false };
-  if (act === 'note' && ch.isSubagent()) return { text: 'reading the brief', waiting: false };
-  if (act) return { text: ACT_WORDS[act] ?? 'working', waiting: false };
-  if (ch.isAsleep()) return { text: 'asleep', waiting: false };
-  if (ch.isAtCoffee()) return { text: 'coffee break', waiting: false };
-  return { text: 'idle', waiting: false };
+  if (ch.isAway()) return 'out for lunch';
+  if (act === 'note' && ch.isSubagent()) return 'reading the brief';
+  if (act) return ACT_WORDS[act] ?? 'working';
+  if (ch.isAsleep()) return 'asleep';
+  if (ch.isAtCoffee()) return 'coffee break';
+  return 'idle';
+}
+
+/** What someone is doing, whether they are waiting on you, and the reserved status colour for it. */
+export function statusOf(ch: Character, now: number): { text: string; waiting: boolean; tone: Tone } {
+  const waiting = ch.isWaiting(now);
+  return { text: statusText(ch, waiting), waiting, tone: toneOf({ waiting, act: ch.act(), failStreak: ch.failStreak() }) };
+}
+
+/** Teams opened in the roster (lead session ids); closed by default. */
+const openTeams = new Set<string>();
+let rerender: (() => void) | null = null;
+
+function bindTeams(list: HTMLElement): void {
+  if (list.dataset.teams) return;
+  list.dataset.teams = '1';
+  list.addEventListener('click', (e) => {
+    const lead = (e.target as HTMLElement).closest<HTMLElement>('[data-team]')?.dataset.team;
+    if (!lead) return;
+    if (openTeams.has(lead)) openTeams.delete(lead);
+    else openTeams.add(lead);
+    rerender?.();
+  });
+}
+
+function agentRow(ch: Character, now: number, safe: boolean, depth: 0 | 1, contextOf: (sid: string) => ContextReading | null): HTMLElement {
+  const { text, waiting, tone } = statusOf(ch, now);
+  const li = document.createElement('li');
+  li.className = [waiting ? 'waiting' : '', depth === 1 ? 'sub' : ''].join(' ').trim();
+  li.dataset.sid = ch.sid;
+  li.dataset.tone = tone;
+  li.title = 'Click to read everything this agent did';
+  const chip = el('span', 'chip');
+  chip.style.background = ch.palette.shirt;
+  const name = document.createElement('b');
+  // Stream-safe hides session titles, project names and task descriptions: first name and agent type only.
+  name.textContent = safe ? [ch.firstName(), ch.role].filter(Boolean).join(' · ') : `${ch.firstName()} · ${ch.displayName()}`;
+  name.title = safe ? '' : ch.title ? `${ch.title} (${ch.project})` : ch.project;
+  const state = el('span', 'state');
+  state.append(el('i', 'tone-dot'), text);
+  li.append(chip, name, state);
+  const ctx = contextOf(ch.sid);
+  if (ctx) li.append(contextMeter(ctx));
+  return li;
+}
+
+function teamRow(lead: string, count: number, open: boolean, busy: number): HTMLElement {
+  const li = el('li', 'team');
+  const button = el('button', 'team-toggle');
+  button.type = 'button';
+  button.dataset.team = lead;
+  button.setAttribute('aria-expanded', String(open));
+  button.append(el('span', 'caret', open ? '▾' : '▸'), `${count} helper${count === 1 ? '' : 's'}`, el('span', 'team-busy', busy > 0 ? `${busy} at work` : 'all idle'));
+  li.append(button);
+  return li;
 }
 
 export function renderRoster(
@@ -127,26 +183,13 @@ export function renderRoster(
   safe = false,
   contextOf: (sid: string) => ContextReading | null = () => null,
 ): void {
-  const items = chars.map((ch) => {
-    const { text, waiting } = statusOf(ch, now);
-    const li = document.createElement('li');
-    li.className = [waiting ? 'waiting' : '', ch.isSubagent() ? 'sub' : ''].join(' ').trim();
-    li.dataset.sid = ch.sid;
-    li.title = 'Click to read everything this agent did';
-    const chip = document.createElement('span');
-    chip.className = 'chip';
-    chip.style.background = ch.palette.shirt;
-    const name = document.createElement('b');
-    // Stream-safe hides session titles, project names and task descriptions: first name and agent type only.
-    name.textContent = safe ? [ch.firstName(), ch.role].filter(Boolean).join(' · ') : `${ch.firstName()} · ${ch.displayName()}`;
-    name.title = safe ? '' : ch.title ? `${ch.title} (${ch.project})` : ch.project;
-    const state = document.createElement('span');
-    state.className = 'state';
-    state.textContent = text;
-    li.append(chip, name, state);
-    const ctx = contextOf(ch.sid);
-    if (ctx) li.append(contextMeter(ctx));
-    return li;
+  bindTeams(list);
+  rerender = () => renderRoster(list, chars, overflow, now, safe, contextOf);
+  const entries = chars.map((ch) => ({ sid: ch.sid, parent: ch.isSubagent() ? ch.parent : null, waiting: ch.isWaiting(now), ch }));
+  const items = rosterRows(entries, openTeams).map((row) => {
+    if (row.kind === 'agent') return agentRow(row.item.ch, now, safe, row.depth, contextOf);
+    const team = chars.filter((c) => c.parent === row.lead);
+    return teamRow(row.lead, row.count, row.open, team.filter((c) => c.act() !== null).length);
   });
   if (overflow > 0) {
     const li = document.createElement('li');
