@@ -8,6 +8,7 @@ import { forcedWeather, weatherFor } from '../weather';
 import { SoundDirector, type DirectorHost } from './director';
 import { AudioEngine, type AudioTrace } from './engine';
 import { SOUND_IDS } from './manifest';
+import { bindMixer } from './mixer-ui';
 import { CATEGORIES, parseMix } from './mix-rules';
 import { SampleBank } from './samples';
 import { soundLookup } from './sound-bank';
@@ -45,7 +46,16 @@ export function wireAudio(host: AudioHost): AudioEngine {
     weather: () => forced ?? weatherFor(new Date()),
     forcedRain: forced === 'rain',
   });
-  engine.setMix(parseMix(localStorage.getItem(MIX_KEY)));
+  let mix = parseMix(localStorage.getItem(MIX_KEY));
+  engine.setMix(mix);
+  bindMixer({
+    get: () => mix,
+    set: (next) => {
+      mix = next;
+      engine.setMix(next);
+      localStorage.setItem(MIX_KEY, JSON.stringify(next));
+    },
+  });
   bindToggle(engine, director, samples);
   bindPage(engine);
   onServerMessage((m) => m.type === 'event' && director.event(m.event, performance.now()));

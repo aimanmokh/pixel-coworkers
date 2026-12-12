@@ -19,11 +19,17 @@
         <span class="track"><span class="knob"></span></span>
         Stream-safe
       </label>
-      <label class="toggle" title="Soft sound cues: a chime when someone needs you, a ding when tests pass">
-        <input type="checkbox" id="sound" />
-        <span class="track"><span class="knob"></span></span>
-        Sound
-      </label>
+      <div class="sound-ctl">
+        <label class="toggle" title="Office sound: status cues (a chime when someone needs you), the office and the street, heard where the camera looks">
+          <input type="checkbox" id="sound" />
+          <span class="track"><span class="knob"></span></span>
+          Sound
+        </label>
+        <button type="button" id="mixer-open" class="mixer-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="mixer" title="Sound mixer: master, five categories, important only">
+          <span class="mixer-icon" aria-hidden="true"></span><span class="sr-only">Sound mixer</span>
+        </button>
+        <div id="mixer" class="mixer" role="dialog" aria-label="Sound mixer" hidden></div>
+      </div>
       <label class="toggle" id="radio-label" title="Office radio: a quiet chiptune loop, bright by day, mellow at night">
         <input type="checkbox" id="radio" />
         <span class="track"><span class="knob"></span></span>
