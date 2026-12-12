@@ -168,6 +168,7 @@ const FIXTURE_LIGHT: Readonly<Record<string, readonly [r: number, colour: string
   // Lobby pass: the check-in totem's screen, and a TV (only while someone is in its room)
   kiosk: [0.7, '#bfe6ff', 0.14],
   tvStand: [0.9, '#9fd0ff', 0.18],
+  rack: [0.8, '#7ef0c9', 0.12],
 };
 
 /** A fixture whose light depends on its room being in use: a TV is switched off in an empty room. */
@@ -183,8 +184,10 @@ export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, 
     if (mode === 'off' && !w.busyDesks.has(i)) return;
     const cx = d.rect.x + d.rect.w / 2;
     const cy = d.rect.y + d.rect.h / 2;
-    softPool(ctx, ...isoPoint(cx, cy + 0.3), 1.8, INDOOR, 0.4);
-    if (mode !== 'off') softPool(ctx, ...isoPoint(cx, cy + 0.6), 1.0, SCREEN, 0.32);
+    // Toward the sitter: a back-row desk's sitter is on its -y side, lit by the screen they face.
+    const toSeat = d.seat.y < d.rect.y ? -1 : 1;
+    softPool(ctx, ...isoPoint(cx, cy + 0.3 * toSeat), 1.8, INDOOR, 0.4);
+    if (mode !== 'off') softPool(ctx, ...isoPoint(cx, cy + 0.6 * toSeat), 1.0, SCREEN, 0.32);
   });
   for (const f of plan.furniture) {
     const light = FIXTURE_LIGHT[f.kind];

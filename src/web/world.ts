@@ -3,6 +3,7 @@ import type { DiffLine, TodoItem } from '../core/types';
 import type { BackroomsState } from './backrooms-state';
 import type { LobbyState, Occupancy } from './lobby-life';
 import type { Weather } from './weather';
+import type { EngView } from './eng-world';
 
 /** What the office shows besides the people: screens, stations in use, the boss, the board. */
 
@@ -49,6 +50,8 @@ export interface WorldState {
   readonly occupied: ReadonlySet<string>;
   /** The lobby, mail room and lounge's memory of the work (lobby-life), with each lead's shirt colour. */
   readonly lobby: LobbyView;
+  /** Engineering's props: the terminal's last command, the bin, desk clutter (eng-world.ts). */
+  readonly eng: EngView;
   /** The weather outside, as the scene shows it (the lobby's mat, umbrellas and coats react). */
   readonly weather: Weather;
 }

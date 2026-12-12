@@ -12,6 +12,8 @@ import { artColumns, artHidden } from './wall-art';
 import { quietPlaqueFrame, quietPlaqueX } from './iso-backrooms';
 import { wallTileFloors } from '../core/floor-halves';
 import { boardLines, drawBoardText } from './whiteboard';
+import { drawPinboard, PIN_H, PIN_W } from './eng-wall';
+import { statusAlarm } from './eng-room';
 
 /**
  * The office floor's own shell: floor finishes, the back and left walls with
@@ -164,6 +166,9 @@ const tallAgainstWall = (x: number, y: number): boolean =>
 
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
+/** A window bay in the tall left wall at (x, y): on the bay grid and not walled off by tall furniture. */
+export const leftWindowAt = (x: number, y: number): boolean => isBayWindow(y - 1) && !tallAgainstWall(x, y);
+
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
 export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[]): Item[] {
   const items: Item[] = [];
@@ -217,7 +222,7 @@ function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people:
         if (hasSprite(rail)) drawSprite(ctx, rail, tx, ty, { frame: 0 });
         return;
       }
-      const windowed = axis === 'x' ? (y === WALL_ROWS ? isWindow(x) : isBayWindow(x)) : isBayWindow(y - 1) && !tallAgainstWall(x, y);
+      const windowed = axis === 'x' ? (y === WALL_ROWS ? isWindow(x) : isBayWindow(x)) : leftWindowAt(x, y);
       const sprite = axis === 'x' ? (windowed ? 'iso-window-x' : 'iso-wall-x') : windowed && hasSprite('iso-window-y') ? 'iso-window-y' : 'iso-wall-y';
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -266,15 +271,16 @@ const BOARD_LOW = 8;
 const BOARD_HIGH = 50;
 const BOARD_LINE = 9;
 
-function drawWhiteboard(ctx: CanvasRenderingContext2D, todos: readonly TodoItem[]): void {
-  const x0 = WHITEBOARD.x + 0.15;
+function drawWhiteboard(ctx: CanvasRenderingContext2D, todos: readonly TodoItem[], w: WorldState): void {
+  // Clear of the window frame beside it.
+  const x0 = WHITEBOARD.x + 0.4;
   const x1 = WHITEBOARD.x + WHITEBOARD.w - 0.15;
   poly(ctx, [onBackWall(x0, BOARD_LOW), onBackWall(x1, BOARD_LOW), onBackWall(x1, BOARD_HIGH), onBackWall(x0, BOARD_HIGH)], '#5b5560');
   poly(ctx, [onBackWall(x0 + 0.1, BOARD_LOW + 2), onBackWall(x1 - 0.1, BOARD_LOW + 2), onBackWall(x1 - 0.1, BOARD_HIGH - 2), onBackWall(x0 + 0.1, BOARD_HIGH - 2)], '#f4f1e8', false);
   const widthPx = (x1 - x0) * 16 - 10;
-  const lines = boardLines(todos, Math.max(4, Math.floor((widthPx - 4) / 6)), 3);
+  const lines = boardLines(todos, Math.max(4, Math.floor((widthPx - 4) / 6)), 3, { doneAt: w.eng.doneAt, now: w.t });
   const [ox, oy] = onBackWall(x0 + 0.3, BOARD_HIGH - 4);
-  drawBoardText(ctx, lines, ox, oy, BOARD_LINE);
+  drawBoardText(ctx, lines, ox, oy, BOARD_LINE, w.t);
 }
 
 /** Status board frames: 0 idle, 1 running, 2 pass, 3 fail; 4 and 5 are running/fail with the lamp off (blink). */
@@ -287,35 +293,49 @@ function boardFrame(build: WorldState['build'], t: number): number {
 
 const hashOf = (n: number): number => (Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0) % 1000;
 
-function hang(ctx: CanvasRenderingContext2D, name: string, tx: number, h: number, frame = 0): void {
+function hang(ctx: CanvasRenderingContext2D, name: string, tx: number, h: number, frame = 0, paint: { recolor: Record<string, string>; recolorKey: string } | null = null): void {
   if (!hasSprite(name)) return;
   const [x, y] = onBackWall(tx, h);
-  drawSprite(ctx, name, x, y, { frame });
+  drawSprite(ctx, name, x, y, { frame, ...(paint ?? {}) });
 }
+
+/** The status screen's glass spans these heights on the wall; the pinboard beside it matches. */
+const STATUS_H = 13;
+const PINBOARD_TOP = STATUS_H + 19;
 
 /** Things on the back wall: whiteboard, build light, file wall, clock, pictures, meeting-room TV. */
 export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): void {
-  drawWhiteboard(ctx, w.boardTodos);
-  hang(ctx, 'iso-status-board', BUILD_LIGHT.x + BUILD_LIGHT.w / 2, 13, boardFrame(w.build, w.t));
-  hang(ctx, 'iso-file-wall', FILE_WALL.x + FILE_WALL.w / 2, 8, w.files.length > 4 ? 1 : 0);
+  drawWhiteboard(ctx, w.boardTodos, w);
+  hang(ctx, 'iso-status-board', BUILD_LIGHT.x + BUILD_LIGHT.w / 2, STATUS_H, boardFrame(w.build, w.t), statusAlarm(w));
+  const [px, py] = onBackWall(FILE_WALL.x + FILE_WALL.w / 2 - PIN_W / 32, PINBOARD_TOP);
+  drawPinboard(ctx, px, py, w.files, w.build);
   const plaque = quietPlaqueX(plan());
   if (plaque !== null) hang(ctx, 'iso-quiet-plaque', plaque, 40, quietPlaqueFrame(w));
-  for (const spot of wallArtSpots()) hang(ctx, spot.name, spot.x, spot.h, spot.frame);
+  for (const spot of wallArtSpots(w.hour)) hang(ctx, spot.name, spot.x, spot.h, spot.frame);
 }
 
 /** The clock hangs on the wall face at about 0.6 of the wall's height, never up on the cap. */
 const CLOCK_H = Math.round(WALL_H * 0.6) - 4;
 
-/** Posters, pictures and a clock along free, visible stretches of the back wall (not over windows, the whiteboard, interior walls or furniture). */
-function wallArtSpots(): { name: string; x: number; h: number; frame: number }[] {
+/**
+ * Posters, pictures and a clock along free, visible stretches of the back wall (not over windows,
+ * the whiteboard wall, interior walls or tall furniture). The clock hangs right after the pinboard,
+ * where the team looks, if that tile is free, and shows `hour` (the office's hour, so ?hour= previews it too).
+ */
+export function wallArtSpots(hour: number): { name: string; x: number; h: number; frame: number }[] {
+  const tall = (x: number): boolean => tallAgainstWall(Math.floor(x), WALL_ROWS) || tallAgainstWall(Math.floor(x) + 1, WALL_ROWS);
   const busy = (x: number): boolean =>
-    isWindow(x) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(x, WALL_ROWS) || !roomAt(x, WALL_ROWS) || outdoorAt(x, WALL_ROWS) || artHidden(plan().furniture, x, WALL_ROWS);
+    isWindow(x) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(x, WALL_ROWS) || !roomAt(x, WALL_ROWS) || outdoorAt(x, WALL_ROWS) || artHidden(plan().furniture, x, WALL_ROWS) || tall(x);
   const spots: { name: string; x: number; h: number; frame: number }[] = [];
-  let clock = false;
-  for (const x of artColumns(1, EDGE_X, (x) => !busy(x), 4)) {
+  const clockFrame = Math.floor(hour) % 12;
+  const beside = FILE_WALL.x + FILE_WALL.w;
+  const besideFree = !isWindow(beside) && inside(beside, WALL_ROWS) && roomAt(beside, WALL_ROWS) && !outdoorAt(beside, WALL_ROWS) && !tall(beside) && !artHidden(plan().furniture, beside, WALL_ROWS);
+  if (FILE_WALL.w > 0 && besideFree) spots.push({ name: 'iso-wall-clock', x: beside + 0.5, h: CLOCK_H, frame: clockFrame });
+  let clock = spots.length > 0;
+  for (const x of artColumns(1, EDGE_X, (x) => !busy(x) && Math.abs(x - beside) > 1, 4)) {
     const h = hashOf(x);
     if (!clock) {
-      spots.push({ name: 'iso-wall-clock', x: x + 0.5, h: CLOCK_H, frame: new Date().getHours() % 12 });
+      spots.push({ name: 'iso-wall-clock', x: x + 0.5, h: CLOCK_H, frame: clockFrame });
       clock = true;
     } else if (h % 2 === 0) spots.push({ name: 'iso-poster', x: x + 0.5, h: 12, frame: h % 4 });
     else spots.push({ name: 'iso-wall-frame', x: x + 0.5, h: 18, frame: h % 4 });

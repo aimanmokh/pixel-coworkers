@@ -44,6 +44,7 @@ import { drawStageVignette } from './iso-light';
 import { isNight, type Screen, type WorldState } from './world';
 import { BackroomsTracker, personOf } from './backrooms-state';
 import { roomNameAt } from './iso-backrooms';
+import { EngWorld } from './eng-world';
 import './style.css';
 
 /** `?hour=` previews a time of day (see preview.ts). */
@@ -80,6 +81,7 @@ const overflow = new Map<string, AgentEvent>();
 const progress = new Progress();
 const records = new History();
 const codeboard = new CodeBoard();
+const engWorld = new EngWorld();
 const editor = connectEditor();
 const looks = new LookEditor($('look-editor'), {
   save: (project, choice) => saveConfig('cast', withProjectLook(cast, project, choice)),
@@ -242,6 +244,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   backrooms.apply(ev, now);
   codeboard.apply(ev, now);
   lobbyLife.push(ev, now, whoOf(ev, chars), log);
+  engWorld.apply(ev, now);
   if (ev.t === 'session' || ev.t === 'subagent_start') {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
     const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now, ev.title) : hire(ev, now);
@@ -422,9 +425,12 @@ function worldState(now: number): WorldState {
   }
   const boardSid = progress.latestTodoSession();
   const d = new Date();
+  const hour = FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60;
+  const engPeople = all.map((c) => ({ sid: c.sid, desk: c.desk, parent: c.parent, arrived: !!c.intent && c.intent.arrivedAt !== null, act: () => c.act(), isSubagent: () => c.isSubagent(), tile: [c.x / TILE, (c.y - 6) / TILE] as const }));
   return {
     t: now,
-    hour: FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60,
+    hour,
+    eng: engWorld.view(engPeople, now, isNight(hour), boardSid, (sid) => progress.contextOf(sid)?.share ?? null),
     screens,
     notes,
     terminalBusy: busyAt('bash'),
