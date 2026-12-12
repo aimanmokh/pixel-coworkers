@@ -8,98 +8,21 @@ import { blinking, faceFor, type Face, type ReactionFace } from '../core/mood';
 import type { AgentEvent } from '../core/types';
 import { hashString, type Arms, type Palette, type Pose } from './person';
 import { lookFor, paletteOf, type Look } from './people/look';
+import { traitsFor, type Traits } from './crew';
+import { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
+export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
+import { preferredName } from './crew';
+export { preferredName, uniqueName } from './crew';
 import type { Activity } from './people/poses';
 
 /** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 
 const WALK_TILES_PER_SEC = 4.4;
-/** A worker's habits, fixed for the whole session (derived from its id, so the same every time). */
-interface Traits {
-  readonly coffeeAfterMs: number;
-  readonly coffeeCooldownMs: number;
-  readonly sleepAfterMs: number;
-  readonly pace: number;
-}
-
-function traitsFor(sid: string): Traits {
-  const h = hashString(`${sid}:traits`);
-  return {
-    coffeeAfterMs: 12_000 + (h % 29) * 1000,
-    coffeeCooldownMs: 180_000 + ((h >>> 5) % 181) * 1000,
-    sleepAfterMs: 120_000 + ((h >>> 11) % 121) * 1000,
-    pace: 0.92 + ((h >>> 17) % 17) / 100,
-  };
-}
-
-const FIRST_NAMES: readonly string[] = [
-  'Aisyah', 'Danial', 'Mei Ling', 'Arjun', 'Farah', 'Hakim', 'Siti', 'Kumar', 'Nadia', 'Wei Jie',
-  'Amir', 'Priya', 'Zara', 'Haris', 'Lina', 'Rizal', 'Sofia', 'Iqbal', 'Hana', 'Jason',
-  'Alya', 'Faiz', 'Kavitha', 'Irfan', 'Yuki', 'Omar', 'Dina', 'Ravi', 'Sara', 'Adam',
-];
-
-/** The name a session would like; the office picks the next free one if it is taken. */
-export function preferredName(sid: string): string {
-  return FIRST_NAMES[hashString(`${sid}:name`) % FIRST_NAMES.length]!;
-}
-
-/** First free name, starting from the session's preferred one. */
-export function uniqueName(sid: string, taken: ReadonlySet<string>): string {
-  const start = hashString(`${sid}:name`) % FIRST_NAMES.length;
-  for (let i = 0; i < FIRST_NAMES.length; i++) {
-    const name = FIRST_NAMES[(start + i) % FIRST_NAMES.length]!;
-    if (!taken.has(name)) return name;
-  }
-  for (let n = 2; ; n++) {
-    const name = `${FIRST_NAMES[start]!} ${n}`;
-    if (!taken.has(name)) return name;
-  }
-}
-
 /** Thoughts shorter than this stay invisible, or the office would flicker. */
 const THINK_VISIBLE_AFTER_MS = 3_000;
 const THINK_TIMER_AFTER_MS = 15_000;
 const COFFEE_STAY_MS = 9_000;
 const LEAVE_AFTER_MS = 30 * 60_000;
-
-export interface Effect {
-  readonly kind: FlashKind | 'puff' | 'sweat' | 'startle' | 'confetti';
-  readonly x: number;
-  readonly y: number;
-  readonly born: number;
-}
-
-export interface Bubble {
-  readonly kind: 'speak' | 'note' | 'think' | 'thought' | 'ask' | 'zzz' | 'tag' | 'reply';
-  readonly text: string;
-  readonly title?: string;
-  /** When set, the text is typed out from this moment over `typeMs`. */
-  readonly since?: number;
-  readonly typeMs?: number;
-}
-
-/** Typing speed for bubbles: ~35 chars/s, faster for long text so it finishes in time to read. */
-export function typingMs(text: string, holdMs: number): number {
-  return Math.min(text.length * 28, Math.max(700, holdMs * 0.55));
-}
-
-/** What a character needs from the rest of the office while it updates. */
-export interface SimContext {
-  readonly res: Reservations;
-  readonly live: boolean;
-  locate(idOrName: string): Character | undefined;
-  /** True if someone other than `who` stands on, or has claimed, this tile. */
-  occupied(tile: Tile, who: string): boolean;
-  /** Tile-by-tile bodies, so walkers never pass through each other. */
-  readonly crowd: Crowd;
-}
-
-export interface Card {
-  readonly kind: 'code' | 'term';
-  readonly title: string;
-  readonly lines: Intent['lines'];
-  readonly output: readonly string[];
-  readonly failed: boolean;
-}
 
 type IdlePhase = 'arrive' | 'hang' | 'return' | 'sit' | 'coffee' | 'break' | 'sleep' | 'lunch' | 'leave';
 

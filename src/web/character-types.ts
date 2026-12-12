@@ -1,0 +1,48 @@
+import type { FlashKind, Intent } from '../core/director';
+import type { Reservations } from '../core/reservations';
+import type { Crowd } from '../core/crowd';
+import type { Tile } from '../core/path';
+import type { Character } from './character';
+
+/** Shapes a coworker shares with the rest of the page: effects, bubbles, cards and the simulation context. */
+
+export interface Effect {
+  readonly kind: FlashKind | 'puff' | 'sweat' | 'startle' | 'confetti';
+  readonly x: number;
+  readonly y: number;
+  readonly born: number;
+}
+
+export interface Bubble {
+  readonly kind: 'speak' | 'note' | 'think' | 'thought' | 'ask' | 'zzz' | 'tag' | 'reply';
+  readonly text: string;
+  readonly title?: string;
+  /** When set, the text is typed out from this moment over `typeMs`. */
+  readonly since?: number;
+  readonly typeMs?: number;
+}
+
+/** Typing speed for bubbles: ~35 chars/s, faster for long text so it finishes in time to read. */
+export function typingMs(text: string, holdMs: number): number {
+  return Math.min(text.length * 28, Math.max(700, holdMs * 0.55));
+}
+
+/** What a character needs from the rest of the office while it updates. */
+export interface SimContext {
+  readonly res: Reservations;
+  readonly live: boolean;
+  locate(idOrName: string): Character | undefined;
+  /** True if someone other than `who` stands on, or has claimed, this tile. */
+  occupied(tile: Tile, who: string): boolean;
+  /** Tile-by-tile bodies, so walkers never pass through each other. */
+  readonly crowd: Crowd;
+}
+
+export interface Card {
+  readonly kind: 'code' | 'term';
+  readonly title: string;
+  readonly lines: Intent['lines'];
+  readonly output: readonly string[];
+  readonly failed: boolean;
+}
+
