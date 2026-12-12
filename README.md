@@ -28,7 +28,7 @@ It is a toy first and a monitor second: pleasant to keep open on a second screen
 
 The side panel lists who is on the floor and shows **progress** per session: tasks done and left, and how many hired agents have finished.
 
-Keys: `+` / `-` zoom, `0` fits the whole office, `1` back to auto, `N` jumps to whoever needs you. Double-click resets the zoom. **Snapshot** (top right) saves a picture with prompts and code hidden. Come back after a while away and a small card tells you what happened.
+Keys: `+` / `-` zoom, `0` fits the whole office, `1` back to auto, `N` jumps to whoever needs you, `D` toggles a debug view (connection, frame rate, each agent's last activity and context). Double-click resets the zoom. **Snapshot** (top right) saves a picture with prompts and code hidden. Come back after a while away and a small card tells you what happened.
 
 ## Quick start
 

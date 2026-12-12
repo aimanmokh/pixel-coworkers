@@ -18,6 +18,7 @@ import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
+import { DebugView } from './debug';
 import { drawBody } from './body';
 import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
 import { cameraScale, FIT, frameOffset, stepZoom } from './camera';
@@ -166,6 +167,7 @@ function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Ch
 
 function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   if (log) away.record(ev, ev.t === 'subagent_start' || chars.get(ev.sid)?.isSubagent() === true);
+  debug.event(now);
   progress.apply(ev, now);
   records.apply(ev, now);
   codeboard.apply(ev, now);
@@ -213,7 +215,24 @@ function dropUnknown(sessions: readonly AgentEvent[]): void {
   for (const c of [...chars.values()]) if (!known(c.sid, c.parent)) leave(c, now);
 }
 
+let conn: ConnState = 'connecting';
+const debug = new DebugView($('debug'));
+
+/** Rows for the debug view: first names and states only, nothing from prompts or titles. */
+function debugAgents(now: number): ReturnType<Parameters<DebugView['frame']>[1]> {
+  const agents = [...chars.values()].map((c) => ({
+    sid: c.sid,
+    name: c.firstName(),
+    kind: c.isSubagent() ? ('hire' as const) : ('lead' as const),
+    state: statusOf(c, now).text,
+    quietMs: now - c.lastEventAt,
+    context: progress.contextOf(c.sid)?.share ?? null,
+  }));
+  return { conn, mode, agents };
+}
+
 function onState(s: ConnState): void {
+  conn = s;
   ui.dot.dataset.state = s;
   const labels: Record<ConnState, string> = {
     connecting: 'connecting…',
@@ -560,6 +579,7 @@ function frame(now: number): void {
   last = now;
   step(dt, now);
   render(now, worldState(now));
+  debug.frame(now, () => debugAgents(now));
   if (now - lastPanel > 400) {
     lastPanel = now;
     refreshPanel(now);
@@ -606,6 +626,8 @@ window.addEventListener('keydown', (e) => {
     '0': () => setZoom(FIT),
     '1': () => setZoom(0),
     n: () => jumpToNextWaiting(performance.now()),
+    d: () => debug.toggle(),
+    D: () => debug.toggle(),
     N: () => jumpToNextWaiting(performance.now()),
   };
   const run = keys[e.key];
