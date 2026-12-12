@@ -7,7 +7,9 @@ import { VEHICLE_SIZE, type Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
 import { benchSprite, chairFamily, furnitureSprite } from './iso-furniture';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
-import { drawGround, drawWeather } from './iso-outside';
+import { drawGround, drawPrecipitation } from './iso-outside';
+import { groundWeatherAt } from './ground-weather';
+import { drawSkyLife } from './sky-life';
 import { streetItems } from './iso-street';
 import { streetDepth } from './street-layout';
 // Stream B lighting hooks (docs/JUDGE-REVIEW.md B1): sky, ground light, night ambient and pools.
@@ -15,13 +17,7 @@ import { drawSkyB } from './iso-sky';
 import { drawIndoorAmbient, drawIndoorLight, drawOutside, lightGround } from './iso-light';
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
 import { drawRoomDecals } from './room-decals';
-import { weatherFor, type Weather } from './weather';
-
-/** `?weather=rain` (or clear, cloudy, snow) previews the weather without waiting for it. */
-const FORCED_WEATHER = ((): Weather | null => {
-  const w = new URLSearchParams(location.search).get('weather');
-  return w === 'clear' || w === 'cloudy' || w === 'rain' || w === 'snow' ? w : null;
-})();
+import { weatherNow } from './weather';
 import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, outerLowRuns, outerWallItems, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows } from './iso-shadows';
 import { streetWalkerItems } from './street-life';
@@ -339,7 +335,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
     const g = backdrop.canvas.getContext('2d')!;
     g.clearRect(0, 0, ISO_W, ISO_H);
     drawSkyB(g, hour);
-    drawGround(g);
+    drawGround(g, groundWeatherAt(hour));
     lightGround(g, isNight(hour));
     drawFloor(g);
     drawRugs(g, shownPlan());
@@ -355,6 +351,8 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const here = scene.people;
   const night = isNight(w.hour);
   drawBackdrop(ctx, w.hour);
+  const weather = weatherNow();
+  drawSkyLife(ctx, w.hour, scene.now, weather);
   const byDepth = (p: { depth: number }, q: { depth: number }): number => p.depth - q.depth;
   const street = streetItems(night, w.t);
   // Street behind the building, graded for night as one layer (Stream B), lamps from the street plan (Stream A).
@@ -372,7 +370,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   // Street in front of the building and everything that moves, after the indoor light so it is never tinted as indoors.
   const moving = [...streetWalkerItems(scene.now, night), ...scene.vehicles.map((v) => vehicleItem(v, w.t))];
   drawOutside(ctx, [...street.filter((i) => i.front), ...moving].sort(byDepth), night);
-  drawWeather(ctx, FORCED_WEATHER ?? weatherFor(new Date()), scene.now);
+  drawPrecipitation(ctx, weather, scene.now, groundWeatherAt(w.hour).autumn);
 }
 
 /** Parts that are not solid things on the floor (a pod's glass ring, rugs) cast no block shadow. */

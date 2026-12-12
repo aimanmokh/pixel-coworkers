@@ -41,3 +41,14 @@ describe('weather particles', () => {
     }
   });
 });
+
+describe('clouds in frame', () => {
+  it('float in the band of sky the fit view shows, above the skyline tops', async () => {
+    const { CLOUD_BAND } = await import('../src/web/weather');
+    for (let i = 0; i < 8; i++) {
+      const { y } = cloudPlace(i, 5000, 1328, 150);
+      expect(y - 10).toBeGreaterThanOrEqual(150 - CLOUD_BAND.above - 10);
+      expect(y + 8).toBeLessThanOrEqual(150 - 48);
+    }
+  });
+});

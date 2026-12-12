@@ -495,7 +495,8 @@ const BLOSSOM = recolor(TREE, { J: 'M', K: 'M', L: 'N', '0': 'P' });
 const BUSH = cut(LOW, 0, 0, 32, 22);
 /** Hedge segments with buds in M (kept in iso-hedge-flower, turned to leaf in iso-hedge). */
 const HEDGE = [cut(LOW, 33, 0, 32, 27), cut(LOW, 66, 0, 32, 27), cut(LOW, 99, 0, 32, 27), cut(LOW, 132, 0, 32, 27)];
-const FAR_NIGHT = { 'g': 'F', 'h': 'Z', 'i': 'Z', 'T': 'Y', 'U': 'Z' };
+/** Night far skyline: silhouettes a little darker than the sky behind them, edged darker still (one outline rule). */
+const FAR_NIGHT = { 'g': 'Q', 'h': 'Z', 'i': 'Z', 'T': 'Y', 'U': 'Z' };
 const NEAR_NIGHT = { 'h': 'k', 'i': 'l', 'j': 'l', 'c': 'k', 'd': 'l', 'e': 'l', 'D': 'k', 'X': 'l', 'F': 'l', 'r': 'k', 's': 'l', 't': 'l', 'q': 'k', 'T': 'Y', 'U': 'Q' };
 
 export const FURNI_OUTDOOR: SpriteSet = {

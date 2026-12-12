@@ -23,6 +23,13 @@ export const FAR_PAVEMENT = { from: 41, to: 42 } as const;
 export const HEDGE_Y = 43;
 /** The zebra crossing, in line with the revolving door (x 20..21). */
 export const CROSSING = { from: 19, to: 22 } as const;
+/** Zig-zag kerb markings either side of the crossing (tile x ranges, ends exclusive): no stopping on them. */
+export const ZIGZAGS: readonly (readonly [number, number])[] = [
+  [CROSSING.from - 5, CROSSING.from - 1],
+  [CROSSING.to + 2, CROSSING.to + 6],
+];
+/** Where nothing may stop: the crossing with its zig-zags (tile x, ends exclusive). */
+export const NO_STOPPING = { from: CROSSING.from - 5, to: CROSSING.to + 6 } as const;
 
 export type GroundKind = 'grass' | 'paving' | 'sidewalk' | 'kerb' | 'kerb-far' | 'road' | 'crossing';
 

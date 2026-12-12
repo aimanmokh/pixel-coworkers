@@ -1,5 +1,5 @@
 import { ISO_H, ISO_W } from './iso-proj';
-import { GROUND_TARGETS, NIGHT_MAX_RATIO, rekey, type ColourCount } from './ground-palette';
+import { GROUND_TARGETS, NIGHT_MAX_RATIO, rekey, ROAD_PAINT, type ColourCount } from './ground-palette';
 import { SPRITES } from './sprites/index';
 import { PALETTE } from './sprites/palette';
 import { TRANSPARENT } from './sprites/format';
@@ -65,6 +65,7 @@ function groundMap(when: 'day' | 'night'): Map<number, number> {
       if (!map.has(key)) map.set(key, parseInt(to.slice(1), 16));
     }
   }
+  if (when === 'night') map.set(parseInt(ROAD_PAINT.day.slice(1), 16), parseInt(ROAD_PAINT.night.slice(1), 16));
   groundMaps.set(when, map);
   return map;
 }
