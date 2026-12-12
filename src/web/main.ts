@@ -21,6 +21,7 @@ import { drawSceneOverlay } from './scene-overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
+import { forcedHour } from './preview';
 import { onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
@@ -40,6 +41,9 @@ import { skyTopAt } from './iso-sky';
 import { drawStageVignette } from './iso-light';
 import { isNight, type Screen, type WorldState } from './world';
 import './style.css';
+
+/** `?hour=` previews a time of day (see preview.ts). */
+const FORCED_HOUR = forcedHour(location.search);
 
 const ASLEEP_IF_QUIET_MS = 10 * 60_000;
 
@@ -412,7 +416,7 @@ function worldState(now: number): WorldState {
   const d = new Date();
   return {
     t: now,
-    hour: d.getHours() + d.getMinutes() / 60,
+    hour: FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60,
     screens,
     notes,
     terminalBusy: busyAt('bash'),
