@@ -177,21 +177,28 @@ function dogItem(p: Civilian, now: number): Item {
   };
 }
 
+/**
+ * Where the pram stands, as a screen offset from the parent's feet: pushed ahead, its handle at
+ * their hand when it faces the viewer; ahead and partly behind them when they walk away.
+ */
+const PRAM_AT: Readonly<Record<Facing, readonly [number, number]>> = { right: [12, 2], down: [-12, 2], left: [-13, -6], up: [13, -6] };
+
+/** Screen offset back to ground tiles (inverse of the 2:1 projection). */
+const groundOffset = ([sx, sy]: readonly [number, number]): [number, number] => [(sx / 16 + sy / 8) / 2, (sy / 8 - sx / 16) / 2];
+
 function strollerItem(p: Civilian, now: number): Item {
   const pose = poseOf(p, now);
-  const [ax, ay] = AHEAD[pose.dir];
-  const sx = p.x + ax * 0.5;
-  const sy = p.y + ay * 0.5;
+  const at = PRAM_AT[pose.dir];
+  const [dx, dy] = groundOffset(at);
   return {
-    depth: streetDepth(sx, sy - 0.2, 0.6, 0.4),
+    depth: streetDepth(p.x + dx - 0.3, p.y + dy - 0.2, 0.6, 0.4),
     draw: (ctx) => {
       const [px, py] = groundPoint(p.x, p.y);
-      const flip = flipped(pose.dir);
+      const [x, y] = [px + at[0], py + at[1]];
       ctx.save();
       ctx.globalAlpha = p.alpha;
-      const [gx, gy] = groundPoint(sx + 0.35 * ax, sy + 0.35 * ay);
-      drawFeetShadow(ctx, gx, gy + 1, 14);
-      drawSprite(ctx, 'npc-stroller', px + (flip ? -HAND[0] : HAND[0]), py + HAND[1], { flip, recolor: pickOf(p, 'pram', PRAMS), recolorKey: `pram-${hash(`${p.id}:pram`) % PRAMS.length}` });
+      drawFeetShadow(ctx, x, y, 14);
+      drawSprite(ctx, 'npc-stroller', x, y, { flip: flipped(pose.dir), recolor: pickOf(p, 'pram', PRAMS), recolorKey: `pram-${hash(`${p.id}:pram`) % PRAMS.length}` });
       ctx.restore();
     },
   };
@@ -226,7 +233,7 @@ export function civilianItems(people: readonly Civilian[], now: number): Item[] 
     if (p.alpha <= 0) continue;
     items.push(personItem(p, now));
     if (p.prop === 'dog') items.push(dogItem(p, now));
-    if (p.prop === 'stroller' && !p.seated) items.push(strollerItem(p, now));
+    if (p.prop === 'stroller') items.push(strollerItem(p, now));
   }
   if (people.some((p) => p.alpha > 0 && underShelter(p))) items.push(roofItem());
   return items;

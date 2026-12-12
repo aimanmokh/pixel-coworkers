@@ -139,8 +139,8 @@ export const NPC_PROPS: SpriteSet = {
     },
     {
       name: 'npc-stroller',
-      anchor: [0, 0],
-      note: "Pram with a hood (A/B/C, recoloured), pushed ahead by the handle; faces right, mirror for left. 14x12, anchor = the handle grip (on the hand).",
+      anchor: [7, 11],
+      note: "Pram with a hood (A/B/C, recoloured), pushed ahead by the handle; faces right, mirror for left. 14x12, anchor = the ground between the wheels.",
       frames: [
         [
           'O.............',
