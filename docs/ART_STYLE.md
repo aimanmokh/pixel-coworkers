@@ -1,279 +1,347 @@
-# Bullpen art style
+# Bullpen style bible
 
-Bullpen is a cosy, lived-in pixel office. All art is original, drawn as text sprites
-(`src/web/sprites/*.ts`, format in `format.ts`, colours in `palette.ts`). Reference
-sprites: `src/web/sprites/style-demo.ts` (mug, plant, crate). Render any file with
-`npx tsx scripts/render-sprites.ts <file>` and look at `assets-preview/<file>.png`.
+**Status: v1 draft, waiting for approval (roadmap M2). No full redraw starts before you sign off.**
+Visual companion: [`docs/art/style-sheet.png`](art/style-sheet.png), regenerated with
+`npx tsx scripts/style-sheet.ts` (palette, scale lineup, light study, do/don't pairs, 1x strip).
 
-Do not copy, trace or recreate any existing game, tileset or asset pack, and do not
-reproduce a recognisable existing character. General inspiration only.
+Bullpen is an original 2:1 isometric pixel-art office. AI coding agents are the people in it.
+One irregular floor with rooms, a street outside, drawn with Canvas2D from text pixel-map sprites
+(`src/web/sprites/*.ts`). This document replaces the old top-down guide.
 
-> **Current projection: 2:1 isometric.** Tiles are 32x16 diamonds; +x runs screen down-right, +y
-> down-left; light comes from the top-left, so tops are lightest, the left (+y) face mid and the right
-> (+x) face darkest. A sprite's anchor is the top (north) corner of its footprint's floor diamond; a
-> w x h footprint is (w+h)*16 px wide with anchor x = h*16. The live art uses the furni palette
-> (`furni-palette.ts`). Sections below describe the older top-down sets and will be replaced by the
-> full style bible (roadmap M2).
+---
 
-## 1. Grid and perspective (older top-down sets)
+## 1. Mood
 
-- Tile = **16x16 px**. Sprites are drawn at 1x; the game scales up with nearest-neighbour.
-- Perspective: **top-down 3/4**. You see the top face *and* the front face. No side faces
-  except a 1-2 px shaded sliver on the right of tall, deep objects.
-- A footprint of N tiles deep (y) shows a **top face of about 12 px per tile deep**, minus
-  1 px; the rest of the sprite height is the front face.
-- Front-face heights (outline included):
+**A warm, sunny, slightly toy-like office you would like to work in.** Chunky furniture with clear
+silhouettes, cream walls, honey wood, a few cheerful pastel accents. Calm by default so that the
+few things that *must* grab you (someone needs you, a build broke) actually do.
 
-| Object | Top face | Front face | Total height |
+Keywords: *warm, tidy, lived-in, readable, gentle, toy-like but adult.*
+Not: *neon cyberpunk, gritty, grey corporate, chibi/kawaii, busy.*
+
+Three tests for every new sprite:
+
+1. **Does it read at 1x** in a 300 px tall panel? (section 11)
+2. **Does it sit in the room** next to `iso-desk`, `iso-sofa` and `iso-plant` without looking pasted in?
+3. **Is it quiet** unless it is a status signal?
+
+---
+
+## 2. Projection and tiles
+
+- **2:1 isometric.** A floor tile is a **32x16** diamond. +x runs screen down-right, +y down-left.
+- Sprites are drawn at 1x; the camera only uses whole-number zoom (nearest neighbour). Never draw
+  half-pixel slopes: iso edges step **2 across, 1 down**, always.
+- Vertical edges are straight columns. Top faces use the 2:1 stair. No other angles except round
+  things (tables, pod, clock), which are drawn as 2:1 ellipses.
+- A footprint of **w (along x) by h (along y)** tiles is **(w+h)·16 px wide**, its floor diamond
+  (w+h)·8 px tall.
+
+### Anchors (all sprites)
+
+| Kind | Anchor | Example |
+|---|---|---|
+| Floor tile | (16, 0): top corner of the diamond | `iso-floor-oak` 32x16, anchor (16, 0) |
+| Floor object | **north (top) corner of its footprint diamond**: x = h·16, y = rows above that corner | `iso-desk` 3x1: 64x56, anchor (16, 25) |
+| Wall along x / y | tile's north corner; wall rises 40 px above it | `iso-wall-x` 32x58, anchor (16, 42) |
+| Wall decor | bottom-centre of the item; the game hangs it on the wall face | `iso-wall-clock` 11x18, anchor (6, 17) |
+| Person, pet | **between the feet on the floor**, centre of the frame | person 24x36 → anchor (12, 35) |
+| Desk prop | bottom-centre; placed on a desk top | mug, monitor |
+
+Rules: every frame of a sprite has the same size and the same anchor. The anchor pixel never moves
+during an animation; only the body above it moves.
+
+---
+
+## 3. Master palette
+
+**One palette for everything: `FURNI_PALETTE` in `src/web/sprites/furni-palette.ts`.** The older
+`palette.ts` (master palette) is retired for new art; every live sprite still on it (people, dog,
+trees, grass, bushes, bench, glass, the street) is ported in M3.
+
+Ramps run **light → dark**. Each material uses **3 values** (top / left / right); a 4th only for a
+deep crease or under-overhang shadow.
+
+| Group | Keys (light → dark) | Hex | Role |
 |---|---|---|---|
-| Floor rug / mat | whole footprint | 1 px edge | footprint |
-| Desk, table, counter | 12 px | 14 px (4 px apron + legs) | 26-28 px |
-| Sofa / bench seat | 8 px seat + 6 px back cushion | 8 px | 24 px |
-| Low cabinet / crate / printer | 5-6 px | 8-10 px | 16 px |
-| Tall cabinet, bookshelf, fridge, rack | 4 px | 24-34 px | 28-38 px |
-| Back wall | 3 px cap (lit, `A`) | 29 px wall face | 32 px (2 tiles) |
-| Wall decor (frames, clock, shelf) | none | flat, sits on wall face | as listed |
+| Ink | `O` `o` | `#2a2233` `#5a4a63` | `O` outer outline; `o` inner lines, seams, lit-side outline on dark objects |
+| Ground shadow | `*` | `#2a22333d` (translucent) | soft shadow under every free-standing object |
+| Warm neutral | `a b c d e f` | `#fbf6ee #efe6d6 #ddd0bb #bfb09a #8f8170 #5f5448` | plaster, walls, paper, upholstery, cream |
+| Cool grey | `g h i j k l` | `#eef1f4 #cfd6de #a3aebb #6f7b89 #444d59 #2b313b` | metal, plastic, tech, pavement, charcoal chairs |
+| Honey wood | `m n p q` | `#f6d39c #e2ae6c #bd8346 #8a5a2e` | desks, tables, shelves, floor planks, trim |
+| Walnut | `r s t` | `#b97c56 #8c5638 #5e3824` | boss desk, coat rack, premium pieces, hair (drafts) |
+| Coral | `u v w` | `#ff9b8a #e8584f #b23a3a` | accent: vending, cushions, dog bed |
+| Mustard | `x y z` | `#ffd86b #f0b43c #c2862a` | accent: throws, clock rim, brass |
+| Teal | `A B C` | `#8fe3d2 #3fb8a5 #24806f` | accent: sofa, chair cushions, fridge |
+| Sky | `D E F` | `#a9d8ff #5ea8f0 #3a6fc0` | accent: ping-pong top, bottles, blue books |
+| Lavender | `G H I` | `#d9c6ff #a98bea #7458b8` | accent: arcade, rug |
+| Leaf | `J K L 0` | `#b9e88a #6fc25a #3e8a43 #2c5e3e` | plants, grass, hedges; `0` deepest leaf (outdoor) **new** |
+| Blush | `M N P` | `#ffc4d6 #f28bb0 #c45a86` | accent: sticky notes, flowers, posters |
+| Screen + light | `Q R S W` | `#1d2b3a #7ef0c9 #ffe9a8 #ffffff` | screen off / dark glass, code glow, lamp glow, glint |
+| Glass | `T U X` | `#d8f1ff #a8d8ee #7fb6d1` | windows, partitions, pod |
+| Fixed skin | `6 7 8 9` | `#f7cfae #dca07c #a86a4a #6b422e` | **new.** Only art that is never recoloured (posters, photos, drafts) |
+| Street | `% &` | `#565a66 #3d404b` | **new.** Asphalt, kerb shadow (pavement uses `g`–`j`) |
+| Night | `Y Z` | `#ffcf73 #2a3a68` | **new.** Lit window / lamp core at night; night sky through glass |
+| **Status (reserved)** | `1 2` | `#ffa31a #c2650c` | **new.** *Needs you* amber (lit / rim) |
+| **Status (reserved)** | `3 4` | `#55d68a #23905a` | **new.** *Success* green (lit / rim) |
+| **Status (reserved)** | `V 5` | `#e05d5d #a82f3c` | *Error* red (lit, existing `V`) / rim (**new** `5`) |
 
-- Overlap is fine and expected: tall things extend **upwards** past their footprint.
-- Everything on the floor gets a 1 px ground shadow `*` under the bottom outline,
-  extending 1 px to the right (light is top-left).
+The new keys are additive; no existing hex changed, so every furni sprite renders exactly as before.
 
-## 2. Outline
+### Palette rules
 
-- Every object has a **1 px outline `O`** on its silhouette. No double outlines.
-- Corners of round things (mugs, pots, heads) are cut: the outline steps diagonally,
-  never a full square corner.
-- Inside an object, separate parts with a shade of the object's own ramp (e.g. `u` for
-  wood gaps, `e` between leaf clumps, `i` on paper), **not** `O`. Use `O` inside only for
-  hard structural breaks (rim of a pot, gap under a lid, a screen bezel).
-- Selective outline: on dark objects (monitors, sofas in `J`/`j`) the top-left lit edge
-  of the silhouette may use `o` instead of `O` so it does not look heavy.
+1. **Accents per object: one, two at most.** Body in neutrals or wood, then one accent ramp.
+   `iso-sofa` (teal + one mustard cushion) is the model. `iso-coffee-counter` (cream + honey + several
+   small coloured cups) is the upper limit.
+2. **Status colours are reserved.** `1 2 3 4 5` and `V` appear only on status signals: the build
+   board, the needs-you marker, error/success badges and error lines on screens. No sofa, book or
+   poster may use them. Decoration uses coral/mustard/leaf, which are deliberately softer.
+   Status colours always sit on a dark `Q`/`l` field or inside an `O` frame, and they animate
+   (blink or pulse); decoration never blinks in these hues.
+3. **Characters** keep the runtime recolour keys `S s H h T t P p B` (skin, hair, shirt, trousers,
+   shoes). Those letters already mean other colours in `FURNI_PALETTE`, so people get their own
+   small set palette: `PERSON_PALETTE = { O, o, * from FURNI_PALETTE, + the recolour keys, + a few
+   furni accents under free keys }`. Outline and shadow are then identical to the furniture.
+   The recolour *choices* (shirts, hair, skin) are drawn from the furni ramps (teal, sky, coral,
+   lavender, mustard, walnut, cool grey) so people and furniture share hues. *(Decision D2.)*
+4. Never add a colour ad hoc. New keys go in `furni-palette.ts`, are additive, and are listed here.
+5. Translucency is only for `*` (ground shadow). Glass is opaque in the sprite; the game adds
+   transparency where it needs to (`iso-shell.ts`).
 
-## 3. Light and shading
+---
 
-- Light comes from the **top-left**. Top faces are the lightest values of the ramp.
-- Front faces: one step darker than the top. Right edges/right-facing sides: one more step.
-- Use **3 values per material** (light / mid / dark), a 4th only for grain or deep creases.
-- One highlight pixel cluster per object (`w`, `M`, `G`, `Y` ...), placed top-left.
-- No pillow shading (do not shade every edge darker). No gradients, no dithering except
-  carpet fleck and very large flat areas (every-other-pixel, max 1 step).
-- Glowing things (screens `D d b`, lamps `Y y`) do not get shadows on their lit side.
+## 4. Light and shading
 
-## 4. Materials
+- **Light comes from the top-left.** Per face:
+  - **Top** faces: lightest value of the ramp (`m`, `A`, `g`, `a`).
+  - **Left (+y) faces**, facing down-left: middle value (`n`, `B`, `h`, `b`).
+  - **Right (+x) faces**, facing down-right: darkest value (`p`, `C`, `j`, `c`).
+- **One highlight cluster** per object, top-left, in `W` or the lightest key (glint on a monitor,
+  rim of a mug). Never a highlight on a right face.
+- **Ground shadow `*`**: one row under the floor outline, offset 1–2 px to the right (+x side).
+  Not under wall decor, rugs or floor tiles.
+- No pillow shading (darkening every edge), no gradients, no dithering except a 1-step fleck on
+  large flat areas (floors, rugs, carpets; see section 11).
+- Glowing things (screens, lamps, vending front) are not shaded on their lit area and cast no
+  shadow on their lit side.
 
-- **Wood** (`W V U u`): top face `W`, planks separated by single `V` lines running along
-  the longest axis; front face `V` with `U` plank gaps; `u` only for the darkest seams and
-  under-overhang shadows. Grain = an occasional 2-3 px `V` dash on `W`, never a pattern.
-  Nails/screws: single `n` pixels.
-- **Fabric** (sofas, chairs, rugs; blues `L l J j`, reds `R r Q`, purple `5 6`): soft
-  shapes, cushions separated by a 1 px darker seam, one `L`/`R` highlight on the top-left
-  of each cushion, a darker crease row where seat meets back.
-- **Metal** (`M m N n`): crisp. Top `m`, front `N`, a 1 px `M` specular line on the top
-  edge, `n` on the right edge and under lips. Legs are 1-2 px wide `N` with `n`.
-- **Glass / water** (`L` + `w`): `L` fill, two diagonal `w` glints top-left, frame in metal
-  or wood. Glass is opaque in the sprite (no alpha), only `*` is translucent.
-- **Paper / ceramic** (`w q i`): `w` lit, `q` body, `i` right side / underside.
-- **Plants** (`G g E e`): built from round leaf clumps; each clump has a `G` highlight
-  top-left, `g` body, `E` lower-right; clumps separated by `e`. Pots in terracotta
-  (`R r Q`) or ceramic (`w q i`) with an `O` line under the rim.
-- **Screens** (`b d D`): `b` background, code lines as 1 px `d` dashes, cursor/glow `D`.
+---
 
-## 5. Palette rules
+## 5. Outlines
 
-Use only `palette.ts` keys. Ramps (light -> dark):
+- **Outer silhouette: 1 px `O`**, always. Never double outlines.
+- **Inner lines** (seams, drawer gaps, cushion splits, panel joins): a darker key of the *same*
+  ramp (`p` on honey wood, `C` on teal, `j` on grey). Use `o` only where two different materials
+  meet at a crease. Use `O` inside only for hard structural breaks: under a desk top overhang,
+  a screen bezel, the gap under a lid.
+- **Selective outline (drop or soften the outline):**
+  - On the lit top-left edge of **dark objects** (`iso-server-rack`, screens, charcoal chairs) use
+    `o` instead of `O` so they do not go solid black.
+  - **Floor tiles, rugs and slab edges have no `O`**; their edges are a 1-step darker key. Outlined
+    floors would draw a grid across the office.
+  - **Walls**: `O` only on the top cap and the outer end; never along the floor joint.
+  - **Glass** uses its frame colour (`i`/`j`) as the outline, not `O`.
+- Round things step their outline diagonally: no square corners on heads, pots, mugs, tables.
 
-| Ramp | Keys |
-|---|---|
-| Outline / ink | `O` outline, `o` soft inner line |
-| Wood | `W V U u` |
-| Wall paint | `A a z` |
-| Carpet | `F f v` |
-| Kitchen tile | light `K k`, dark `X x` |
-| Metal | `M m N n` |
-| Greens | `G g E e` |
-| Reds / terracotta | `R r Q` |
-| Blues / glass | `L l J j` |
-| Yellows / brass / light | `Y y c` |
-| Paper / ceramic | `w q i` |
-| Screen | `D d b` |
-| Fixed skin (posters, photos) | `1 2` light, `3 4` deep |
-| Purple | `5 6` |
-| Ground shadow (translucent) | `*` |
-| **Reserved, characters only** | `S s` skin, `H h` hair, `T t` shirt, `P p` trousers, `B` shoes |
+---
 
-Reserved keys are recoloured per person at runtime. Never use them on furniture or decor.
-Never use fixed skin `1-4` on characters.
+## 6. Scale and proportions
 
-## 6. Animation
+The audit's main art complaint: people are **20x30 (28 px tall)** next to chunky furniture, so they
+read as children, and the coat rack and doors are wrong. The fix is to **grow the people, not the
+furniture**, and trim the few pieces that are oversized.
 
-- Keep loops short. Default timings (set `fps` on the sprite):
+### Target: person 24x36 frame, 34 px tall standing
+
+- Frame **24 wide x 36 tall**, anchor **(12, 35)**. Standing figure **33–34 px** from sole to top of
+  hair; 1–2 rows of headroom for hair tufts and raised hands.
+- **~3.1 heads tall** (head ~11 px incl. hair, 10 px wide). Adult, still friendly; not chibi
+  (2.5 heads), not realistic (7 heads).
+- Shoulders 12–14 px, torso 11–12 rows, legs 10–11 rows (legs slightly longer than torso).
+- Faces stay drawn in code (`face.ts`) over a plain skin area at least 6x4 px.
+- Why 34 and not 36: the back wall is 40 px. A 36 px person plus a door lintel does not fit under
+  a 40 px wall. 34 leaves a 38 px doorway with a 2 px lintel.
+
+### Height table (front top corner above the floor, at 1 m ≈ 19–20 px)
+
+| Thing | Target px | Now | Action |
+|---|---|---|---|
+| Back wall / interior wall | 40 | 40 / 39 | keep |
+| Door opening | 38 | ~26 (`iso-iwall-door-x`) | **redraw**: taller than a person |
+| Person standing | 34 | 28 | **redraw** (M3) |
+| Person seated (top of head) | 26 | ~21 | redraw |
+| Tall storage (bookshelf, server rack, fridge, vending, arcade) | 36–40, never above the wall | 43 / 45 / 40 / 42 / 46 | trim 4–8 px |
+| Coat rack, floor lamp | 32–34 | 37 / 37 | trim |
+| Filing cabinet | 26–28 | 29 | ok |
+| Kitchen counter, reception counter | 18–20 (+ splashback) | ~22 / 26 | ok / trim reception |
+| Desk top, table top | 15 | 17 (`iso-desk`), 19 (`iso-boss-desk`) | ok, boss desk may stay taller |
+| Chair seat | 9 | ~8 | ok |
+| Chair back top | 18–20 | ~28 (`iso-chair`) | **trim**: currently as tall as a person |
+| Sofa / armchair seat; back | 9; 16–18 | ~21 back | trim back 3 px |
+| Coffee table, bench | 9 | 11 / 9 | ok |
+| Railing | 18 | 14 | raise |
+| Floor plant | 22–34 (variants) | 33 | ok |
+| Street lamp | 60–66 (lamp head clearly above people) | 39 | **redraw** (audit: invisible pole) |
+| Tree (outdoor) | 50–64 | 43 | grow |
+| Wall decor | clock ≥ 14 px across; frames 16–24 px; posters 18x24 | clock 11, frame 15x23, build light 10x14 | grow; build light becomes a **24x20 status board** |
+
+Footprints stay as they are (desk 3x1, sofa 3x1, cabinet 1x2, meeting table 3x2, pod 4x4...).
+A prop never overhangs its footprint on the floor, only upwards.
+
+---
+
+## 7. Characters (summary; full sheet in M2 "character sheet")
+
+- Facings: **se** (3/4 front) and **ne** (3/4 back); **sw/nw are mirrors.** Every pose exists in both.
+- Layers (drawn in this order): body (skin, trousers, shoes) → outfit → hair → accessories.
+  No hair baked into the body.
+- Recolour keys only: `S s` skin, `H h` hair, `T t` outfit, `P p` trousers, `B` shoes. A hire's
+  outfit is a lighter step of its lead's hue.
+- Roles must read without text: boss (blazer + walnut desk), lead (lanyard badge), hires (lead's
+  hue), Explore/Plan/review cues as one small accessory each.
+- "Needs you" is the strongest pose in the game: raised hand + amber marker, both facings,
+  standing and seated.
+
+---
+
+## 8. Animation
 
 | Action | Frames | fps | Notes |
 |---|---|---|---|
-| Idle breathe (people) | 2 | 2 | body rises 1 px on frame 2, head follows |
-| Walk (each direction) | 4 | 8 | contact, passing, contact (other leg), passing; 1 px bob on passing |
+| Idle breathe | 2 | 2 | upper body down 1 px on frame 2 |
+| Walk | 4 | 8 | contact, passing, contact, passing; 1 px bob on passing |
 | Type (seated) | 2 | 6 | hands alternate 1 px; shoulders still |
-| Write / reach / drink / phone | 2-3 | 4 | hold the key pose longest (repeat that frame) |
-| Cheer | 3 | 6 | anticipation (arms down, squat 1 px) -> arms up -> hold |
-| Plant / leaves sway | 4 | 2 | crown 0, +1, 0, -1 px; pot never moves |
-| Screens, LEDs, lamps | 2-4 | 2-4 | colour swaps only, no movement |
-| Pet walk | 4 | 8 | same rules as people |
-| Pet sleep | 2 | 1 | 1 px body rise |
+| Read, write, drink, phone, think | 2–3 | 3–4 | hold the key pose longest (repeat it) |
+| Raise hand (needs you) | 2 | 4 | hand waves 1 px |
+| Cheer | 3 | 6 | squat 1 px → arms up, +1 px jump → hold |
+| Plants sway | 3–4 | 2 | crown only, ±1 px; pot never moves |
+| Screens, LEDs, server lights, vending | 2–4 | 2–3 | colour swaps only |
+| Status blink (needs you, error) | 2 | 2 | on/off; success holds steady |
+| Dog | as people | | walk 8 fps, sleep 1 fps |
 
-- Easing: hold extremes, move quickly through the middle (repeat key frames instead of
-  adding in-betweens). Movement per frame is **max 1 px** for idle/secondary motion,
-  max 2 px for walk/cheer.
-- Squash and stretch: **subtle**, at most 1 px of height change, never change width
-  of the head.
-- Secondary motion: hair ends, ponytails, ties, leaf tips and tails lag the body by one
-  frame. Nothing else moves.
-- Every frame of a sprite has the same size and the same anchor. The anchor must stay
-  on the same floor pixel; only the body moves above it.
+- **The bob lives in the sprite, never in code.** No extra code bob or hop on iso sprites.
+- **Per-person phase:** the game offsets each person's animation clock so a room does not breathe in
+  lockstep; frames restart on a pose change.
+- Max movement per frame: 1 px for idle and secondary motion, 2 px for walk and cheer.
+- Seated people never move off the seat pixel; reactions happen in the arms and head.
+- Variants of a static prop may be stored as frames (no `fps`); the game picks one per tile.
 
-## 7. Characters (16x24 frame)
+---
 
-- Frame 16 wide x 24 tall, anchor **(8, 23)** = between the feet on the floor.
-- Proportions (front view, rows y):
-  - **Head** skin/hair block x=4..11, y=1..8 (8x8); its outline ring is x=3 and x=12,
-    y=0 and y=9.
-  - Hair covers y=1..3 and may cover the side columns x=4 and x=11 below that. Hair may
-    stick out above/around the outline by 1 px (buns, spikes) but not into the face.
-  - **Face area x=5..10, y=4..8 must be plain `S`.** No eyes, mouth, blush or glasses on
-    the sprite; the game draws the face in code. Side view: face area x=7..10 (facing
-    right), y=4..8. Back view: hair only.
-  - Neck hidden; torso `T t` y=10..16 (shirt), arms `T` with `S` hands (2x2), at x=3 and x=12.
-  - Trousers `P p` y=17..21, shoes `B` y=22..23 (2 px each foot).
-- Characters face down (front), up (back), and right (side). Left is the mirrored right.
-- Shading on characters: one step (`s`, `h`, `t`, `p`) on the right side and under the
-  head/arms. Outline `O` around the whole figure.
-- Seated poses keep the same anchor; the chair is a separate sprite drawn behind or in
-  front depending on direction.
+## 9. Night and glow
 
-## 8. Anchors
+- The game draws a global night tint (`rgba(14,16,44,0.38)`) over the scene. Art does not paint its
+  own darkness.
+- Things that **glow at night get a night frame** (frame 1) or a glow overlay drawn *after* the
+  tint: windows (`Y` lit panes, `Z` sky), lamps (`S`/`Y` core), screens (`R`, `Q`), vending front,
+  arcade marquee, street lamps, the build board.
+- Glow = the lit area itself plus at most a 1 px halo in the next-lighter key. Soft light pools on
+  the floor are drawn by code (radial gradient), not baked into sprites.
+- Max ~6 glowing sources per room so night stays cosy, not a casino.
 
-- **Anchor = bottom-centre of the object's floor footprint**, in sprite pixels (the
-  pixel row under the bottom outline, i.e. `y = height - 1` when the sprite ends with its
-  shadow row). For an object whose footprint is W tiles wide, anchor x = `W*16/2` if the
-  sprite is exactly the footprint wide.
-- Wall decor: anchor = bottom-centre of the item; the game places it on the wall face.
-- Desk props (mug, monitor, lamp): anchor = bottom-centre; placed on the desk top.
+---
 
-## 9. Sprite list per artist
+## 10. Variety
 
-Sizes are W x H in pixels. Names are kebab-case and unique across all files.
+- **Every common prop ships at least 2 variants** (as frames): plant 3 (tall leafy, round bush,
+  succulent), chair 2 colours, desk clutter 3 levels (grows with work), poster 4, rug 3, floor 2
+  (already). Rarely seen props: 1 is fine.
+- Variants change **one** thing (colour of one accent, the clutter, the plant species), never the
+  silhouette footprint or anchor.
+- Pick variants by a stable hash of the tile, never at random per frame.
 
-### Furniture artist (`furniture.ts`)
+---
 
-| Name | Size | Frames | Notes |
-|---|---|---|---|
-| `desk` | 48x28 | 1 | 3x1 tiles, wood top, metal legs |
-| `monitor` | 16x14 | 1 | desk prop, screen area x=2..13, y=2..9 left `b` for code to draw on |
-| `monitor-on` | 16x14 | 3 | scrolling `d` code lines, fps 3 |
-| `keyboard` | 12x4 | 1 | desk prop |
-| `office-chair-back` | 14x18 | 1 | seen from behind (person sits facing up) |
-| `office-chair-front` | 14x18 | 1 | seen from the front |
-| `boss-desk` | 48x30 | 1 | 3x1, dark wood, drawers, a little paper stack |
-| `boss-chair` | 16x22 | 1 | tall leather (`Q`/`r`) chair |
-| `bookshelf` | 64x38 | 1 | 4x1 wall shelf unit, books in reds/blues/purples/yellows |
-| `cabinet-tall` | 16x64 | 2 | 1x4 filing cabinet; frame 2 = a drawer pulled out |
-| `archive-box-shelf` | 48x30 | 1 | 3x1 archive shelf with boxes |
-| `server-rack` | 16x38 | 4 | 1x2, blinking LEDs `G`/`y`, fps 4 |
-| `terminal` | 16x38 | 2 | 1x2 standing console, screen glow |
-| `printer` | 32x20 | 3 | 2x1, paper slides out, fps 4 |
-| `kiosk` | 48x30 | 2 | 3x1 help desk |
-| `mailbox` | 32x24 | 2 | 2x1 pigeon holes; frame 2 = letter arrives |
-| `easel` | 48x36 | 1 | 3x1 art easel with blank canvas (code paints on it) |
-| `meeting-table` | 48x40 | 1 | 3x2 round-cornered wooden table |
-| `glass-wall` | 16x64 | 1 | 1x4 glass partition with frame |
-| `whiteboard` | 48x30 | 1 | wall item, blank `w` area for code |
+## 11. Readability at 1x (VS Code panel ~1200x300)
 
-### Decor artist (`decor.ts`)
+- **Silhouette test:** fill the sprite with `O`. If you cannot name it at 1x, redraw the silhouette
+  before adding detail.
+- **Minimum detail:** 2x2 px for anything that matters; 1 px dots only as texture. Status lamps
+  ≥ 4x4 lit pixels. A face's eyes are 1x2.
+- **Status first:** the needs-you marker and the build board must be the brightest, most saturated
+  things in their room.
+- **Floors are quiet:** fleck pixels ≤ ~8% of a tile, **one step** lighter or darker than the base,
+  never a second hue. `iso-floor-oak` is the model; `iso-floor-carpet-sage` (bright mint with many
+  flecks) is the anti-model and gets calmed in M3.
+- Thin things vanish at 1x: poles and legs are ≥ 2 px wide with an outline (street lamp, coat rack).
+- Text inside sprites is forbidden (it is illegible and not translatable); use icons.
 
-| Name | Size | Frames | Notes |
-|---|---|---|---|
-| `plant-bush` | 16x24 | 4 | sway, terracotta pot |
-| `plant-tall` | 16x32 | 4 | tall leafy floor plant, ceramic pot |
-| `plant-small` | 10x12 | 2 | desk/shelf succulent |
-| `plant-hanging` | 16x20 | 4 | wall/ceiling hanging pot, anchor top-centre |
-| `frame-landscape` | 20x14 | 1 | wall picture (original abstract landscape) |
-| `frame-portrait` | 12x16 | 1 | wall picture, abstract/pet, no real person |
-| `wall-clock` | 14x14 | 1 | face blank-ish; code draws hands |
-| `wall-shelf` | 32x12 | 1 | shelf with books and a small plant |
-| `window` | 32x28 | 2 | wall window, frame 2 = night |
-| `notice-board` | 32x22 | 1 | cork board `c`/`y` with pinned notes |
-| `coat-rack` | 16x32 | 1 | metal stand |
-| `floor-lamp` | 12x32 | 2 | frame 2 = on (`Y` glow) |
-| `mug` | 11x12 | 2 | frame 2 = steam |
-| `paper-stack` | 10x8 | 1 | desk prop |
-| `trash-bin` | 10x12 | 1 | metal mesh bin |
-| `water-cooler` | 14x30 | 2 | bubble animation |
-| `build-light` | 8x8 | 3 | green / yellow / red lamp |
+---
 
-### Lounge and kitchen artist (`lounge.ts`)
+## 12. Naming and file conventions
 
-| Name | Size | Frames | Notes |
-|---|---|---|---|
-| `sofa` | 48x28 | 1 | 3x1, fabric, 3 cushions |
-| `armchair` | 20x26 | 1 | matching fabric |
-| `coffee-table` | 32x18 | 1 | low wooden table |
-| `bench` | 48x20 | 1 | waiting bench (3 tiles; repeated for longer) |
-| `rug-round` | 48x32 | 1 | lounge rug, flat |
-| `kitchen-counter` | 64x34 | 1 | 4x1 counter with sink and cupboards |
-| `coffee-machine` | 16x20 | 4 | counter prop, steam + drip when busy |
-| `fridge` | 20x40 | 1 | tall metal fridge with magnets |
-| `kitchen-table` | 32x26 | 1 | 2x1 small table |
-| `kitchen-chair` | 12x18 | 1 | wooden chair |
-| `snack-shelf` | 16x20 | 1 | jars and fruit |
+- Names: kebab-case, `iso-` prefix for the live isometric art: `iso-<thing>[-<variant>][-<pose>][-<facing>]`.
+  Examples: `iso-plant`, `iso-iwall-door-x`, `iso-person-walk-se`, `iso-dog-sleep`.
+- Axis suffix `-x` / `-y` for things that run along a wall or edge; facing suffix `-se` / `-ne` for
+  living things (mirror for `-sw` / `-nw`).
+- One sprite set per file (`furni-shell` walls/floors, `furni-work`, `furni-lounge`, people, life,
+  street). Each set declares `palette: FURNI_PALETTE` (or `PERSON_PALETTE` for people).
+- A later set with the same sprite name **replaces** an earlier one (`sprites/index.ts`). Do not rely
+  on shadowing for new art; delete the old sprite instead (dead sets are retired in M3).
 
-### Tiles artist (`tiles.ts`) — all 16x16 unless noted, anchor (8, 16)
+### Text pixel-map format (`format.ts`)
 
-| Name | Frames | Notes |
-|---|---|---|
-| `floor-carpet` | 1 | seamless, subtle `F` fleck |
-| `floor-carpet-b` | 1 | variant to break repetition |
-| `floor-wood` | 1 | planks for boss office / lounge |
-| `floor-tile-check` | 1 | kitchen checker, 2x2 checks of 8 px `K`/`X` |
-| `wall` | 1 | 16x32, wall face with 3 px cap and `z` baseboard |
-| `wall-corner-left`, `wall-corner-right` | 1 | 16x32 ends |
-| `wall-divider` | 1 | 8x16 low partition (vertical run) |
-| `door` | 2 | 16x32, frame 2 = open |
-| `floor-shadow-edge` | 1 | 16x4 `*` strip under walls |
+- One character per pixel, `.` transparent, every other character a palette key.
+- All frames of a sprite are the same width and height; every row is the same length.
+- Each sprite has `name`, `anchor`, `frames`, optional `fps` (animated) and a `note` stating size,
+  footprint, anchor, facing and what each frame is.
+- Keep rows aligned in the source so the art is readable in a diff.
 
-### People artist (`people.ts`) — all 16x24, anchor (8, 23), reserved keys only
+### Validate and look
 
-| Name | Frames | Notes |
-|---|---|---|
-| `person-idle-down` / `-up` / `-side` | 2 | breathe |
-| `person-walk-down` / `-up` / `-side` | 4 | walk cycle |
-| `person-sit-type-up` | 2 | at desk, back view, hands on keyboard |
-| `person-sit-idle-down` | 2 | seated facing viewer |
-| `person-sit-side` | 2 | seated, side view |
-| `person-write-up` | 3 | writing on whiteboard, arm raised |
-| `person-reach-up` | 2 | reaching into a shelf/cabinet |
-| `person-cup-down` | 3 | sip from mug |
-| `person-phone-down` | 2 | phone at ear |
-| `person-carry-box-down` / `-side` | 4 | walking holding a box |
-| `person-hold-folder-down` | 2 | folder at chest |
-| `person-cheer-down` | 3 | arms up |
-| `person-chin-down` | 2 | thinking, hand on chin |
-| `person-facepalm-down` | 2 | hand on face (keep face area x=5..10 free on frame 1) |
-| `hair-*` overlays | 1-2 | optional 16x12 hair styles (`H h`) placed on the head: short, bob, bun, curly, ponytail, buzz |
+```
+npx tsx scripts/render-sprites.ts [file-filter]   # validates + writes assets-preview/<set>.png at 4x
+npx tsx scripts/style-sheet.ts                    # regenerates docs/art/style-sheet.png
+npm test && npm run typecheck
+```
 
-### Pet artist (`pet.ts`) — office dog or cat, 16x16, anchor (8, 15)
+`validate()` reports duplicate names, ragged frames, unknown colour keys and anchors outside the
+sprite. Then **look at the PNG** and at the scene in the browser at 1x before handing in.
 
-| Name | Frames | Notes |
-|---|---|---|
-| `pet-idle-down` | 2 | tail wag / breathe |
-| `pet-walk-down` / `-up` / `-side` | 4 | walk cycle |
-| `pet-sit-side` | 2 | ear twitch |
-| `pet-sleep` | 2 | curled up, 1 px rise, fps 1 |
-| `pet-bed` | 1 | 20x12 round cushion |
-| `pet-bowl` | 1 | 10x6 food bowl |
+---
 
-## 10. Checklist before handing in
+## 13. Do / don't (with current sprites)
 
-1. `npx tsx scripts/render-sprites.ts <file>` prints `(valid)`.
-2. Silhouette readable at 1x; no stray single pixels outside the outline.
-3. Light top-left everywhere; ramps used in order; no reserved keys outside characters.
-4. Animation: same size every frame, anchor fixed, max 1 px idle motion, loops cleanly.
-5. Original work, no copied or traced art.
+| Do | Don't |
+|---|---|
+| `iso-sofa` (furni-lounge): one body ramp + one accent, crisp `O`, 3-tone faces | `iso-sofa` (iso-life, old palette): saturated blue, a second palette on screen |
+| `iso-floor-oak`: quiet planks, 1-step grain | `iso-floor-carpet-sage`: loud mint with dense flecks |
+| `iso-desk`: clear top/left/right values, monitor and clutter on the back half | `iso-chair` back as tall as a person; `iso-coatrack` taller than a person |
+| `iso-plant`: round leaf clumps, highlight top-left, calm 3-frame sway | `iso-tree` / `iso-bush-flower` (old palette): noisy, off-hue greens |
+| `iso-server-rack`: dark object with a lighter `j` top and an `i` edge, so it is not a black block | `iso-arcade` at 46 px: taller than the wall-to-person relationship allows |
+| A 24x20 status board with 4x4 lamps (see style sheet, draft) | `iso-build-light` 10x14: the key status signal reads as a speck |
+| Doors taller than people (38 px opening) | `iso-iwall-door-x`: ~26 px opening, people would duck |
+| `iso-round-pod-back`: clear floor disc + glass arc | `iso-round-pod-front`: thin lines over the scene read as noise; use a lower rail + a few mullions |
+
+General do: big simple shapes first; one accent; light from top-left; status in reserved colours only.
+General don't: pillow shading, gradients, outlines on floors, decoration in status colours, text in
+sprites, 1 px wide poles, extra hues for one-off props.
+
+---
+
+## 14. Originality
+
+- All art is drawn for Bullpen. **Do not copy, trace, recolour or closely imitate** any existing game
+  or asset pack, in particular Habbo Hotel, Kairosoft games, LimeZu, Kenney packs or Pixel Agents.
+  General inspiration from the isometric-office genre is fine; specific sprites, layouts, characters,
+  UI chrome and palettes are not.
+- **No brands or logos**: no real console, computer, phone, drink, snack or car brands; vending
+  snacks, arcade games, taxis and the courier van carry invented marks only (shapes, not words).
+- No recognisable real people or existing characters.
+- Record provenance (author, date, "original") for each set in `ASSETS.md`.
+
+---
+
+## 15. Open decisions for you
+
+- **D1 Person height.** Recommended 34 px standing in a 24x36 frame (fits 40 px walls with 38 px
+  doors). Alternative: keep walls and go 36 px (doors become lintel-less), or raise walls to 48 px
+  (a game-code change to `iso-shell` and every wall sprite).
+- **D2 People palette.** Recommended: a `PERSON_PALETTE` that shares `O o *` and the furni hues but
+  keeps the recolour keys. Alternative: rename the recolour keys so people use `FURNI_PALETTE`
+  directly (touches `body.ts` and every people sprite).
+- **D3 Tall props.** Trim bookshelf/rack/fridge/vending/arcade to 36–40 px (recommended), or keep
+  them as stylised "chunky" pieces.
+- **D4 Status hues.** Amber `#ffa31a`, green `#55d68a`, red `#e05d5d`. Amber is close to mustard `y`;
+  the rule above (status blinks, sits on dark) is what separates them. Approve, or ask for a
+  more orange amber.
