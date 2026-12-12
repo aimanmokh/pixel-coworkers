@@ -10,7 +10,7 @@ import { Reservations } from '../core/reservations';
 import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
-import { drawBoard, drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
+import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { drawBody } from './body';
 import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
@@ -342,8 +342,6 @@ const BUBBLE_PRIORITY: Readonly<Record<string, number>> = {
 };
 
 function drawOverlay(now: number, v: View, ws: WorldState): void {
-  const boardSid = progress.latestTodoSession();
-  if (boardSid && !v.project) drawBoard(ctx, v, ws.boardTodos, chars.get(boardSid)?.displayName() ?? 'plan');
   const list = [...chars.values()].filter((c) => onScreen(c, now));
   list.forEach((c) => {
     const card = c.card();
