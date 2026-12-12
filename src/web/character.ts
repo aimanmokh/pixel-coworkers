@@ -3,7 +3,7 @@ import { DOOR, GRID, noWaiting, SLOTS } from '../core/building';
 import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
 import { perchOf } from '../core/affordances';
 import { coffeeCooldownMs, pickBreak, routeFor, terraceOpen, type Step } from '../core/routes';
-import { actArms, fidgetFor } from './character-hands';
+import { bodyArms, fidgetFor } from './character-hands';
 import { ARRIVAL, breakDue, Errand, flashReaction, lunchPlan, perches, seatedAt, type UsePose } from './character-use';
 import { findPath, type Tile } from '../core/path';
 import type { Reservations } from '../core/reservations';
@@ -762,19 +762,9 @@ export class Character implements Rider {
   }
 
   private arms(walking: boolean, now: number): Arms {
-    const act = this.act();
-    if (walking) {
-      if (act === 'archive') return 'box';
-      if (!act && this.job.carry) return this.job.carry;
-      if (act === 'report') return 'hold';
-      if (!act && this.idlePhase === 'sit' && now - this.lastCoffeeAt < 20_000) return 'cup';
-      return 'swing';
-    }
-    if (this.isWaiting(now)) return 'raise';
-    const use = this.usePoseNow(now);
-    if (use) return use.arms;
-    if (!act) return this.isAtCoffee() ? 'cup' : 'down';
-    return actArms(act, this.seated);
+    const sipping = this.idlePhase === 'sit' && now - this.lastCoffeeAt < 20_000;
+    const use = walking ? null : this.usePoseNow(now);
+    return bodyArms({ walking, act: this.act(), carry: this.job.carry, sipping, waiting: this.isWaiting(now), use: use?.arms ?? null, atCoffee: this.isAtCoffee(), seated: this.seated });
   }
 
   bubble(now: number): Bubble | null {

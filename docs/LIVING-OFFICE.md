@@ -140,10 +140,42 @@ interface BusStop {
 
 `src/web/bus-stop.ts` builds it from today's `traffic.ts` (doors open 0.3 to 2.4 s into the bus's
 2.6 s stop). New hires ride in hidden, step off a few at a time (all within 2.4 s), walk the
-pavement and the forecourt and come in through the revolving door. A finished hire walks out to
-the shelter, waits in their own spot (spilling along the pavement), and boards the next bus; if
-no bus has come for 20 s, the stop calls one. To switch to the street's own bus API, only
-`bus-stop.ts` changes.
+pavement and the forecourt and come in through the revolving door (waiting outside while someone
+holds it). A finished hire walks out along the middle of the pavement and steps out to their own
+place in a line along the kerb, from the bus's front door back past its middle door, 0.9 m apart
+and clear of the lamp posts and bins; the next bus takes them one at a time through the nearest
+door, half a second apart, holding its doors meanwhile. If no bus has come for 20 s, the stop
+calls one. Passers-by wait under and beside the shelter (`npc/bus-queue.ts`), each keeping the
+place they took; nobody is seated behind someone already standing. To switch to the street's own
+bus API, only `bus-stop.ts` changes.
+
+## 4b. One person to a place
+
+- Office: one person to a tile (`core/crowd.ts`). Anyone put down without walking (stepping in
+  at the door, a layout change) lands on the nearest free tile (`core/occupancy.ts`); at a held
+  street door they wait outside. Someone who squeezed onto an occupied goal finishes on the
+  nearest free tile; a squeeze never stops on someone. Walkers behind someone going their way
+  keep in step instead of dodging round them.
+- Keep-clear tiles (`building.noWaiting`): doorways, the street door, the tiles round the lobby
+  kiosk posts (all but the user's spot) and each pod's door. Lines, walk-ups and step-asides
+  never end there.
+- Street: people waiting to cross take their own place at the kerb (the edge, then a step back);
+  nobody stops on the zebra once crossing; a vehicle that could not clear the zebra behind the
+  one ahead waits at the give-way line.
+- Tests: `test/office-occupancy.test.ts` (a headless office, `test/helpers/office-sim.ts`) and
+  `test/street-occupancy.test.ts` assert nobody stands within half a metre of anyone, on
+  furniture, on a keep-clear tile or in the road.
+
+## 4c. Where the work is, and what the roster says
+
+- Helpers work at spare engineering desks first (three always kept for leads), then hire seats,
+  then standing room, never standing in the lobby (`web/seating.ts`). They hand reports in at the
+  lead's desk, and go home from there when they are done.
+- Desk work the director leaves "here" (thinking, talking, notes) is done at the desk; straight
+  after a task it carries on at that task's station instead of walking back.
+- The roster (`web/status-text.ts`) names the work only once they are doing it: on the way it
+  says where ("heading to the server room"), in a line what for ("waiting for the kiosk"), and a
+  report on its way says "off to report".
 
 ## 5. Poses added
 
@@ -160,3 +192,6 @@ no bus has come for 20 s, the stop calls one. To switch to the street's own bus 
 - Waiting on you keeps the hand up at the desk rather than walking to the water cooler or the
   lobby sofa: the raised hand at the desk is the clearest signal and the dog already comes over.
 - The server-room door card swipe waits on the door sprite from the Engineering zone.
+- In a rain huddle, someone seated on the shelter bench may wait a moment for a huddler standing
+  in front of it before stepping out to board.
+- A team of a dozen helpers still crosses the lobby in a stream when the bus brings them in.
