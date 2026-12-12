@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRID } from '../src/core/building';
+import { GRID, noWaiting } from '../src/core/building';
 import type { ToolKind } from '../src/core/types';
 import { clashes, officeSim, standers, tool, type OfficeSim } from './helpers/office-sim';
 
@@ -24,9 +24,11 @@ function busyDay(o: OfficeSim, leads: number, hires: number): void {
   }
 }
 
-function watch(o: OfficeSim, toMs: number): { stacked: string[]; onFurniture: string[] } {
+function watch(o: OfficeSim, toMs: number): { stacked: string[]; onFurniture: string[]; inTheWay: string[] } {
   const stacked: string[] = [];
   const onFurniture: string[] = [];
+  const inTheWay: string[] = [];
+  const idleAt = new Map<string, number>();
   // A squeeze past someone in a narrow aisle overlaps for a step; standing on someone lasts longer.
   let lasting = new Map<string, number>();
   o.run(0, toMs, (now) => {
@@ -36,9 +38,12 @@ function watch(o: OfficeSim, toMs: number): { stacked: string[]; onFurniture: st
     for (const c of o.chars.values()) {
       const t = c.currentTile();
       if (!c.isHidden(now) && c.arrived() && GRID.blocked(t.x, t.y)) onFurniture.push(`${now}: ${c.sid} on ${t.x},${t.y}`);
+      const waiting = !c.isHidden(now) && c.arrived() && noWaiting(t.x, t.y);
+      idleAt.set(c.sid, waiting ? (idleAt.get(c.sid) ?? 0) + 1 : 0);
+      if (idleAt.get(c.sid) === LASTING_TICKS) inTheWay.push(`${now}: ${c.sid} waits on ${t.x},${t.y}`);
     }
   });
-  return { stacked, onFurniture };
+  return { stacked, onFurniture, inTheWay };
 }
 
 describe('office occupancy', () => {
@@ -56,5 +61,11 @@ describe('office occupancy', () => {
     const r = watch(o, 50_000);
     expect(r.stacked.slice(0, 5)).toEqual([]);
     expect(r.onFurniture.slice(0, 5)).toEqual([]);
+    expect(r.inTheWay.slice(0, 5)).toEqual([]);
+  });
+
+  it('keeps the tiles round the lobby kiosks and the pod door clear for walking', () => {
+    for (const k of [{ x: 22, y: 25 }, { x: 24, y: 25 }, { x: 23, y: 24 }, { x: 24, y: 22 }]) expect(noWaiting(k.x, k.y)).toBe(true);
+    expect(noWaiting(23, 26)).toBe(false);
   });
 });

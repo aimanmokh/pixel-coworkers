@@ -1,5 +1,5 @@
 import { Director, type Act, type Intent, type StationId } from '../core/director';
-import { DOOR, GRID, SLOTS } from '../core/building';
+import { DOOR, GRID, noWaiting, SLOTS } from '../core/building';
 import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
 import { perchOf } from '../core/affordances';
 import { coffeeCooldownMs, pickBreak, routeFor, terraceOpen, type Step } from '../core/routes';
@@ -366,12 +366,17 @@ export class Character implements Rider {
   private retarget(intent: Intent | null, now: number, sim: SimContext): void {
     const presented = this.intent?.act === 'report' && this.intent.arrivedAt !== null;
     if (presented) this.handIn(now);
+    const routed = intent ? routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0) : null;
+    // Work that needs no place of its own (a short thought, a word) carries on where the last task
+    // was done; anywhere else (a corridor, the lobby, a break) it is done back at the desk.
+    const staying = routed === 'here' && this.atWorkStation();
     this.intent = intent;
     this.faceTarget = null;
+    if (staying) return;
     this.queuedFor = null;
     this.job.clear();
     sim.res.release(this.sid);
-    if (!intent) {
+    if (!intent || !routed) {
       this.idleSince = now;
       this.idlePhase = 'return';
       return;
@@ -379,9 +384,15 @@ export class Character implements Rider {
     this.worked = true;
     if (this.away) this.comeBack();
     if (!this.parent) this.coatHung = true;
-    const routed = routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0);
-    // Desk work (thinking, talking, notes) happens at the desk, never wherever they happen to stand.
-    const station = routed === 'here' ? 'desk' : routed;
+    this.headFor(routed === 'here' ? 'desk' : routed, intent, now, sim);
+  }
+
+  /** Standing (not queueing) at the work station the last task sent them to. */
+  private atWorkStation(): boolean {
+    return this.workAt !== null && this.workAt !== 'desk' && this.workAt !== 'peer' && this.arrived() && !this.queuedFor && this.job.using === this.workAt;
+  }
+
+  private headFor(station: Exclude<StationId | SlotStation, 'here'>, intent: Intent, now: number, sim: SimContext): void {
     this.workAt = station;
     if (station === 'desk') return this.goTo(this.seat(), this.homeSeated, now);
     if (station === 'peer') return this.goNear(sim.locate(intent.target), now, sim);
@@ -510,7 +521,7 @@ export class Character implements Rider {
     this.faceTarget = other;
     const t = other.currentTile();
     const spots = NEIGHBOURS.map(([dx, dy, face]) => ({ x: t.x + dx, y: t.y + dy, face })).filter(
-      (s) => !GRID.blocked(s.x, s.y) && !isChair(s) && !(sim?.occupied(s, this.sid) ?? false),
+      (s) => !GRID.blocked(s.x, s.y) && !noWaiting(s.x, s.y) && !isChair(s) && !(sim?.occupied(s, this.sid) ?? false),
     );
     const best = nearSpot(spots, this.foot.tile, GRID.blocked);
     if (best) this.goTo(best, false, now);
@@ -553,7 +564,7 @@ export class Character implements Rider {
 
   /** Squeezed onto a tile someone already stands on: finish on the nearest free one instead. */
   private stepAside(now: number, sim: SimContext): void {
-    const free = nearestFree(this.foot.tile, (t) => GRID.blocked(t.x, t.y) || isChair(t), (t) => sim.crowd.isOccupied(t, this.sid));
+    const free = nearestFree(this.foot.tile, (t) => GRID.blocked(t.x, t.y), (t) => isChair(t) || noWaiting(t.x, t.y) || sim.crowd.isOccupied(t, this.sid));
     if (free) this.goTo({ ...free, face: this.foot.dest!.face }, false, now);
   }
 

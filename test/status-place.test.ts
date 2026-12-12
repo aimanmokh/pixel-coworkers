@@ -61,4 +61,20 @@ describe('status and place agree', () => {
     expect(atTile(hire.currentTile(), hire.home)).toBe(true);
     expect(atTile(hire.currentTile(), DOOR)).toBe(false);
   });
+
+  it('a short thought after a task carries on where the task was done, not back at the desk', () => {
+    const o = officeSim();
+    const lead = o.lead('lead0', 0, true);
+    const [start, end] = tool('lead0', 'bash', 100, 'npm run build');
+    lead.push(start, 100);
+    o.run(0, 12_000);
+    const there = lead.currentTile();
+    expect(SLOTS.racks!.some((s) => atTile(s, there))).toBe(true);
+    lead.push({ ...end, ts: 12_000 }, 12_000);
+    lead.push({ t: 'thinking', sid: 'lead0', ts: 12_000 }, 12_000);
+    o.run(12_000, 14_000);
+    expect(lead.act()).toBe('think');
+    expect(atTile(lead.currentTile(), there)).toBe(true);
+    expect(statusText(lead, false)).toBe('thinking');
+  });
 });

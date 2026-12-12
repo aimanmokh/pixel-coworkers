@@ -1,4 +1,4 @@
-import { DESKS, GRID, SLOTS, isDoorway } from '../../src/core/building';
+import { DESKS, GRID, SLOTS, noWaiting } from '../../src/core/building';
 import { Crowd } from '../../src/core/crowd';
 import { TILE } from '../../src/core/office';
 import { Reservations } from '../../src/core/reservations';
@@ -23,7 +23,7 @@ export interface OfficeSim {
 export function officeSim(hour = 10): OfficeSim {
   const chars = new Map<string, Character>();
   const sim: SimContext = {
-    res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), isDoorway),
+    res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), noWaiting),
     crowd: new Crowd(),
     live: false,
     occupied: (tile, who) => sim.res.isTaken(tile, who) || [...chars.values()].some((c) => c.sid !== who && c.currentTile().x === tile.x && c.currentTile().y === tile.y),

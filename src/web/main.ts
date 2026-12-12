@@ -1,4 +1,4 @@
-import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, isDoorway, SLOTS } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, noWaiting, SLOTS } from '../core/building';
 import { swatchesFrom } from './studio-life';
 import { ROWS, TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
@@ -163,7 +163,7 @@ let waitingBefore = new Set<string>();
 /** Where the bus pulls over: by the bus stop on the pavement. */
 const BUS_STOP_X = 21;
 const sim: SimContext = {
-  res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), isDoorway),
+  res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), noWaiting),
   crowd: new Crowd(),
   occupied: (tile, who) =>
     sim.res.isTaken(tile, who) ||
