@@ -67,7 +67,7 @@ export interface Affordance {
 export const AFFORDANCES: Readonly<Record<UseStation, Affordance>> = {
   books: { kinds: ['bookcase'], sides: ['right', 'front', 'left'], perPiece: 2, look: 'browse-book' },
   nook: { kinds: ['armchair'], sides: ['right', 'front', 'left', 'back'], perPiece: 1, look: 'read-seated', perch: true },
-  filing: { kinds: ['archiveRow'], sides: ['front'], perPiece: 2, look: 'file-box' },
+  filing: { kinds: ['archiveRow'], sides: ['front', 'right', 'left'], perPiece: 2, look: 'file-box' },
   lockers: { kinds: ['lockers'], sides: ['right', 'front', 'left'], perPiece: 3, look: 'locker' },
   tv: { kinds: ['sofaBack'], sides: ['back'], perPiece: 3, look: 'watch-tv', perch: true },
   lounge: { kinds: ['sofa'], sides: ['right', 'front'], perPiece: 2, look: 'magazine', perch: true },

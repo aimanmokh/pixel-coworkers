@@ -75,6 +75,8 @@ export const SCALE_SPEC: readonly ScaleEntry[] = [
   e('iso-kitchen-table', 'round table, 0.75 m', 2, 2, 'box', 0.75, 2),
   e('iso-canteen-table', 'canteen table 0.75 m + trays', 3, 1, 'box', 0.85),
   e('iso-canteen-bench', 'bench seat 0.45 m', 3, 1, 'box', 0.45, 2),
+  e('iso-cafe-table-2', 'café table, top 0.75 m', 2, 1, 'box', 0.75),
+  e('iso-cafe-table-3', 'café table, top 0.75 m', 3, 1, 'box', 0.75),
   e('iso-bookshelf', 'bookshelf 2.0 x 0.5 x 1.9 m', 4, 1, 'box', 1.9),
   e('iso-cabinet', 'filing cabinet 1.4 m', 1, 2, 'box', 1.4),
   e('iso-server-rack', 'server rack 2.0 m', 1, 2, 'box', 2.0),

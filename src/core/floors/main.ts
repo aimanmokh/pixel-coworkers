@@ -115,17 +115,21 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   p('studyDesk', 21, 4), p('studyDesk', 21, 7),
   p('rug', 19, 10), p('floorLamp', 19, 10), p('armchair', 20, 10), p('armchair', 21, 10), p('coffeeTable', 20, 11), p('armchair', 19, 11),
   p('bookstack', 19, 8),
-  // Archive: two staggered rows of filing units (the aisle shows) and the staffed check-out desk
-  p('archiveRow', 25, 2), p('archiveRow', 26, 4), p('archive', 26, 6),
+  // Archive: two filing rows end-on to the camera with an aisle either side (x 25 from the library
+  // door, x 27 behind the clerk, x 29 by the wall), and the staffed check-out desk across their ends
+  sized('archiveRow', 26, 2, 1, 4), sized('archiveRow', 28, 2, 1, 4), p('archive', 26, 6),
   // Boss: the desk centred in the room facing the door, the credenza behind, a reading lamp and
-  // the dog's bed on the left, a rug where visitors stand; nothing low on x 29 or y 13 (behind the walls)
+  // the dog's bed on the left, two visitor chairs facing the desk on a rug; nothing low on x 29 or y 13 (behind the walls)
   p('credenza', 26, 9), p('bossDesk', 26, 11), p('plant', 25, 9), p('floorLamp', 25, 11), p('dogbed', 25, 12), p('rug', 26, 12),
-  // Canteen: kitchen run with the fridge at its end; the bins tucked behind the snack machine so its glass front
-  // faces open floor; a water cooler on the side wall; three tables in a row
-  p('fridge', 31, 2), p('coffee', 32, 2), p('recycleBins', 31, 4), p('vending', 31, 5), p('cooler', 31, 8),
-  p('canteenTable', 32, 10), p('canteenTable', 35, 10), p('canteenTable', 38, 10),
-  // Terrace: a pergola over the back half with planters at its posts; one bistro table in its shade, one in the open
-  p('pergola', 37, 2), p('bistroTable', 38, 3), p('bistroTable', 38, 5), p('planter', 40, 2), p('planter', 40, 4),
+  // Canteen: the kitchen run in the back corner, its far end kept clear of the terrace wall (the pergola's
+  // beams stand in front of that corner on screen); the fridge, the water cooler and the snack machine (its
+  // glass front on open floor) lined up on the side wall with the low bins beyond, all clear of the walk from
+  // the door to the counter; three café tables for four
+  p('coffee', 31, 2), p('fridge', 31, 4), p('cooler', 31, 5), p('vending', 31, 6), p('recycleBins', 31, 8),
+  p('canteenTable', 32, 8), p('canteenTable', 32, 12), p('canteenTable', 37, 10),
+  // Terrace: the pergola over the front half, off the kitchen wall, with a bistro set in its shade and a
+  // second set behind it (no parasol beside the pergola), a planter in each back corner
+  p('pergola', 37, 4), p('bistroTable', 38, 5), p('bistroTable', 38, 3), p('planter', 40, 2), p('planter', 37, 2),
   // Game lounge: arcades on the back wall, a sofa facing the TV, ping-pong with room at both ends
   p('arcade', 8, 18), p('arcade', 9, 18), p('tvStand', 2, 18), p('rug', 2, 20), p('coffeeTable', 2, 20), p('sofaBack', 2, 22),
   // Bean bags a tile apart behind the ping-pong table, facing the rally, clear of the sofa; plants in the back corners, clear of the sill
@@ -133,30 +137,38 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   // Mail & print: pigeonholes and copier with a tile clear, a sorting counter, parcels and bins
   // (parcels and bins on the counter's row: the row behind the front wall is hidden by it)
   p('mail', 13, 18), p('printer', 17, 18), p('sortingCounter', 15, 20), p('parcels', 13, 20), p('recycleBins', 18, 20),
-  // Lobby: reception facing the door with the logo wall centred behind it, a clear walk (x 21) from the
-  // corridor door to the revolving door, two check-in totems either side of the pod's way in (x 24), the
-  // waiting sofa with its table and rug turned to it, a lamp; by the door the coat rack (clear of the drum,
-  // which hides the tiles just behind it), umbrellas and a bin. The mat lies outside, where it shows (iso-lobby).
-  sized('logoWall', 18, 23, 3, 1), p('reception', 18, 25), p('kiosk', 23, 25), p('kiosk', 25, 25),
+  // Lobby: reception facing the door with the logo wall centred behind it and the two check-in totems
+  // beside the logo wall, against the back wall; a clear walk (x 21) from the corridor door to the revolving
+  // door and a clear floor from the door to the pod, boardroom and studio (the walkways); the waiting sofa
+  // facing reception across its table and rug; a lamp and the coat rack in the corner by the window,
+  // umbrellas by the door and a bin beside it. The mat lies outside, where it shows (iso-lobby).
+  sized('logoWall', 18, 23, 3, 1), p('reception', 18, 25), p('kiosk', 16, 23), p('kiosk', 17, 23),
   sized('sofa', 13, 23, 1, 3), sized('rug', 14, 23, 2, 3), sized('coffeeTable', 15, 23, 1, 3), p('floorLamp', 13, 26),
-  p('coatrack', 17, 27), p('umbrellaStand', 22, 28), p('bin', 22, 26),
-  p('plant', 14, 28), p('plant', 27, 28), p('plant', 27, 24),
+  p('coatrack', 13, 27), p('umbrellaStand', 22, 28), p('bin', 17, 28),
+  p('plant', 14, 28), p('plant', 27, 28), p('plant', 27, 18),
   // Boardroom: one long table for twelve, the screen on the short wall, a credenza
   sized('tvStand', 29, 20, 1, 2), sized('table', 32, 20, 6, 2, true), p('credenza', 38, 18), p('plant', 29, 18),
   // Huddle: a round glass pod with its door to the lobby, four seats round a small table
   sized('pod', 22, 18, 5, 5), p('huddleTable', 24, 20),
-  // Studio: the board on the solid wall over a rug, a table for six, a drawing desk by the window, a plant on the corner pier
-  p('rug', 31, 26), p('easel', 30, 25), sized('table', 34, 26, 3, 1, true), p('materialShelf', 38, 25), p('drawingDesk', 38, 27), p('plant', 29, 28),
+  // Studio: the board on the solid wall over a rug, a table for six, the material shelf on the back wall with
+  // its front clear, the drawing desk by the window to one side of it, a plant on the corner pier
+  p('rug', 31, 26), p('easel', 30, 25), sized('table', 33, 26, 3, 1, true), p('materialShelf', 38, 25), p('drawingDesk', 38, 28), p('plant', 29, 28),
 ];
 
 /**
  * Standing room when every chair is taken, spread out (UI-20): no two side by side, none next to a
  * station or the front door, so a full office never lines up shoulder to shoulder at reception.
  */
-const STANDING: readonly Slot[] = [...row([24, 26], 28, 'up'), ...row([31, 37, 39], 13, 'up'), slot(3, 27, 'up')];
+const STANDING: readonly Slot[] = [...row([24, 26], 28, 'up'), ...row([36, 39], 13, 'up'), slot(3, 27, 'up')];
 
 /** Windows in the tall back wall: one bay of Engineering beside the whiteboard wall, one in the Library between the bookshelf and the plant. */
 const WINDOWS: readonly Rect[] = [r(2, 0, 2, 2), r(22, 0, 1, 2)];
+
+/**
+ * The main walking lines: in the lobby from the revolving door up to the corridor door and across to
+ * the pod, boardroom and studio doors; in the canteen from its door to the counter and to the terrace.
+ */
+const WALKWAYS: readonly Rect[] = [r(21, 18, 1, 10), r(22, 23, 6, 5), r(34, 3, 2, 11), r(39, 8, 2, 6)];
 
 /** The fixed building: everything but the furniture. */
 export const MAIN_SHELL: FloorShell = {
@@ -169,6 +181,7 @@ export const MAIN_SHELL: FloorShell = {
   standing: STANDING,
   windows: WINDOWS,
   entrance: { x: 20, y: 28 },
+  walkways: WALKWAYS,
 };
 
 export const MAIN: FloorPlan = planFromPieces(MAIN_SHELL, DEFAULT_PIECES);

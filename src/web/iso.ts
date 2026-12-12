@@ -1,13 +1,14 @@
 import type { FloorPlan } from '../core/floorplan';
-import { ROWS, TILE, type Dir, type Furniture, type FurnitureKind, type Slot } from '../core/office';
+import { ROWS, TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
 import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import type { Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
-import { benchSprite, chairDepth, chairFamily, chairPose, chairRecolor, furnitureSprite } from './iso-furniture';
+import { drawDoorPost, podDoorPosts } from './pod-door';
+import { chairDepth, chairFamily, chairPose, chairRecolor, furnitureSprite, turnedLook } from './iso-furniture';
 import { drawTerraceLights, pergolaItems } from './iso-terrace';
-import { benchNudge, canteenFrame, canteenRecolor, drawPropExtras, parasolItems } from './iso-canteen';
+import { canteenFrame, canteenRecolor, drawPropExtras, parasolItems } from './iso-canteen';
 import { vendingFrame } from './canteen-life';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawPrecipitation } from './iso-outside';
@@ -179,10 +180,11 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const frame = (ours ? lobbyFrame(f, w, room) : undefined) ?? stateFrame(f, w);
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
     if (f.kind === 'plant' && ours && alpha === 1) return drawSwayingPlant(ctx, name, ax, ay, x, y, w.t);
-    const paint = hasDeskFinish(f.kind) ? deskFinish(x) : f.kind === 'terminal' ? (terminalVerdict(w) ?? {}) : {};
+    const paint = hasDeskFinish(f.kind) ? deskFinish() : f.kind === 'terminal' ? (terminalVerdict(w) ?? {}) : {};
     const season = canteenRecolor(f, new Date().getMonth());
-    const look = { ...(frame === undefined ? { t: w.t } : { frame }), ...paint, ...(f.kind === 'armchair' ? armchairLook(f, shownPlan()) : {}), ...(ours ? lobbyDrawOptions(f, w) : {}), ...(alpha < 1 ? { alpha } : {}), ...season };
-    if (drawSprite(ctx, name, ax, ay, look)) {
+    const turned = turnedLook(f);
+    const look = { ...(frame === undefined ? { t: w.t } : { frame }), ...paint, ...(f.kind === 'armchair' ? armchairLook(f, shownPlan()) : {}), ...(ours ? lobbyDrawOptions(f, w) : {}), ...(alpha < 1 ? { alpha } : {}), ...season, ...turned };
+    if (drawSprite(ctx, name, ax + (turned?.dx ?? 0), ay, look)) {
       if (ours) drawLobbyOverlay(ctx, f, ax, ay, w, room);
       if (hasDeskFinish(f.kind)) {
         drawDeskClutter(ctx, f.desk ?? 0, f.kind === 'deskBack', ax, ay, w);
@@ -231,10 +233,8 @@ type PutClutter = (name: string, spot: Parameters<typeof deskSpot>[1], frame: nu
 /** White laminate: the honey wood keys of a desk, one step into the warm neutrals. */
 const WHITE_DESK = { m: '#fbf6ee', n: '#efe6d6', p: '#ddd0bb', q: '#bfb09a' } as const;
 
-/** Desks alternate honey wood and white laminate every other column of four tiles, so rows of desks read as teams. */
-function deskFinish(x: number): { recolor?: typeof WHITE_DESK; recolorKey?: string } {
-  return Math.floor(x / 4) % 2 === 1 ? { recolor: WHITE_DESK, recolorKey: 'white-desk' } : {};
-}
+/** One desk finish across engineering (round 2): every desk in white laminate. */
+const deskFinish = (): { recolor: typeof WHITE_DESK; recolorKey: string } => ({ recolor: WHITE_DESK, recolorKey: 'white-desk' });
 
 /** An empty desk still looks owned: a plant, a stack of papers or a note, picked per desk, so a room of desks is not twelve copies. */
 function drawOwnerTouch(put: PutClutter, h: number): void {
@@ -257,6 +257,7 @@ function furnitureItems(f: Furniture, w: WorldState): Item[] {
   if (f.kind === 'whiteboard' || f.kind === 'podGlass' || f.kind === 'rug') return [];
   const { x, y, w: fw, h: fh } = f.rect;
   if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, 'down')];
+  if (f.kind === 'guestChair') return [chairItem(x, y, 'up')];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   if (f.kind === 'mat') return [matItem(f, w)];
   if (f.kind === 'pergola') return pergolaItems(x, y, fw, fh);
@@ -277,42 +278,26 @@ function podItems(x: number, y: number, w: number, h: number): Item[] {
       { depth: x + w + y + h - 1.1, box: [x, y + h - 0.01, x + w, y + h] as const, draw: (ctx) => void drawSprite(ctx, front, ...at()) },
     ];
   }
-  // The 5x5 pod's front glass in two parts split at the door, so someone just outside either side is
-  // drawn in front of it while people inside stay behind it (lobby pass, LOB-29).
+  // The 5x5 pod's front glass in two parts either side of its door, a 1 m opening framed by two
+  // posts, so someone just outside either side is drawn in front of it while people inside stay
+  // behind it (lobby pass, LOB-29).
   const door = x + Math.floor(w / 2);
-  const cut = (): number => isoPoint(door + 0.5, y + h - 0.5)[0];
+  const posts = podDoorPosts(x, y, w, h);
   const half = (left: boolean) => (ctx: CanvasRenderingContext2D): void => {
+    const [px, py] = posts[left ? 0 : 1];
     ctx.save();
     ctx.beginPath();
-    const c = cut();
-    ctx.rect(left ? c - 200 : c, 0, 200, ISO_H);
+    ctx.rect(left ? px - 200 : px, 0, 200, ISO_H);
     ctx.clip();
     drawSprite(ctx, front, ...at());
     ctx.restore();
+    drawDoorPost(ctx, left ? px - 1 : px, py);
   };
   return [
     { depth: x + y - 0.5, box: [x, y, x + w, y + 0.01] as const, draw: (ctx) => void drawSprite(ctx, back, ...at()) },
     { depth: door + y + h - 1.5, box: [x, y + h - 0.01, door, y + h] as const, draw: half(true) },
     { depth: x + w + y + h - 3.7, box: [door + 1, y + h - 0.01, x + w, y + h] as const, draw: half(false) },
   ];
-}
-
-/** Seats that sit on a canteen bench (the row just above or below a canteen table) rather than a chair. */
-function onBench(plan: FloorPlan, s: Slot): boolean {
-  return plan.furniture.some((f) => f.kind === 'canteenTable' && s.x >= f.rect.x && s.x < f.rect.x + f.rect.w && (s.y === f.rect.y - 1 || s.y === f.rect.y + 1));
-}
-
-/** A bench under each row of bench seats (people sit on them, so they never block). */
-function benchItems(plan: FloorPlan): Item[] {
-  return plan.furniture
-    .filter((f) => f.kind === 'canteenTable')
-    .flatMap((f) => [f.rect.y - 1, f.rect.y + 1].map((y) => ({ x: f.rect.x, y, w: f.rect.w })))
-    .filter(({ x, y, w }) => plan.seats.some((s) => s.y === y && s.x >= x && s.x < x + w))
-    .map(({ x, y, w }) => ({
-      depth: x + y + 0.1,
-      box: [x, y + 0.2, x + w, y + 0.8] as const,
-      draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, benchSprite(w), ...isoPoint(x, y + benchNudge(plan, x, y))),
-    }));
 }
 
 function chairItem(x: number, y: number, face: Dir): Item {
@@ -378,8 +363,7 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...outerWallItems(night, people.map(({ c }) => tileOf(c)), people.filter(({ c }) => c.isWaiting(scene.now)).map(({ c }) => tileOf(c)), scene.now, sceneWeather() === 'snow'),
     ...plan.furniture.flatMap((f) => furnitureItems(f, w)),
     ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, d.seat.face)),
-    ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face)),
-    ...benchItems(plan),
+    ...plan.seats.map((s) => chairItem(s.x, s.y, s.face)),
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
     ...serverDoorItems(people.map(({ c }) => tileOf(c))),
     ...bossItems(plan, w, scene.now),
@@ -390,13 +374,11 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...mailSignItems(plan),
     ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);
-      const nudge = pose.seated ? benchNudge(plan, Math.floor(x), Math.floor(y)) : 0;
-      const shown = nudge === 0 ? c : (Object.assign(Object.create(c) as Character, { y: c.y + nudge * TILE }) as Character);
       const draw = (g: CanvasRenderingContext2D): void => {
         const glow = scene.glow?.(c);
         if (glow) drawStatusGlow(g, ...projectWorld(c.x, c.y), glow);
         if (!pose.seated) drawFeetShadow(g, ...projectWorld(c.x, c.y));
-        drawIsoPerson(g, shown, pose, scene.now, (px, py) => scene.drawPerson(g, shown, pose, px, py));
+        drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py));
       };
       return { depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw };
     }),

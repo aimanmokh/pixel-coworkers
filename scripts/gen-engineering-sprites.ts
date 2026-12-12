@@ -122,6 +122,38 @@ function paperBalls(n: 1 | 2 | 4): (c: Canvas) => void {
   };
 }
 
+/* ---- the lead's terminal ----------------------------------------------------------------- */
+
+/** What the terminal's flat screen shows: off, a prompt, scrolling output. */
+type TermScreen = 'off' | 'prompt' | 'scroll';
+const PANEL_X = 0.42;
+const PANEL_Y0 = 0.45;
+const PANEL_Y1 = 1.55;
+const PANEL_Z0 = 28;
+const PANEL_Z1 = 42;
+
+/** Standing desk 1x2 along y, 1.1 m (22 px), white laminate on slim steel legs, a keyboard on top. */
+function standingDesk(c: Canvas): void {
+  for (const [x, y] of [[0.12, 0.12], [0.8, 0.12], [0.12, 1.76], [0.8, 1.76]] as const) c.box(x, y, x + 0.08, y + 0.08, 0, 20, STEEL);
+  c.box(0.1, 0.25, 0.9, 1.75, 9, 10, STEEL);
+  c.box(0.05, 0.05, 0.95, 1.95, 20, 22, CREAM);
+  c.box(0.6, 0.6, 0.85, 1.4, 22, 23, DARK);
+}
+
+/** A slim flat monitor on a stand, its screen on the +x face (toward whoever stands at it). */
+function flatPanel(screen: TermScreen): (c: Canvas) => void {
+  return (c) => {
+    standingDesk(c);
+    c.box(0.3, 0.85, 0.5, 1.15, 22, 23, DARK);
+    c.box(0.36, 0.95, 0.42, 1.05, 23, PANEL_Z0, DARK);
+    c.box(PANEL_X - 0.06, PANEL_Y0, PANEL_X, PANEL_Y1, PANEL_Z0, PANEL_Z1, DARK);
+    c.frontBand(PANEL_X, PANEL_Y0 + 0.06, PANEL_Y1 - 0.06, PANEL_Z0 + 1, PANEL_Z1 - 1, 'Q');
+    if (screen === 'off') return;
+    const lines = screen === 'prompt' ? [[PANEL_Z1 - 4, 0.3]] : [[PANEL_Z1 - 4, 0.7], [PANEL_Z1 - 7, 0.5], [PANEL_Z1 - 10, 0.8], [PANEL_Z1 - 13, 0.4]];
+    for (const [z, len] of lines) c.frontBand(PANEL_X, PANEL_Y0 + 0.12, PANEL_Y0 + 0.12 + len!, z!, z! + 1, 'R');
+  };
+}
+
 /* ---- render ------------------------------------------------------------------------------ */
 
 /** Re-anchor a 1x1 clutter model at the centre of its base (like the other desk clutter). */
@@ -156,6 +188,14 @@ const MODELS: readonly Model[] = [
     frames: [doorClosed, doorOpen],
     overlay: [doorLed(true), doorLed(false)],
     note: 'Steel server-room door in a wall along y (the wall runs through the middle of the tile), cut at the wall height like the walls: kick plate, push bar, narrow vision panel, card-reader LED. Frame 0 shut (green LED), 1 swung open into the room (+x). Anchor = north corner of the doorway tile.',
+  },
+  {
+    name: 'iso-terminal-flat',
+    w: 1,
+    h: 2,
+    zMax: PANEL_Z1 + 2,
+    frames: (['off', 'prompt', 'scroll'] as const).map(flatPanel),
+    note: 'The lead\'s standing terminal: a 1.1 m standing desk 1x2 along y in white laminate on slim steel legs, a slim flat monitor on a stand with its screen on the +x face (the user stands on the +x side), a keyboard. Matches the flat screens on the desks (round 2: no CRT among flat screens). Frames: 0 off, 1 prompt, 2 scrolling green text (key R, recoloured for a pass or a fail). Footprint 1x2.',
   },
   { name: 'iso-desk-stack', w: 1, h: 1, zMax: 8, frames: [0, 1, 2, 3].map(deskStack), note: 'Desk clutter: printouts stacked beside the screen, growing with the context window. Frames 0-2 short to tall, 3 tall with a red tab (nearly full).' },
   { name: 'iso-desk-folder', w: 1, h: 1, zMax: 3, frames: [deskFolder], note: 'Desk clutter: a manila folder from the filing cabinet, a sheet peeking out.' },

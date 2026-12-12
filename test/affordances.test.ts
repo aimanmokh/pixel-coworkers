@@ -18,7 +18,7 @@ const ROUTINE: readonly SlotStation[] = ['coatrack', 'lockers', 'reception', 'co
 const USED = new Set<SlotStation>([...WORK_ROUTES.flatMap((r) => r.to), ...BREAKS.flatMap((b) => b.steps.map((s) => s.station)), ...ROUTINE]);
 
 /** Pieces that are pure dressing on purpose: plants, lamps, rugs, the logo wall, credenzas. */
-const DRESSING = new Set<FurnitureKind>(['plant', 'planter', 'floorLamp', 'rug', 'logoWall', 'credenza', 'bookstack', 'coffeeTable', 'tvStand', 'podGlass', 'staffChair', 'bossChair', 'glass', 'bench', 'pergola', 'umbrellaStand']);
+const DRESSING = new Set<FurnitureKind>(['plant', 'planter', 'floorLamp', 'rug', 'logoWall', 'credenza', 'bookstack', 'coffeeTable', 'tvStand', 'podGlass', 'staffChair', 'bossChair', 'guestChair', 'glass', 'bench', 'pergola', 'umbrellaStand']);
 
 describe('the affordance table', () => {
   it('gives every use station a look and a capacity', () => {

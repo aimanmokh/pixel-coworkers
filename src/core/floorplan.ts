@@ -35,6 +35,8 @@ export interface FloorPlan {
   readonly windows: readonly Rect[];
   /** Where someone arriving from the street appears (ground floor only). */
   readonly entrance?: Tile;
+  /** Main walking lines (door to door, door to counter) that furniture and chairs keep clear. */
+  readonly walkways?: readonly Rect[];
 }
 
 export interface WallRun {

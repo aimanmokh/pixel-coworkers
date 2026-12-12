@@ -35,6 +35,8 @@ export type FurnitureKind =
   | 'desk'
   | 'bossDesk'
   | 'bossChair'
+  /** A visitor chair facing the boss desk (part of the desk). */
+  | 'guestChair'
   | 'glass'
   | 'archive'
   | 'mail'

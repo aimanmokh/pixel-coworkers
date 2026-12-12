@@ -11,7 +11,7 @@ describe('a plan derived from its pieces', () => {
     const p = plan();
     expect(p.outline).toBe(TINY_SHELL.outline);
     expect(p.entrance).toEqual(TINY_SHELL.entrance);
-    expect(p.furniture.filter((f) => f.kind !== 'bossChair' && f.kind !== 'staffChair')).toHaveLength(TINY_PIECES.length);
+    expect(p.furniture.filter((f) => f.kind !== 'bossChair' && f.kind !== 'guestChair' && f.kind !== 'staffChair')).toHaveLength(TINY_PIECES.length);
   });
 
   it('numbers desks in order and seats each at its front', () => {
@@ -74,16 +74,19 @@ describe('pieces carry their own slots', () => {
     expect(expandPiece({ kind: 'canteenTable', x: 10, y: 10, w: 3, h: 1 }).slots.snack).toHaveLength(6);
   });
 
-  it('seats a boardroom table on its long sides only: twelve, none at the screen end', () => {
+  it('seats a boardroom table on its long sides and two head chairs at the far end facing the screen, none at the screen end', () => {
     const seats = expandPiece({ kind: 'table', x: 32, y: 20, w: 6, h: 2, chairs: true }).seats;
-    expect(seats).toHaveLength(12);
-    expect(seats.every((s) => (s.y === 19 && s.face === 'down') || (s.y === 22 && s.face === 'up'))).toBe(true);
+    expect(seats).toHaveLength(14);
+    const sides = seats.filter((s) => (s.y === 19 && s.face === 'down') || (s.y === 22 && s.face === 'up'));
+    expect(sides).toHaveLength(12);
+    expect(seats.filter((s) => !sides.includes(s)).map(key)).toEqual(['38,20,left', '38,21,left']);
+    expect(seats.some((s) => s.x < 32 && s.y >= 20 && s.y <= 21)).toBe(false);
   });
 
-  it('puts the boss chair behind the boss desk and the reporting spots in front', () => {
+  it('puts the boss chair behind the boss desk, two visitor chairs facing it and the reporting spots between them', () => {
     const boss = expandPiece({ kind: 'bossDesk', x: 10, y: 10 });
-    expect(boss.furniture.map((f) => [f.kind, f.rect.x, f.rect.y])).toEqual([['bossDesk', 10, 10], ['bossChair', 11, 9]]);
-    expect(boss.slots.boss!.map(key)).toEqual(['11,11,up', '10,11,up', '12,11,up']);
+    expect(boss.furniture.map((f) => [f.kind, f.rect.x, f.rect.y])).toEqual([['bossDesk', 10, 10], ['bossChair', 11, 9], ['guestChair', 10, 11], ['guestChair', 12, 11]]);
+    expect(boss.slots.boss!.map(key)).toEqual(['11,11,up', '11,12,up']);
   });
 
   it('staffs the archive check-out desk with a clerk chair behind its middle', () => {

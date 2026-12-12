@@ -18,7 +18,7 @@ const FIXED: Partial<Record<FurnitureKind, string>> = {
   shelf: 'iso-bookshelf',
   archive: 'iso-checkout-desk',
   mail: 'iso-mail',
-  terminal: 'iso-terminal',
+  terminal: 'iso-terminal-flat',
   coatrack: 'iso-coatrack',
   printer: 'iso-printer',
   easel: 'iso-easel',
@@ -71,7 +71,7 @@ export function furnitureSprite(f: Furniture): string | undefined {
     case 'table':
       return tableSprite(f);
     case 'canteenTable':
-      return f.rect.w === 2 ? 'iso-canteen-table-2' : 'iso-canteen-table';
+      return f.rect.w === 2 ? 'iso-cafe-table-2' : 'iso-cafe-table-3';
     case 'sofa':
       return alongY(f) ? 'iso-sofa-side' : 'iso-sofa';
     case 'bookcase':
@@ -93,8 +93,18 @@ export function furnitureSprite(f: Furniture): string | undefined {
   }
 }
 
-/** The bench that goes with a canteen table of this width. */
-export const benchSprite = (w: number): string => (w === 2 ? 'iso-canteen-bench-2' : 'iso-canteen-bench');
+/**
+ * Pieces drawn from their x-long sprite mirrored, for a footprint long along y (a filing row end-on
+ * to the camera). A mirror swaps the axes but also the light, so the lit and shaded side faces swap
+ * back; the mirrored anchor lands one pixel left of the north corner, so it shifts right by one.
+ */
+const TURNED: Partial<Record<FurnitureKind, Recolor>> = { archiveRow: { h: '#a3aebb', i: '#cfd6de' } };
+
+export function turnedLook(f: Furniture): { flip: true; recolor: Recolor; recolorKey: string; dx: number } | undefined {
+  const recolor = TURNED[f.kind];
+  if (!recolor || !alongY(f)) return undefined;
+  return { flip: true, recolor, recolorKey: `turned-${f.kind}`, dx: 1 };
+}
 
 /** One chair family per room: executive chairs in the boardroom, wooden chairs in the studio and outdoors, task chairs elsewhere. */
 export function chairFamily(room: Room | undefined): string {

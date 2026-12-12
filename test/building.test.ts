@@ -62,7 +62,7 @@ describe('the office floor', () => {
   it('fills the boardroom from the screen end, alternating sides, so a small meeting sits round the screen', () => {
     const board = MAIN.rooms.find((r) => r.name === 'Boardroom')!.rect;
     const seats = HIRE_SEATS.filter((s) => s.x >= board.x && s.x < board.x + board.w && s.y >= board.y && s.y < board.y + board.h);
-    expect(seats).toHaveLength(12);
+    expect(seats).toHaveLength(14);
     expect(seats.slice(0, 4).map(key)).toEqual(['32,19', '32,22', '33,19', '33,22']);
   });
 

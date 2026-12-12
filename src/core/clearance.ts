@@ -3,6 +3,7 @@ import type { Tile } from './path';
 import { expandPiece, pieceRect, PIECES, podRing, type ExpandedPiece, type PlacedPiece } from './pieces';
 import { planFromPieces, rectTiles, type FloorShell } from './plan-derive';
 import type { LayoutIssue } from './layout-check';
+import { frontIssues, roofIssues, walkwayIssues } from './clearance-lines';
 
 /**
  * Clearances (judge item A3): what the tile grid alone cannot see. Each piece has a body, the part
@@ -198,5 +199,11 @@ export function clearanceIssues(shell: FloorShell, pieces: readonly PlacedPiece[
     const body = bodies[i] ?? null;
     const own = body ? bodyIssue(p, body, ctx.shell, i) : null;
     return [...(own ? [own] : []), ...chairIssues(p, parts[i]!, i, ctx), ...podIssues(p, parts[i]!, body, i, pods)];
-  }).concat(spotIssues(shell, pieces, parts, ctx.bodies));
+  }).concat(spotIssues(shell, pieces, parts, ctx.bodies), roomIssues(shell, pieces, parts, bodies));
+}
+
+/** The room-level clearances: walkways, display fronts and roofs (clearance-lines). */
+function roomIssues(shell: FloorShell, pieces: readonly PlacedPiece[], parts: readonly ExpandedPiece[], bodies: readonly (Box | null)[]): LayoutIssue[] {
+  const seats = parts.map((part) => part.seats);
+  return [...walkwayIssues(shell, pieces, bodies, seats), ...frontIssues(pieces, bodies), ...roofIssues(pieces, bodies)];
 }
