@@ -5,8 +5,8 @@ import { LAMPS } from './street-layout';
 import { drawLampHeads } from './iso-street';
 import { groundPoint, isoPoint, ISO_H, ISO_W, WALL_H, type Item } from './iso-proj';
 import { pixelPoly } from './iso-pixel';
-import { drawPool } from './pixel-draw';
-import { bayer4, stepMix } from './pixel-light';
+import { softPool } from './pixel-draw';
+import { stepMix } from './pixel-light';
 import type { WorldState } from './world';
 import { drawGroundVeil, drawHaze, regradeGround } from './iso-atmosphere';
 
@@ -20,7 +20,8 @@ import { drawGroundVeil, drawHaze, regradeGround } from './iso-atmosphere';
 
 const AMBIENT = '#3a3f66';
 export const OUTDOOR_MULT = stepMix('#ffffff', AMBIENT, 0.74);
-export const INDOOR_MULT = stepMix('#ffffff', AMBIENT, 0.64);
+/** The office at night is lit: only a light warm cast, never the dim cool wash of the outdoors (review round 2). */
+export const INDOOR_MULT = '#f1e4d2';
 const INDOOR = '#ffcf8a';
 const SODIUM = '#ffcc7a';
 const SCREEN = '#6b9ac4';
@@ -109,7 +110,7 @@ const lampFoot = (x: number, y: number): [number, number] => groundPoint(x + 0.5
 export function drawSodiumPools(g: CanvasRenderingContext2D): void {
   g.save();
   g.globalCompositeOperation = 'lighter';
-  for (const [x, y] of LAMPS) drawPool(g, ...lampFoot(x, y), 1.9, SODIUM, 0.34);
+  for (const [x, y] of LAMPS) softPool(g, ...lampFoot(x, y), 2.4, SODIUM, 0.42);
   g.restore();
 }
 
@@ -139,17 +140,17 @@ function spill(g: CanvasRenderingContext2D, tiles: readonly (readonly [number, n
 const within = (x: number, y: number, r: Rect): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
 /** Ceiling lights on a 4-tile grid, in rooms someone is in right now. */
-function ceilingSpots(plan: FloorPlan, people: readonly (readonly [number, number])[]): Array<[number, number]> {
-  const spots: Array<[number, number]> = [];
+/** Ceiling lights in every room (the office stays lit at night), brighter where someone is working. */
+function ceilingSpots(plan: FloorPlan, people: readonly (readonly [number, number])[]): Array<[number, number, number]> {
+  const spots: Array<[number, number, number]> = [];
   for (const room of plan.rooms) {
     if (room.outdoor) continue;
     const rects = [room.rect, ...(room.more ?? [])];
     const used = people.some(([px, py]) => rects.some((r) => within(Math.floor(px), Math.floor(py), r)));
-    if (!used) continue;
     for (const r of rects) {
       const nx = Math.max(1, Math.round(r.w / 4));
       const ny = Math.max(1, Math.round(r.h / 4));
-      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) spots.push([r.x + ((i + 0.5) * r.w) / nx, r.y + ((j + 0.5) * r.h) / ny]);
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) spots.push([r.x + ((i + 0.5) * r.w) / nx, r.y + ((j + 0.5) * r.h) / ny, used ? 0.3 : 0.18]);
     }
   }
   return spots;
@@ -168,20 +169,20 @@ const FIXTURE_LIGHT: Readonly<Record<string, readonly [r: number, colour: string
 export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState, people: readonly (readonly [number, number])[]): void {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (const [x, y] of ceilingSpots(plan, people)) drawPool(ctx, ...isoPoint(x, y), 2.2, INDOOR, 0.3);
+  for (const [x, y, s] of ceilingSpots(plan, people)) softPool(ctx, ...isoPoint(x, y), 2.8, INDOOR, s);
   plan.desks.forEach((d, i) => {
     const mode = w.screens.get(i)?.mode ?? 'off';
     if (mode === 'off' && !w.busyDesks.has(i)) return;
     const cx = d.rect.x + d.rect.w / 2;
     const cy = d.rect.y + d.rect.h / 2;
-    drawPool(ctx, ...isoPoint(cx, cy + 0.3), 1.4, INDOOR, 0.42);
-    if (mode !== 'off') drawPool(ctx, ...isoPoint(cx, cy + 0.6), 0.75, SCREEN, 0.3);
+    softPool(ctx, ...isoPoint(cx, cy + 0.3), 1.8, INDOOR, 0.4);
+    if (mode !== 'off') softPool(ctx, ...isoPoint(cx, cy + 0.6), 1.0, SCREEN, 0.32);
   });
   for (const f of plan.furniture) {
     const light = FIXTURE_LIGHT[f.kind];
     if (!light) continue;
     const [r, colour, strength] = light;
-    drawPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2 + 0.2), r, colour, strength);
+    softPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2 + 0.2), r * 1.3, colour, strength);
   }
   ctx.restore();
 }
@@ -201,20 +202,15 @@ export function drawStageVignette(ctx: CanvasRenderingContext2D, w: number, h: n
     c.width = w;
     c.height = h;
     const g = c.getContext('2d')!;
-    const img = g.createImageData(w, h);
-    const unit = Math.max(1, Math.round(Math.min(w, h) / 400));
-    for (let y = 0; y < h; y++) {
-      const dy = Math.max(0, (y - h * 0.45) / (h * 0.62));
-      for (let x = 0; x < w; x++) {
-        const d = Math.hypot((x - w / 2) / (w * 0.62), dy);
-        const step = Math.max(0, Math.min(3, Math.floor((d - 0.6) * 8 + bayer4(Math.floor(x / unit), Math.floor(y / unit)) / 16)));
-        if (step === 0) continue;
-        const i = (y * w + x) * 4;
-        [img.data[i], img.data[i + 1], img.data[i + 2]] = PAGE;
-        img.data[i + 3] = [0, 60, 120, 180][step]!;
-      }
-    }
-    g.putImageData(img, 0, 0);
+    // A smooth fall-off into the page at the sides and bottom (review round 2: smooth light over stepped).
+    g.translate(w / 2, h * 0.45);
+    g.scale(1, (h * 0.62) / (w * 0.62));
+    const r = w * 0.62 * 1.05;
+    const grad = g.createRadialGradient(0, 0, r * 0.55, 0, 0, r);
+    grad.addColorStop(0, `rgba(${PAGE.join(',')},0)`);
+    grad.addColorStop(1, `rgba(${PAGE.join(',')},0.7)`);
+    g.fillStyle = grad;
+    g.fillRect(-w, -h * 2, w * 2, h * 4);
     Object.assign(vignette, { canvas: c, w, h });
   }
   ctx.drawImage(vignette.canvas!, 0, 0);

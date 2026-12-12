@@ -41,3 +41,27 @@ export function drawPool(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
 export function fillDisc(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
   fillEllipse(ctx, cx, cy, r + 0.5, r + 0.5);
 }
+
+/**
+ * A soft pool of light on the floor: a smooth radial falloff squashed to a 2:1 ellipse, `r` tiles
+ * across. The user prefers smooth, warm light at night over stepped rings (review round 2).
+ */
+export function softPool(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, colour: string, strength: number): void {
+  const [rx, ry] = tileEllipse(r);
+  if (rx <= 0) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(1, ry / rx);
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+  grad.addColorStop(0, withAlpha(colour, strength));
+  grad.addColorStop(0.55, withAlpha(colour, strength * 0.45));
+  grad.addColorStop(1, withAlpha(colour, 0));
+  ctx.fillStyle = grad;
+  ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
+  ctx.restore();
+}
+
+function withAlpha(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+}

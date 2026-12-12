@@ -98,6 +98,8 @@ export function drawStaticShadows(ctx: CanvasRenderingContext2D, plan: FloorPlan
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
   ctx.globalAlpha = SHADOW_ALPHA;
+  // Soft edges: shadows fall off instead of stopping in a hard pixel line (review round 2).
+  ctx.filter = 'blur(1.5px)';
   ctx.drawImage(layer!, 0, 0);
   ctx.restore();
 }
@@ -108,12 +110,16 @@ export function drawFeetShadow(ctx: CanvasRenderingContext2D, x: number, y: numb
   const cy = Math.round(y);
   const half = Math.round(w / 2);
   const [tx, ty] = tileAt(x, y);
+  const tone = insideFloor(Math.floor(tx), Math.floor(ty)) ? SHADOW_INDOOR : SHADOW_OUTDOOR;
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = insideFloor(Math.floor(tx), Math.floor(ty)) ? SHADOW_INDOOR : SHADOW_OUTDOOR;
-  ctx.fillRect(cx - half + 2, cy - 2, w - 4, 1);
-  ctx.fillRect(cx - half, cy - 1, w, 2);
-  ctx.fillRect(cx - half + 2, cy + 1, w - 4, 1);
+  ctx.translate(cx, cy);
+  ctx.scale(1, 0.45);
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, half + 1);
+  grad.addColorStop(0, `${tone}cc`);
+  grad.addColorStop(0.6, `${tone}88`);
+  grad.addColorStop(1, `${tone}00`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(-half - 1, -half - 1, (half + 1) * 2, (half + 1) * 2);
   ctx.restore();
 }
