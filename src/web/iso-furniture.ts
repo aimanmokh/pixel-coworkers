@@ -1,4 +1,5 @@
 import type { Dir, Furniture, FurnitureKind, Room } from '../core/office';
+import type { Recolor } from './atlas';
 
 /**
  * Which sprite draws a piece of furniture. Pieces that turn (bookcases, lockers, sofas, TVs) pick
@@ -33,7 +34,7 @@ const FIXED: Partial<Record<FurnitureKind, string>> = {
   roundTable: 'iso-kitchen-table',
   terraceTable: 'iso-terrace-table',
   lounger: 'iso-lounger',
-  planter: 'iso-bush-flower',
+  planter: 'iso-planter',
   floorLamp: 'iso-floor-lamp',
   bookstack: 'iso-bookstack-decor',
   sofaBack: 'iso-sofa-back',
@@ -115,13 +116,22 @@ export function chairDepth(x: number, y: number, back: boolean): number {
 
 /**
  * How a chair facing `face` is drawn. Chairs have a back view (frame 0: backrest on the +y side,
- * the sitter faces up the screen) and a front view (frame 1: backrest on the -y side); mirrored,
- * they put the backrest on the +x or -x side for chairs at a table's ends. `back` is true when the
- * backrest stands between the camera and the sitter.
+ * the sitter faces up the screen) and a front view (frame 1: backrest on the -y side). Chairs with
+ * four frames have real side views (frame 2 faces +x, backrest on the -x side; frame 3 faces -x,
+ * backrest on the +x side), lit from the top left; two-frame chairs are mirrored for side seats
+ * instead. `back` is true when the backrest stands between the camera and the sitter.
  */
-export function chairPose(face: Dir): { frame: 0 | 1; flip: boolean; back: boolean } {
+export function chairPose(face: Dir, frames = 2): { frame: number; flip: boolean; back: boolean } {
   if (face === 'up') return { frame: 0, flip: false, back: true };
-  if (face === 'left') return { frame: 0, flip: true, back: true };
-  if (face === 'right') return { frame: 1, flip: true, back: false };
+  if (face === 'left') return frames >= 4 ? { frame: 3, flip: false, back: true } : { frame: 0, flip: true, back: true };
+  if (face === 'right') return frames >= 4 ? { frame: 2, flip: false, back: false } : { frame: 1, flip: true, back: false };
   return { frame: 1, flip: false, back: false };
+}
+
+/** Open-air chairs are powder-coated aluminium to match the bistro tables, not indoor honey wood. */
+const ALUMINIUM: Recolor = { m: '#d9dee4', n: '#b9c1ca', p: '#8e98a5', q: '#5c6573' };
+
+/** A recolour for the chairs of a room, if its chairs are not the family's own finish. */
+export function chairRecolor(room: Room | undefined): Recolor | undefined {
+  return room?.outdoor ? ALUMINIUM : undefined;
 }

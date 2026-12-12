@@ -7,6 +7,7 @@ import { Crowd } from '../core/crowd';
 import { Progress } from '../core/progress';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { Reservations } from '../core/reservations';
+import { CanteenLife } from './canteen-life';
 import { OfficeDog } from './dog';
 import { Traffic } from './traffic';
 import { StreetPopulation } from './npc/population';
@@ -102,6 +103,7 @@ if (editor) {
 }
 const effects: Effect[] = [];
 const dog = new OfficeDog();
+const canteen = new CanteenLife();
 const away = new AwayLog();
 const awayCard = new AwayCard($('away'), away, () => safe);
 const traffic = new Traffic();
@@ -438,6 +440,8 @@ function worldState(now: number): WorldState {
   const d = new Date();
   const hour = FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60;
   const engPeople = all.map((c) => ({ sid: c.sid, desk: c.desk, parent: c.parent, arrived: !!c.intent && c.intent.arrivedAt !== null, act: () => c.act(), isSubagent: () => c.isSubagent(), tile: [c.x / TILE, (c.y - 6) / TILE] as const }));
+  const onSnack = (c: Character): boolean => c.isOnBreak() && c.breakAt === 'snack';
+  canteen.update(all.map((c) => ({ id: c.sid, atCoffee: c.isAtCoffee(), atSnack: onSnack(c) })), now, hour);
   return {
     t: now,
     hour,
@@ -455,6 +459,8 @@ function worldState(now: number): WorldState {
     cabinetBusy: busyAt('read'),
     mailBusy: busyAt('mail'),
     coffeeBusy: all.some((c) => c.isAtCoffee()),
+    canteen: canteen.state(now),
+    snackSeated: new Set(all.filter(onSnack).map((c) => `${Math.floor(c.x / TILE)},${Math.floor((c.y - 6) / TILE)}`)),
     boardTodos: boardSid ? progress.todoList(boardSid) : [],
     archived,
     bossLook: bossLook(all),

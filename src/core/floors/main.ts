@@ -51,7 +51,8 @@ const WALL_RUNS: readonly WallRun[] = [
   run(25, 8, 5, 'x', 'wall'), // archive | boss
   run(30, 2, 12, 'y', 'wall'), // archive + boss | canteen
   run(36, 2, 5, 'y', 'wall'), // canteen kitchen | terrace
-  run(36, 7, 5, 'x', 'glass'), // canteen | terrace, glazed
+  run(36, 7, 4, 'x', 'glass'), // canteen | terrace, glazed
+  run(40, 7, 1, 'x', 'wall'), // ...ending on a solid pier where it meets the outer wall
   run(1, 14, 40, 'x', 'wall'), // back block | corridor
   // Front block
   run(1, 17, 40, 'x', 'wall'), // corridor | front rooms
@@ -119,11 +120,12 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   // Boss: the desk centred in the room facing the door, the credenza behind, a reading lamp and
   // the dog's bed on the left, a rug where visitors stand; nothing low on x 29 or y 13 (behind the walls)
   p('credenza', 26, 9), p('bossDesk', 26, 11), p('plant', 25, 9), p('floorLamp', 25, 11), p('dogbed', 25, 12), p('rug', 26, 12),
-  // Canteen: kitchen run with the fridge at its end, the snack machine and bins, three tables in a row
-  p('fridge', 31, 2), p('coffee', 32, 2), p('vending', 31, 5), p('recycleBins', 31, 6),
+  // Canteen: kitchen run with the fridge at its end; the bins tucked behind the snack machine so its glass front
+  // faces open floor; a water cooler on the side wall; three tables in a row
+  p('fridge', 31, 2), p('coffee', 32, 2), p('recycleBins', 31, 4), p('vending', 31, 5), p('cooler', 31, 8),
   p('canteenTable', 32, 10), p('canteenTable', 35, 10), p('canteenTable', 38, 10),
-  // Terrace: two bistro tables and planters along the rail
-  p('bistroTable', 38, 3), p('bistroTable', 38, 5), p('planter', 40, 2), p('planter', 40, 6),
+  // Terrace: a pergola over the back half with planters at its posts; one bistro table in its shade, one in the open
+  p('pergola', 37, 2), p('bistroTable', 38, 3), p('bistroTable', 38, 5), p('planter', 40, 2), p('planter', 40, 4),
   // Game lounge: arcades on the back wall, a sofa facing the TV, ping-pong with room at both ends
   p('arcade', 8, 18), p('arcade', 9, 18), p('tvStand', 2, 18), p('rug', 2, 20), p('coffeeTable', 2, 20), p('sofaBack', 2, 22),
   // Bean bags a tile apart behind the ping-pong table, facing the rally, clear of the sofa; plants in the back corners, clear of the sill
