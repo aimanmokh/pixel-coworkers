@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fadeAlpha, glassLook, paneLook, runsOf, THICK, type WallCell } from '../src/web/iso-walls';
+import { fadeAlpha, glassLook, paneLook, runsOf, THICK, wallCapPaint, type WallCell } from '../src/web/iso-walls';
 import { wallSegments } from '../src/core/office';
 
 const cell = (x: number, y: number, axis: 'x' | 'y', paint = '#eeeeee', kind: WallCell['kind'] = 'wall'): WallCell => ({ x, y, axis, kind, paint });
@@ -94,3 +94,23 @@ describe('see-through wall edges (UI-18)', () => {
   });
 });
 
+
+describe('wall caps (round 2: no dashed black-and-white cap)', () => {
+  const lum = (hex: string): number => {
+    const n = parseInt(hex.slice(1, 7), 16);
+    return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  };
+
+  it('draws a solid light cap: its back edge is light, never dark ink', () => {
+    const p = wallCapPaint();
+    expect(lum(p.back)).toBeGreaterThan(200);
+    expect(lum(p.top)).toBeGreaterThan(200);
+  });
+
+  it('sits the cap over a darker under-edge and a lip below it', () => {
+    const p = wallCapPaint();
+    expect(lum(p.under)).toBeLessThan(lum(p.top) - 60);
+    expect(lum(p.lip)).toBeLessThan(lum(p.top));
+    expect(lum(p.lip)).toBeGreaterThan(lum(p.under));
+  });
+});
