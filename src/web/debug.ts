@@ -71,12 +71,18 @@ export class DebugView {
   private events = 0;
   private lastEventAt: number | null = null;
   private shownAt = 0;
+  private sections: readonly ((now: number) => string)[] = [];
   readonly rate = new FrameRate();
 
   constructor(private readonly el: HTMLElement) {}
 
   toggle(): void {
     this.el.hidden = !this.el.hidden;
+  }
+
+  /** More lines under the report (the sound engine's trace), only computed while the panel is open. */
+  addSection(lines: (now: number) => string): void {
+    this.sections = [...this.sections, lines];
   }
 
   event(now: number): void {
@@ -90,6 +96,7 @@ export class DebugView {
     if (this.el.hidden || now - this.shownAt < 250) return;
     this.shownAt = now;
     const lastEventAgoMs = this.lastEventAt === null ? null : now - this.lastEventAt;
-    this.el.textContent = debugReport({ ...collect(), fps: this.rate.fps(), events: this.events, lastEventAgoMs });
+    const report = debugReport({ ...collect(), fps: this.rate.fps(), events: this.events, lastEventAgoMs });
+    this.el.textContent = [report, ...this.sections.map((s) => s(now))].join('\n\n');
   }
 }
