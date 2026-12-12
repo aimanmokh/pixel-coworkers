@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shearAlongX, tinyKnows, tinyPixels, tinyStepped, tinyWidth, TINY_H } from '../src/web/tiny-font';
+import { shearAlongX, tinyKnows, tinyPixels, tinySign, tinySignWidth, tinyStepped, tinyWidth, TINY_H } from '../src/web/tiny-font';
 
 describe('tiny font', () => {
   it('measures four pixels a character less the last gap', () => {
@@ -44,5 +44,27 @@ describe('stepped text', () => {
       expect(down[i]).toEqual([x, y + step]);
       expect(up[i]).toEqual([x, y - step]);
     });
+  });
+});
+
+describe('sign lettering (round 2: the mail plate read "41L")', () => {
+  const columns = (pts: readonly (readonly [number, number])[]): Set<number> => new Set(pts.map(([x]) => x));
+
+  it('sets M five pixels wide, so it cannot read as a 4', () => {
+    const m = tinySign('M', 1);
+    expect(Math.max(...m.map(([x]) => x))).toBe(4);
+    expect(m).toContainEqual([2, 2]);
+  });
+
+  it('keeps two clear columns between letters', () => {
+    const cols = columns(tinySign('MAIL', 1));
+    expect([5, 6, 10, 11, 15, 16].every((x) => !cols.has(x))).toBe(true);
+    expect(tinySignWidth('MAIL')).toBe(20);
+  });
+
+  it('steps each letter whole along the face', () => {
+    const up = tinySign('MAIL', -1);
+    const a = up.filter(([x]) => x >= 7 && x <= 9);
+    expect(Math.min(...a.map(([, y]) => y))).toBe(-3);
   });
 });

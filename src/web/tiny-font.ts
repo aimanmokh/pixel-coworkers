@@ -96,3 +96,37 @@ export function tinyStepped(text: string, slope: 1 | -1): Array<[number, number]
 
 /** Glyph height, under the name the street signs use. */
 export const TINY_HEIGHT = TINY_H;
+
+/** Wider capitals for signs, where a 3x5 M or W reads as a 4 or an H. */
+const SIGN_WIDE: Readonly<Record<string, readonly string[]>> = {
+  M: ['#...#', '##.##', '#.#.#', '#...#', '#...#'],
+  W: ['#...#', '#...#', '#.#.#', '##.##', '#...#'],
+};
+/** Clear columns between letters on a sign. */
+const SIGN_GAP = 2;
+
+const signGlyph = (ch: string): readonly string[] | undefined => SIGN_WIDE[ch] ?? GLYPHS[ch];
+
+/** Width in pixels of `text` set as a sign. */
+export function tinySignWidth(text: string): number {
+  const widths = [...text.toUpperCase()].map((ch) => signGlyph(ch)?.[0]!.length ?? TINY_W);
+  return widths.length === 0 ? 0 : widths.reduce((a, w) => a + w, 0) + SIGN_GAP * (widths.length - 1);
+}
+
+/**
+ * Lit pixels of a sign's word: wide M and W, two clear columns between letters, and each letter
+ * stepped whole along a sloping face (`slope` as in tinyStepped), so the word stays legible.
+ */
+export function tinySign(text: string, slope: 1 | -1): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let start = 0;
+  for (const ch of text.toUpperCase()) {
+    const rows = signGlyph(ch);
+    const w = rows?.[0]!.length ?? TINY_W;
+    rows?.forEach((row, y) => {
+      for (let x = 0; x < w; x++) if (row[x] === '#') out.push([start + x, y + slope * Math.floor(start / 2)]);
+    });
+    start += w + SIGN_GAP;
+  }
+  return out;
+}

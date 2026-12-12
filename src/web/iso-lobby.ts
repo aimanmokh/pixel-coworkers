@@ -355,7 +355,7 @@ export function mailSignItems(plan: FloorPlan): Item[] {
   if (doors.length === 0) return [];
   const jamb = Math.max(...doors.map((d) => d.x)) + 1;
   const y = room.rect.y - 1.6;
-  return [{ depth: jamb + y + 0.6, box: [jamb, y, jamb + 0.08, y + 1.1], draw: (ctx) => void drawSprite(ctx, 'iso-sign-mail', ...isoPoint(jamb, y)) }];
+  return [{ depth: jamb + y + 0.6, box: [jamb, y - 0.4, jamb + 0.08, y + 1.05], draw: (ctx) => void drawSprite(ctx, 'iso-sign-mail', ...isoPoint(jamb, y)) }];
 }
 
 const RECEPTION_LOOK = lookFor('front-desk-reception');

@@ -12,7 +12,7 @@ import { closeAtFacade, facadeCells, facadeRunsOf, isBayWindow, spillCells } fro
 import { artColumns, artHidden } from './wall-art';
 import { quietPlaqueFrame, quietPlaqueX } from './iso-backrooms';
 import { wallTileFloors } from '../core/floor-halves';
-import { boardLines, drawBoardText } from './whiteboard';
+import { boardSpan, boardSummary, drawBoardSummary } from './whiteboard';
 import { drawPinboard, PIN_H, PIN_W } from './eng-wall';
 import { statusAlarm } from './eng-room';
 import { railFrame } from './iso-terrace';
@@ -342,21 +342,22 @@ function onBackWall(tx: number, h: number): [number, number] {
   return [Math.round(x), Math.round(y - h)];
 }
 
-/** Whiteboard on the back wall, about 1.6 m tall, with the lead's plan written on it in the pixel font. */
-const BOARD_LOW = 8;
-const BOARD_HIGH = 50;
-const BOARD_LINE = 9;
+/** Whiteboard on the back wall, about 2.2 x 1 m, hung 0.9 to 1.9 m up, with the plan summed up on it. */
+const BOARD_LOW = 18;
+const BOARD_HIGH = 38;
 
 function drawWhiteboard(ctx: CanvasRenderingContext2D, todos: readonly TodoItem[], w: WorldState): void {
-  // Clear of the window frame beside it.
-  const x0 = WHITEBOARD.x + 0.4;
-  const x1 = WHITEBOARD.x + WHITEBOARD.w - 0.15;
+  const [x0, x1] = boardSpan(WHITEBOARD.x, WHITEBOARD.w);
   poly(ctx, [onBackWall(x0, BOARD_LOW), onBackWall(x1, BOARD_LOW), onBackWall(x1, BOARD_HIGH), onBackWall(x0, BOARD_HIGH)], '#5b5560');
-  poly(ctx, [onBackWall(x0 + 0.1, BOARD_LOW + 2), onBackWall(x1 - 0.1, BOARD_LOW + 2), onBackWall(x1 - 0.1, BOARD_HIGH - 2), onBackWall(x0 + 0.1, BOARD_HIGH - 2)], '#f4f1e8', false);
-  const widthPx = (x1 - x0) * 16 - 10;
-  const lines = boardLines(todos, Math.max(4, Math.floor((widthPx - 4) / 6)), 3, { doneAt: w.eng.doneAt, now: w.t });
-  const [ox, oy] = onBackWall(x0 + 0.3, BOARD_HIGH - 4);
-  drawBoardText(ctx, lines, ox, oy, BOARD_LINE, w.t);
+  poly(ctx, [onBackWall(x0 + 0.08, BOARD_LOW + 2), onBackWall(x1 - 0.08, BOARD_LOW + 2), onBackWall(x1 - 0.08, BOARD_HIGH - 2), onBackWall(x0 + 0.08, BOARD_HIGH - 2)], '#f4f1e8', false);
+  const [ox, oy] = onBackWall(x0 + 0.15, BOARD_HIGH - 4);
+  drawBoardSummary(ctx, boardSummary(todos, { doneAt: w.eng.doneAt, now: w.t }), ox, oy, w.t);
+  hangMarkerTray(ctx, x0, x1);
+}
+
+/** The marker tray along the board's bottom edge. */
+function hangMarkerTray(ctx: CanvasRenderingContext2D, x0: number, x1: number): void {
+  poly(ctx, [onBackWall(x0 + 0.2, BOARD_LOW), onBackWall(x1 - 0.2, BOARD_LOW), onBackWall(x1 - 0.2, BOARD_LOW - 2), onBackWall(x0 + 0.2, BOARD_LOW - 2)], '#8a8590', false);
 }
 
 /** Status board frames: 0 idle, 1 running, 2 pass, 3 fail; 4 and 5 are running/fail with the lamp off (blink). */
