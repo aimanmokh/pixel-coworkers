@@ -2,7 +2,6 @@ import { FLOORS } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
-import { drawBody, personRecolor } from './body';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import { drawIsoPerson } from './iso-person';
@@ -10,6 +9,7 @@ import { drawBox, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, t
 import { drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
 import { drawFloor, drawSlabs, drawWallDecor, interiorWallItems, outerWallItems, sillItems } from './iso-shell';
 import { BOSS_PALETTE, type Pose } from './person';
+import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 
 export { ISO_H, ISO_W, isoPoint, projectWorld } from './iso-proj';
@@ -232,22 +232,24 @@ function chairItem(x: number, y: number, back: boolean): Item {
   };
 }
 
-function bossItems(plan: FloorPlan, w: WorldState): Item[] {
+/** The boss at their desk: a full person with face and hair, turning toward whoever comes to report. */
+function bossItems(plan: FloorPlan, w: WorldState, now: number): Item[] {
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   if (!chair) return [];
   const { x: bx, y: by } = chair.rect;
-  return [{
-    depth: bx + by + 0.8,
-    draw: (g) => {
-      const [x, y] = isoPoint(bx + 0.5, by + 0.5);
-      if (hasSprite('iso-person-sit-idle-se')) {
-        drawSprite(g, 'iso-person-sit-idle-se', x, y, { t: w.t, flip: w.bossLook !== 'right', recolor: personRecolor(BOSS_PALETTE), recolorKey: 'boss' });
-        return;
-      }
-      const pose: Pose = { dir: 'down', step: 0, seated: true, arms: 'down', frame: 0, headDown: false, lift: 0, blink: w.t % 4000 < 150 };
-      drawBody(g, x, y, pose, BOSS_PALETTE, { key: 'boss', t: w.t, badge: null });
-    },
-  }];
+  const boss = { sid: 'boss', palette: BOSS_PALETTE, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
+  const pose: Pose = {
+    dir: w.bossLook === 'right' ? 'right' : 'down',
+    step: 0,
+    seated: true,
+    arms: 'down',
+    frame: 0,
+    headDown: false,
+    lift: 0,
+    blink: blinking('boss', now),
+    face: w.bossLook === 'down' ? 'neutral' : 'focused',
+  };
+  return [{ depth: bx + by + 0.8, draw: (g) => drawIsoPerson(g, boss, pose, now, () => undefined) }];
 }
 
 export interface IsoScene {
@@ -276,7 +278,7 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...cubicleItems(plan),
     ...benchItems(plan),
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
-    ...bossItems(plan, w),
+    ...bossItems(plan, w, scene.now),
     dogItem(scene.dog, scene.now),
     ...sillItems(),
     ...people.map(({ c, pose }) => {

@@ -82,6 +82,17 @@ export function paletteFor(seed: string): Palette {
   return { skin: pick(SKINS, 5), hair: pick(HAIRS, 9), shirt, shirtDark, pants: pick(PANTS, 13), shoe: '#231d29' };
 }
 
+/** A team member's palette: their own skin, hair and trousers, in their lead's shirt colour. */
+export function teamPalette(seed: string, teamShirt: string): Palette {
+  return { ...paletteFor(seed), shirt: teamShirt, shirtDark: shade(teamShirt, 0.78) };
+}
+
+function shade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const c = (v: number): string => Math.round(v * k).toString(16).padStart(2, '0');
+  return `#${c((n >> 16) & 255)}${c((n >> 8) & 255)}${c(n & 255)}`;
+}
+
 export const BOSS_PALETTE: Palette = {
   skin: '#e0a97c',
   hair: '#2b2030',

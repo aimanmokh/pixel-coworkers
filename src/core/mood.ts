@@ -6,7 +6,7 @@ import type { Act } from './director';
  * late or after a long session. Idle people are never shown "working".
  */
 
-export type Face = 'neutral' | 'focused' | 'happy' | 'frustrated' | 'surprised' | 'tired' | 'thinking' | 'yawn';
+export type Face = 'neutral' | 'focused' | 'happy' | 'frustrated' | 'surprised' | 'tired' | 'thinking' | 'yawn' | 'worried';
 export type ReactionFace = 'happy' | 'frustrated' | 'surprised' | 'yawn';
 
 export interface MoodInput {
@@ -26,6 +26,7 @@ const isLate = (hour: number): boolean => hour >= 23 || hour < 5;
 
 export function faceFor(m: MoodInput): Face {
   if (m.reaction) return m.reaction;
+  if (m.waiting) return 'worried';
   if (m.asleep) return 'tired';
   if (m.failStreak >= 2 && m.act !== null) return 'frustrated';
   if (m.act === 'think') return 'thinking';

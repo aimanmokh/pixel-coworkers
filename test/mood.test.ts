@@ -49,4 +49,10 @@ describe('blinking', () => {
     expect(new Set(gaps.map((g) => Math.round(g / 200))).size).toBeGreaterThan(3);
     expect(blinksA.slice(0, 5)).not.toEqual(blinksB.slice(0, 5));
   });
+
+  it('looks worried while waiting on the user, unless reacting to something', () => {
+    const base = { act: 'ask' as const, waiting: true, failStreak: 0, reaction: null, asleep: false, sessionMs: 0, hour: 12 };
+    expect(faceFor(base)).toBe('worried');
+    expect(faceFor({ ...base, reaction: 'happy' })).toBe('happy');
+  });
 });

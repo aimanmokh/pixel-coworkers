@@ -6,7 +6,7 @@ import type { Reservations } from '../core/reservations';
 import type { Crowd } from '../core/crowd';
 import { blinking, faceFor, type Face, type ReactionFace } from '../core/mood';
 import type { AgentEvent } from '../core/types';
-import { hashString, paletteFor, type Arms, type Palette, type Pose } from './person';
+import { hashString, paletteFor, teamPalette, type Arms, type Palette, type Pose } from './person';
 
 /** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 
@@ -186,7 +186,7 @@ export class Character {
   ) {
     this.bornAt = now;
     this.traits = traitsFor(sid);
-    this.palette = paletteFor(sid);
+    this.palette = badge ? teamPalette(sid, badge) : paletteFor(sid);
     this.lastEventAt = now;
     this.idleSince = asleep ? now - traitsFor(sid).sleepAfterMs : now;
     this.phaseAt = now;

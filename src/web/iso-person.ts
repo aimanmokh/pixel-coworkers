@@ -1,6 +1,6 @@
 import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
 import { personRecolor } from './body';
-import type { Character } from './character';
+import type { Palette as PersonPalette } from './person';
 import { frontFace } from './face';
 import { projectWorld } from './iso-proj';
 import { hashString, type Palette, type Pose } from './person';
@@ -9,7 +9,7 @@ import { ISO_EXTRA_FACE_BOB, ISO_HAIR_OFFSET } from './sprites/iso-people-extra'
 
 /** Isometric people: body sprite by pose, a hair style per person, and the code-drawn face. */
 
-type IsoView = 'se' | 'ne';
+export type IsoView = 'se' | 'ne';
 
 /** Where the code-drawn face sits on the "se" sprites: 6 px up from the top-down face rows... */
 const FACE_DY = -6;
@@ -28,10 +28,29 @@ const FACE_BOB: Readonly<Record<string, readonly number[]>> = {
 
 const HAIR_STYLES = ['short', 'long', 'bun', 'curly', 'spiky'] as const;
 
-function timedFrame(name: string, now: number): number {
+/** Anyone drawn as a person: a session, a hire, or the boss. */
+export interface Figure {
+  readonly sid: string;
+  readonly palette: PersonPalette;
+  readonly x: number;
+  readonly y: number;
+  readonly badge?: string | null;
+}
+
+/** When each person's current animation started, so loops begin at frame 0 and people never move in lockstep. */
+const started = new Map<string, { name: string; since: number }>();
+
+function timedFrame(sid: string, name: string, now: number): number {
   const s = SPRITES.get(name);
   const n = s?.frames.length ?? 1;
-  return s?.fps ? Math.floor((now / 1000) * s.fps) % n : 0;
+  if (!s?.fps) return 0;
+  let at = started.get(sid);
+  if (!at || at.name !== name) {
+    if (started.size > 500) started.clear();
+    at = { name, since: now - (hashString(`${sid}:phase`) % 700) };
+    started.set(sid, at);
+  }
+  return Math.floor(((now - at.since) / 1000) * s.fps) % n;
 }
 
 function isoFacing(p: Pose): { view: IsoView; flip: boolean } {
@@ -61,12 +80,13 @@ const STANDING_SE: Partial<Record<string, string>> = {
 function seatedName(p: Pose, view: IsoView): string {
   const typing = p.arms === 'type' || p.arms === 'write';
   if (view === 'ne') return typing ? 'iso-person-sit-type-ne' : 'iso-person-sit-idle-ne';
+  if (p.headDown) return 'iso-person-sit-sleep-se';
   if (typing) return 'iso-person-sit-type-se';
-  if (p.arms === 'raise' || p.arms === 'cheer') return 'iso-person-sit-talk-se';
+  if (p.arms === 'cheer') return 'iso-person-sit-talk-se';
   return 'iso-person-sit-idle-se';
 }
 
-function bodyName(p: Pose, view: IsoView): string {
+export function bodyName(p: Pose, view: IsoView): string {
   if (p.moving) {
     const carrying = p.arms === 'box' || p.arms === 'hold' || p.arms === 'folder';
     return carrying && view === 'se' ? 'iso-person-carry-se' : `iso-person-walk-${view}`;
@@ -75,7 +95,7 @@ function bodyName(p: Pose, view: IsoView): string {
   return hasSprite(wanted) ? wanted : p.seated && view === 'ne' ? 'iso-person-sit-type-ne' : `iso-person-idle-${view}`;
 }
 
-function drawHair(ctx: CanvasRenderingContext2D, c: Character, name: string, view: IsoView, frame: number, x: number, y: number, flip: boolean, recolor: Recolor): void {
+function drawHair(ctx: CanvasRenderingContext2D, c: Figure, name: string, view: IsoView, frame: number, x: number, y: number, flip: boolean, recolor: Recolor): void {
   const offset = ISO_HAIR_OFFSET[name]?.[frame];
   if (!offset) return;
   const style = HAIR_STYLES[hashString(`${c.sid}:hair`) % HAIR_STYLES.length]!;
@@ -87,7 +107,7 @@ function drawHair(ctx: CanvasRenderingContext2D, c: Character, name: string, vie
 
 function drawFace(ctx: CanvasRenderingContext2D, p: Pose, name: string, frame: number, x: number, y: number, flip: boolean): void {
   const bob = FACE_BOB[name]?.[frame];
-  if (bob === undefined || p.headDown) return;
+  if (bob === undefined) return;
   for (const [fx, fy, w, h, color] of frontFace(p.face ?? 'neutral', p.blink, 0)) {
     const ox = flip ? -(fx + 1) - w : fx + 1;
     ctx.fillStyle = color;
@@ -95,8 +115,28 @@ function drawFace(ctx: CanvasRenderingContext2D, p: Pose, name: string, frame: n
   }
 }
 
+/** A hand held up high while seated (asking you something): drawn over the seated body, in the shirt and skin colours. */
+function drawRaisedHand(ctx: CanvasRenderingContext2D, c: Figure, x: number, y: number, bob: number, flip: boolean): void {
+  const px = (ox: number, oy: number, w: number, h: number, colour: string): void => {
+    ctx.fillStyle = colour;
+    ctx.fillRect(Math.round(x) + (flip ? -ox - w : ox), Math.round(y) + oy + bob, w, h);
+  };
+  px(4, -24, 4, 10, '#2a2233');
+  px(5, -23, 2, 9, c.palette.shirt);
+  px(5, -26, 3, 3, '#2a2233');
+  px(5, -25, 2, 2, c.palette.skin);
+}
+
+/** A small badge on the chest in the lead's colour, so a team reads as a team. */
+function drawBadge(ctx: CanvasRenderingContext2D, colour: string, x: number, y: number, bob: number, flip: boolean): void {
+  ctx.fillStyle = '#2a2233';
+  ctx.fillRect(Math.round(x) + (flip ? -3 : 1), Math.round(y) - 16 + bob, 3, 3);
+  ctx.fillStyle = colour;
+  ctx.fillRect(Math.round(x) + (flip ? -2 : 2), Math.round(y) - 15 + bob, 1, 1);
+}
+
 /** Draw a person at the iso position of their feet. Falls back to the top-down sprite sheet. */
-export function drawIsoPerson(ctx: CanvasRenderingContext2D, c: Character, p: Pose, now: number, drawFallback: (x: number, y: number) => void): void {
+export function drawIsoPerson(ctx: CanvasRenderingContext2D, c: Figure, p: Pose, now: number, drawFallback: (x: number, y: number) => void): void {
   const [x, y] = projectWorld(c.x, c.y);
   ctx.fillStyle = 'rgba(20,14,30,0.28)';
   ctx.fillRect(Math.round(x) - 6, Math.round(y) - 1, 12, 3);
@@ -107,11 +147,16 @@ export function drawIsoPerson(ctx: CanvasRenderingContext2D, c: Character, p: Po
     return;
   }
   const recolor: Recolor = personRecolor(c.palette as Palette);
-  const top = y - (p.moving ? 0 : p.lift);
-  const frame = p.moving ? p.step % Math.max(1, frameCount(name)) : timedFrame(name, now);
+  const top = y;
+  const frame = p.moving ? p.step % Math.max(1, frameCount(name)) : timedFrame(c.sid, name, now);
+  const asleep = name === 'iso-person-sit-sleep-se';
   const hairFirst = name === 'iso-person-phone-se';
   if (hairFirst) drawHair(ctx, c, name, view, frame, x, top, flip, recolor);
   drawSprite(ctx, name, x, top, { frame, flip, recolor, recolorKey: c.sid });
-  if (!hairFirst) drawHair(ctx, c, name, view, frame, x, top, flip, recolor);
-  if (view === 'se') drawFace(ctx, p, name, frame, x, top, flip);
+  if (!hairFirst && !asleep) drawHair(ctx, c, name, view, frame, x, top, flip, recolor);
+  if (view !== 'se' || asleep) return;
+  const bob = FACE_BOB[name]?.[frame] ?? 0;
+  drawFace(ctx, p, name, frame, x, top, flip);
+  if (c.badge) drawBadge(ctx, c.badge, x, top, bob, flip);
+  if (p.seated && p.arms === 'raise') drawRaisedHand(ctx, c, x, top, bob, flip);
 }

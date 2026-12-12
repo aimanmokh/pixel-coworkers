@@ -48,6 +48,16 @@ export function frontFace(face: Face, blink: boolean, y: number): FacePart[] {
       return [...eye(1, -16), [-2, -17 + y, 1, 1, LID], [1, -17 + y, 1, 1, LID], [0, -14 + y, 1, 1, INK]];
     case 'thinking':
       return [[-2, -18 + y, 1, 1, INK], [1, -18 + y, 1, 1, INK], [1, -19 + y, 2, 1, INK], [0, -15 + y, 1, 1, INK]];
+    case 'worried':
+      return [
+        ...eye(2),
+        [-3, -18 + y, 1, 1, INK],
+        [-2, -19 + y, 1, 1, INK],
+        [1, -19 + y, 1, 1, INK],
+        [2, -18 + y, 1, 1, INK],
+        [-1, -14 + y, 1, 1, INK],
+        [0, -15 + y, 1, 1, INK],
+      ];
     case 'yawn':
       return [[-2, -17 + y, 1, 1, INK], [1, -17 + y, 1, 1, INK], [-1, -15 + y, 2, 2, INK]];
     default:
