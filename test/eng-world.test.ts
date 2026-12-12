@@ -36,3 +36,13 @@ describe("Engineering's view of the office", () => {
     expect(w.view([], 3, true, null, () => null).binPapers).toBe(0);
   });
 });
+
+describe('the water cooler', () => {
+  it('glugs only while someone stands at it', () => {
+    const at = (x: number, y: number): EngPerson => ({ ...person('p', null), tile: [x, y] });
+    const w = new EngWorld();
+    const cooler = { x: 2, y: 2 };
+    expect(w.view([at(8, 8)], 0, false, null, () => null).inUse(cooler)).toBe(false);
+    expect(w.view([at(2.5, 3.4)], 0, false, null, () => null).inUse(cooler)).toBe(true);
+  });
+});

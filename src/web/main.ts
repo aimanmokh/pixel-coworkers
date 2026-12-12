@@ -418,7 +418,7 @@ function worldState(now: number): WorldState {
   const boardSid = progress.latestTodoSession();
   const d = new Date();
   const hour = FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60;
-  const engPeople = all.map((c) => ({ sid: c.sid, desk: c.desk, parent: c.parent, arrived: !!c.intent && c.intent.arrivedAt !== null, act: () => c.act(), isSubagent: () => c.isSubagent() }));
+  const engPeople = all.map((c) => ({ sid: c.sid, desk: c.desk, parent: c.parent, arrived: !!c.intent && c.intent.arrivedAt !== null, act: () => c.act(), isSubagent: () => c.isSubagent(), tile: [c.x / TILE, (c.y - 6) / TILE] as const }));
   return {
     t: now,
     hour,

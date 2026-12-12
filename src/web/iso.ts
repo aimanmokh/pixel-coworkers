@@ -84,6 +84,8 @@ function stateFrame(f: Furniture, w: WorldState): number | undefined {
       return terminalFrame(w.terminalBusy, isNight(w.hour));
     case 'rack':
       return rackFrameOf(f, w);
+    case 'cooler':
+      return w.eng.inUse(f.rect) ? 1 : 0;
     case 'mail':
       return w.mailBusy ? 1 : 0;
     case 'archive':

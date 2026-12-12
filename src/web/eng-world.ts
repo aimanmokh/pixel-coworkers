@@ -21,6 +21,8 @@ export interface EngView {
   readonly deskSubagents: ReadonlyMap<number, number>;
   /** When each desk's owner last came back from the filing cabinet. */
   readonly deskFolderAt: ReadonlyMap<number, number>;
+  /** Someone stands at the front of this 1x1 piece (the water cooler glugs only then). */
+  inUse(at: { readonly x: number; readonly y: number }): boolean;
 }
 
 /** The people EngWorld needs to know about (a Character, narrowed). */
@@ -31,17 +33,12 @@ export interface EngPerson {
   act(): string | null;
   isSubagent(): boolean;
   readonly arrived: boolean;
+  /** Where they stand, in floor tiles (fractional). */
+  readonly tile?: readonly [number, number];
 }
 
-export const EMPTY_ENG: EngView = {
-  command: null,
-  apiErrorAt: null,
-  binPapers: 0,
-  doneAt: () => null,
-  deskContext: new Map(),
-  deskSubagents: new Map(),
-  deskFolderAt: new Map(),
-};
+/** How near the front of a piece (in tiles) someone must stand to be using it. */
+const USE_REACH = 0.9;
 
 export class EngWorld {
   private readonly activity = new EngActivity();
@@ -77,6 +74,7 @@ export class EngWorld {
       deskContext,
       deskSubagents,
       deskFolderAt: new Map(this.folders),
+      inUse: ({ x, y }) => people.some((p) => p.tile !== undefined && Math.hypot(p.tile[0] - (x + 0.5), p.tile[1] - (y + 1.5)) <= USE_REACH),
     };
   }
 }
