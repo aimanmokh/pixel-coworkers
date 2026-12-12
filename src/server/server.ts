@@ -77,8 +77,10 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   return listen(http, opts.port).then(() => {
     opts.source.start(broadcast);
+    const address = http.address();
+    const port = typeof address === 'object' && address ? address.port : opts.port;
     return {
-      url: `http://127.0.0.1:${opts.port}/?token=${token}`,
+      url: `http://127.0.0.1:${port}/?token=${token}`,
       close: () => {
         opts.source.stop();
         wss.close();

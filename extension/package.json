@@ -32,6 +32,18 @@
       {
         "command": "bullpen.openInBrowser",
         "title": "Bullpen: Open Office in Browser"
+      },
+      {
+        "command": "bullpen.playDemo",
+        "title": "Bullpen: Play Demo"
+      },
+      {
+        "command": "bullpen.installHooks",
+        "title": "Bullpen: Install \"Needs You\" Hook"
+      },
+      {
+        "command": "bullpen.uninstallHooks",
+        "title": "Bullpen: Remove \"Needs You\" Hook"
       }
     ],
     "configuration": {

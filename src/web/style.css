@@ -177,6 +177,11 @@ main {
   display: none;
 }
 
+.empty .hint {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
 .empty .big {
   margin: 0 0 6px;
   color: var(--text);

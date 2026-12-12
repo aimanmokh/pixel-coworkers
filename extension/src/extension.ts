@@ -3,15 +3,19 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
-import { loadSecret } from '../../src/server/hooks';
+import { installHooks, loadSecret, uninstallHooks } from '../../src/server/hooks';
 import { startServer, type RunningServer } from '../../src/server/server';
-import { LiveSource } from '../../src/server/sources';
+import { LiveSource, ReplaySource } from '../../src/server/sources';
 
 /** Runs the Bullpen server inside the editor and shows the office in a panel. */
 
 const PORT_TRIES = 5;
 let running: Promise<RunningServer> | null = null;
 let panel: vscode.WebviewPanel | null = null;
+let demo: Promise<RunningServer> | null = null;
+let demoPanel: vscode.WebviewPanel | null = null;
+/** The port the live server ended up on (hooks must point at it). */
+let livePort = 0;
 
 async function boot(context: vscode.ExtensionContext): Promise<RunningServer> {
   const base = vscode.workspace.getConfiguration('bullpen').get<number>('port', 4317);
@@ -22,6 +26,7 @@ async function boot(context: vscode.ExtensionContext): Promise<RunningServer> {
     try {
       const source = new LiveSource(join(homedir(), '.claude', 'projects'));
       const server = await startServer({ port: base + i, webRoot, source, hookSecret });
+      livePort = base + i;
       if (i > 0) {
         void vscode.window.showInformationMessage(
           `Bullpen: port ${base} was busy, using ${base + i}. Instant "needs you" hooks only work on ${base}.`,
@@ -122,6 +127,43 @@ async function openInBrowser(context: vscode.ExtensionContext): Promise<void> {
   }
 }
 
+/** A replay of the bundled demo in its own tab, so you can see the office without a live session. */
+async function playDemo(context: vscode.ExtensionContext): Promise<void> {
+  try {
+    demo ??= startServer({
+      port: 0,
+      webRoot: join(context.extensionPath, 'web'),
+      source: new ReplaySource(join(context.extensionPath, 'web', 'demo.jsonl'), 1),
+      hookSecret: null,
+    });
+    const server = await demo;
+    if (demoPanel) return demoPanel.reveal();
+    demoPanel = vscode.window.createWebviewPanel('bullpenDemo', 'Bullpen demo', vscode.ViewColumn.Active, { ...webviewOptions(context), retainContextWhenHidden: true });
+    demoPanel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'icon.png');
+    demoPanel.webview.html = html(context, demoPanel.webview, server.url);
+    demoPanel.onDidDispose(() => (demoPanel = null), null, context.subscriptions);
+  } catch (e: unknown) {
+    demo = null;
+    void vscode.window.showErrorMessage(`Bullpen demo could not start: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Add or remove the optional "needs you" hook in ~/.claude/settings.json, after asking. */
+async function hooks(context: vscode.ExtensionContext, install: boolean): Promise<void> {
+  const question = install
+    ? 'Add one Notification hook to ~/.claude/settings.json so Bullpen knows instantly when an agent needs you? Your settings are backed up first.'
+    : 'Remove the Bullpen hook from ~/.claude/settings.json?';
+  const answer = await vscode.window.showWarningMessage(question, { modal: true }, install ? 'Add hook' : 'Remove hook');
+  if (!answer) return;
+  try {
+    if (install) await ensureServer(context);
+    const message = install ? await installHooks(livePort || vscode.workspace.getConfiguration('bullpen').get<number>('port', 4317)) : await uninstallHooks();
+    void vscode.window.showInformationMessage(`Bullpen: ${message}`);
+  } catch (e: unknown) {
+    void vscode.window.showErrorMessage(`Bullpen: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider('bullpen.office', new OfficeViewProvider(context), {
@@ -130,7 +172,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('bullpen.open', () => vscode.commands.executeCommand('bullpen.office.focus')),
     vscode.commands.registerCommand('bullpen.openEditor', () => openPanel(context)),
     vscode.commands.registerCommand('bullpen.openInBrowser', () => openInBrowser(context)),
+    vscode.commands.registerCommand('bullpen.playDemo', () => playDemo(context)),
+    vscode.commands.registerCommand('bullpen.installHooks', () => hooks(context, true)),
+    vscode.commands.registerCommand('bullpen.uninstallHooks', () => hooks(context, false)),
     { dispose: () => void running?.then((s) => s.close()) },
+    { dispose: () => void demo?.then((s) => s.close()) },
   );
 }
 
