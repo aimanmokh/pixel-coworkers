@@ -6,7 +6,8 @@ import type { OfficeDog } from './dog';
 import type { Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
-import { drawGround, drawNightGlow, drawSky, drawWeather, outsideItems } from './iso-outside';
+import { drawGround, drawNightGlow, drawSky, drawWeather, outsideItems, skyLowAt } from './iso-outside';
+import { drawGroundVeil, drawHaze, drawNightTint, drawVignette } from './iso-atmosphere';
 import { weatherFor, type Weather } from './weather';
 
 /** `?weather=rain` (or clear, cloudy, snow) previews the weather without waiting for it. */
@@ -342,6 +343,8 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
     g.clearRect(0, 0, ISO_W, ISO_H);
     drawSky(g, hour);
     drawGround(g);
+    drawGroundVeil(g, skyLowAt(hour), isNight(hour));
+    drawHaze(g, skyLowAt(hour), isNight(hour));
     drawFloor(g);
     drawStaticShadows(g, shownPlan(), [...interiorRuns(), ...outerLowRuns()], doorTiles());
     drawSlabs(g);
@@ -361,11 +364,11 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));
   drawWeather(ctx, FORCED_WEATHER ?? weatherFor(new Date()), scene.now);
   if (night) {
-    ctx.fillStyle = 'rgba(14,16,44,0.38)';
-    ctx.fillRect(0, 0, ISO_W, ISO_H);
+    drawNightTint(ctx, shownVersion());
     drawNightGlow(ctx);
     drawIndoorGlow(ctx, plan, w);
   }
+  drawVignette(ctx);
 }
 
 /** Things that light up at night are redrawn over the night tint: lamps, the snack machine, the arcade. */

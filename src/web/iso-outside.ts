@@ -3,7 +3,8 @@ import { COLS, ROWS } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
 import { isNight } from './world';
-import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, ISO_W, ISO_H, tileAt, type Item } from './iso-proj';
+import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, HALF_H, HALF_W, ISO_W, ISO_H, tileAt, type Item } from './iso-proj';
+import { HORIZON } from './iso-atmosphere';
 import { cloudPlace, fallingPoint, type Weather } from './weather';
 
 /**
@@ -15,7 +16,6 @@ import { cloudPlace, fallingPoint, type Weather } from './weather';
 /** The building's outer edge lines: front face on y = FRONT, right face on x = RIGHT. */
 export const FRONT = ROWS - 1;
 export const RIGHT = COLS - 1;
-const HORIZON = 150;
 
 type Stop = readonly [hour: number, colour: string];
 const SKY_TOP: readonly Stop[] = [
@@ -84,6 +84,9 @@ function drawSkyline(ctx: CanvasRenderingContext2D, night: boolean): void {
   }
 }
 
+/** The sky colour at the horizon for this hour (the haze over the far ground takes it). */
+export const skyLowAt = (hour: number): string => skyAt(SKY_LOW, hour);
+
 /** Sky, sun or moon, skyline and the distant ground. Fills the whole canvas. */
 export function drawSky(ctx: CanvasRenderingContext2D, hour: number): void {
   const g = ctx.createLinearGradient(0, 0, 0, HORIZON);
@@ -103,7 +106,9 @@ type Ground = 'grass' | 'sidewalk' | 'kerb' | 'road' | 'road-line';
 function groundKind(y: number): Ground {
   if (y <= ROWS + 1) return y >= FRONT ? 'sidewalk' : 'grass';
   if (y === ROWS + 2) return 'kerb';
-  return y === ROWS + 3 ? 'road-line' : 'road';
+  if (y === ROWS + 3) return 'road-line';
+  if (y === ROWS + 4) return 'road';
+  return y <= ROWS + 6 ? 'sidewalk' : 'grass';
 }
 
 const GROUND_FALLBACK: Readonly<Record<Ground, string>> = {
@@ -118,10 +123,23 @@ function underBuilding(x: number, y: number): boolean {
   return insideFloor(x, y);
 }
 
+/** Ground tiles reach past the street in every direction, so the scene has no dead edge. */
+const REACH = 48;
+
+/** Whether ground tile (x, y) shows on the canvas, below the horizon. */
+function onCanvas(x: number, y: number): boolean {
+  const [gx, gy] = groundPoint(x, y);
+  return gx > -HALF_W && gx < ISO_W + HALF_W && gy + 2 * HALF_H > HORIZON && gy < ISO_H;
+}
+
 export function drawGround(ctx: CanvasRenderingContext2D): void {
-  for (let y = 0; y < GROUND_ROWS; y++) {
-    for (let x = -GROUND_LEFT; x < COLS; x++) {
-      if (underBuilding(x, y)) continue;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, HORIZON, ISO_W, ISO_H - HORIZON);
+  ctx.clip();
+  for (let y = -REACH; y < GROUND_ROWS + REACH; y++) {
+    for (let x = -GROUND_LEFT - REACH; x < COLS + REACH; x++) {
+      if (underBuilding(x, y) || !onCanvas(x, y)) continue;
       const kind = groundKind(y);
       const [gx, gy] = groundPoint(x, y);
       const sprite = `iso-${kind}`;
@@ -134,6 +152,7 @@ export function drawGround(ctx: CanvasRenderingContext2D): void {
       }
     }
   }
+  ctx.restore();
 }
 
 
