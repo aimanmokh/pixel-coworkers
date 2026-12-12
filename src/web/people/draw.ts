@@ -136,22 +136,9 @@ export function drawLayered(ctx: CanvasRenderingContext2D, fig: LayeredFigure, p
   return true;
 }
 
-/** Core bodies that must exist before the layered people replace the legacy sprites. */
+/** Core bodies every build must have (checked by the tests). */
 const CORE: readonly Anim[] = ['idle', 'walk', 'sit', 'sit-type'];
 
 export function coreSetReady(naming: Naming, has: (name: string) => boolean): boolean {
   return CORE.every((anim) => (['se', 'ne'] as const).every((v: View) => naming.body(anim, 'average', v).some(has)));
-}
-
-let enabled: boolean | null = null;
-
-/**
- * Layered people are the default whenever the core bodies are registered; the legacy sprites
- * draw only if they are missing (or with `?people=legacy`, kept as a debugging escape hatch).
- */
-export function layeredEnabled(): boolean {
-  if (enabled !== null) return enabled;
-  const legacy = typeof location !== 'undefined' && new URLSearchParams(location.search).get('people') === 'legacy';
-  enabled = !legacy && coreSetReady(PERSON_NAMING, hasSprite);
-  return enabled;
 }

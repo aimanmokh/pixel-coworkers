@@ -8,7 +8,7 @@ import { FURNI_SHELL } from '../src/web/sprites/furni-shell';
 import { FURNI_WORK } from '../src/web/sprites/furni-work';
 import { FURNI_LOUNGE } from '../src/web/sprites/furni-lounge';
 import { ISO_LIFE } from '../src/web/sprites/iso-life';
-import { ISO_PEOPLE } from '../src/web/sprites/iso-people';
+import { PEOPLE_BODIES } from '../src/web/sprites/people/bodies';
 import { PALETTE } from '../src/web/sprites/palette';
 
 /**
@@ -316,7 +316,7 @@ function scaleSection(cv: Canvas, y0: number): number {
   cv.rect(7, base + 1, W - 14, 1, '#ddd0bb');
   guides(cv, base, 8, W - 10);
   const items: readonly (readonly [Placed, string])[] = [
-    [find(ISO_PEOPLE, 'iso-person-idle-se'), 'NOW 28'],
+    [find(PEOPLE_BODIES, 'person-average-idle-se'), 'CHIBI 28'],
     [draft(TARGET_PERSON), 'TARGET 34'],
     [{ ...find(FURNI_WORK, 'iso-chair'), frame: 1 }, 'CHAIR'],
     [find(FURNI_WORK, 'iso-desk'), 'DESK'],
@@ -384,7 +384,7 @@ const PAIRS: readonly Pair[] = [
     },
     bad: (cv, x, y) => {
       stand(cv, find(FURNI_WORK, 'iso-coatrack'), x + 30, y + 72);
-      stand(cv, find(ISO_PEOPLE, 'iso-person-idle-se'), x + 60, y + 72);
+      stand(cv, find(PEOPLE_BODIES, 'person-average-idle-se'), x + 60, y + 72);
     },
     goodNote: 'desk + 34 px adult',
     badNote: 'coatrack taller than a 28 px person',
@@ -449,7 +449,7 @@ function oneXStrip(big: Canvas, yArt: number): void {
   const lineup: readonly Placed[] = [
     draft(TARGET_PERSON), find(FURNI_WORK, 'iso-desk'), { ...find(FURNI_WORK, 'iso-chair'), frame: 1 },
     find(FURNI_LOUNGE, 'iso-plant'), find(FURNI_LOUNGE, 'iso-sofa'), draft(STATUS_BOARD),
-    { ...find(FURNI_WORK, 'iso-build-light'), frame: 1 }, find(ISO_PEOPLE, 'iso-person-idle-se'),
+    { ...find(FURNI_WORK, 'iso-build-light'), frame: 1 }, find(PEOPLE_BODIES, 'person-average-idle-se'),
   ];
   let x = 14 * SCALE + 120;
   for (const p of lineup) x += stand(big, p, x + size(p).w / 2, y + 60) + 10;
