@@ -25,7 +25,7 @@ export interface Bubble {
 
 /** Typing speed for bubbles: ~35 chars/s, faster for long text so it finishes in time to read. */
 export function typingMs(text: string, holdMs: number): number {
-  return Math.min(text.length * 28, Math.max(700, holdMs * 0.55));
+  return Math.min(text.length * 45, Math.max(900, holdMs * 0.5));
 }
 
 /** What a character needs from the rest of the office while it updates. */

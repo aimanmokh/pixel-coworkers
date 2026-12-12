@@ -147,7 +147,8 @@ function intentFor(ev: AgentEvent, now: number): Intent | null {
       });
     }
     case 'say': {
-      const hold = Math.min(5000, Math.max(1600, 1000 + ev.text.length * 35));
+      // Long enough to read at a glance: about 60 ms a character, 2.5 to 9 s (users found 5 s too rushed).
+      const hold = Math.min(9000, Math.max(2500, 1500 + ev.text.length * 60));
       return makeIntent({ station: 'here', act: 'speak', hold }, now, { text: ev.text });
     }
     case 'tool_start':

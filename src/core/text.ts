@@ -7,8 +7,8 @@ export const REPLY_WIDTH = 42;
 export const REPLY_LINES = 7;
 
 /** Typing speed for a page, then time for a person to actually read it. */
-const TYPE_MS_PER_CHAR = 22;
-const READ_MS_PER_WORD = 240;
+const TYPE_MS_PER_CHAR = 35;
+const READ_MS_PER_WORD = 320;
 const PAGE_MIN_MS = 3000;
 const PAGE_PAUSE_MS = 1200;
 const MAX_READING_MS = 6 * 60_000;

@@ -42,14 +42,14 @@ const ICONS: Readonly<Record<BubbleKind, string>> = {
 };
 
 const SIZES: Readonly<Record<BubbleKind, { max: number; lines: number; size: number }>> = {
-  thought: { max: 34, lines: 4, size: 11 },
-  tag: { max: 30, lines: 1, size: 10.5 },
-  speak: { max: 30, lines: 3, size: 11.5 },
-  ask: { max: 28, lines: 3, size: 11.5 },
-  note: { max: 34, lines: 4, size: 11.5 },
-  reply: { max: REPLY_WIDTH, lines: REPLY_LINES, size: 11.5 },
-  think: { max: 10, lines: 1, size: 10 },
-  zzz: { max: 4, lines: 1, size: 10 },
+  thought: { max: 34, lines: 4, size: 13 },
+  tag: { max: 30, lines: 1, size: 12.5 },
+  speak: { max: 30, lines: 3, size: 13.5 },
+  ask: { max: 28, lines: 3, size: 13.5 },
+  note: { max: 34, lines: 4, size: 13.5 },
+  reply: { max: REPLY_WIDTH, lines: REPLY_LINES, size: 13.5 },
+  think: { max: 10, lines: 1, size: 12 },
+  zzz: { max: 4, lines: 1, size: 12 },
 };
 
 export interface Measured {
