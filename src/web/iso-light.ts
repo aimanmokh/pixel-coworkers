@@ -9,6 +9,7 @@ import { softPool } from './pixel-draw';
 import { stepMix } from './pixel-light';
 import type { WorldState } from './world';
 import { drawGroundVeil, drawHaze, regradeGround } from './iso-atmosphere';
+import { backroomPools } from './iso-backrooms';
 
 /**
  * The night lighting pass (docs/JUDGE-REVIEW.md B1): a cool ambient multiply, outdoors deeper than
@@ -184,6 +185,7 @@ export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, 
     const [r, colour, strength] = light;
     softPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2 + 0.2), r * 1.3, colour, strength);
   }
+  for (const p of backroomPools(plan, w)) softPool(ctx, ...isoPoint(p.x, p.y), p.r * 1.3, p.colour, p.strength);
   ctx.restore();
 }
 

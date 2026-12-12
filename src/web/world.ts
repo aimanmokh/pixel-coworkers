@@ -1,5 +1,6 @@
 import type { BuildState, FileCard } from '../core/codeboard';
 import type { DiffLine, TodoItem } from '../core/types';
+import type { BackroomsState } from './backrooms-state';
 
 /** What the office shows besides the people: screens, stations in use, the boss, the board. */
 
@@ -40,6 +41,8 @@ export interface WorldState {
   readonly build: BuildState;
   readonly files: readonly FileCard[];
   readonly serversUp: number;
+  /** Library, Archive and Boss touches that follow the agents (quiet when left out). */
+  readonly backrooms?: BackroomsState;
 }
 
 export function isNight(hour: number): boolean {

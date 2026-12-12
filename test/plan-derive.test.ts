@@ -11,7 +11,7 @@ describe('a plan derived from its pieces', () => {
     const p = plan();
     expect(p.outline).toBe(TINY_SHELL.outline);
     expect(p.entrance).toEqual(TINY_SHELL.entrance);
-    expect(p.furniture.filter((f) => f.kind !== 'bossChair')).toHaveLength(TINY_PIECES.length);
+    expect(p.furniture.filter((f) => f.kind !== 'bossChair' && f.kind !== 'staffChair')).toHaveLength(TINY_PIECES.length);
   });
 
   it('numbers desks in order and seats each at its front', () => {
@@ -78,6 +78,22 @@ describe('pieces carry their own slots', () => {
     const boss = expandPiece({ kind: 'bossDesk', x: 10, y: 10 });
     expect(boss.furniture.map((f) => [f.kind, f.rect.x, f.rect.y])).toEqual([['bossDesk', 10, 10], ['bossChair', 11, 9]]);
     expect(boss.slots.boss!.map(key)).toEqual(['11,11,up', '10,11,up', '12,11,up']);
+  });
+
+  it('staffs the archive check-out desk with a clerk chair behind its middle', () => {
+    const desk = expandPiece({ kind: 'archive', x: 26, y: 6 });
+    expect(desk.furniture.map((f) => [f.kind, f.rect.x, f.rect.y])).toEqual([['archive', 26, 6], ['staffChair', 27, 5]]);
+  });
+
+  it('seats a study desk on both halves of its front, so no chair hangs off one end', () => {
+    const desk = expandPiece({ kind: 'studyDesk', x: 21, y: 4 });
+    expect(desk.seats.map((s) => [s.x, s.y, s.face])).toEqual([[21, 5, 'up'], [22, 5, 'up']]);
+  });
+
+  it('fits the bookshelf to its 4-tile drawing, slots in front of the books only', () => {
+    const shelf = expandPiece({ kind: 'shelf', x: 18, y: 2 });
+    expect(shelf.furniture[0]!.rect).toEqual({ x: 18, y: 2, w: 4, h: 1 });
+    expect(shelf.slots.shelf!.map((s) => s.x)).toEqual([19, 20, 18, 21]);
   });
 
   it('stands ping-pong players at either end of the table', () => {

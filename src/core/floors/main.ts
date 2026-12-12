@@ -31,7 +31,7 @@ const ROOMS: readonly Room[] = [
   { name: 'Server room', rect: r(13, 9, 4, 5), floor: 'iso-floor-vinyl', colour: '#eef1f4' },
   { name: 'Engineering', rect: r(1, 2, 16, 12), floor: 'iso-floor-carpet-sage', colour: '#bdcca5' },
   { name: 'Library', rect: r(18, 2, 6, 12), floor: 'iso-floor-carpet-forest', colour: '#5f8a7f' },
-  { name: 'Archive', rect: r(25, 2, 5, 6), floor: 'iso-floor-vinyl', colour: '#eef1f4' },
+  { name: 'Archive', rect: r(25, 2, 5, 6), floor: 'iso-floor-carpet-warm', colour: '#ddd0bb' },
   { name: 'Boss', rect: r(25, 9, 5, 5), floor: 'iso-floor-oak', colour: '#c6a475' },
   { name: 'Canteen', rect: r(31, 2, 10, 12), floor: 'iso-floor-terrazzo', colour: '#efe6d6' },
   { name: 'Corridor', rect: r(1, 15, 40, 2), floor: 'iso-floor-oak', colour: '#c6a475' },
@@ -67,10 +67,10 @@ const WALL_RUNS: readonly WallRun[] = [
 const DOORWAYS: readonly Tile[] = ([
   [8, 14], [9, 14], // engineering
   [12, 12], [12, 13], // engineering -> server room
-  [17, 7], // engineering <-> library, so the books are a short walk from the desks
+  [17, 7], [17, 8], // engineering <-> library, so the books are a short walk from the desks
   [20, 14], [21, 14], // library
   [24, 3], [24, 4], // library -> archive
-  [28, 14], [29, 14], // boss
+  [27, 14], [28, 14], // boss, facing the desk
   [34, 14], [35, 14], // canteen
   [38, 7], [39, 7], // canteen -> terrace
   [5, 17], [6, 17], // game lounge
@@ -105,14 +105,18 @@ const ENGINEERING: readonly PlacedPiece[] = [
  */
 export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   ...ENGINEERING,
-  // Library: wall of books, two more bookcases, two lamp-lit study desks and a reading nook
+  // Library: wall of books, two more bookcases flanking the door to Engineering, two lamp-lit study
+  // desks, and a reading nook clear of the door: two armchairs facing the coffee table, a third
+  // turned to it, a reading lamp and a stack of books; nothing low on x 23 or y 13 (behind the walls)
   p('shelf', 18, 2), sized('bookcase', 18, 4, 1, 3), sized('bookcase', 18, 9, 1, 3), p('plant', 23, 2),
-  p('studyDesk', 21, 5), p('studyDesk', 21, 8),
-  p('rug', 19, 11), p('armchair', 19, 11), p('armchair', 21, 11), p('coffeeTable', 19, 12), p('armchair', 22, 12),
-  // Archive: two rows of filing units and the check-out desk
-  p('archiveRow', 26, 2), p('archiveRow', 26, 4), p('archive', 26, 6),
-  // Boss: the desk faces the door, the credenza behind, the dog's bed in the corner
-  p('credenza', 25, 9), p('bossDesk', 25, 11), p('dogbed', 29, 12), p('plant', 29, 9),
+  p('studyDesk', 21, 4), p('studyDesk', 21, 7),
+  p('rug', 19, 10), p('floorLamp', 19, 10), p('armchair', 20, 10), p('armchair', 21, 10), p('coffeeTable', 20, 11), p('armchair', 19, 11),
+  p('bookstack', 19, 8),
+  // Archive: two staggered rows of filing units (the aisle shows) and the staffed check-out desk
+  p('archiveRow', 25, 2), p('archiveRow', 26, 4), p('archive', 26, 6),
+  // Boss: the desk centred in the room facing the door, the credenza behind, a reading lamp and
+  // the dog's bed on the left, a rug where visitors stand; nothing low on x 29 or y 13 (behind the walls)
+  p('credenza', 26, 9), p('bossDesk', 26, 11), p('plant', 25, 9), p('floorLamp', 25, 11), p('dogbed', 25, 12), p('rug', 26, 12),
   // Canteen: kitchen run with the fridge at its end, the snack machine and bins, three tables in a row
   p('fridge', 31, 2), p('coffee', 32, 2), p('vending', 31, 5), p('recycleBins', 31, 6),
   p('canteenTable', 32, 10), p('canteenTable', 35, 10), p('canteenTable', 38, 10),
@@ -138,8 +142,8 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
 /** Standing room when every chair is taken: in the lobby, clear of the door and the kiosk. */
 const STANDING: readonly Slot[] = [...row(span(22, 26), 27, 'up'), ...row(span(31, 33), 12, 'up')];
 
-/** Windows in the tall back wall: one bay of Engineering beside the whiteboard wall. */
-const WINDOWS: readonly Rect[] = [r(2, 0, 2, 2)];
+/** Windows in the tall back wall: one bay of Engineering beside the whiteboard wall, one in the Library between the bookshelf and the plant. */
+const WINDOWS: readonly Rect[] = [r(2, 0, 2, 2), r(22, 0, 1, 2)];
 
 /** The fixed building: everything but the furniture. */
 export const MAIN_SHELL: FloorShell = {

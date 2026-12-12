@@ -1,4 +1,4 @@
-import { BOSS_SEAT, DESKS, DOOR, GRID, HIRE_SEATS, SLOTS } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, HIRE_SEATS, SLOTS } from '../core/building';
 import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { CodeBoard } from '../core/codeboard';
@@ -40,6 +40,8 @@ import { blitScene } from './camera-view';
 import { skyTopAt } from './iso-sky';
 import { drawStageVignette } from './iso-light';
 import { isNight, type Screen, type WorldState } from './world';
+import { BackroomsTracker, personOf } from './backrooms-state';
+import { roomNameAt } from './iso-backrooms';
 import './style.css';
 
 /** `?hour=` previews a time of day (see preview.ts). */
@@ -134,6 +136,8 @@ const sim: SimContext = {
 let mode: 'live' | 'replay' = 'live';
 onConfig('layout', (doc) => applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now()));
 let archived = 0;
+/** What the Library, Archive and Boss rooms show of the agents. */
+const backrooms = new BackroomsTracker();
 /** Hires walk in one after another, this far apart. */
 const HIRE_GAP_MS = 600;
 let nextHireAt = 0;
@@ -233,6 +237,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   debug.event(now);
   progress.apply(ev, now);
   records.apply(ev, now);
+  backrooms.apply(ev, now);
   codeboard.apply(ev, now);
   if (ev.t === 'session' || ev.t === 'subagent_start') {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
@@ -432,6 +437,7 @@ function worldState(now: number): WorldState {
     boardTodos: boardSid ? progress.todoList(boardSid) : [],
     archived,
     bossLook: bossLook(all),
+    backrooms: backrooms.view(all.filter((c) => !c.isHidden(now)).map((c) => personOf(c, now)), now, (x, y) => roomNameAt(FLOORS[0]!, x, y)),
     coats: all.filter((c) => !c.isSubagent() && c.coatHung).map((c) => c.palette.shirt),
     deskPapers: new Map(all.filter((c) => c.desk !== null).map((c) => [c.desk!, c.failStreak()] as const)),
     busyDesks: new Set(all.filter((c) => c.desk !== null && c.act() !== null).map((c) => c.desk!)),
