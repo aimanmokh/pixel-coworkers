@@ -5,9 +5,9 @@ import { drawSprite, hasSprite } from './atlas';
 import { drawBody, personRecolor } from './body';
 import type { Character } from './character';
 import { drawIsoPerson } from './iso-person';
-import { drawBox, isoPoint, ISO_H, ISO_W, setDrawLevel, sortItems, type Block, type Item } from './iso-proj';
+import { drawBox, isoPoint, ISO_H, ISO_W, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
-import { drawFloor, drawSlabs, drawWallDecor, interiorWallItems, outerWallItems, setShellFloor, sillItems } from './iso-shell';
+import { drawFloor, drawSlabs, drawWallDecor, interiorWallItems, outerWallItems, sillItems } from './iso-shell';
 import { BOSS_PALETTE, type Pose } from './person';
 import { isNight, type WorldState } from './world';
 
@@ -69,6 +69,12 @@ const ISO_SPRITE: Partial<Record<FurnitureKind, string>> = {
   beanbag: 'iso-beanbag',
   vending: 'iso-vending',
   canteenTable: 'iso-canteen-table',
+  roundTable: 'iso-kitchen-table',
+  terraceTable: 'iso-terrace-table',
+  lounger: 'iso-lounger',
+  planter: 'iso-bush-flower',
+  floorLamp: 'iso-floor-lamp',
+  bookstack: 'iso-bookstack-decor',
 };
 
 function deskFrame(index: number, w: WorldState): number {
@@ -146,10 +152,20 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
   if (block) drawBox(ctx, x, y, fw, fh, block);
 }
 
-function furnitureItem(f: Furniture, w: WorldState): Item | null {
-  if (f.kind === 'bossChair') return null;
+function furnitureItems(f: Furniture, w: WorldState): Item[] {
+  if (f.kind === 'bossChair') return [];
   const { x, y, w: fw, h: fh } = f.rect;
-  return { depth: x + fw - 1 + y + fh - 1 + 0.9, box: [x, y, x + fw, y + fh], draw: (ctx) => drawFurniture(ctx, f, w) };
+  if (f.kind === 'pod') return podItems(x, y, fw, fh);
+  return [{ depth: x + fw - 1 + y + fh - 1 + 0.9, box: [x, y, x + fw, y + fh], draw: (ctx) => drawFurniture(ctx, f, w) }];
+}
+
+/** A round glass pod: its back half goes behind the table and people inside, its front half in front of them. */
+function podItems(x: number, y: number, w: number, h: number): Item[] {
+  const at = (): [number, number] => isoPoint(x, y);
+  return [
+    { depth: x + y - 0.5, draw: (ctx) => void drawSprite(ctx, 'iso-round-pod-back', ...at()) },
+    { depth: x + w + y + h - 1.1, draw: (ctx) => void drawSprite(ctx, 'iso-round-pod-front', ...at()) },
+  ];
 }
 
 /** Low cubicle panels round each desk: back and left panels behind it, right panel in front. */
@@ -233,7 +249,7 @@ const inMeeting = (c: Character): boolean => {
 function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'], scene: IsoScene, night: boolean): Item[] {
   return [
     ...outerWallItems(night, people.map(({ c }) => tileOf(c))),
-    ...plan.furniture.map((f) => furnitureItem(f, w)).filter((i): i is Item => i !== null),
+    ...plan.furniture.flatMap((f) => furnitureItems(f, w)),
     ...plan.desks.map((d) => chairItem(d.seat.x, d.seat.y, true)),
     ...plan.seats.filter((s) => !onBench(plan, s)).map((s) => chairItem(s.x, s.y, s.face === 'up')),
     ...cubicleItems(plan),
@@ -248,20 +264,18 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
   ];
 }
 
-/** Render the building into `ctx` (an ISO_W x ISO_H canvas) with storey `focus` opened up. */
-export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene, focus: number): void {
+/** Render the office and the street into `ctx` (an ISO_W x ISO_H canvas). */
+export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
   const here = scene.people;
   const night = isNight(w.hour);
   drawSky(ctx, w.hour);
   drawGround(ctx);
   outsideItems(night, w.t).sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
-  const plan = FLOORS[focus]!;
-  setDrawLevel(focus);
-  setShellFloor(focus);
+  const plan = FLOORS[0]!;
   drawFloor(ctx);
   drawSlabs(ctx);
   const decor: Item[] =
-    focus === 0 ? [{ depth: 40, box: [1, 1.85, 33, 2], draw: (g) => drawWallDecor(g, w, scene.people.some(({ c }) => inMeeting(c))) }] : [];
+    [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w, scene.people.some(({ c }) => inMeeting(c))) }];
   sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));
   if (night) {
     ctx.fillStyle = 'rgba(14,16,44,0.38)';

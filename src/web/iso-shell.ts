@@ -1,4 +1,4 @@
-import { BUILD_LIGHT, FILE_WALL, FLOOR_WALLS, FLOORS, insideOn, WHITEBOARD } from '../core/building';
+import { BUILD_LIGHT, FILE_WALL, FLOOR_WALLS, FLOORS, insideFloor, WHITEBOARD } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, WALL_ROWS, type Rect, type WallTile } from '../core/office';
 import type { TodoItem } from '../core/types';
@@ -17,18 +17,14 @@ const FRONT_Y = ROWS - 1;
 
 const within = (x: number, y: number, r: Rect): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
-/** The storey whose shell is being drawn. */
-let plan: FloorPlan = FLOORS[0]!;
-let segments: readonly WallTile[] = FLOOR_WALLS[0]!;
-export function setShellFloor(level: number): void {
-  plan = FLOORS[level]!;
-  segments = FLOOR_WALLS[level]!;
-}
+/** The floor whose shell is drawn. */
+const plan: FloorPlan = FLOORS[0]!;
+const segments: readonly WallTile[] = FLOOR_WALLS[0]!;
 
 const inRoom = (x: number, y: number, room: FloorPlan['rooms'][number]): boolean => within(x, y, room.rect) || (room.more ?? []).some((m) => within(x, y, m));
 const roomAt = (x: number, y: number): FloorPlan['rooms'][number] | undefined => plan.rooms.find((z) => inRoom(x, y, z));
 /** Inside the storey being drawn. */
-const inside = (x: number, y: number): boolean => insideOn(plan.level, x, y);
+const inside = (x: number, y: number): boolean => insideFloor(x, y);
 const outdoorAt = (x: number, y: number): boolean => roomAt(x, y)?.outdoor === true;
 
 function floorAt(x: number, y: number): { sprite: string; colour: string } {
@@ -47,22 +43,6 @@ export function drawFloor(ctx: CanvasRenderingContext2D): void {
       diamond(ctx, tx, ty, colour);
     }
   }
-    drawRoomLabels(ctx);
-}
-
-/** Room names painted flat on the floor, so they never cover people. */
-function drawRoomLabels(ctx: CanvasRenderingContext2D): void {
-  ctx.save();
-  ctx.font = 'bold 9px monospace';
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.textBaseline = 'middle';
-  for (const room of plan.rooms) {
-    if (room.name === 'Corridor') continue;
-    const [x, y] = isoPoint(room.rect.x + 0.3, room.rect.y + room.rect.h - 0.6);
-    ctx.setTransform(1, 0.5, -1, 0.5, x, y);
-    ctx.fillText(room.name.toUpperCase(), 0, 0);
-  }
-  ctx.restore();
 }
 
 /** Low cut-away interior walls and glass partitions, one tile each. */

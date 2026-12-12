@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_SEAT, DESKS, DOOR, FLOOR_WALLS, FLOORS, GRID, HIRE_SEATS, insideOn, SLOTS, STANDING, WHITEBOARD } from '../src/core/building';
+import { BOSS_SEAT, DESKS, DOOR, FLOOR_WALLS, FLOORS, GRID, HIRE_SEATS, insideFloor, SLOTS, STANDING, WHITEBOARD } from '../src/core/building';
 import { COLS, ROWS, type SlotStation } from '../src/core/office';
 import { findPath } from '../src/core/path';
 
@@ -22,7 +22,7 @@ describe('the office floor', () => {
     let minX = COLS, maxX = 0, minY = ROWS, maxY = 0;
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
-        if (!insideOn(0, x, y)) continue;
+        if (!insideFloor(x, y)) continue;
         tiles++;
         minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
       }
@@ -32,7 +32,7 @@ describe('the office floor', () => {
 
   it('enters from the street through a door on the front edge', () => {
     expect(GRID.blocked(DOOR.x, DOOR.y)).toBe(false);
-    expect(insideOn(0, DOOR.x, DOOR.y + 1)).toBe(false);
+    expect(insideFloor(DOOR.x, DOOR.y + 1)).toBe(false);
   });
 
   it('gives every station some slots', () => {

@@ -55,7 +55,17 @@ export type FurnitureKind =
   | 'arcade'
   | 'beanbag'
   | 'vending'
-  | 'canteenTable';
+  | 'canteenTable'
+  | 'roundTable'
+  | 'pod'
+  | 'terraceTable'
+  | 'lounger'
+  | 'planter'
+  | 'floorLamp'
+  | 'bookstack';
+
+/** Furniture you can walk into: a glass pod is an enclosure, not an obstacle. */
+export const WALK_THROUGH: ReadonlySet<FurnitureKind> = new Set(['pod']);
 
 export interface Furniture {
   readonly kind: FurnitureKind;

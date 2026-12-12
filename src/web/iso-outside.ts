@@ -1,4 +1,4 @@
-import { insideOn } from '../core/building';
+import { insideFloor } from '../core/building';
 import { COLS, ROWS } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
@@ -111,7 +111,7 @@ const GROUND_FALLBACK: Readonly<Record<Ground, string>> = {
 };
 
 function underBuilding(x: number, y: number): boolean {
-  return insideOn(0, x, y);
+  return insideFloor(x, y);
 }
 
 export function drawGround(ctx: CanvasRenderingContext2D): void {

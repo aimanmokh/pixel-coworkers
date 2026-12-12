@@ -114,10 +114,12 @@ const DESKS = [4, 7, 10, 13].flatMap((y) =>
 
 /** Round tables in the boardroom, four chairs a side... */
 const BOARD_TABLES: readonly Rect[] = [r(30, 21, 2, 2), r(34, 21, 2, 2), r(38, 21, 2, 2)];
-const HUDDLE_TABLE: Rect = r(31, 28, 3, 2);
+/** The huddle is a round glass pod with a round table for eight. */
+const POD: Rect = r(31, 27, 4, 4);
+const HUDDLE_TABLE: Rect = r(32, 28, 2, 2);
 const CANTEEN_TABLES: readonly Rect[] = [r(2, 22, 3, 1), r(6, 22, 3, 1), r(10, 22, 3, 1)];
 const LOUNGE_TABLE: Rect = r(2, 29, 3, 1);
-const TERRACE_TABLE: Rect = r(37, 28, 3, 1);
+const TERRACE_TABLE: Rect = r(38, 28, 1, 1);
 
 const FURNITURE: readonly Furniture[] = [
   // Library
@@ -150,8 +152,9 @@ const FURNITURE: readonly Furniture[] = [
   // Boardroom, huddle, terrace
   ...BOARD_TABLES.map((t) => ({ kind: 'table' as const, rect: t })),
   f('plant', 29, 19), f('plant', 40, 19),
-  { kind: 'table' as const, rect: HUDDLE_TABLE }, f('plant', 29, 30), f('plant', 35, 30),
-  { kind: 'canteenTable' as const, rect: TERRACE_TABLE },
+  { kind: 'pod' as const, rect: POD }, { kind: 'roundTable' as const, rect: HUDDLE_TABLE },
+  f('plant', 29, 30), f('plant', 35, 30), f('floorLamp', 35, 27), f('bookstack', 29, 27),
+  { kind: 'terraceTable' as const, rect: TERRACE_TABLE }, f('lounger', 40, 27, 1, 2), f('planter', 40, 29),
 ];
 
 /** Chairs on both long sides of a table: the row behind faces down, the row in front faces up. */
@@ -168,10 +171,10 @@ const around = (t: Rect): Slot[] => [
 
 const SEATS: readonly Slot[] = [
   ...BOARD_TABLES.flatMap(around), // 24
-  ...around(HUDDLE_TABLE), // 10
+  ...around(HUDDLE_TABLE), // 8, inside the pod
   ...longSides(LOUNGE_TABLE), // 6
   ...CANTEEN_TABLES.flatMap(longSides), // 18
-  ...longSides(TERRACE_TABLE), // 6
+  ...around(TERRACE_TABLE), // 4
 ];
 
 /** Standing room: along the boardroom's front glass, then the lobby by the waiting bay. */

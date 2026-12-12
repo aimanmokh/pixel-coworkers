@@ -1,4 +1,3 @@
-import { FLOOR_COUNT } from '../core/building';
 import { COLS, ROWS, TILE } from '../core/office';
 
 /**
@@ -10,8 +9,6 @@ import { COLS, ROWS, TILE } from '../core/office';
 export const HALF_W = 16;
 export const HALF_H = 8;
 export const WALL_H = 40;
-/** Height of one storey on screen: wall plus ceiling void plus slab. */
-export const STOREY = 64;
 /** Rows of street in front of the building (y = ROWS .. ROWS + STREET_ROWS - 1). */
 export const STREET_ROWS = 5;
 /** Ground reaches this many tiles left of the building so the street does not stop dead. */
@@ -20,32 +17,22 @@ export const GROUND_ROWS = ROWS + STREET_ROWS;
 const SKY_H = 64;
 
 const ORIGIN_X = (GROUND_ROWS + GROUND_LEFT) * HALF_W;
-const ORIGIN_Y = SKY_H + WALL_H + STOREY * (FLOOR_COUNT - 1);
+const ORIGIN_Y = SKY_H + WALL_H;
 
 export const ISO_W = (COLS + GROUND_LEFT + GROUND_ROWS) * HALF_W;
 export const ISO_H = ORIGIN_Y + (COLS + GROUND_ROWS) * HALF_H + 8;
 
-/** The storey being drawn: isoPoint places floor-local tiles on it. */
-let drawLevel = 1;
-export function setDrawLevel(level: number): void {
-  drawLevel = level;
+/** Screen position (in the iso canvas) of tile point (tx, ty) on the floor. */
+export function isoPoint(tx: number, ty: number): [number, number] {
+  return [ORIGIN_X + (tx - ty) * HALF_W, ORIGIN_Y + (tx + ty) * HALF_H];
 }
 
-/** Screen position (in the iso canvas) of floor-local point (tx, ty) on storey `level`. */
-export function isoPoint(tx: number, ty: number, level = drawLevel): [number, number] {
-  return [ORIGIN_X + (tx - ty) * HALF_W, ORIGIN_Y - STOREY * level + (tx + ty) * HALF_H];
-}
+/** The street is level with the office floor. */
+export const groundPoint = isoPoint;
 
-/** Screen position of grid point (tx, ty) at street level. */
-export function groundPoint(tx: number, ty: number): [number, number] {
-  return isoPoint(tx, ty, 0);
-}
-
-/** Building world pixels (as characters store them; the storey is in y) to the iso canvas. */
+/** World pixels (as characters store them) to the iso canvas. */
 export function projectWorld(x: number, y: number): [number, number] {
-  const gy = (y - 6) / TILE;
-  const level = Math.max(0, Math.min(FLOOR_COUNT - 1, Math.floor(gy / ROWS)));
-  return isoPoint(x / TILE, gy - level * ROWS, level);
+  return isoPoint(x / TILE, (y - 6) / TILE);
 }
 
 /** Something to draw on the floor: `box` is its footprint [x0, y0, x1, y1) in tiles, `depth` the fallback order. */
