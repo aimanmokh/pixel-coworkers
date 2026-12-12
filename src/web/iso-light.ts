@@ -4,6 +4,7 @@ import { COLS, ROWS, WALL_ROWS, type Rect } from '../core/office';
 import { LAMPS } from './street-layout';
 import { drawLampHeads } from './iso-street';
 import { facadeSpill } from './iso-shell';
+import { deskLampOn, tvOn } from './room-life';
 import { groundPoint, isoPoint, ISO_H, ISO_W, WALL_H, type Item } from './iso-proj';
 import { pixelPoly } from './iso-pixel';
 import { softPool } from './pixel-draw';
@@ -178,6 +179,10 @@ export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, 
     if (mode !== 'off') softPool(ctx, ...isoPoint(cx, cy + 0.6), 1.0, SCREEN, 0.32);
   });
   for (const f of plan.furniture) {
+    // A TV lights the floor in front of its screen: +x for one along y, +y for one along x
+    const ahead = f.rect.h > f.rect.w ? [0.9, 0] : [0, 0.9];
+    if (tvOn(f)) softPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2 + ahead[0]!, f.rect.y + f.rect.h / 2 + ahead[1]!), 1.6, '#bfe3ff', 0.22);
+    if (deskLampOn(f)) softPool(ctx, ...isoPoint(f.rect.x + 0.6, f.rect.y + 0.5), 1.3, INDOOR, 0.36);
     const light = FIXTURE_LIGHT[f.kind];
     if (!light) continue;
     const [r, colour, strength] = light;

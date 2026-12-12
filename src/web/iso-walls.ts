@@ -288,6 +288,57 @@ function drawWall(g: CanvasRenderingContext2D, run: Run, look: RunLook = DAY): v
   capAndEnds(g, run, h, CAP, CAP_INK);
 }
 
+/**
+ * A tint over some of a run's window panes, drawn just after the run: the "needs you" beacon, a
+ * pane-shaped pulse that never covers the wall or anything in front of the window.
+ */
+export function paneTintItem(run: Run, tiles: readonly boolean[], colour: string, alpha: number): Item {
+  const [, , x1, y1] = run.box;
+  return {
+    depth: x1 + y1 - 1 + 0.001,
+    box: run.box,
+    draw: (ctx) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      for (const p of pieces(run)) {
+        if (!p.glazed || !tiles[p.tile]) continue;
+        const { b, c, d } = slice(run, p.s0, p.s1);
+        const [f0, f1] = run.axis === 'x' ? [d, c] : [b, c];
+        pixelPoly(ctx, [up(f0, SILL_H + 1), up(f1, SILL_H + 1), up(f1, LOW_WALL_H - 1), up(f0, LOW_WALL_H - 1)], colour);
+      }
+      ctx.restore();
+    },
+  };
+}
+
+const NOTE_COLOURS = ['#ffd86b', '#f28bb0', '#a9d8ff', '#b9e88a'] as const;
+
+/**
+ * Sticky notes on a glass partition's room side, two rows of up to `count`: each meeting brief
+ * pinned up where the room can see it. Drawn just after the run.
+ */
+export function stickyNotesItem(run: Run, count: number): Item {
+  const [x0, y0, x1, y1] = run.box;
+  const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
+  const perRow = Math.max(1, Math.floor((hi - lo - 0.3) / 0.5));
+  return {
+    depth: x1 + y1 - 1 + 0.002,
+    box: run.box,
+    draw: (ctx) => {
+      for (let i = 0; i < Math.min(count, perRow * 2); i++) {
+        const s = lo + 0.35 + (i % perRow) * 0.5;
+        const h = i < perRow ? 19 : 13;
+        const [px, py] = run.axis === 'x' ? isoPoint(s, y1) : isoPoint(x1, s);
+        ctx.fillStyle = NOTE_COLOURS[i % NOTE_COLOURS.length]!;
+        for (let u = 0; u < 4; u++) {
+          const dx = run.axis === 'x' ? u : -u;
+          ctx.fillRect(Math.round(px) + dx, Math.round(py) - h + Math.floor(u / 2), 1, 4);
+        }
+      }
+    },
+  };
+}
+
 /** A window above the sill: glass from the sill to the cut, a sill line, posts at the window's ends and between panes, one glint. */
 function drawPane(g: CanvasRenderingContext2D, run: Run, s0: number, s1: number, frame: WindowFrame, look: PaneLook): void {
   const h = LOW_WALL_H;

@@ -1,4 +1,5 @@
 import { BOSS_SEAT, DESKS, DOOR, GRID, HIRE_SEATS, SLOTS } from '../core/building';
+import { swatchesFrom } from './studio-life';
 import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { CodeBoard } from '../core/codeboard';
@@ -397,6 +398,9 @@ function receiveReport(giver: Character, now: number): void {
   lead.startPair('receive', now);
 }
 
+/** Colours added to stylesheets lately, newest first: they end up as swatches in the studio. */
+let swatches: readonly string[] = [];
+
 function worldState(now: number): WorldState {
   const screens = new Map<number, Screen>();
   const notes = new Set<number>();
@@ -412,6 +416,7 @@ function worldState(now: number): WorldState {
     else if (boot < 1) screens.set(c.desk, { mode: 'boot', lines: [], boot });
     else screens.set(c.desk, coding ? { mode: 'code', lines: c.intent?.lines ?? [] } : { mode: c.isAsleep() ? 'off' : 'idle', lines: [] });
   }
+  for (const c of all) if (c.act() === 'type' && c.intent) swatches = swatchesFrom(swatches, c.intent.label, c.intent.lines);
   const boardSid = progress.latestTodoSession();
   const d = new Date();
   return {
@@ -426,6 +431,7 @@ function worldState(now: number): WorldState {
     kioskBusy: busyAt('surf'),
     printBusy: busyAt('publish'),
     studioBusy: busyAt('design'),
+    swatches,
     cabinetBusy: busyAt('read'),
     mailBusy: busyAt('mail'),
     coffeeBusy: all.some((c) => c.isAtCoffee()),

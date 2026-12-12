@@ -6,7 +6,8 @@ import { drawSprite, hasSprite } from './atlas';
 import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
-import { runItem, runsOf, THICK, type Run, type RunLook, type WallCell } from './iso-walls';
+import { paneTintItem, runItem, runsOf, stickyNotesItem, THICK, type Run, type RunLook, type WallCell } from './iso-walls';
+import { briefsPinned } from './room-life';
 import { closeAtFacade, facadeCells, facadeRunsOf, isBayWindow, spillCells } from './iso-facade';
 import { boardLines, drawBoardText } from './whiteboard';
 
@@ -64,7 +65,11 @@ export function doorTiles(): readonly { x: number; y: number; axis: 'x' | 'y' }[
 
 export function interiorWallItems(people: readonly (readonly [number, number])[]): Item[] {
   const used = roomsInUse(people);
-  return interiorRuns().map((r) => runItem(r, shownVersion(), people, { night: false, glassLit: r.kind === 'frosted' && frontRoomInUse(r, used) }));
+  return interiorRuns().flatMap((r) => {
+    const item = runItem(r, shownVersion(), people, { night: false, glassLit: r.kind === 'frosted' && frontRoomInUse(r, used) });
+    const notes = r.kind === 'frosted' ? briefsPinned() : 0;
+    return notes > 0 ? [item, stickyNotesItem(r, notes)] : [item];
+  });
 }
 
 /** Names of the rooms someone stands or sits in right now. */
@@ -157,7 +162,7 @@ const tallAgainstWall = (x: number, y: number): boolean =>
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
-export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[]): Item[] {
+export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[], alerts: readonly (readonly [number, number])[] = [], t = 0): Item[] {
   const items: Item[] = [];
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
     for (let x = 1; x < EDGE_X; x++) {
@@ -175,7 +180,22 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
     ...items,
     ...outerLowRuns().map((r) => runItem(r, shownVersion(), people)),
     ...facadeRuns().map((r) => runItem(r, shownVersion(), people, facadeLook(r, night, used))),
+    ...beaconItems(alerts, t),
   ];
+}
+
+/** Amber pulse steps for the "needs you" beacon: three flat steps, not a smooth fade. */
+const BEACON_STEPS = [0.18, 0.34, 0.5, 0.34] as const;
+
+/** The facade windows of a room where someone needs you pulse amber, so the call shows from the street. */
+function beaconItems(alerts: readonly (readonly [number, number])[], t: number): Item[] {
+  if (alerts.length === 0) return [];
+  const rooms = roomsInUse(alerts);
+  const alpha = BEACON_STEPS[Math.floor(t / 250) % BEACON_STEPS.length]!;
+  return facadeRuns()
+    .map((r) => ({ r, tiles: facadeTiles(r).map((q) => rooms.has(roomAt(q.x, q.y)?.name ?? '')) }))
+    .filter(({ r, tiles }) => tiles.some((on, i) => on && r.glazed?.[i]))
+    .map(({ r, tiles }) => paneTintItem(r, tiles, '#ffb43c', alpha));
 }
 
 /**

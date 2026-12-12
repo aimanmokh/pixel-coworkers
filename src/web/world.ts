@@ -40,6 +40,8 @@ export interface WorldState {
   readonly build: BuildState;
   readonly files: readonly FileCard[];
   readonly serversUp: number;
+  /** The newest colours added to a stylesheet (for the studio's swatches), newest first. */
+  readonly swatches: readonly string[];
 }
 
 export function isNight(hour: number): boolean {
