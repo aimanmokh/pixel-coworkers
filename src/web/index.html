@@ -30,6 +30,7 @@
         Radio
       </label>
       <button type="button" id="new-agent" class="snap" hidden title="Start a new Claude Code agent in a terminal">+ Agent</button>
+      <button type="button" id="edit-office" class="snap" aria-pressed="false" aria-controls="layout-editor" title="Rearrange the furniture and floors (E)">Edit office</button>
       <button type="button" id="snap" class="snap" title="Save a picture of the office (prompts, replies and code are hidden)">Snapshot</button>
     </header>
     <main>
@@ -40,6 +41,7 @@
           <header><b>While you were away</b><span data-away-for></span><button type="button" data-away-close aria-label="Dismiss">×</button></header>
           <ul data-away-list></ul>
         </aside>
+        <aside id="layout-editor" class="layout-editor" hidden aria-label="Office layout editor"></aside>
         <aside id="drawer" class="drawer" hidden aria-label="Session record">
           <header>
             <div>

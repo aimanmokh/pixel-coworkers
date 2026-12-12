@@ -23,6 +23,7 @@ import { connectEditor } from './editor';
 import { onConfig, receiveConfig } from './config';
 import '../core/layout-register';
 import { applyLayoutDoc, hireSpots } from './office-reset';
+import { LayoutEditor } from './layout-editor';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
@@ -45,6 +46,7 @@ const isoCanvas = document.createElement('canvas');
 isoCanvas.width = ISO_W;
 isoCanvas.height = ISO_H;
 const ictx = isoCanvas.getContext('2d')!;
+const layoutEditor = new LayoutEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toIso: (cx, cy) => toIso(cx, cy) });
 const ui = {
   log: $('log'),
   roster: $('roster'),
@@ -419,6 +421,7 @@ function render(now: number, ws: WorldState): void {
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
   });
+  layoutEditor.draw(ictx, now);
   const v = view();
   ctx.fillStyle = '#14111b';
   ctx.fillRect(0, 0, stage.width, stage.height);
@@ -464,6 +467,7 @@ function drawRoomNames(v: View): void {
 
 function drawOverlay(now: number, v: View, ws: WorldState): void {
   drawRoomNames(v);
+  if (layoutEditor.isOpen()) return;
   const list = [...chars.values()].filter((c) => onScreen(c, now));
   list.forEach((c) => {
     const card = c.card();
@@ -556,7 +560,7 @@ function focusPoint(now: number): [number, number] {
 }
 
 function followAction(dt: number, now: number): void {
-  const [tx, ty] = focusPoint(now);
+  const [tx, ty] = layoutEditor.isOpen() ? [cam.fx, cam.fy] : focusPoint(now);
   const k = Math.min(1, dt * 1.5);
   cam.fx += (tx - cam.fx) * k;
   cam.fy += (ty - cam.fy) * k;
@@ -639,7 +643,7 @@ function jumpToNextWaiting(now: number): void {
   cam.followUntil = now + FOLLOW_MS;
 }
 
-/** Keys: + / - zoom, 0 fits the whole office, 1 back to auto, N jumps to whoever needs you. */
+/** Keys: + / - zoom, 0 fits the whole office, 1 back to auto, N jumps to whoever needs you, E edits the office. */
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement | null;
   if (e.ctrlKey || e.metaKey || e.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
@@ -653,6 +657,8 @@ window.addEventListener('keydown', (e) => {
     d: () => debug.toggle(),
     D: () => debug.toggle(),
     N: () => jumpToNextWaiting(performance.now()),
+    e: () => layoutEditor.show(),
+    E: () => layoutEditor.show(),
   };
   const run = keys[e.key];
   if (!run) return;
@@ -660,11 +666,17 @@ window.addEventListener('keydown', (e) => {
   run();
 });
 
-stage.addEventListener('mousemove', (e) => {
+/** The iso canvas pixel under a point on the page. */
+function toIso(clientX: number, clientY: number): [number, number] {
   const v = view();
   const r = stage.getBoundingClientRect();
-  const wx = ((e.clientX - r.left) * v.dpr - v.ox) / v.scale;
-  const wy = ((e.clientY - r.top) * v.dpr - v.oy) / v.scale;
+  return [((clientX - r.left) * v.dpr - v.ox) / v.scale, ((clientY - r.top) * v.dpr - v.oy) / v.scale];
+}
+
+stage.addEventListener('mousemove', (e) => {
+  if (layoutEditor.isOpen()) return void (hovered = null);
+  const v = view();
+  const [wx, wy] = toIso(e.clientX, e.clientY);
   hovered =
     [...chars.values()].find((c) => {
       const [fx, fy] = v.project ? v.project(c.x, c.y) : [c.x, c.y];
@@ -677,7 +689,7 @@ stage.addEventListener('mousemove', (e) => {
 });
 
 stage.addEventListener('click', () => {
-  if (hovered) {
+  if (hovered && !layoutEditor.isOpen()) {
     drawer.open(hovered);
     drawer.refresh(safe, true);
   }
