@@ -559,6 +559,7 @@ function drawOverlay(now: number, v: View): void {
     contextOf: (sid) => progress.contextOf(sid),
     bossNote: bossNote ? { at: boss(), bubble: bossNote } : null,
     door: overflow.size > 0 ? { at: { x: DOOR.x * TILE + 16, y: DOOR.y * TILE + 14, seated: false }, count: overflow.size } : null,
+    followed: camera.isTracking() ? follow.sid : null,
   });
   for (let i = effects.length - 1; i >= 0; i--) {
     if (!drawEffect(ctx, v, effects[i]!, now)) effects.splice(i, 1);

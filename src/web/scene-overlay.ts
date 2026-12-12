@@ -13,6 +13,7 @@ import { drawPixelText } from './pixel-font';
 import { drawTags, tagMode, type TagSpec } from './scene-tags';
 import { STATUS_COLOURS, toneOf, type Tone } from './status-tone';
 import { figureHeadLift } from './people/pack-draw';
+import { drawFollowMarker } from './follow-marker';
 
 /**
  * The screen layer over the scene, in one place (moved out of main.ts): code cards, the "needs
@@ -51,6 +52,8 @@ export interface OverlayInput {
   readonly bossNote: { readonly at: Anchor; readonly bubble: Bubble } | null;
   /** "+N waiting outside" by the door. */
   readonly door: { readonly at: Anchor; readonly count: number } | null;
+  /** Whoever the camera follows (a click or N): a ring and a marker over their head. */
+  readonly followed: string | null;
 }
 
 interface Speaker {
@@ -85,7 +88,7 @@ function tagsFor(o: OverlayInput): TagSpec[] {
       const [x, y] = feet(o.view, c);
       const tone = toneOf({ waiting: o.waiting(c), act: c.act(), failStreak: c.failStreak() });
       const stuck = tells.stuck(c.sid, o.now) !== null;
-      return { x, y: y + 2 * o.view.dpr, name: c.firstName(), colour: c.palette.shirt, status: STATUS_COLOURS[tone], highlight: c === o.hovered || c.sid === linked(), context: o.contextOf(c.sid)?.share ?? null, stuck };
+      return { x, y: y + 2 * o.view.dpr, name: c.firstName(), colour: c.palette.shirt, status: STATUS_COLOURS[tone], highlight: c === o.hovered || c.sid === linked() || c.sid === o.followed, context: o.contextOf(c.sid)?.share ?? null, stuck };
     });
 }
 
@@ -275,6 +278,18 @@ function drawLinked(o: OverlayInput): void {
   if (c) drawBeaconRing(o.ctx, ...feet(o.view, c), o.view.dpr, o.now, c.palette.shirt);
 }
 
+/** The followed person: a ring in their shirt colour, and a chevron over the head (unless their raised hand is already there). */
+function drawFollowed(o: OverlayInput, waiting: readonly Character[]): Box[] {
+  const c = o.followed ? o.people.find((p) => p.sid === o.followed) : undefined;
+  if (!c) return [];
+  drawBeaconRing(o.ctx, ...feet(o.view, c), o.view.dpr, o.now, c.palette.shirt);
+  if (waiting.includes(c)) return [];
+  const [x, y] = head(o.view, c);
+  // Grows with the zoom so it reads as well as the person it points at.
+  const unit = Math.max(2 * o.view.dpr, Math.round(o.view.scale));
+  return [drawFollowMarker(o.ctx, x, y, unit, o.now, c.palette.shirt)];
+}
+
 export function drawSceneOverlay(o: OverlayInput): void {
   const { ctx, view: v, now } = o;
   const cards: Box[] = o.people.flatMap((c) => {
@@ -285,7 +300,8 @@ export function drawSceneOverlay(o: OverlayInput): void {
   drawLinked(o);
   const waiting = o.people.filter(o.waiting);
   waiting.forEach((c) => drawBeaconRing(ctx, ...feet(v, c), v.dpr, now));
-  const hands = waiting.flatMap((c) => beaconBoxes(v.dpr, ...head(v, c)));
+  const marker = drawFollowed(o, waiting);
+  const hands = [...waiting.flatMap((c) => beaconBoxes(v.dpr, ...head(v, c))), ...marker];
   const tags = drawTags(ctx, tagsFor(o), tagMode(v.scale / v.dpr), v.dpr, [...hands, ...cards], { width: v.width, height: v.height, margin: 4 * v.dpr });
   drawBubbles(o, [...hands, ...tags, ...cards]);
   drawStamps(o);
