@@ -3,6 +3,7 @@ import type { Reservations } from '../core/reservations';
 import type { Crowd } from '../core/crowd';
 import type { Tile } from '../core/path';
 import type { AgentEvent } from '../core/types';
+import type { Weather } from '../core/routes';
 import type { Character } from './character';
 
 /** Shapes a coworker shares with the rest of the page: effects, bubbles, cards and the simulation context. */
@@ -37,6 +38,11 @@ export interface SimContext {
   occupied(tile: Tile, who: string): boolean;
   /** Tile-by-tile bodies, so walkers never pass through each other. */
   readonly crowd: Crowd;
+  /** Hour of the day, 0 to 24 (honours ?hour=). */
+  readonly hour: number;
+  readonly weather: Weather;
+  /** An idle colleague who could join `who` for a two-person break (ping-pong). */
+  partnerFor?(who: Character, now: number): Character | undefined;
 }
 
 export interface Card {

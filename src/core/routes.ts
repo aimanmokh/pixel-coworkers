@@ -88,6 +88,8 @@ export interface BreakContext {
   readonly partner: boolean;
   /** Stations with a free spot right now. */
   free(s: SlotStation): boolean;
+  /** This person's favourite break (their habit): chosen more often. */
+  readonly favourite?: string;
 }
 
 export interface BreakOption {
@@ -124,18 +126,24 @@ export const BREAKS: readonly BreakOption[] = [
   { name: 'water cooler', steps: [{ station: 'cooler', ms: 12 * S }], weight: (c) => (c.hour < 12 ? 1.5 : 1) },
 ];
 
+const FAVOURITE_BOOST = 2.5;
+const weighed = (o: BreakOption, c: BreakContext): number => o.weight(c) * (c.favourite === o.name ? FAVOURITE_BOOST : 1);
+
+/** Everyday break names a person can have as their favourite (not the event-driven ones). */
+export const FAVOURITES: readonly string[] = ['ping-pong', 'arcade', 'tv', 'beanbag', 'canteen', 'terrace', 'browse the books', 'water cooler'];
+
 /** Usable right now: every stop exists with a free spot, a partner if it needs one, and some weight. */
 function usable(o: BreakOption, c: BreakContext): boolean {
-  return o.weight(c) > 0 && (!o.pair || c.partner) && o.steps.every((s) => c.free(s.station));
+  return weighed(o, c) > 0 && (!o.pair || c.partner) && o.steps.every((s) => c.free(s.station));
 }
 
 /** A weighted pick; `roll` is 0..1 (a hash of who and which break, so it is stable and testable). */
 export function pickBreak(c: BreakContext, roll: number): BreakOption | null {
   const open = BREAKS.filter((o) => usable(o, c));
-  const total = open.reduce((n, o) => n + o.weight(c), 0);
+  const total = open.reduce((n, o) => n + weighed(o, c), 0);
   let left = roll * total;
   for (const o of open) {
-    left -= o.weight(c);
+    left -= weighed(o, c);
     if (left < 0) return o;
   }
   return open.at(-1) ?? null;

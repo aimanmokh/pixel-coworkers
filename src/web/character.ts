@@ -1,6 +1,10 @@
-import { Director, type Act, type FlashKind, type Intent } from '../core/director';
+import { Director, type Act, type Intent } from '../core/director';
 import { DOOR, GRID, SLOTS } from '../core/building';
-import { BREAK_SPOTS, TILE, type BreakSpot, type Dir, type Slot, type SlotStation } from '../core/office';
+import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
+import { perchOf } from '../core/affordances';
+import { coffeeCooldownMs, pickBreak, routeFor, terraceOpen, type Step } from '../core/routes';
+import { actArms, fidgetFor } from './character-hands';
+import { ARRIVAL, Errand, flashReaction, lunchPlan, perches, seatedAt, type UsePose } from './character-use';
 import { findPath, type Tile } from '../core/path';
 import type { Reservations } from '../core/reservations';
 import type { Crowd } from '../core/crowd';
@@ -12,22 +16,26 @@ import type { LookChoice } from '../core/cast';
 import { preferredName, traitsFor, type Traits } from './crew';
 import { endedAfter, pairAt, timeToLeave, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
-import { intentBubble } from './character-bubble';
+import { personBubble, personCard } from './character-bubble';
 import { feet, key, NEIGHBOURS, type Reaction } from './character-geometry';
+import { claimNext, pointFeet, stepAlong, type Yielding } from './character-walk';
+import type { Rider, StreetWalk } from './commute';
 export { preferredName, uniqueName } from './crew';
 import type { Activity } from './people/poses';
 
 /** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 
 import {
-  BREAK_AFTER_MS, BREAK_ARMS, BREAK_EVERY_MS, BREAK_MS, COFFEE_STAY_MS, isLunchtime, LEAVE_AFTER_MS, LUNCH_AFTER_IDLE_MS, LUNCH_LENGTH_MS,
+  BREAK_AFTER_MS, BREAK_EVERY_MS, COFFEE_STAY_MS, LEAVE_AFTER_MS, LUNCH_AFTER_IDLE_MS, LUNCH_LENGTH_MS,
   STRETCH_EVERY_MS, WALK_FRAMES, WALK_PX_PER_FRAME, WALK_TILES_PER_SEC, type IdlePhase,
 } from './character-pace';
 
 const SUBAGENT_LINGER_MS = 1_500;
 const SUBAGENT_GIVE_UP_MS = 90_000;
+/** Context this full (90%) and they are worn out: a beanbag nap beckons. */
+const TIRED_SHARE = 0.9;
 
-export class Character {
+export class Character implements Rider {
   palette: Palette;
   /** Who this person looks like (docs/CHARACTERS.md): from the id, role and team, or the project's chosen look. */
   look: Look;
@@ -103,7 +111,6 @@ export class Character {
   coatHung = false;
   /** When this worker first sat down at their desk and switched the monitor on. */
   private bootedAt = 0;
-  private hangAt = 0;
   private lastStretchAt = 0;
 
   private homeSlot: Slot;
@@ -138,10 +145,10 @@ export class Character {
     this.path = [];
     this.dest = null;
     this.placed = false;
-    this.blockedSince = null;
+    this.yielding.blockedSince = null;
     this.queuedFor = null;
     this.intent = null;
-    this.breakAt = null;
+    this.job.clear();
     this.dir = home.face;
     this.seated = seated;
     if (this.idlePhase !== 'sleep' && this.idlePhase !== 'lunch' && this.idlePhase !== 'leave') this.idlePhase = 'return';
@@ -178,6 +185,8 @@ export class Character {
     if (ev.t === 'prompt' && this.isAsleep()) this.wakeUp(now);
     this.lastEventAt = now;
     if (ev.t === 'say') this.lastReply = ev.text;
+    if (ev.t === 'compact') this.compacted = true;
+    if (ev.t === 'context') this.contextShare = ev.limit > 0 ? ev.used / ev.limit : 0;
     this.director.push(ev, now);
   }
 
@@ -197,8 +206,16 @@ export class Character {
     return !this.intent && this.idlePhase === 'coffee' && this.arrived();
   }
 
+  /** Walking the forecourt to or from the bus (commute.ts drives it); off the office grid meanwhile. */
+  street: StreetWalk | null = null;
+  private streetAt = 0;
+  /** The office clock (honours ?hour=), for the face and the daily rhythm. */
+  private hour = 12;
+
   update(dt: number, now: number, sim: SimContext): void {
     if (now < this.hiddenUntil) return;
+    if (this.street) return this.walkStreet(dt);
+    this.hour = sim.hour;
     this.takeFlashes(now);
     const intent = this.director.update(now);
     if (intent !== this.intent) this.retarget(intent, now, sim);
@@ -209,6 +226,26 @@ export class Character {
     if (!this.intent) this.idle(now, sim);
     this.faceConversation(now);
     this.fret(now);
+  }
+
+  private walkStreet(dt: number): void {
+    const w = this.street!;
+    if (w.done) return;
+    if (w.from) ({ x: this.x, y: this.y } = pointFeet(w.from));
+    w.from = undefined;
+    const r = stepAlong(w, this, this.streetAt, WALK_TILES_PER_SEC * this.traits.pace * TILE * dt);
+    ({ x: this.x, y: this.y } = r);
+    this.streetAt = w.done ? 0 : r.next;
+    this.walked += r.moved;
+    if (r.dir) this.dir = r.dir;
+  }
+
+  /** In through the street door from the forecourt. */
+  enterBuilding(now: number): void {
+    this.street = null;
+    this.streetAt = 0;
+    this.comeBack();
+    this.lastEventAt = Math.max(this.lastEventAt, now);
   }
 
   /** Turn toward a point for a moment (a glance, or facing whoever is talking). */
@@ -245,12 +282,6 @@ export class Character {
   }
 
   /** Only leads, only at real lunchtime, only after a real idle spell, and once a day. */
-  private goesToLunch(now: number): boolean {
-    if (this.parent || now - this.idleSince < LUNCH_AFTER_IDLE_MS) return false;
-    const d = new Date();
-    return isLunchtime(d) && this.lastLunchDay !== d.toDateString();
-  }
-
   /** Back through the door from lunch. */
   private comeBack(): void {
     this.away = false;
@@ -343,6 +374,7 @@ export class Character {
     this.intent = intent;
     this.faceTarget = null;
     this.queuedFor = null;
+    this.job.clear();
     sim.res.release(this.sid);
     if (!intent) {
       this.idleSince = now;
@@ -352,18 +384,21 @@ export class Character {
     this.worked = true;
     if (this.away) this.comeBack();
     if (!this.parent) this.coatHung = true;
-    if (intent.station === 'here') return;
-    if (intent.station === 'desk') return this.goTo(this.seat(), this.homeSeated, now);
-    if (intent.station === 'peer') return this.goNear(sim.locate(intent.target), now, sim);
+    const station = routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0);
+    if (station === 'here') return;
+    if (station === 'desk') return this.goTo(this.seat(), this.homeSeated, now);
+    if (station === 'peer') return this.goNear(sim.locate(intent.target), now, sim);
     if (intent.act === 'report' && this.parent) return this.goNear(sim.locate(this.parent), now, sim);
-    this.claimAndGo(intent.station, false, now, sim);
+    this.claimAndGo(station, perches(station), now, sim);
   }
 
-  /** Head for a free slot at a station, or join the line there and wait for one. */
-  /** Where this person is on a break, if they are. */
-  breakAt: BreakSpot | null = null;
+  /** The station in use and the idle errand under way (core/routes.ts, character-use.ts). */
+  private readonly job = new Errand();
   private lastBreakAt = 0;
   private breaksTaken = 0;
+  private turns = 0;
+  private compacted = false;
+  private contextShare = 0;
 
   /** Leads only, after a real idle spell at their desk, now and then. */
   private wantsBreak(now: number): boolean {
@@ -371,16 +406,68 @@ export class Character {
     return now - this.phaseAt > BREAK_AFTER_MS + this.traits.coffeeAfterMs && now - Math.max(this.lastBreakAt, this.bornAt) > BREAK_EVERY_MS;
   }
 
-  /** Ping-pong, the arcade, a snack in the canteen or some air on the terrace: each person has their own taste. */
+  /** A break chosen by the hour, the weather, the session and their own taste (core/routes.ts). */
   private takeBreak(now: number, sim: SimContext): void {
-    const open = BREAK_SPOTS.filter((b) => (SLOTS[b]?.length ?? 0) > 0);
-    if (open.length === 0) return void (this.lastBreakAt = now);
-    const spot = open[hashString(`${this.sid}:break:${this.breaksTaken}`) % open.length]!;
-    this.breaksTaken += 1;
-    this.breakAt = spot;
+    const partner = sim.partnerFor?.(this, now);
+    const option = pickBreak(
+      { hour: sim.hour, weather: sim.weather, afterCompact: this.compacted, tired: this.contextShare >= TIRED_SHARE, partner: !!partner, free: (st) => sim.res.hasFree(st), favourite: this.traits.favourite },
+      (hashString(`${this.sid}:break:${this.breaksTaken++}`) % 1000) / 1000,
+    );
+    this.lastBreakAt = now;
+    if (!option) return;
+    if (option.name === 'snack run') this.compacted = false;
+    this.startErrand(option.steps, now, sim);
+    if (option.pair) partner?.joinErrand(option.steps, now, sim);
+  }
+
+  /** Asked along by a colleague (the other ping-pong player). */
+  joinErrand(steps: readonly Step[], now: number, sim: SimContext): void {
+    if (!this.isFree(now) || this.parent) return;
+    this.lastBreakAt = now;
+    this.startErrand(steps, now, sim);
+  }
+
+  /** Free for a two-person break: an idle lead sitting at their desk. */
+  canJoin(now: number): boolean {
+    return !this.parent && this.isFree(now) && this.idlePhase === 'sit';
+  }
+
+  private startErrand(steps: readonly Step[], now: number, sim: SimContext, leaving = false): void {
+    const first = this.job.start(steps, leaving);
+    if (!first) return;
     this.idlePhase = 'break';
     this.phaseAt = now;
-    this.claimAndGo(spot, spot === 'snack' || spot === 'terrace', now, sim);
+    this.claimAndGo(first.station, seatedAt(first.station, steps), now, sim);
+  }
+
+  /** At a stop of the errand: stay its time (the terrace empties when it rains), then on to the next. */
+  private runErrand(now: number, sim: SimContext): void {
+    if (this.queuedFor) return;
+    const next = this.job.tick(now, (st) => st === 'terrace' && !terraceOpen(sim));
+    if (this.job.coat !== null) this.coatHung = this.job.coat;
+    if (next.kind === 'next') return this.claimAndGo(next.station, next.seated, now, sim);
+    if (next.kind === 'stay') return;
+    sim.res.release(this.sid);
+    this.job.clear();
+    this.idlePhase = next.leaving ? 'leave' : 'return';
+    if (next.leaving) this.goTo({ ...DOOR, face: 'down' }, false, now);
+  }
+
+  /** How they look at the station they are using, once there (null for tool stations and while walking). */
+  private usePoseNow(now: number): UsePose | null {
+    return this.queuedFor || !this.arrived() ? null : this.job.pose(now, this.contextShare >= TIRED_SHARE);
+  }
+
+  /** Arrived where they are going to use something: settle onto a sofa or beanbag if it is one. */
+  private arriveAt(station: SlotStation, now: number): void {
+    this.job.arrive(now);
+    if (!perches(station)) return;
+    const p = perchOf({ ...this.tile, face: this.dir });
+    const at = feet(this.tile);
+    this.x = at.x + p.dx * TILE;
+    this.y = at.y + p.dy * TILE;
+    this.dir = p.face;
+    this.seated = true;
   }
 
   /** What the person is doing beyond the pose, for the body animation (ping-pong, hanging a coat, small talk...). */
@@ -389,8 +476,8 @@ export class Character {
     if (pair) return pair;
     const r = this.reaction && now < this.reaction.until ? this.reaction : null;
     if (r?.arms === 'cheer' && !r.bounce && !r.face) return 'stretch';
-    if (this.isOnBreak() && this.breakAt) return this.breakAt;
-    if (!this.intent && this.idlePhase === 'hang' && this.hangAt > 0) return 'coat';
+    const use = this.usePoseNow(now);
+    if (use?.activity) return use.activity;
     if (this.chat && now < this.chat.until) return 'chat';
     return null;
   }
@@ -402,13 +489,11 @@ export class Character {
     return !!i && (i.act === 'speak' || i.act === 'message') && i.arrivedAt !== null;
   }
 
-  isOnBreak(): boolean {
-    return !this.intent && this.idlePhase === 'break' && this.arrived();
-  }
 
   private claimAndGo(station: SlotStation, seated: boolean, now: number, sim: SimContext): void {
     const claim = sim.res.claim(station, this.sid);
     this.queuedFor = claim.waiting ? station : null;
+    this.job.head(station);
     this.goTo(claim.slot, seated, now);
   }
 
@@ -418,13 +503,9 @@ export class Character {
     const slot = sim.res.upgrade(this.queuedFor, this.sid);
     if (!slot) return;
     this.queuedFor = null;
-    this.goTo(slot, false, now);
+    this.goTo(slot, this.job.using ? seatedAt(this.job.using, this.job.steps) : false, now);
   }
 
-  /** Mid-stride when someone stepped into our way: we are not "walking", just waiting. */
-  isBlocked(): boolean {
-    return this.blockedSince !== null;
-  }
 
   isWaitingInLine(): boolean {
     return this.queuedFor !== null;
@@ -445,8 +526,10 @@ export class Character {
 
   private goTo(slot: Slot, seatedOnArrival: boolean, now: number): void {
     if (this.tile.x === slot.x && this.tile.y === slot.y && this.path.length === 0) {
+      ({ x: this.x, y: this.y } = feet(this.tile));
       this.dir = slot.face;
       this.seated = seatedOnArrival;
+      if (this.job.using && !this.queuedFor) this.arriveAt(this.job.using, now);
       return;
     }
     this.seated = false;
@@ -505,66 +588,34 @@ export class Character {
 
   /** Not going anywhere right now: standing at a spot, or waiting for someone to move. */
   isStillOrStuck(): boolean {
-    return this.path.length === 0 || this.blockedSince !== null;
+    return this.path.length === 0 || this.yielding.blockedSince !== null;
   }
 
   private placed = false;
   private stepping = false;
-  private blockedSince: number | null = null;
-  private rerouted = 0;
+  private readonly yielding: Yielding = { blockedSince: null, rerouted: 0 };
 
-  /**
-   * Ask for the next tile. If someone is in the way: wait a beat and look at
-   * them, then find another way round, and only as a last resort squeeze past.
-   */
   private claimNext(target: Tile, now: number, sim: SimContext): boolean {
-    if (sim.crowd.tryStep(this.sid, target)) {
-      this.blockedSince = null;
-      this.rerouted = 0;
-      return true;
-    }
-    this.blockedSince ??= now;
-    const waited = now - this.blockedSince;
-    const other = sim.locate(sim.crowd.blockerAt(target, this.sid) ?? '');
-    if (other) this.lookAt(other.x, other.y, 300, now);
-    // Someone standing still or stuck themselves will not clear the way: look for another way
-    // sooner, and squeeze past sooner, so one knot never jams the whole floor.
-    const stuck = !other || other.isStillOrStuck();
-    const rerouteAfter = stuck ? 600 : 1200;
-    const squeezeAfter = stuck ? 1500 : 3500;
-    if (waited > rerouteAfter * (this.rerouted + 1) && waited <= squeezeAfter && this.rerouted < 3) {
-      this.rerouted += 1;
-      const goal = this.path.at(-1)!;
-      const detour = findPath(
-        { ...GRID, blocked: (x, y) => GRID.blocked(x, y) || (x === target.x && y === target.y) },
-        this.tile,
-        goal,
-      );
-      if (detour && detour.length > 0 && detour.length <= this.path.length + 8) this.path = detour;
-      return false;
-    }
-    if (waited > squeezeAfter) {
-      sim.crowd.force(this.sid, this.tile);
-      this.blockedSince = null;
-      return true;
-    }
-    return false;
+    const me = { sid: this.sid, tile: this.tile, path: this.path, lookAt: (x: number, y: number, ms: number, t: number) => this.lookAt(x, y, ms, t) };
+    const r = claimNext(this.yielding, me, target, now, sim);
+    if (r.path) this.path = r.path;
+    return r.ok;
   }
 
   private settle(now: number): void {
-    if (this.blockedSince !== null) return;
+    if (this.yielding.blockedSince !== null) return;
     if (this.dest) {
       this.dir = this.dest.face;
       this.seated = this.dest.seated;
       this.dest = null;
       if (this.seated && this.desk !== null && this.bootedAt === 0) this.bootedAt = now;
+      if (this.job.using && !this.queuedFor) this.arriveAt(this.job.using, now);
     }
     if (this.intent && this.intent.arrivedAt === null && !this.queuedFor) this.director.arrive(now);
   }
 
   private idle(now: number, sim: SimContext): void {
     if (!this.arrived()) return;
-    const res = sim.res;
     if (this.idlePhase === 'leave') {
       this.gone = true;
       return;
@@ -573,71 +624,30 @@ export class Character {
       this.idlePhase = 'leave';
       return this.goTo({ ...DOOR, face: 'down' }, false, now);
     }
-    if (timeToLeave({ live: sim.live, ended: this.ended, quietMs: now - this.lastEventAt, leaveAfterMs: LEAVE_AFTER_MS })) {
-      this.idlePhase = 'leave';
-      return this.goTo({ ...DOOR, face: 'down' }, false, now);
+    if (!this.job.leaving && timeToLeave({ live: sim.live, ended: this.ended, quietMs: now - this.lastEventAt, leaveAfterMs: LEAVE_AFTER_MS })) {
+      return this.headHome(now, sim);
     }
     switch (this.idlePhase) {
       case 'return':
         this.idlePhase = 'sit';
         this.phaseAt = now;
         return this.goTo(this.seat(), this.homeSeated, now);
-      case 'arrive':
-        this.idlePhase = 'hang';
-        this.hangAt = 0;
-        return this.claimAndGo('coatrack', false, now, sim);
-      case 'hang':
-        if (this.queuedFor) return;
-        if (!this.hangAt) {
-          this.hangAt = now;
-          this.reaction = { arms: 'reach', until: now + 700, bounce: false };
-          return;
-        }
-        if (now - this.hangAt > 800) {
-          this.coatHung = true;
-          res.release(this.sid);
-          this.idlePhase = 'return';
-        }
-        return;
+      case 'arrive': {
+        const steps = ARRIVAL.filter((st) => sim.res.hasFree(st.station));
+        if (steps.length === 0) this.coatHung = true;
+        this.idlePhase = 'return';
+        return this.startErrand(steps, now, sim);
+      }
       case 'lunch':
-        if (!this.away) {
-          this.away = true;
-          this.awaySince = now;
-        } else if (now - this.awaySince > LUNCH_LENGTH_MS) {
-          this.comeBack();
-          this.idlePhase = 'return';
-        }
-        return;
+        return this.awayForLunch(now);
       case 'sit':
-        if (this.goesToLunch(now)) {
-          this.idlePhase = 'lunch';
-          this.lastLunchDay = new Date().toDateString();
-          return this.goTo({ ...DOOR, face: 'down' }, false, now);
-        }
-        if (now - this.bornAt > STRETCH_EVERY_MS && now - this.lastStretchAt > STRETCH_EVERY_MS) {
-          this.lastStretchAt = now;
-          this.reaction = { arms: 'cheer', until: now + 1400, bounce: false };
-        }
-        if (now - this.lastCoffeeAt > this.traits.coffeeCooldownMs && now - this.phaseAt > this.traits.coffeeAfterMs) {
-          this.idlePhase = 'coffee';
-          this.phaseAt = now;
-          return this.claimAndGo('coffee', false, now, sim);
-        }
-        if (this.wantsBreak(now)) return this.takeBreak(now, sim);
-        if (now - this.idleSince > this.traits.sleepAfterMs) this.idlePhase = 'sleep';
-        return;
+        return this.atDesk(now, sim);
       case 'break':
-        if (this.queuedFor) return;
-        if (now - this.phaseAt > BREAK_MS[this.breakAt ?? 'snack']) {
-          res.release(this.sid);
-          this.lastBreakAt = now;
-          this.breakAt = null;
-          this.idlePhase = 'return';
-        }
-        return;
+        return this.runErrand(now, sim);
       case 'coffee':
         if (now - this.phaseAt > COFFEE_STAY_MS) {
-          res.release(this.sid);
+          sim.res.release(this.sid);
+          this.job.clear();
           this.lastCoffeeAt = now;
           this.idlePhase = 'return';
         }
@@ -645,6 +655,48 @@ export class Character {
       default:
         return;
     }
+  }
+
+  /** End of the day: fetch the coat from the rack on the way out (leads who hung one). */
+  private headHome(now: number, sim: SimContext): void {
+    sim.res.release(this.sid);
+    if (!this.parent && this.coatHung && (SLOTS.coatrack?.length ?? 0) > 0) {
+      return this.startErrand([{ station: 'coatrack', ms: 900 }], now, sim, true);
+    }
+    this.idlePhase = 'leave';
+    this.goTo({ ...DOOR, face: 'down' }, false, now);
+  }
+
+  private awayForLunch(now: number): void {
+    if (!this.away) {
+      this.away = true;
+      this.awaySince = now;
+    } else if (now - this.awaySince > LUNCH_LENGTH_MS) {
+      this.comeBack();
+      this.idlePhase = 'return';
+    }
+  }
+
+  /** Idle at the desk: lunch at lunchtime, coffee now and then, a break after a long idle spell, then a nap. */
+  private atDesk(now: number, sim: SimContext): void {
+    const lunch = this.parent || now - this.idleSince < LUNCH_AFTER_IDLE_MS ? null : lunchPlan(this.sid, sim.hour, this.lastLunchDay, (st) => sim.res.hasFree(st));
+    if (lunch) {
+      this.lastLunchDay = new Date().toDateString();
+      if (lunch !== 'out') return this.startErrand(lunch, now, sim);
+      this.idlePhase = 'lunch';
+      return this.goTo({ ...DOOR, face: 'down' }, false, now);
+    }
+    if (now - this.bornAt > STRETCH_EVERY_MS && now - this.lastStretchAt > STRETCH_EVERY_MS) {
+      this.lastStretchAt = now;
+      this.reaction = { arms: 'cheer', until: now + 1400, bounce: false };
+    }
+    if (now - this.lastCoffeeAt > coffeeCooldownMs(this.traits.coffeeCooldownMs, sim.hour) && now - this.phaseAt > this.traits.coffeeAfterMs) {
+      this.idlePhase = 'coffee';
+      this.phaseAt = now;
+      return this.claimAndGo('coffee', false, now, sim);
+    }
+    if (this.wantsBreak(now)) return this.takeBreak(now, sim);
+    if (now - this.idleSince > this.traits.sleepAfterMs) this.idlePhase = 'sleep';
   }
 
   private subagentFinished(now: number): boolean {
@@ -659,9 +711,7 @@ export class Character {
   private takeFlashes(now: number): void {
     for (const f of this.director.takeFlashes()) {
       this.effects.push({ kind: f.kind, x: this.x, y: this.y - 26, born: now });
-      if (f.kind === 'pass') this.reaction = { arms: 'cheer', until: now + 900, bounce: true, face: 'happy' };
-      if (f.kind === 'recover') this.reaction = { arms: 'cheer', until: now + 1800, bounce: true, face: 'happy' };
-      if (f.kind === 'fail' || f.kind === 'error') this.reaction = { arms: 'facepalm', until: now + 1100, bounce: false, face: 'frustrated' };
+      this.reaction = flashReaction(f.kind, now) ?? this.reaction;
     }
   }
 
@@ -671,7 +721,6 @@ export class Character {
 
   /** The face shows real state: see core/mood.ts. */
   private face(now: number, reacting: Reaction | null): Face {
-    const d = new Date();
     return faceFor({
       act: this.act(),
       waiting: this.isWaiting(now),
@@ -679,7 +728,7 @@ export class Character {
       reaction: reacting?.face ?? null,
       asleep: this.isAsleep(),
       sessionMs: now - this.bornAt,
-      hour: d.getHours() + d.getMinutes() / 60,
+      hour: this.hour,
     });
   }
 
@@ -689,35 +738,13 @@ export class Character {
     return thinkingSeated ? swivel[Math.floor(now / 1300) % 4]! : this.dir;
   }
 
-  /**
-   * What an idle person does with their hands and eyes, on their own rhythm:
-   * glance around, sip coffee, check the phone, lean back. Only while free.
-   */
   private fidget(now: number): { arms?: Arms; dir?: Dir } {
-    if (!this.isFree(now) || this.isAtCoffee() || this.chat) return {};
-    const h = hashString(`${this.sid}:fidget`);
-    const period = 7000 + (h % 6000);
-    const slot = Math.floor((now + (h % period)) / period);
-    const into = (now + (h % period)) % period;
-    if (into > 1800) return {};
-    const pick = hashString(`${this.sid}:${slot}`) % 6;
-    const glance: Dir[] = ['left', 'right'];
-    switch (pick) {
-      case 0:
-        return { dir: glance[slot % 2] };
-      case 1:
-        return { arms: 'cup' };
-      case 2:
-        return this.seated ? { arms: 'phone' } : {};
-      case 3:
-        return { arms: 'chin' };
-      default:
-        return {};
-    }
+    if (!this.isFree(now) || this.isAtCoffee() || this.chat || this.job.using) return {};
+    return fidgetFor(this.sid, now, this.seated);
   }
 
   pose(now: number): Pose {
-    const walking = this.path.length > 0 && this.blockedSince === null;
+    const walking = (this.street !== null && !this.street.done) || (this.path.length > 0 && this.yielding.blockedSince === null);
     const frame = Math.floor(now / 200) % 2;
     const reacting = this.reaction && now < this.reaction.until ? this.reaction : null;
     const idle = walking || reacting ? {} : this.fidget(now);
@@ -731,7 +758,7 @@ export class Character {
       seated: this.seated && !walking,
       arms: reacting?.arms ?? idle.arms ?? this.arms(walking, now),
       frame,
-      headDown: this.isAsleep() || (reacting?.bow ?? false),
+      headDown: this.isAsleep() || (reacting?.bow ?? false) || (this.usePoseNow(now)?.nap ?? false),
       lift: reacting?.bounce && frame === 0 ? 2 : breathe,
       blink: blinking(this.sid, now),
       face: this.face(now, reacting),
@@ -742,59 +769,32 @@ export class Character {
     const act = this.act();
     if (walking) {
       if (act === 'archive') return 'box';
+      if (!act && this.job.carry) return this.job.carry;
       if (act === 'report') return 'hold';
       if (!act && this.idlePhase === 'sit' && now - this.lastCoffeeAt < 20_000) return 'cup';
       return 'swing';
     }
     if (this.isWaiting(now)) return 'raise';
-    if (!act) {
-      if (this.isAtCoffee()) return 'cup';
-      if (this.isOnBreak()) return BREAK_ARMS[this.breakAt ?? 'snack'](now);
-      return 'down';
-    }
-    const byAct: Readonly<Record<Act, Arms>> = {
-      read: 'folder',
-      type: 'type',
-      bash: 'type',
-      browse: 'reach',
-      surf: 'type',
-      publish: 'hold',
-      design: 'write',
-      skill: 'hold',
-      plan: 'write',
-      delegate: 'hold',
-      message: 'down',
-      mail: 'phone',
-      ask: 'raise',
-      think: this.seated ? 'down' : 'chin',
-      note: 'hold',
-      speak: 'down',
-      report: 'hold',
-      archive: 'box',
-      other: 'down',
-    };
-    return byAct[act];
+    const use = this.usePoseNow(now);
+    if (use) return use.arms;
+    if (!act) return this.isAtCoffee() ? 'cup' : 'down';
+    return actArms(act, this.seated);
   }
 
   bubble(now: number): Bubble | null {
-    const i = this.intent;
-    if (this.isWaiting(now)) return { kind: 'ask', text: i?.act === 'ask' ? i.label : `Needs you: ${i?.label ?? ''}` };
-    if (this.queuedFor && this.arrived()) {
-      return { kind: 'tag', text: this.queuedFor === 'boss' ? 'waiting to see the boss' : `in line for the ${this.queuedFor}` };
-    }
-    if (!i) {
-      if (this.isAsleep()) return { kind: 'zzz', text: 'z z z' };
-      return this.chat && now < this.chat.until ? { kind: 'speak', text: this.chat.text } : null;
-    }
-    if (i.arrivedAt === null && i.station !== 'here') return null;
-    return intentBubble(i, now, this.parent !== null, this.displayName());
+    return personBubble({
+      intent: this.intent,
+      waiting: this.isWaiting(now),
+      queuedFor: this.queuedFor && this.arrived() ? this.queuedFor : null,
+      asleep: this.isAsleep(),
+      chat: this.chat && now < this.chat.until ? this.chat.text : null,
+      hire: this.parent !== null,
+      name: this.displayName(),
+      now,
+    });
   }
 
   card(): Card | null {
-    const i = this.intent;
-    if (!i || i.arrivedAt === null) return null;
-    if (i.act === 'type') return { kind: 'code', title: i.label, lines: i.lines, output: [], failed: i.failed };
-    if (i.act === 'bash') return { kind: 'term', title: i.label, lines: [], output: i.output, failed: i.failed };
-    return null;
+    return personCard(this.intent);
   }
 }

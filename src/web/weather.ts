@@ -23,6 +23,12 @@ export function weatherFor(d: Date): Weather {
   return winter ? 'snow' : 'rain';
 }
 
+/** `?weather=rain` (or clear, cloudy, snow) previews the weather; null when not forced. */
+export function forcedWeather(search: string): Weather | null {
+  const w = new URLSearchParams(search).get('weather');
+  return w === 'clear' || w === 'cloudy' || w === 'rain' || w === 'snow' ? w : null;
+}
+
 /** Fixed per-particle seeds, hashed once instead of every frame. */
 const SEEDS: readonly number[] = Array.from({ length: 128 }, (_, i) => hash(i + 1));
 

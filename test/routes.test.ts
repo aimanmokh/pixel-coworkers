@@ -101,3 +101,11 @@ describe('break choice', () => {
     expect(coffeeCooldownMs(60_000, 15)).toBe(60_000);
   });
 });
+
+describe('personal habits', () => {
+  it('picks a favourite break more often', () => {
+    const count = (favourite?: string): number =>
+      Array.from({ length: 300 }, (_, i) => pickBreak(ctx({ favourite }), i / 300)?.name).filter((n) => n === 'arcade').length;
+    expect(count('arcade')).toBeGreaterThan(count() * 1.8);
+  });
+});

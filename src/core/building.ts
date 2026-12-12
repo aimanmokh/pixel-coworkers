@@ -101,6 +101,11 @@ function standable(plan: FloorPlan, reachable: ReadonlySet<string>): (t: Tile) =
   return (t) => reachable.has(k(t)) && !kept.has(k(t));
 }
 
+/** A doorway or the street door: open floor nobody should stand around on. */
+export function isDoorway(x: number, y: number): boolean {
+  return (x === DOOR.x && y === DOOR.y) || FLOORS[0]!.doorways.some((d) => d.x === x && d.y === y);
+}
+
 /** Swap in a (rearranged) office and recompute everything derived from it. */
 export function applyPlan(plan: FloorPlan): void {
   current = planGrid(plan);

@@ -1,4 +1,4 @@
-import { BOSS_SEAT, DESKS, DOOR, GRID, HIRE_SEATS, SLOTS } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, GRID, HIRE_SEATS, isDoorway, SLOTS } from '../core/building';
 import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { CodeBoard } from '../core/codeboard';
@@ -22,6 +22,9 @@ import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
 import { forcedHour } from './preview';
+import { forcedWeather, weatherFor } from './weather';
+import { Commute } from './commute';
+import { trafficBusStop } from './bus-stop';
 import { onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
@@ -44,6 +47,11 @@ import './style.css';
 
 /** `?hour=` previews a time of day (see preview.ts). */
 const FORCED_HOUR = forcedHour(location.search);
+const FORCED_WEATHER = forcedWeather(location.search);
+const hourNow = (): number => {
+  const d = new Date();
+  return FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60;
+};
 
 const ASLEEP_IF_QUIET_MS = 10 * 60_000;
 
@@ -94,6 +102,8 @@ const dog = new OfficeDog();
 const away = new AwayLog();
 const awayCard = new AwayCard($('away'), away, () => safe);
 const traffic = new Traffic();
+/** Hires ride in and out on the bus (commute.ts). */
+const commute = new Commute(trafficBusStop(traffic));
 const sounds = new Sounds();
 const soundToggle = $<HTMLInputElement>('sound');
 soundToggle.checked = localStorage.getItem('bullpen.sound') === '1';
@@ -121,7 +131,7 @@ let waitingBefore = new Set<string>();
 /** Where the bus pulls over: by the bus stop on the pavement. */
 const BUS_STOP_X = 21;
 const sim: SimContext = {
-  res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y)),
+  res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), isDoorway),
   crowd: new Crowd(),
   occupied: (tile, who) =>
     sim.res.isTaken(tile, who) ||
@@ -130,6 +140,13 @@ const sim: SimContext = {
     return mode === 'live';
   },
   locate: (idOrName) => chars.get(idOrName) ?? [...chars.values()].find((c) => c.project === idOrName),
+  get hour() {
+    return hourNow();
+  },
+  get weather() {
+    return FORCED_WEATHER ?? weatherFor(new Date());
+  },
+  partnerFor: (who, now) => [...chars.values()].find((c) => c !== who && c.canJoin(now)),
 };
 let mode: 'live' | 'replay' = 'live';
 onConfig('layout', (doc) => applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now()));
@@ -161,7 +178,7 @@ function freeDesk(): number | null {
 }
 
 function freeHireSpot(): Slot | null {
-  const taken = new Set([...chars.values()].map((c) => c.home));
+  const taken = new Set([...chars.values()].filter((c) => !commute.has(c.sid)).map((c) => c.home));
   return hireSpots().find((s) => !taken.has(s)) ?? null;
 }
 
@@ -239,6 +256,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
     const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now, ev.title) : hire(ev, now);
     if (isNew && log && ch) appendLog(ui.log, ev, ch, safe);
     if (isNew && log) traffic.call(ev.t === 'session' ? 'taxi' : 'bus', ev.t === 'session' ? DOOR.x : BUS_STOP_X);
+    if (isNew && log && ch && ev.t === 'subagent_start') commute.arrive(ch, now);
     return;
   }
   if (log && ev.t === 'tool_start' && ev.kind === 'web') traffic.call('van', null);
@@ -505,7 +523,12 @@ function step(dt: number, now: number): void {
     if (c.handedOver === now) receiveReport(c, now);
     effects.push(...fresh);
     if (effects.length > 120) effects.splice(0, effects.length - 120);
-    if (c.gone) leave(c, now);
+    if (c.gone && c.isSubagent() && !commute.has(c.sid)) homeByBus(c, now);
+    else if (c.gone) leave(c, now);
+  }
+  for (const sid of commute.update(now)) {
+    const c = chars.get(sid);
+    if (c) leave(c, now);
   }
   listen(now);
   smallTalk(now);
@@ -515,14 +538,27 @@ function step(dt: number, now: number): void {
   const waitingNow = new Set([...chars.values()].filter((c) => !c.isHidden(now) && statusOf(c, now).waiting).map((c) => c.sid));
   if ([...waitingNow].some((sid) => !waitingBefore.has(sid))) sounds.play('needs-you', now);
   waitingBefore = waitingNow;
-  const waiting = [...chars.values()].find((c) => !c.isHidden(now) && statusOf(c, now).waiting && c.arrived());
+  const company = dogCompany(now);
   dog.update(
     dt,
     now,
     [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived()).map((c) => c.currentTile()),
-    waiting ? { id: waiting.sid, tile: waiting.currentTile() } : undefined,
+    company ? { id: company.sid, tile: company.currentTile() } : undefined,
   );
   camera.tick(dt, layoutEditor.isOpen() ? null : followPoint(now));
+}
+
+/**
+ * Who the dog goes and sits with, most pressing first: someone waiting on you, a lead reporting to
+ * the boss (a greeting at the door), someone eating in the canteen (begging for scraps).
+ */
+function dogCompany(now: number): Character | undefined {
+  const here = [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived());
+  return (
+    here.find((c) => statusOf(c, now).waiting) ??
+    here.find((c) => !c.isSubagent() && c.act() === 'report' && c.intent?.arrivedAt !== null) ??
+    here.find((c) => c.activity(now) === 'snack')
+  );
 }
 
 /** Camera: Auto frames the building and follows whoever you jump to (N); any manual zoom or pan switches to Manual (camera-control.ts). */
@@ -563,6 +599,14 @@ function followPoint(now: number): [number, number] | null {
   }
   const [fx, fy] = projectWorld(who.x, who.y);
   return [fx, fy - FIGURE_MID];
+}
+
+/** A finished hire walks out to the bus stop instead of vanishing at the door. */
+function homeByBus(c: Character, now: number): void {
+  c.gone = false;
+  sim.crowd.release(c.sid);
+  sim.res.release(c.sid);
+  commute.depart(c, now);
 }
 
 function leave(c: Character, now: number): void {
