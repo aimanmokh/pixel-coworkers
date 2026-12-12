@@ -8,6 +8,7 @@ import { Progress } from '../core/progress';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { Reservations } from '../core/reservations';
 import { OfficeDog } from './dog';
+import { Traffic } from './traffic';
 import { forgetRecolor } from './atlas';
 import { AwayLog, type AwaySummary } from '../core/away';
 import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
@@ -57,6 +58,9 @@ const drawer = new SessionDrawer($('drawer'), records);
 const effects: Effect[] = [];
 const dog = new OfficeDog();
 const away = new AwayLog();
+const traffic = new Traffic();
+/** Where the bus pulls over: by the bus stop on the pavement. */
+const BUS_STOP_X = 21;
 const sim: SimContext = {
   res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y)),
   crowd: new Crowd(),
@@ -153,8 +157,10 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
     const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now, ev.title) : hire(ev, now);
     if (isNew && log && ch) appendLog(ui.log, ev, ch, safe);
+    if (isNew && log) traffic.call(ev.t === 'session' ? 'taxi' : 'bus', ev.t === 'session' ? DOOR.x : BUS_STOP_X);
     return;
   }
+  if (log && ev.t === 'tool_start' && ev.kind === 'web') traffic.call('van', null);
   const ch = chars.get(ev.sid);
   if (!ch) return;
   if (ev.t === 'title') {
@@ -335,6 +341,7 @@ function render(now: number, ws: WorldState): void {
   drawIsoWorld(ictx, ws, {
     people,
     dog,
+    vehicles: traffic.vehicles,
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
   });
@@ -425,6 +432,8 @@ function step(dt: number, now: number): void {
   listen(now);
   smallTalk(now);
   celebrate(now);
+  const hour = new Date().getHours();
+  traffic.update(dt * 1000, now, hour < 6 || hour >= 23);
   dog.update(dt, now, [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived()).map((c) => c.currentTile()));
   followAction(dt, now);
 }

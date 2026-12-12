@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { Traffic } from '../src/web/traffic';
+
+const run = (t: Traffic, ms: number, from = 0): number => {
+  let now = from;
+  for (let i = 0; i < ms / 50; i++) t.update(50, (now += 50), false);
+  return now;
+};
+
+describe('street traffic', () => {
+  it('pulls a taxi over at the door, waits, then drives on and away', () => {
+    const t = new Traffic();
+    t.call('taxi', 20);
+    let now = run(t, 9000);
+    const taxi = t.vehicles.find((v) => v.stopAt === 20)!;
+    expect(taxi.x).toBeCloseTo(20, 1);
+    now = run(t, 20_000, now);
+    expect(t.vehicles.some((v) => v.stopAt === 20)).toBe(false);
+  });
+
+  it('sends one bus at a time however many hires arrive', () => {
+    const t = new Traffic();
+    t.call('bus', 20);
+    t.call('bus', 20);
+    expect(t.vehicles.filter((v) => v.kind === 'bus')).toHaveLength(1);
+  });
+
+  it('keeps a little ambient traffic going by day', () => {
+    const t = new Traffic();
+    let seen = 0;
+    let now = 0;
+    for (let i = 0; i < 1200; i++) {
+      t.update(50, (now += 50), false);
+      seen = Math.max(seen, t.vehicles.length);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});

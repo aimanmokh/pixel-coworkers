@@ -4,8 +4,9 @@ import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../co
 import { drawSprite, hasSprite } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
+import type { Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
-import { drawBox, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
+import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
 import { drawFloor, drawSlabs, drawWallDecor, interiorWallItems, outerWallItems, sillItems } from './iso-shell';
 import { BOSS_PALETTE, type Pose } from './person';
@@ -294,6 +295,7 @@ function bossItems(plan: FloorPlan, w: WorldState, now: number): Item[] {
 export interface IsoScene {
   readonly people: readonly { readonly c: Character; readonly pose: Pose }[];
   readonly dog: OfficeDog;
+  readonly vehicles: readonly Vehicle[];
   readonly now: number;
   drawPerson(ctx: CanvasRenderingContext2D, c: Character, pose: Pose, x: number, y: number): void;
 }
@@ -351,7 +353,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const here = scene.people;
   const night = isNight(w.hour);
   drawBackdrop(ctx, w.hour);
-  outsideItems(night, w.t).sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
+  [...outsideItems(night, w.t), ...scene.vehicles.map((v) => vehicleItem(v, w.t))].sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
   const plan = FLOORS[0]!;
   const decor: Item[] =
     [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w) }];
@@ -373,4 +375,9 @@ function drawIndoorGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: World
     const glow = GLOW[f.kind];
     if (glow && hasSprite(glow)) drawSprite(ctx, glow, at[0], at[1], { t: w.t });
   }
+}
+
+/** A car on the street: drawn in the lane it drives in, wheels bobbing as it moves. */
+function vehicleItem(v: Vehicle, t: number): Item {
+  return { depth: v.x + v.y, draw: (ctx) => void drawSprite(ctx, `iso-${v.kind}`, ...groundPoint(v.x, v.y), { t }) };
 }
