@@ -125,6 +125,8 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   // Engineering
   ...DESKS, p('whiteboard', 13, 2),
   p('plant', 9, 2), p('plant', 22, 2), p('cooler', 22, 4),
+  // Aisle ends, so the grid of desks has edges: plants on both sides, a book stack and a lamp
+  p('plant', 9, 9), p('plant', 22, 9), p('bookstack', 22, 13), p('floorLamp', 9, 3),
   // Boss
   p('plant', 24, 2), p('sofa', 25, 2), p('bossDesk', 26, 6), p('plant', 30, 2), p('dogbed', 29, 4),
   // Server room

@@ -181,7 +181,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
     const name = f.kind === 'plant' ? plantVariant(x, y) : f.kind === 'table' && fw === 3 && fh === 1 ? 'iso-meeting-table-long' : sprite;
-    if (drawSprite(ctx, name, ax, ay, frame === undefined ? { t: w.t } : { frame })) {
+    if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(f.kind === 'desk' ? deskFinish(x) : {}) })) {
       if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
       if (f.kind === 'terminal' && hasSprite('iso-desk-monitor2')) drawSprite(ctx, 'iso-desk-monitor2', ax + 34, ay + 5, { frame: frame ?? 1 });
       return;
@@ -202,16 +202,33 @@ function plantVariant(x: number, y: number): string {
 /** Desk clutter grows with work: a mug once someone sits there, papers while busy, notes and a second screen after a long spell or failures. */
 function drawDeskClutter(ctx: CanvasRenderingContext2D, desk: number, ax: number, ay: number, w: WorldState): void {
   const mode = w.screens.get(desk)?.mode ?? 'off';
-  if (mode === 'off') return;
   const h = tileHash(desk, 7);
+  const put = (name: string, dx: number, dy: number, frame: number): void => void (hasSprite(name) && drawSprite(ctx, name, ax + dx, ay + dy, { frame }));
+  if (mode === 'off') return drawOwnerTouch(put, h);
   const busy = w.busyDesks.has(desk);
   const papers = w.deskPapers.get(desk) ?? 0;
-  const put = (name: string, dx: number, dy: number, frame: number): void => void (hasSprite(name) && drawSprite(ctx, name, ax + dx, ay + dy, { frame }));
   if (h % 3 === 0) put('iso-desk-monitor2', 34, 5, deskFrame(desk, w));
   else if (h % 3 === 1) put('iso-desk-succulent', 34, 5, 0);
   put('iso-desk-mug', 29, 9, h % 3);
   if (busy || papers > 0) put('iso-desk-papers', 21, 5, papers > 1 ? 1 : 0);
   if (papers > 0) put('iso-desk-notes', 29, 3, h % 2);
+}
+
+/** White laminate: the honey wood keys of a desk, one step into the warm neutrals. */
+const WHITE_DESK = { m: '#fbf6ee', n: '#efe6d6', p: '#ddd0bb', q: '#bfb09a' } as const;
+
+/** Desks alternate honey wood and white laminate every other column of four tiles, so rows of desks read as teams. */
+function deskFinish(x: number): { recolor?: typeof WHITE_DESK; recolorKey?: string } {
+  return Math.floor(x / 4) % 2 === 1 ? { recolor: WHITE_DESK, recolorKey: 'white-desk' } : {};
+}
+
+/** An empty desk still looks owned: a plant, a stack of papers or a note, picked per desk, so a room of desks is not twelve copies. */
+function drawOwnerTouch(put: (name: string, dx: number, dy: number, frame: number) => void, h: number): void {
+  const touch = h % 4;
+  if (touch === 0) put('iso-desk-succulent', 34, 5, 0);
+  else if (touch === 1) put('iso-desk-papers', 21, 5, 0);
+  else if (touch === 2) put('iso-desk-notes', 29, 3, h % 2);
+  else put('iso-desk-mug', 29, 9, h % 3);
 }
 
 /** Chairs suit their room: meeting chairs in meeting rooms, wooden chairs on the terrace and in the lounge. */
