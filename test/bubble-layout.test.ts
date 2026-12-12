@@ -58,4 +58,27 @@ describe('bubble layout', () => {
     expect(placed).toHaveLength(0);
     expect(collapsed).toEqual(['a']);
   });
+
+  it("prefers a spot that leaves other people's heads uncovered, but uses one over a head rather than none (UI-26)", () => {
+    const headAbove = { x: 380, y: 240, w: 40, h: 20 };
+    const { placed } = layoutBubbles([req('a', 400, 300)], VIEW, { cap: 3, gap: 4, tail: 8, soft: [headAbove] });
+    expect(overlap(placed[0]!, headAbove)).toBe(false);
+    const everywhere = { x: 0, y: 0, w: 800, h: 600 };
+    const forced = layoutBubbles([req('b', 400, 300)], VIEW, { cap: 3, gap: 4, tail: 8, soft: [everywhere] });
+    expect(forced.placed).toHaveLength(1);
+  });
+
+  it('shows one ordinary bubble per room, so a boardroom of helpers does not bury its table in cards (BRD-10)', () => {
+    const room = (id: string, x: number, group: string): BubbleRequest => ({ ...req(id, x, 300), group });
+    const list = [room('a', 100, 'board'), room('b', 300, 'board'), room('c', 500, 'board'), room('d', 700, 'lobby')];
+    const { placed, collapsed } = layoutBubbles(list, VIEW, { cap: 3, gap: 4, tail: 8, perGroup: 1 });
+    expect(placed.map((p) => p.id).sort()).toEqual(['a', 'd']);
+    expect(collapsed.sort()).toEqual(['b', 'c']);
+  });
+
+  it('never caps a required bubble by room', () => {
+    const list = [{ ...req('a', 100, 300), group: 'g' }, { ...req('ask', 400, 300, 0, true), group: 'g' }];
+    const { placed } = layoutBubbles(list, VIEW, { cap: 3, gap: 4, tail: 8, perGroup: 1 });
+    expect(placed.map((p) => p.id).sort()).toEqual(['a', 'ask']);
+  });
 });

@@ -69,7 +69,24 @@ function cardAnchor(v: View, ch: Character, card: Card): [number, number] {
   return toScreen(v, desk.seat.x * TILE + 8, desk.rect.y * TILE, 12);
 }
 
-export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, card: Card, now: number, safe: boolean): void {
+/** A screen rectangle: x, y, width, height. */
+export interface CardBox {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** A stepped tail in the card's border colour from its bottom edge down toward the desk it belongs to. */
+function cardTail(ctx: CanvasRenderingContext2D, x: number, bottom: number, d: number, colour: string): void {
+  const u = Math.max(1, Math.round(2 * d));
+  ctx.fillStyle = colour;
+  ctx.fillRect(Math.round(x - 2 * u), bottom, 4 * u, u);
+  ctx.fillRect(Math.round(x - u), bottom + u, 2 * u, u);
+}
+
+/** Draw someone's code or terminal card; returns its box, so tags and bubbles keep clear of it. */
+export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, card: Card, now: number, safe: boolean): CardBox {
   const d = v.dpr;
   const lh = Math.round(13 * d);
   const pad = Math.round(7 * d);
@@ -84,7 +101,9 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
   const x = Math.round(card.kind === 'term' ? ax : Math.min(Math.max(ax - width / 2, 4 * d), v.width - width - 4 * d));
   const y = Math.round(card.kind === 'term' ? ay - h / 2 : ay - h - 4 * d);
 
-  panel(ctx, x, y, width, h, C.cardBg, card.failed ? STATUS_COLOURS.error : ch.palette.shirt, Math.round(2 * d));
+  const border = card.failed ? STATUS_COLOURS.error : ch.palette.shirt;
+  panel(ctx, x, y, width, h, C.cardBg, border, Math.round(2 * d));
+  if (card.kind !== 'term') cardTail(ctx, Math.min(Math.max(ax, x + 8 * d), x + width - 8 * d), y + h + Math.round(2 * d), d, border);
   ctx.textBaseline = 'top';
   ctx.font = font(v, 10, 700);
   ctx.fillStyle = ch.palette.shirt;
@@ -101,6 +120,8 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
     ctx.fillStyle = C.term;
     ctx.fillRect(x + pad, y + h - pad - 3 * d, 7 * d, 2 * d);
   }
+  const b = Math.round(2 * d);
+  return { x: x - b, y: y - b, w: width + 2 * b, h: h + 2 * b + 2 * b };
 }
 
 const greek = (s: string): string => s.replace(/[^\s+\-$]/g, '▪');

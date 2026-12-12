@@ -23,6 +23,8 @@ export interface BubbleRequest {
   /** Lower goes first. */
   readonly priority: number;
   readonly required: boolean;
+  /** The speaker's room: at most `perGroup` ordinary bubbles show per room. */
+  readonly group?: string;
 }
 
 export interface Placement extends Box {
@@ -37,6 +39,10 @@ export interface LayoutOptions {
   /** Room between the head and the bubble for its tail. */
   readonly tail: number;
   readonly obstacles?: readonly Box[];
+  /** Boxes better left uncovered (other people's heads): avoided when a spot allows, never a reason to drop a bubble. */
+  readonly soft?: readonly Box[];
+  /** Ordinary bubbles allowed per `group` (room); unlimited when absent. */
+  readonly perGroup?: number;
 }
 
 export interface ViewBox {
@@ -76,21 +82,29 @@ export function layoutBubbles(requests: readonly BubbleRequest[], view: ViewBox,
   const taken: Box[] = [...(o.obstacles ?? [])];
   const placed: Placement[] = [];
   const collapsed: string[] = [];
+  const soft = o.soft ?? [];
+  const perGroup = new Map<string, number>();
   let ordinary = 0;
   for (const r of order) {
-    if (!r.required && ordinary >= o.cap) {
+    const groupFull = r.group !== undefined && o.perGroup !== undefined && (perGroup.get(r.group) ?? 0) >= o.perGroup;
+    if (!r.required && (ordinary >= o.cap || groupFull)) {
       collapsed.push(r.id);
       continue;
     }
-    const natural = candidates(r, view, o)[0];
-    const spot = candidates(r, view, o).find((b) => !taken.some((t) => overlaps(b, t, o.gap))) ?? (r.required ? fallback(r, view) : null);
+    const all = candidates(r, view, o);
+    const natural = all[0];
+    const free = all.filter((b) => !taken.some((t) => overlaps(b, t, o.gap)));
+    const spot = free.find((b) => !soft.some((t) => overlaps(b, t, 0))) ?? free[0] ?? (r.required ? fallback(r, view) : null);
     if (!spot) {
       collapsed.push(r.id);
       continue;
     }
     taken.push(spot);
     placed.push({ ...spot, id: r.id, lifted: !natural || spot.y !== natural.y || Math.abs(spot.x + spot.w / 2 - r.anchorX) > spot.w / 2 });
-    if (!r.required) ordinary += 1;
+    if (!r.required) {
+      ordinary += 1;
+      if (r.group !== undefined) perGroup.set(r.group, (perGroup.get(r.group) ?? 0) + 1);
+    }
   }
   return { placed, collapsed };
 }
