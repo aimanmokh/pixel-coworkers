@@ -46,10 +46,26 @@
               <b data-drawer-title></b>
               <span data-drawer-sub></span>
             </div>
+            <button type="button" class="snap" data-drawer-look hidden title="Choose how this project's agent looks">Look</button>
             <button type="button" class="snap" data-drawer-terminal hidden title="Show this session's terminal">Terminal</button>
             <button type="button" data-drawer-close aria-label="Close">×</button>
           </header>
           <ol data-drawer-list></ol>
+        </aside>
+        <aside id="look-editor" class="look-editor" hidden aria-label="Choose a look">
+          <header>
+            <b data-look-title></b>
+            <button type="button" data-look-close aria-label="Close">×</button>
+          </header>
+          <div class="look-body">
+            <canvas data-look-preview width="96" height="128" aria-label="Preview"></canvas>
+            <div data-look-rows class="look-rows"></div>
+          </div>
+          <footer>
+            <span data-look-status class="look-status"></span>
+            <button type="button" class="snap" data-look-reset title="Go back to the generated look">Reset</button>
+            <button type="button" class="snap look-save" data-look-save>Save</button>
+          </footer>
         </aside>
         <div id="empty" class="empty">
           <p class="big">The office is quiet.</p>

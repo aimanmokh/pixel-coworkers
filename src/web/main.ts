@@ -20,8 +20,9 @@ import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overla
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
-import { onConfig, receiveConfig } from './config';
-import { castLookFor, validateCast, type CastFile } from '../core/cast';
+import { onConfig, receiveConfig, saveConfig } from './config';
+import { LookEditor } from './look-editor';
+import { castLookFor, validateCast, withProjectLook, type CastFile } from '../core/cast';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
@@ -63,7 +64,13 @@ const progress = new Progress();
 const records = new History();
 const codeboard = new CodeBoard();
 const editor = connectEditor();
-const drawer = new SessionDrawer($('drawer'), records, editor ? (sid) => editor({ type: 'openTerminal', sid }) : null);
+const looks = new LookEditor($('look-editor'), {
+  save: (project, choice) => saveConfig('cast', withProjectLook(cast, project, choice)),
+});
+const drawer = new SessionDrawer($('drawer'), records, editor ? (sid) => editor({ type: 'openTerminal', sid }) : null, {
+  allowed: () => !safe,
+  open: (ch) => looks.open({ sid: ch.sid, project: ch.project, base: ch.generatedLook(), choice: castLookFor(cast, ch.project) }),
+});
 if (editor) {
   const newAgent = $('new-agent');
   newAgent.hidden = false;
@@ -128,6 +135,7 @@ ui.safe.addEventListener('change', () => {
   safe = ui.safe.checked;
   localStorage.setItem('bullpen.safe', safe ? '1' : '0');
   drawer.refresh(safe, true);
+  if (safe) looks.close();
   if (lastAway && !awayCard.hidden) showAway(lastAway);
 });
 
@@ -613,6 +621,7 @@ function frame(now: number): void {
   step(dt, now);
   render(now, worldState(now));
   debug.frame(now, () => debugAgents(now));
+  looks.tick(now);
   if (now - lastPanel > 400) {
     lastPanel = now;
     refreshPanel(now);

@@ -55,15 +55,23 @@ export class SessionDrawer {
   private readonly list: HTMLOListElement;
 
   private readonly terminal: HTMLButtonElement;
+  private readonly lookButton: HTMLButtonElement;
+  private current: Character | null = null;
 
   constructor(
     root: HTMLElement,
     private readonly history: History,
     /** Set inside the editor: shows the session's terminal. */
     private readonly onTerminal: ((sid: string) => void) | null = null,
+    /** Opens the look panel for a lead, when allowed right now (not in stream-safe mode). */
+    private readonly look: { readonly allowed: () => boolean; readonly open: (ch: Character) => void } | null = null,
   ) {
     this.root = root;
     this.terminal = root.querySelector<HTMLButtonElement>('[data-drawer-terminal]')!;
+    this.lookButton = root.querySelector<HTMLButtonElement>('[data-drawer-look]')!;
+    this.lookButton.addEventListener('click', () => {
+      if (this.current) this.look?.open(this.current);
+    });
     this.terminal.addEventListener('click', () => {
       if (this.sid) this.onTerminal?.(this.sid);
     });
@@ -78,6 +86,8 @@ export class SessionDrawer {
 
   open(ch: Character): void {
     this.sid = ch.sid;
+    this.current = ch;
+    this.lookButton.hidden = !this.look?.allowed() || ch.isSubagent();
     this.shownVersion = -1;
     this.title.textContent = ch.displayName();
     this.sub.textContent = [ch.role, ch.title ? ch.project : ''].filter(Boolean).join(' · ') || ch.project;
@@ -87,6 +97,7 @@ export class SessionDrawer {
 
   close(): void {
     this.sid = null;
+    this.current = null;
     this.root.hidden = true;
   }
 

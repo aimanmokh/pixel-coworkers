@@ -156,6 +156,10 @@ export class Character {
     return this.title ?? this.project;
   }
 
+  generatedLook(): Look {
+    return this.ownLook;
+  }
+
   /** A lead takes their project's look from the cast file; undefined puts back the generated one. Hires keep theirs. */
   applyChoice(choice: LookChoice | undefined): void {
     if (this.parent) return;
