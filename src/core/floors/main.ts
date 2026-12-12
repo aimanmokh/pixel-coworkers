@@ -120,21 +120,21 @@ const DESKS: readonly PlacedPiece[] = [4, 7, 10, 13].flatMap((y) => [10, 14, 18]
  */
 export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   // Library
-  p('plant', 1, 2), p('shelf', 3, 2), p('cabinet', 1, 7), sized('table', 5, 7, 2, 2),
+  p('plant', 1, 2), p('shelf', 3, 2), p('cabinet', 1, 7),
   p('armchair', 4, 12), p('armchair', 6, 12), p('plant', 1, 14),
   // Engineering
   ...DESKS, p('whiteboard', 13, 2),
   p('plant', 9, 2), p('plant', 22, 2), p('cooler', 22, 4),
   // Boss
-  p('plant', 24, 2), p('sofa', 25, 2), p('bossDesk', 26, 6), p('plant', 30, 2), p('dogbed', 30, 7),
+  p('plant', 24, 2), p('sofa', 25, 2), p('bossDesk', 26, 6), p('plant', 30, 2), p('dogbed', 29, 4),
   // Server room
   p('terminal', 25, 10), p('rack', 28, 10), p('rack', 29, 10), p('rack', 30, 10),
   // Studio
-  p('plant', 32, 2), p('easel', 33, 2), p('easel', 37, 2), p('plant', 40, 2), sized('table', 34, 6, 3, 1),
+  p('plant', 32, 2), p('easel', 33, 2), p('easel', 37, 2), p('plant', 40, 2),
   // Archive
   p('archive', 32, 10), p('archive', 38, 10), p('plant', 32, 14), p('plant', 40, 14),
   // Canteen
-  p('vending', 1, 19), p('coffee', 2, 19), p('cooler', 6, 19), p('fridge', 12, 19),
+  p('vending', 1, 19), p('coffee', 2, 19), p('cooler', 6, 19), p('fridge', 9, 19),
   p('canteenTable', 2, 22), p('canteenTable', 6, 22), p('canteenTable', 10, 22),
   // Game lounge
   p('arcade', 1, 26), p('arcade', 2, 26), p('beanbag', 11, 26), p('beanbag', 12, 26),
@@ -151,8 +151,9 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   // Huddle: a round glass pod with a round table for eight
   p('pod', 31, 27), p('roundTable', 32, 28, { chairs: true }),
   p('plant', 29, 30), p('plant', 35, 30), p('floorLamp', 35, 27), p('bookstack', 29, 27),
-  // The lounge table seats six (after the meeting rooms), the terrace table four
-  sized('table', 2, 29, 3, 1, true),
+  // After the meeting rooms: the lounge table seats six, the library and studio tables (so they are
+  // not chairless islands) four and six, the terrace table four
+  sized('table', 2, 29, 3, 1, true), sized('table', 5, 7, 2, 2, true), sized('table', 34, 6, 3, 1, true),
   p('terraceTable', 38, 28), p('lounger', 40, 27), p('planter', 40, 29),
 ];
 

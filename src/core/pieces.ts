@@ -48,7 +48,7 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   whiteboard: { label: 'Whiteboard spot', group: 'station', sprite: 'iso-status-board', sizes: [[5, 1]], station: 'board', slots: () => [2, 1, 3, 0, 4].map((x) => s(x, 0, 'up')) },
   cabinet: { label: 'File cabinet', group: 'station', sprite: 'iso-cabinet', sizes: [[1, 5]], station: 'cabinet', slots: () => [2, 3, 1, 4, 0].map((y) => s(1, y, 'left')) },
   shelf: { label: 'Bookshelf', group: 'station', sprite: 'iso-bookshelf', sizes: [[5, 1]], station: 'shelf', slots: front(2, 3, 1, 4, 0) },
-  terminal: { label: 'Terminal', group: 'station', sprite: 'iso-terminal', sizes: [[3, 1]], station: 'terminal', slots: front(1, 0, 2) },
+  terminal: { label: 'Terminal', group: 'station', sprite: 'iso-desk', sizes: [[3, 1]], station: 'terminal', slots: front(1, 0, 2) },
   easel: { label: 'Easel', group: 'station', sprite: 'iso-easel', sizes: [[3, 1]], station: 'studio', slots: front(1, 0, 2) },
   archive: { label: 'Archive', group: 'station', sprite: 'iso-archive', sizes: [[3, 1]], station: 'archive', slots: front(1, 0, 2) },
   coffee: { label: 'Coffee counter', group: 'station', sprite: 'iso-coffee-counter', sizes: [[4, 1]], station: 'coffee', slots: front(1, 2, 0, 3) },

@@ -65,7 +65,7 @@ const ISO_SPRITE: Partial<Record<FurnitureKind, string>> = {
   shelf: 'iso-bookshelf',
   archive: 'iso-archive',
   mail: 'iso-mail',
-  terminal: 'iso-terminal',
+  terminal: 'iso-desk',
   coatrack: 'iso-coatrack',
   kiosk: 'iso-kiosk',
   printer: 'iso-printer',
@@ -183,6 +183,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
     if (drawSprite(ctx, name, ax, ay, frame === undefined ? { t: w.t } : { frame })) {
       if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
+      if (f.kind === 'terminal' && hasSprite('iso-desk-monitor2')) drawSprite(ctx, 'iso-desk-monitor2', ax + 34, ay + 5, { frame: frame ?? 1 });
       return;
     }
   }
@@ -251,6 +252,7 @@ function benchItems(plan: FloorPlan): Item[] {
     .filter(({ x, y }) => plan.seats.some((s) => s.y === y && s.x >= x && s.x < x + 3))
     .map(({ x, y }) => ({
       depth: x + y + 0.1,
+      box: [x, y + 0.2, x + 3, y + 0.8] as const,
       draw: (ctx: CanvasRenderingContext2D) => void drawSprite(ctx, 'iso-canteen-bench', ...isoPoint(x, y)),
     }));
 }
@@ -258,6 +260,7 @@ function benchItems(plan: FloorPlan): Item[] {
 function chairItem(x: number, y: number, back: boolean): Item {
   return {
     depth: x + y + (back ? 0.6 : 0.2),
+    box: [x + 0.15, y + 0.15, x + 0.85, y + 0.85],
     draw: (ctx) => {
       const [ax, ay] = isoPoint(x, y);
       if (drawSprite(ctx, chairSprite(x, y), ax, ay, { frame: back ? 0 : 1 })) return;
@@ -287,7 +290,7 @@ function bossItems(plan: FloorPlan, w: WorldState, now: number): Item[] {
     blink: blinking('boss', now),
     face: w.bossLook === 'down' ? 'neutral' : 'focused',
   };
-  return [{ depth: bx + by + 0.8, draw: (g) => drawIsoPerson(g, boss, pose, now, () => undefined) }];
+  return [{ depth: bx + by + 0.8, box: [bx + 0.1, by + 0.1, bx + 0.9, by + 0.9], draw: (g) => drawIsoPerson(g, boss, pose, now, () => undefined) }];
 }
 
 export interface IsoScene {
