@@ -29,6 +29,16 @@ const SUBAGENT_RECENT_MS = 2 * 60_000;
 const SESSION_FORGET_MS = 45 * 60_000;
 const SUBAGENT_FORGET_MS = 3 * 60_000;
 
+/**
+ * Where to start following a session file: from the start if it was born while we were running,
+ * at its end if it is older, and at the exact place we stopped if we followed it before (so a
+ * session that went quiet and was let go is never replayed from the start).
+ */
+export function startFrom(resumeAt: number | undefined, bornAfterStart: boolean): 'start' | 'end' | number {
+  if (resumeAt !== undefined) return resumeAt;
+  return bornAfterStart ? 'start' : 'end';
+}
+
 /** Follows every recently active Claude Code session, and the subagents they spawn. */
 export class LiveSource implements EventSource {
   readonly mode = 'live';
@@ -41,6 +51,8 @@ export class LiveSource implements EventSource {
   private claimed = new Set<string>();
   /** Finished subagents, never re-followed (and never replayed from the start). */
   private retired = new Set<string>();
+  /** Where we stopped in session files we let go of, so picking them up again never replays them. */
+  private resumeAt = new Map<string, number>();
 
   constructor(
     private readonly root: string,
@@ -88,8 +100,10 @@ export class LiveSource implements EventSource {
     const intro: AgentEvent = { t: 'session', sid, ts: mtime, project, lastActive: mtime, ...(title ? { title } : {}) };
     const secretIds = new Set<string>();
     const onLine = (line: string): void => this.relay(path, sid, parseLine(line, { secretIds }), emit);
-    const bornAfterStart = !this.firstScan && mtime >= this.startedAt;
-    const tailer = bornAfterStart ? FileTailer.atStart(path, onLine) : await FileTailer.atEnd(path, onLine);
+    const from = startFrom(this.resumeAt.get(path), !this.firstScan && mtime >= this.startedAt);
+    this.resumeAt.delete(path);
+    const tailer =
+      from === 'start' ? FileTailer.atStart(path, onLine) : from === 'end' ? await FileTailer.atEnd(path, onLine) : FileTailer.at(path, from, onLine);
     this.tracked.set(path, { tailer, intro, sessionDir: join(dirname(path), sid), lastSeen: Date.now() });
     emit(intro);
   }
@@ -115,9 +129,16 @@ export class LiveSource implements EventSource {
         this.tracked.delete(path);
         this.retired.add(path);
       } else if (!isSub && quiet > SESSION_FORGET_MS) {
-        this.tracked.delete(path);
+        this.letGo(path, t);
       }
     }
+  }
+
+  /** Stop following a file for now, remembering where we were (subagents are retired instead). */
+  private letGo(path: string, t: Tracked): void {
+    this.tracked.delete(path);
+    if (t.intro.t === 'subagent_start') this.retired.add(path);
+    else this.resumeAt.set(path, t.tailer.position());
   }
 
   private trackSubagent(f: SubagentFile, parent: string, emit: Emit): void {
@@ -157,7 +178,7 @@ export class LiveSource implements EventSource {
       [...this.tracked.entries()].map(([path, t]) =>
         t.tailer.poll().catch((e: unknown) => {
           log(`stopped following ${path}: ${String(e)}`);
-          this.tracked.delete(path);
+          this.letGo(path, t);
         }),
       ),
     );

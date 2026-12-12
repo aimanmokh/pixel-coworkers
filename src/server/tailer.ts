@@ -29,6 +29,16 @@ export class FileTailer {
     return new FileTailer(path, 0, onLine);
   }
 
+  /** Pick up again at a byte offset from position(), e.g. after the file was let go for a while. */
+  static at(path: string, offset: number, onLine: (line: string) => void): FileTailer {
+    return new FileTailer(path, offset, onLine);
+  }
+
+  /** Byte offset of the first character not yet emitted (a held-back partial line counts as unread). */
+  position(): number {
+    return this.offset - Buffer.byteLength(this.remainder, 'utf8');
+  }
+
   async poll(): Promise<void> {
     if (this.busy) return;
     this.busy = true;

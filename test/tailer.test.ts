@@ -48,4 +48,20 @@ describe('FileTailer', () => {
     await t.poll();
     expect(lines).toEqual(['{"y":1}']);
   });
+
+  it('resumes exactly where a previous tailer stopped, mid-line included, without replaying', async () => {
+    writeFileSync(file, '{"old":1}\n');
+    const first: string[] = [];
+    const a = await FileTailer.atEnd(file, (l) => first.push(l));
+    appendFileSync(file, '{"a":1}\n{"b":');
+    await a.poll();
+    const resumeAt = a.position();
+
+    appendFileSync(file, '2}\n{"c":3}\n');
+    const second: string[] = [];
+    const b = FileTailer.at(file, resumeAt, (l) => second.push(l));
+    await b.poll();
+    expect(first).toEqual(['{"a":1}']);
+    expect(second).toEqual(['{"b":2}', '{"c":3}']);
+  });
 });
