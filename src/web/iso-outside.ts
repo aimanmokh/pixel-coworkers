@@ -3,9 +3,10 @@ import { COLS, ROWS } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
 import { isNight } from './world';
-import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, HALF_H, HALF_W, ISO_W, ISO_H, tileAt, type Item } from './iso-proj';
+import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, HALF_H, HALF_W, ISO_W, ISO_H, tileAt } from './iso-proj';
 import { HORIZON } from './iso-atmosphere';
 import { cloudPlace, fallingPoint, type Weather } from './weather';
+import { CENTRE_LINE_Y, CROSSING, groundKind, type GroundKind } from './street-layout';
 
 /**
  * Everything outside the office floor: sky and skyline (following the real
@@ -101,31 +102,23 @@ export function drawSky(ctx: CanvasRenderingContext2D, hour: number): void {
   ctx.fillRect(0, HORIZON, ISO_W, ISO_H - HORIZON);
 }
 
-type Ground = 'grass' | 'sidewalk' | 'kerb' | 'road' | 'road-line';
+const GROUND_SPRITE: Readonly<Record<GroundKind, string>> = {
+  grass: 'iso-grass',
+  paving: 'iso-paving',
+  sidewalk: 'iso-sidewalk',
+  kerb: 'iso-kerb',
+  road: 'iso-road',
+  crossing: 'iso-crosswalk',
+};
 
-/**
- * The street to scale (1 tile = 0.5 m): a 2 m pavement, the kerb, a 6.5 m road of two 3.25 m lanes
- * with a dashed centre line, and the far pavement.
- */
-function groundKind(y: number): Ground {
-  if (y <= ROWS + 2) return y >= FRONT ? 'sidewalk' : 'grass';
-  if (y === ROWS + 3) return 'kerb';
-  if (y === ROWS + 10) return 'road-line';
-  if (y <= ROWS + 16) return 'road';
-  return y <= ROWS + 19 ? 'sidewalk' : 'grass';
-}
-
-const GROUND_FALLBACK: Readonly<Record<Ground, string>> = {
+const GROUND_FALLBACK: Readonly<Record<GroundKind, string>> = {
   grass: '#6f9a5c',
+  paving: '#d8d2c6',
   sidewalk: '#b9b3a8',
   kerb: '#8f8a80',
   road: '#4a4a52',
-  'road-line': '#4a4a52',
+  crossing: '#4a4a52',
 };
-
-function underBuilding(x: number, y: number): boolean {
-  return insideFloor(x, y);
-}
 
 /** Ground tiles reach past the street in every direction, so the scene has no dead edge. */
 const REACH = 48;
@@ -136,6 +129,25 @@ function onCanvas(x: number, y: number): boolean {
   return gx > -HALF_W && gx < ISO_W + HALF_W && gy + 2 * HALF_H > HORIZON && gy < ISO_H;
 }
 
+function groundTile(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  const kind = groundKind(x, y);
+  const [gx, gy] = groundPoint(x, y);
+  const variant = kind === 'grass' || kind === 'sidewalk' ? (hashString(`${x},${y}`) % 7 === 0 ? 1 : 0) : 0;
+  const sprite = GROUND_SPRITE[kind] === 'iso-paving' && !hasSprite('iso-paving') ? 'iso-sidewalk' : GROUND_SPRITE[kind];
+  if (hasSprite(sprite) && drawSprite(ctx, sprite, gx, gy, { frame: variant })) return;
+  diamond(ctx, gx, gy, GROUND_FALLBACK[kind]);
+}
+
+/** The lane line: a dashed mustard line along the boundary between the two lanes, 2 tiles on, 2 off. */
+function drawLaneLine(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = '#e6c14a';
+  for (let x = -GROUND_LEFT - REACH; x < COLS + REACH; x += 4) {
+    if (x + 2 > CROSSING.from - 1 && x < CROSSING.to + 2) continue;
+    const [ax, ay] = groundPoint(x, CENTRE_LINE_Y);
+    for (let i = 0; i < 2 * 16; i++) ctx.fillRect(Math.round(ax) + i, Math.round(ay) + Math.floor(i / 2), 1, 1);
+  }
+}
+
 export function drawGround(ctx: CanvasRenderingContext2D): void {
   ctx.save();
   ctx.beginPath();
@@ -143,103 +155,12 @@ export function drawGround(ctx: CanvasRenderingContext2D): void {
   ctx.clip();
   for (let y = -REACH; y < GROUND_ROWS + REACH; y++) {
     for (let x = -GROUND_LEFT - REACH; x < COLS + REACH; x++) {
-      if (underBuilding(x, y) || !onCanvas(x, y)) continue;
-      const kind = groundKind(y);
-      const [gx, gy] = groundPoint(x, y);
-      const sprite = `iso-${kind}`;
-      const variant = hashString(`${x},${y}`) % 7 === 0 ? 1 : 0;
-      if (hasSprite(sprite) && drawSprite(ctx, sprite, gx, gy, { frame: variant })) continue;
-      diamond(ctx, gx, gy, GROUND_FALLBACK[kind]);
-      if (kind === 'road-line' && x % 2 === 0) {
-        ctx.fillStyle = '#e8e2c8';
-        ctx.fillRect(gx - 4, gy + 14, 8, 1);
-      }
+      if (insideFloor(x, y) || !onCanvas(x, y)) continue;
+      groundTile(ctx, x, y);
     }
   }
+  drawLaneLine(ctx);
   ctx.restore();
-}
-
-
-export const STREET_LAMPS: readonly (readonly [number, number])[] = [[3, ROWS + 2], [14, ROWS + 2], [27, ROWS + 2], [37, ROWS + 2]];
-const TREES: readonly (readonly [number, number])[] = [[-2, ROWS], [RIGHT + 2, 15], [RIGHT + 1, 10], [RIGHT + 3, 21], [-3, 12]];
-const BUSHES: readonly (readonly [number, number])[] = [[RIGHT, 12], [RIGHT + 2, 11], [RIGHT + 1, 19], [-1, 15]];
-
-function spriteItem(name: string, x: number, y: number, opts: { frame?: number; t?: number }, fallback?: (ctx: CanvasRenderingContext2D) => void): Item {
-  return {
-    depth: x + y,
-    draw: (ctx) => {
-      const [gx, gy] = groundPoint(x, y);
-      if (hasSprite(name) && drawSprite(ctx, name, gx, gy, opts)) return;
-      fallback?.(ctx);
-    },
-  };
-}
-
-/** Lamps, trees, the bus stop and the ground-storey half of the lift shaft. */
-export function outsideItems(night: boolean, t: number): Item[] {
-  const lamp = (x: number, y: number): Item =>
-    spriteItem('iso-streetlamp', x, y, { frame: night ? 1 : 0 }, (ctx) => {
-      const [gx, gy] = groundPoint(x + 0.5, y + 0.5);
-      ctx.fillStyle = '#3b3946';
-      ctx.fillRect(gx - 1, gy - 44, 2, 44);
-      ctx.fillStyle = night ? '#ffe9a8' : '#cfd3dc';
-      ctx.fillRect(gx - 3, gy - 47, 6, 3);
-    });
-  const tree = (x: number, y: number): Item =>
-    spriteItem(treeVariant(x, y), x, y, { t }, (ctx) => {
-      const [gx, gy] = groundPoint(x + 0.5, y + 0.5);
-      ctx.fillStyle = '#5b4030';
-      ctx.fillRect(gx - 1, gy - 14, 3, 14);
-      ctx.fillStyle = '#3f8f55';
-      ctx.beginPath();
-      ctx.arc(gx, gy - 24, 11, 0, Math.PI * 2);
-      ctx.fill();
-    });
-  return [
-    ...STREET_LAMPS.map(([x, y]) => lamp(x, y)),
-    ...TREES.map(([x, y]) => tree(x, y)),
-    ...BUSHES.map(([x, y]) => spriteItem('iso-bush-flower', x, y, { frame: Math.abs(x * 7 + y) % 3 })),
-    bigItem('iso-bus-stop', 18, ROWS - 1, 6, 3),
-    ...STREET_PROPS.map(([name, x, y, frame]) => spriteItem(name, x, y, { frame })),
-  ];
-}
-
-/** Street furniture on the pavement: bins by the kerb. */
-const STREET_PROPS: readonly (readonly [string, number, number, number])[] = [
-  ['iso-bin-street', 8, ROWS + 2, 0],
-  ['iso-bin-street', 31, ROWS + 2, 0],
-];
-
-/** A piece of street furniture bigger than one tile, sorted by its far corner. */
-function bigItem(name: string, x: number, y: number, w: number, h: number): Item {
-  return { depth: x + w + y + h - 2, draw: (ctx) => void (hasSprite(name) && drawSprite(ctx, name, ...groundPoint(x, y))) };
-}
-
-/** Trees vary by spot, and follow the season: blossom in spring, bare in winter (northern hemisphere). */
-function treeVariant(x: number, y: number): string {
-  const month = new Date().getMonth();
-  if ((month === 11 || month <= 1) && hasSprite('iso-tree-bare') && (x + y) % 3 === 0) return 'iso-tree-bare';
-  if (month >= 2 && month <= 4 && hasSprite('iso-tree-blossom') && (x + y) % 2 === 0) return 'iso-tree-blossom';
-  return (x + y) % 2 === 1 && hasSprite('iso-tree-b') ? 'iso-tree-b' : 'iso-tree';
-}
-
-/** Warm light pools under the street lamps and from the lit facade, drawn over the night tint. */
-export function drawNightGlow(ctx: CanvasRenderingContext2D): void {
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (const [x, y] of STREET_LAMPS) {
-    const [gx, gy] = groundPoint(x + 0.5, y + 0.5);
-    const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, 34);
-    g.addColorStop(0, 'rgba(255,214,140,0.35)');
-    g.addColorStop(1, 'rgba(255,214,140,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(gx - 34, gy - 34, 68, 68);
-  }
-  ctx.restore();
-  for (const [x, y] of STREET_LAMPS) {
-    const [gx, gy] = groundPoint(x, y);
-    if (hasSprite('iso-streetlamp')) drawSprite(ctx, 'iso-streetlamp', gx, gy, { frame: 1, alpha: 0.6 });
-  }
 }
 
 /** Clouds drift across the sky; rain or snow falls outside (never on the open-roofed office itself). */

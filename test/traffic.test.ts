@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Traffic } from '../src/web/traffic';
+import { stopFor, Traffic, VEHICLE_SIZE } from '../src/web/traffic';
+import { BUS_STOP_X, CROSSING } from '../src/web/street-layout';
 
 const run = (t: Traffic, ms: number, from = 0): number => {
   let now = from;
@@ -8,14 +9,20 @@ const run = (t: Traffic, ms: number, from = 0): number => {
 };
 
 describe('street traffic', () => {
-  it('pulls a taxi over at the door, waits, then drives on and away', () => {
+  it('pulls a taxi over by the door, short of the crossing, waits, then drives on and away', () => {
     const t = new Traffic();
     t.call('taxi', 20);
+    const stop = stopFor('taxi', 20);
+    expect(stop + VEHICLE_SIZE.taxi[0] / 2).toBeLessThanOrEqual(CROSSING.from);
     let now = run(t, 6500);
-    const taxi = t.vehicles.find((v) => v.stopAt === 20)!;
-    expect(taxi.x).toBeCloseTo(20, 1);
+    const taxi = t.vehicles.find((v) => v.stopAt === stop)!;
+    expect(taxi.x).toBeCloseTo(stop, 1);
     now = run(t, 20_000, now);
-    expect(t.vehicles.some((v) => v.stopAt === 20)).toBe(false);
+    expect(t.vehicles.some((v) => v.stopAt === stop)).toBe(false);
+  });
+
+  it('stops the bus at the shelter whatever stop it is asked for', () => {
+    expect(stopFor('bus', 21)).toBe(BUS_STOP_X);
   });
 
   it('sends one bus at a time however many hires arrive', () => {

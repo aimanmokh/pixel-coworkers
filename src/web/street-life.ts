@@ -1,4 +1,5 @@
-import { COLS, ROWS, TILE } from '../core/office';
+import { COLS, TILE } from '../core/office';
+import { SHELTER, streetDepth, STRIP_Y } from './street-layout';
 import { drawIsoPerson } from './iso-person';
 import { projectWorld, type Item } from './iso-proj';
 import { drawFeetShadow } from './iso-shadows';
@@ -11,13 +12,14 @@ import type { Pose } from './person';
  * different person. Fewer walkers at night.
  */
 
-/** Walkers' lines on the front half of the pavement (tile y), clear of the bus shelter. */
-const LINES = [ROWS + 2.35, ROWS + 2.8] as const;
+/** Walkers' lines on the pavement (tile y): in front of the bus shelter, behind the lamps and bins on the strip. */
+export const WALK_LINES = [SHELTER.y + SHELTER.h + 0.1, STRIP_Y - 0.15] as const;
+const LINES = WALK_LINES;
 const FROM_X = -16;
 const TO_X = COLS + 16;
-/** Tiles per second: an unhurried walk (about 1.2 m/s at 0.5 m a tile). */
-const SPEED = 2.4;
-const STEPS_PER_TILE = 2.5;
+/** Tiles per second: an unhurried walk (about 1.2 m/s at 1 m a tile). */
+const SPEED = 1.2;
+const STEPS_PER_TILE = 1.4;
 const DAY_WALKERS = 5;
 const NIGHT_WALKERS = 2;
 
@@ -54,7 +56,7 @@ function walkerItem(w: Walker, now: number): Item {
   const figure = { sid: w.sid, look, palette: paletteOf(look), x: w.x * TILE, y: w.y * TILE + 6 };
   const pose: Pose = { dir: w.dir, step: w.step, seated: false, arms: 'down', frame: 0, headDown: false, lift: 0, blink: false, moving: true };
   return {
-    depth: w.x + w.y,
+    depth: streetDepth(w.x - 0.3, w.y - 0.3, 0.6, 0.6),
     draw: (ctx) => {
       drawFeetShadow(ctx, ...projectWorld(figure.x, figure.y));
       drawIsoPerson(ctx, figure, pose, now, () => undefined);

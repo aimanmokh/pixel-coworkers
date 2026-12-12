@@ -1,4 +1,6 @@
-import { COLS, ROWS } from '../core/office';
+import { COLS } from '../core/office';
+import { STREET_SIZE } from './scale-spec';
+import { BUS_STOP_X, CROSSING, FAR_LANE_Y as FAR, NEAR_LANE_Y as NEAR } from './street-layout';
 
 /**
  * Cars on the street in front of the office. Some just pass by now and then;
@@ -22,11 +24,22 @@ export interface Vehicle {
 }
 
 /** Vehicles that pull over use the near lane (by the kerb); everything passing by uses the far one. */
-/** Footprint along x and across y, in tiles (1 tile = 0.5 m: a 4.5 x 1.8 m car is 9 x 3.6). */
-export const VEHICLE_SIZE: Readonly<Record<VehicleKind, readonly [number, number]>> = { taxi: [9, 3.6], van: [10, 4], bus: [24, 5] };
-/** The road runs y = ROWS + 4 .. ROWS + 16: two 3.25 m lanes (6.5 tiles) either side of the centre line. */
-export const NEAR_LANE_Y = ROWS + 7.25;
-export const FAR_LANE_Y = ROWS + 13.75;
+/** Footprint along x and across y, in tiles (1 tile = 1 m: the scale sheet in scale-spec). */
+export const VEHICLE_SIZE: Readonly<Record<VehicleKind, readonly [number, number]>> = STREET_SIZE;
+/** The middle of each 3 m lane (street-layout). */
+export const NEAR_LANE_Y = NEAR;
+export const FAR_LANE_Y = FAR;
+
+/**
+ * Where a vehicle asked to stop at `x` really stops: the bus at its shelter, anything else short
+ * of the zebra crossing so it never stands on it.
+ */
+export function stopFor(kind: VehicleKind, x: number): number {
+  if (kind === 'bus') return BUS_STOP_X;
+  const half = VEHICLE_SIZE[kind][0] / 2;
+  const onCrossing = x + half > CROSSING.from - 0.5 && x - half < CROSSING.to + 1.5;
+  return onCrossing ? CROSSING.from - 0.5 - half : x;
+}
 const START_X = -18;
 const END_X = COLS + 18;
 const SPEED: Readonly<Record<VehicleKind, number>> = { taxi: 9, van: 10, bus: 6 };
@@ -45,7 +58,8 @@ export class Traffic {
   /** Something happened in the office worth a vehicle. */
   call(kind: VehicleKind, stopAt: number | null): void {
     if (this.vehicles.some((v) => v.kind === kind && v.stopAt !== null) || this.vehicles.length >= MAX_VEHICLES) return;
-    this.vehicles.push({ kind, x: START_X, y: stopAt === null ? FAR_LANE_Y : NEAR_LANE_Y, stopAt, waited: 0 });
+    const stop = stopAt === null ? null : stopFor(kind, stopAt);
+    this.vehicles.push({ kind, x: START_X, y: stop === null ? FAR_LANE_Y : NEAR_LANE_Y, stopAt: stop, waited: 0 });
   }
 
   update(dtMs: number, now: number, quietHours: boolean): void {

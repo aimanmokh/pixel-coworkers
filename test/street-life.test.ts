@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROWS } from '../src/core/office';
+import { PAVEMENT, SHELTER, STRIP_Y } from '../src/web/street-layout';
 import { walkerAt } from '../src/web/street-life';
 
 describe('passers-by', () => {
@@ -8,8 +8,9 @@ describe('passers-by', () => {
       for (let k = 0; k < 5; k++) {
         const w = walkerAt(k, t);
         if (!w) continue;
-        expect(w.y).toBeGreaterThanOrEqual(ROWS + 2);
-        expect(w.y).toBeLessThan(ROWS + 3);
+        expect(w.y).toBeGreaterThanOrEqual(PAVEMENT.from);
+        expect(w.y).toBeGreaterThan(SHELTER.y + SHELTER.h);
+        expect(w.y).toBeLessThan(STRIP_Y);
       }
     }
   });
