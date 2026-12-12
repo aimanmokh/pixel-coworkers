@@ -9,7 +9,7 @@ import type { AgentEvent } from '../core/types';
 import { hashString, type Arms, type Palette, type Pose } from './person';
 import { lookFor, paletteOf, type Look } from './people/look';
 import { traitsFor, type Traits } from './crew';
-import { pairAt, timeToLeave, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
+import { endedAfter, pairAt, timeToLeave, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
 import { preferredName } from './crew';
 export { preferredName, uniqueName } from './crew';
@@ -160,11 +160,8 @@ export class Character {
   private ended = false;
 
   push(ev: AgentEvent, now: number): void {
-    if (ev.t === 'session_end') {
-      this.ended = true;
-      return;
-    }
-    this.ended = false;
+    this.ended = endedAfter(this.ended, ev);
+    if (ev.t === 'session_end') return;
     if (ev.t === 'prompt' && this.isAsleep()) this.wakeUp(now);
     this.lastEventAt = now;
     if (ev.t === 'say') this.lastReply = ev.text;

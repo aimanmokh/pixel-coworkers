@@ -136,6 +136,8 @@ function parseAssistant(rec: Rec, sid: string, ts: number): AgentEvent[] {
 
 const STANDARD_WINDOW = 200_000;
 const LARGE_WINDOW = 1_000_000;
+/** Model ids that name the 1M-token context variant, as in "claude-sonnet-4-5[1m]". */
+const LARGE_MODEL = /\[1m\]|-1m\b/i;
 const tokens = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
 /** The prompt that produced this reply is what fills the window: fresh input plus cached input. */
@@ -144,7 +146,9 @@ function contextEvents(rec: Rec, sid: string, ts: number): AgentEvent[] {
   if (!usage) return [];
   const used = tokens(usage.input_tokens) + tokens(usage.cache_creation_input_tokens) + tokens(usage.cache_read_input_tokens);
   if (used === 0) return [];
-  return [{ t: 'context', sid, ts, used, limit: used > STANDARD_WINDOW ? LARGE_WINDOW : STANDARD_WINDOW }];
+  const model = isRec(rec.message) ? str(rec.message.model) : '';
+  const large = used > STANDARD_WINDOW || LARGE_MODEL.test(model);
+  return [{ t: 'context', sid, ts, used, limit: large ? LARGE_WINDOW : STANDARD_WINDOW, known: large }];
 }
 
 function thinkingEvent(b: Rec, rec: Rec, sid: string, ts: number): AgentEvent {

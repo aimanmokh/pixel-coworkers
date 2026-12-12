@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canHighFive, pairAt, timeToLeave } from '../src/web/character-types';
+import type { AgentEvent } from '../src/core/types';
+import { canHighFive, endedAfter, pairAt, timeToLeave } from '../src/web/character-types';
 
 describe('two-person moments', () => {
   it('plays only between its start and end', () => {
@@ -22,5 +23,16 @@ describe('going home', () => {
     expect(timeToLeave({ live: true, ended: false, quietMs: 999, leaveAfterMs: 1000 })).toBe(false);
     expect(timeToLeave({ live: true, ended: false, quietMs: 1001, leaveAfterMs: 1000 })).toBe(true);
     expect(timeToLeave({ live: false, ended: true, quietMs: 5000, leaveAfterMs: 1000 })).toBe(false);
+  });
+});
+
+describe('session ended flag', () => {
+  const e = (t: string) => ({ t, sid: 's', ts: 0 }) as unknown as AgentEvent;
+  it('is set by session_end and kept through late transcript lines', () => {
+    expect(endedAfter(false, e('session_end'))).toBe(true);
+    for (const late of ['context', 'turn_end', 'compact', 'api_error', 'say', 'tool_end', 'thinking']) expect(endedAfter(true, e(late))).toBe(true);
+  });
+  it('is cleared only when you type to it again (a resumed session)', () => {
+    expect(endedAfter(true, e('prompt'))).toBe(false);
   });
 });

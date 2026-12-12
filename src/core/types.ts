@@ -77,8 +77,11 @@ export type AgentEvent =
   | (Base & { readonly t: 'turn_end' })
   /** From the optional SessionEnd hook: the session was closed, so its person can go home now. */
   | (Base & { readonly t: 'session_end' })
-  /** How full the context window is: the last prompt's size (input + cache) and the window it fits in. */
-  | (Base & { readonly t: 'context'; readonly used: number; readonly limit: number })
+  /**
+   * How full the context window is: the last prompt's size (input + cache) and the window it fits in.
+   * The transcript does not state the window: `known` is false when 200k is only assumed.
+   */
+  | (Base & { readonly t: 'context'; readonly used: number; readonly limit: number; readonly known: boolean })
   | (Base & { readonly t: 'compact' })
   | (Base & { readonly t: 'api_error' });
 

@@ -2,6 +2,7 @@ import type { FlashKind, Intent } from '../core/director';
 import type { Reservations } from '../core/reservations';
 import type { Crowd } from '../core/crowd';
 import type { Tile } from '../core/path';
+import type { AgentEvent } from '../core/types';
 import type { Character } from './character';
 
 /** Shapes a coworker shares with the rest of the page: effects, bubbles, cards and the simulation context. */
@@ -68,4 +69,14 @@ export function canHighFive(ax: number, ay: number, bx: number, by: number, both
 /** A lead goes home when the session was closed, or after a long quiet spell; never in a replay. */
 export function timeToLeave(s: { readonly live: boolean; readonly ended: boolean; readonly quietMs: number; readonly leaveAfterMs: number }): boolean {
   return s.live && (s.ended || s.quietMs > s.leaveAfterMs);
+}
+
+/**
+ * Whether the session counts as closed after `ev`. The SessionEnd hook is instant while the
+ * transcript's last lines can still be on their way, so only a new prompt (a resumed session)
+ * clears it.
+ */
+export function endedAfter(ended: boolean, ev: AgentEvent): boolean {
+  if (ev.t === 'session_end') return true;
+  return ev.t === 'prompt' ? false : ended;
 }
