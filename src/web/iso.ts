@@ -4,8 +4,9 @@ import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../co
 import { drawSprite, hasSprite } from './atlas';
 import { drawBody, personRecolor } from './body';
 import type { Character } from './character';
+import type { OfficeDog } from './dog';
 import { drawIsoPerson } from './iso-person';
-import { drawBox, isoPoint, ISO_H, ISO_W, sortItems, type Block, type Item } from './iso-proj';
+import { drawBox, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
 import { drawFloor, drawSlabs, drawWallDecor, interiorWallItems, outerWallItems, sillItems } from './iso-shell';
 import { BOSS_PALETTE, type Pose } from './person';
@@ -125,10 +126,29 @@ function drawSegments(ctx: CanvasRenderingContext2D, f: Furniture, sprite: strin
   }
 }
 
-function drawDogBed(ctx: CanvasRenderingContext2D, f: Furniture, t: number): void {
-  const [x, y] = isoPoint(f.rect.x, f.rect.y);
-  drawSprite(ctx, 'iso-dog-bed', x, y);
-  if (hasSprite('iso-dog-sleep')) drawSprite(ctx, 'iso-dog-sleep', x, y + 8, { t });
+function drawDogBed(ctx: CanvasRenderingContext2D, f: Furniture): void {
+  drawSprite(ctx, 'iso-dog-bed', ...isoPoint(f.rect.x, f.rect.y));
+}
+
+/** The office dog: asleep in its bed, trotting about, or sitting by someone wagging its tail. */
+function dogItem(dog: OfficeDog, now: number): Item {
+  const { x, y } = dog;
+  return {
+    depth: x + y,
+    box: [x - 0.3, y - 0.3, x + 0.3, y + 0.3],
+    draw: (ctx) => {
+      if (dog.state === 'sleep') {
+        const [bx, by] = isoPoint(Math.floor(x), Math.floor(y));
+        drawSprite(ctx, 'iso-dog-sleep', bx, by + 8, { t: now });
+        return;
+      }
+      const [px, py] = projectWorld(dog.feet().x, dog.feet().y);
+      const view = dog.dir === 'up' || dog.dir === 'left' ? 'ne' : 'se';
+      const flip = dog.dir === 'left' || dog.dir === 'down';
+      const name = dog.state === 'walk' ? `iso-dog-walk-${view}` : 'iso-dog-sit-se';
+      drawSprite(ctx, name, Math.round(px), Math.round(py), dog.state === 'walk' ? { frame: dog.step, flip } : { t: now, flip });
+    },
+  };
 }
 
 function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
@@ -136,7 +156,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
   const sprite = f.kind === 'glass' ? 'iso-glass' : f.kind === 'bench' ? 'iso-bench' : ISO_SPRITE[f.kind];
   if (sprite && hasSprite(sprite)) {
     if (f.kind === 'glass' || f.kind === 'bench') return drawSegments(ctx, f, sprite);
-    if (f.kind === 'dogbed') return drawDogBed(ctx, f, w.t);
+    if (f.kind === 'dogbed') return drawDogBed(ctx, f);
     if (f.kind === 'cabinet') {
       for (let i = 0; i < fh; i += 2) {
         const [cx, cy] = isoPoint(x, y + i);
@@ -232,6 +252,7 @@ function bossItems(plan: FloorPlan, w: WorldState): Item[] {
 
 export interface IsoScene {
   readonly people: readonly { readonly c: Character; readonly pose: Pose }[];
+  readonly dog: OfficeDog;
   readonly now: number;
   drawPerson(ctx: CanvasRenderingContext2D, c: Character, pose: Pose, x: number, y: number): void;
 }
@@ -256,6 +277,7 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...benchItems(plan),
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
     ...bossItems(plan, w),
+    dogItem(scene.dog, scene.now),
     ...sillItems(),
     ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);

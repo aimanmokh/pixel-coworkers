@@ -1,6 +1,6 @@
 import { Director, type Act, type FlashKind, type Intent } from '../core/director';
 import { DOOR, GRID, SLOTS } from '../core/building';
-import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
+import { BREAK_SPOTS, TILE, type BreakSpot, type Dir, type Slot, type SlotStation } from '../core/office';
 import { findPath, type Tile } from '../core/path';
 import type { Reservations } from '../core/reservations';
 import type { Crowd } from '../core/crowd';
@@ -99,7 +99,20 @@ export interface Card {
   readonly failed: boolean;
 }
 
-type IdlePhase = 'arrive' | 'hang' | 'return' | 'sit' | 'coffee' | 'sleep' | 'lunch' | 'leave';
+type IdlePhase = 'arrive' | 'hang' | 'return' | 'sit' | 'coffee' | 'break' | 'sleep' | 'lunch' | 'leave';
+
+/** How long a break lasts, by where it is taken. */
+const BREAK_MS: Readonly<Record<BreakSpot, number>> = { pingpong: 26_000, arcade: 18_000, snack: 32_000, terrace: 28_000 };
+/** A lead takes a longer break only after sitting idle this long, and not more often than this. */
+const BREAK_AFTER_MS = 40_000;
+const BREAK_EVERY_MS = 4 * 60_000;
+/** What hands do on a break: rally the ball, tap the buttons, eat, or just relax. */
+const BREAK_ARMS: Readonly<Record<BreakSpot, (now: number) => Arms>> = {
+  pingpong: (now) => (Math.floor(now / 450) % 2 === 0 ? 'raise' : 'swing'),
+  arcade: () => 'type',
+  snack: (now) => (Math.floor(now / 1600) % 3 === 0 ? 'cup' : 'hold'),
+  terrace: (now) => (Math.floor(now / 5000) % 4 === 0 ? 'cup' : 'down'),
+};
 
 const LUNCH_AFTER_IDLE_MS = 5 * 60_000;
 const LUNCH_LENGTH_MS = 45 * 60_000;
@@ -383,6 +396,31 @@ export class Character {
   }
 
   /** Head for a free slot at a station, or join the line there and wait for one. */
+  /** Where this person is on a break, if they are. */
+  breakAt: BreakSpot | null = null;
+  private lastBreakAt = 0;
+  private breaksTaken = 0;
+
+  /** Leads only, after a real idle spell at their desk, now and then. */
+  private wantsBreak(now: number): boolean {
+    if (this.parent) return false;
+    return now - this.phaseAt > BREAK_AFTER_MS + this.traits.coffeeAfterMs && now - Math.max(this.lastBreakAt, this.bornAt) > BREAK_EVERY_MS;
+  }
+
+  /** Ping-pong, the arcade, a snack in the canteen or some air on the terrace: each person has their own taste. */
+  private takeBreak(now: number, sim: SimContext): void {
+    const spot = BREAK_SPOTS[hashString(`${this.sid}:break:${this.breaksTaken}`) % BREAK_SPOTS.length]!;
+    this.breaksTaken += 1;
+    this.breakAt = spot;
+    this.idlePhase = 'break';
+    this.phaseAt = now;
+    this.claimAndGo(spot, spot === 'snack' || spot === 'terrace', now, sim);
+  }
+
+  isOnBreak(): boolean {
+    return !this.intent && this.idlePhase === 'break' && this.arrived();
+  }
+
   private claimAndGo(station: SlotStation, seated: boolean, now: number, sim: SimContext): void {
     const claim = sim.res.claim(station, this.sid);
     this.queuedFor = claim.waiting ? station : null;
@@ -591,7 +629,17 @@ export class Character {
           this.phaseAt = now;
           return this.claimAndGo('coffee', false, now, sim);
         }
+        if (this.wantsBreak(now)) return this.takeBreak(now, sim);
         if (now - this.idleSince > this.traits.sleepAfterMs) this.idlePhase = 'sleep';
+        return;
+      case 'break':
+        if (this.queuedFor) return;
+        if (now - this.phaseAt > BREAK_MS[this.breakAt ?? 'snack']) {
+          res.release(this.sid);
+          this.lastBreakAt = now;
+          this.breakAt = null;
+          this.idlePhase = 'return';
+        }
         return;
       case 'coffee':
         if (now - this.phaseAt > COFFEE_STAY_MS) {
@@ -705,7 +753,11 @@ export class Character {
       return 'swing';
     }
     if (this.isWaiting(now)) return 'raise';
-    if (!act) return this.isAtCoffee() ? 'cup' : 'down';
+    if (!act) {
+      if (this.isAtCoffee()) return 'cup';
+      if (this.isOnBreak()) return BREAK_ARMS[this.breakAt ?? 'snack'](now);
+      return 'down';
+    }
     const byAct: Readonly<Record<Act, Arms>> = {
       read: 'folder',
       type: 'type',

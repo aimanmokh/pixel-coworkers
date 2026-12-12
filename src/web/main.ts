@@ -7,6 +7,7 @@ import { Crowd } from '../core/crowd';
 import { Progress } from '../core/progress';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { Reservations } from '../core/reservations';
+import { OfficeDog } from './dog';
 import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
@@ -52,6 +53,7 @@ const records = new History();
 const codeboard = new CodeBoard();
 const drawer = new SessionDrawer($('drawer'), records);
 const effects: Effect[] = [];
+const dog = new OfficeDog();
 const sim: SimContext = {
   res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y)),
   crowd: new Crowd(),
@@ -316,6 +318,7 @@ function render(now: number, ws: WorldState): void {
   const people = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({ c, pose: c.pose(now) }));
   drawIsoWorld(ictx, ws, {
     people,
+    dog,
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
   });
@@ -406,6 +409,7 @@ function step(dt: number, now: number): void {
   }
   listen(now);
   smallTalk(now);
+  dog.update(dt, now, [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived()).map((c) => c.currentTile()));
   followAction(dt, now);
 }
 

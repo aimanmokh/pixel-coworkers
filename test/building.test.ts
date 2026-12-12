@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_SEAT, DESKS, DOOR, FLOOR_WALLS, FLOORS, GRID, HIRE_SEATS, insideFloor, SLOTS, STANDING, WHITEBOARD } from '../src/core/building';
-import { COLS, ROWS, type SlotStation } from '../src/core/office';
+import { BREAK_SPOTS, COLS, ROWS, type BreakSpot, type SlotStation } from '../src/core/office';
 import { findPath } from '../src/core/path';
 
 const key = (t: { x: number; y: number }): string => `${t.x},${t.y}`;
@@ -62,7 +62,8 @@ describe('the office floor', () => {
 
   it('never puts a station slot on a seat', () => {
     const seats = new Set([...HIRE_SEATS, ...STANDING, ...DESKS.map((d) => d.seat)].map(key));
-    for (const s of Object.values(SLOTS).flat()) expect(seats.has(key(s)), key(s)).toBe(false);
+    const work = Object.entries(SLOTS).filter(([name]) => !BREAK_SPOTS.includes(name as BreakSpot));
+    for (const s of work.flatMap(([, v]) => v)) expect(seats.has(key(s)), key(s)).toBe(false);
   });
 
   it('blocks interior walls but leaves doorways open', () => {

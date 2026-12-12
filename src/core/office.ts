@@ -112,4 +112,8 @@ export function wallSegments(runs: readonly WallRun[], doorways: readonly Tile[]
   return [...byTile.values()];
 }
 
-export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee' | 'coatrack';
+/** Where idle people take a break. */
+export type BreakSpot = 'pingpong' | 'arcade' | 'snack' | 'terrace';
+export const BREAK_SPOTS: readonly BreakSpot[] = ['pingpong', 'arcade', 'snack', 'terrace'];
+
+export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee' | 'coatrack' | BreakSpot;
