@@ -2,7 +2,7 @@ import type { LayoutIssue } from '../core/layout-file';
 import type { Tile } from '../core/path';
 import { expandPiece, type PlacedPiece } from '../core/pieces';
 import { rectTiles } from '../core/plan-derive';
-import { isoPoint } from './iso-proj';
+import type { LayoutProjection } from './layout-projection';
 
 /**
  * What the layout editor draws over the office: the selected piece's footprint (green when it
@@ -23,16 +23,11 @@ const GOOD = { fill: 'rgba(95, 211, 138, 0.42)', line: '#5fd38a' };
 const BAD = { fill: 'rgba(255, 70, 70, 0.55)', line: '#ff4a4a' };
 const GHOST = { fill: 'rgba(255, 181, 71, 0.38)', line: '#ffb547' };
 
+let proj: LayoutProjection;
+
 function tilePath(ctx: CanvasRenderingContext2D, t: Tile, inset = 0): void {
-  const [ax, ay] = isoPoint(t.x + inset, t.y + inset);
-  const [bx, by] = isoPoint(t.x + 1 - inset, t.y + inset);
-  const [cx, cy] = isoPoint(t.x + 1 - inset, t.y + 1 - inset);
-  const [dx, dy] = isoPoint(t.x + inset, t.y + 1 - inset);
   ctx.beginPath();
-  ctx.moveTo(ax, ay);
-  ctx.lineTo(bx, by);
-  ctx.lineTo(cx, cy);
-  ctx.lineTo(dx, dy);
+  proj.tilePolygon(t.x + inset, t.y + inset, 1 - 2 * inset, 1 - 2 * inset).forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
   ctx.closePath();
 }
 
@@ -72,8 +67,9 @@ function issueTiles(ctx: CanvasRenderingContext2D, issues: readonly LayoutIssue[
   }
 }
 
-/** Draw the editor's marks onto the iso canvas, after the office itself. */
-export function drawLayoutOverlay(ctx: CanvasRenderingContext2D, s: OverlayState, t: number): void {
+/** Draw the editor's marks onto the view's canvas, after the office itself. */
+export function drawLayoutOverlay(ctx: CanvasRenderingContext2D, projection: LayoutProjection, s: OverlayState, t: number): void {
+  proj = projection;
   ctx.save();
   issueTiles(ctx, s.issues, t);
   if (s.selected) {

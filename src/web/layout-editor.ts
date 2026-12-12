@@ -3,10 +3,10 @@ import { addPiece, canUndo, moved, movePiece, newDraft, pieceAt, removePiece, se
 import { checkLayout, defaultLayout, layoutPlan, validateLayout, type LayoutFile, type LayoutIssue } from '../core/layout-file';
 import { pieceRect, PIECES, type PieceKind, type PlacedPiece } from '../core/pieces';
 import { configOf, saveConfig } from './config';
-import { tileAt } from './iso-proj';
 import { exportLayout, importLayoutFile, importLayoutText, type ImportResult } from './layout-io';
 import { drawLayoutOverlay } from './layout-overlay';
 import { LayoutPanel } from './layout-panel';
+import { pickTile, type LayoutProjection } from './layout-projection';
 import { setPreviewPlan } from './shown-plan';
 
 /**
@@ -20,8 +20,10 @@ export interface EditorHost {
   readonly stage: HTMLCanvasElement;
   readonly root: HTMLElement;
   readonly toggle: HTMLButtonElement;
-  /** Iso canvas pixel under a pointer position. */
-  toIso(clientX: number, clientY: number): [number, number];
+  /** The view's canvas pixel under a pointer position. */
+  toCanvas(clientX: number, clientY: number): [number, number];
+  /** Between that canvas and floor tiles (ISO_PROJECTION for the iso view). */
+  readonly projection: LayoutProjection;
 }
 
 interface Drag {
@@ -33,8 +35,6 @@ interface Drag {
 }
 
 const ROOMS = MAIN_SHELL.rooms.filter((r) => !r.outdoor).map((r) => r.name);
-/** How far above a footprint (in iso px) a click on a tall sprite still selects it. */
-const PICK_REACH = 44;
 
 export class LayoutEditor {
   private open = false;
@@ -91,13 +91,13 @@ export class LayoutEditor {
     setPreviewPlan(null);
   }
 
-  /** Draw the editor's marks over the office (iso canvas coordinates). */
+  /** Draw the editor's marks over the office, on the view's canvas. */
   draw(ctx: CanvasRenderingContext2D, now: number): void {
     if (!this.open) return;
     const layout = this.shown();
     const selected = this.selected !== null ? (layout.furniture[this.selected] ?? null) : null;
     const selectedBad = this.issues.some((i) => i.piece === this.selected);
-    drawLayoutOverlay(ctx, { selected, selectedBad, issues: this.issues, ghost: this.ghost }, now);
+    drawLayoutOverlay(ctx, this.host.projection, { selected, selectedBad, issues: this.issues, ghost: this.ghost }, now);
   }
 
   private shown(): LayoutFile {
@@ -180,15 +180,10 @@ export class LayoutEditor {
 
   /** The tile under the pointer, and the piece there (or just above, for a click on a tall sprite). */
   private hit(e: PointerEvent): { tile: { x: number; y: number }; piece: number | null } {
-    const [ix, iy] = this.host.toIso(e.clientX, e.clientY);
-    const [fx, fy] = tileAt(ix, iy);
-    const tile = { x: Math.floor(fx), y: Math.floor(fy) };
-    for (let h = 0; h <= PICK_REACH; h += 4) {
-      const [tx, ty] = tileAt(ix, iy + h);
-      const piece = pieceAt(this.draft.layout, Math.floor(tx), Math.floor(ty));
-      if (piece !== null) return { tile, piece };
-    }
-    return { tile, piece: null };
+    const [px, py] = this.host.toCanvas(e.clientX, e.clientY);
+    const layout = this.draft.layout;
+    const { tile, piece } = pickTile(this.host.projection, px, py, (x, y) => pieceAt(layout, x, y) !== null);
+    return { tile, piece: piece ? pieceAt(layout, piece.x, piece.y) : null };
   }
 
   private newPiece(kind: PieceKind, at: { x: number; y: number }): PlacedPiece {
