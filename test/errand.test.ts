@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Errand, perches, usePose } from '../src/web/character-use';
+import { breakDue, Errand, perches, usePose } from '../src/web/character-use';
 
 const never = (): boolean => false;
 
@@ -77,5 +77,20 @@ describe('use poses', () => {
     expect(perches('nook')).toBe(true);
     expect(perches('beanbag')).toBe(true);
     expect(perches('vending')).toBe(false);
+  });
+});
+
+describe('when a break is due', () => {
+  const base = { lead: true, asleep: false, now: 100_000, phaseAt: 0, lastBreakAt: -Infinity, settleMs: 10_000 };
+  it('comes after settling at the desk, for leads only', () => {
+    expect(breakDue(base)).toBe(true);
+    expect(breakDue({ ...base, phaseAt: 90_000 })).toBe(false);
+    expect(breakDue({ ...base, lead: false })).toBe(false);
+  });
+
+  it('waits a few minutes between breaks, longer while dozing', () => {
+    expect(breakDue({ ...base, now: 300_000, lastBreakAt: 100_000 })).toBe(false);
+    expect(breakDue({ ...base, now: 400_000, lastBreakAt: 100_000 })).toBe(true);
+    expect(breakDue({ ...base, now: 400_000, lastBreakAt: 100_000, asleep: true })).toBe(false);
   });
 });

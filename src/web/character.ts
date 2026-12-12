@@ -4,7 +4,7 @@ import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
 import { perchOf } from '../core/affordances';
 import { coffeeCooldownMs, pickBreak, routeFor, terraceOpen, type Step } from '../core/routes';
 import { actArms, fidgetFor } from './character-hands';
-import { ARRIVAL, Errand, flashReaction, lunchPlan, perches, seatedAt, type UsePose } from './character-use';
+import { ARRIVAL, breakDue, Errand, flashReaction, lunchPlan, perches, seatedAt, type UsePose } from './character-use';
 import { findPath, type Tile } from '../core/path';
 import type { Reservations } from '../core/reservations';
 import type { Crowd } from '../core/crowd';
@@ -26,7 +26,7 @@ import type { Activity } from './people/poses';
 /** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 
 import {
-  BREAK_AFTER_MS, BREAK_EVERY_MS, COFFEE_STAY_MS, LEAVE_AFTER_MS, LUNCH_AFTER_IDLE_MS, LUNCH_LENGTH_MS,
+  COFFEE_STAY_MS, LEAVE_AFTER_MS, LUNCH_AFTER_IDLE_MS, LUNCH_LENGTH_MS,
   STRETCH_EVERY_MS, WALK_FRAMES, WALK_PX_PER_FRAME, WALK_TILES_PER_SEC, type IdlePhase,
 } from './character-pace';
 
@@ -336,7 +336,7 @@ export class Character implements Rider {
   }
 
   isFree(now: number): boolean {
-    return !this.intent && !this.isHidden(now) && !this.isAsleep() && this.arrived() && !this.isWaitingInLine();
+    return !this.intent && !this.isHidden(now) && !this.isAsleep() && this.arrived() && this.queuedFor === null;
   }
 
   /** Set by the office so nobody shares a name with someone already in. */
@@ -394,7 +394,7 @@ export class Character implements Rider {
 
   /** The station in use and the idle errand under way (core/routes.ts, character-use.ts). */
   private readonly job = new Errand();
-  private lastBreakAt = 0;
+  private lastBreakAt = -Infinity;
   private breaksTaken = 0;
   private turns = 0;
   private compacted = false;
@@ -402,8 +402,7 @@ export class Character implements Rider {
 
   /** Leads only, after a real idle spell at their desk, now and then. */
   private wantsBreak(now: number): boolean {
-    if (this.parent) return false;
-    return now - this.phaseAt > BREAK_AFTER_MS + this.traits.coffeeAfterMs && now - Math.max(this.lastBreakAt, this.bornAt) > BREAK_EVERY_MS;
+    return breakDue({ lead: !this.parent, asleep: this.idlePhase === 'sleep', now, phaseAt: this.phaseAt, lastBreakAt: this.lastBreakAt, settleMs: this.traits.coffeeAfterMs });
   }
 
   /** A break chosen by the hour, the weather, the session and their own taste (core/routes.ts). */
@@ -422,14 +421,14 @@ export class Character implements Rider {
 
   /** Asked along by a colleague (the other ping-pong player). */
   joinErrand(steps: readonly Step[], now: number, sim: SimContext): void {
-    if (!this.isFree(now) || this.parent) return;
+    if (!this.canJoin(now)) return;
     this.lastBreakAt = now;
     this.startErrand(steps, now, sim);
   }
 
-  /** Free for a two-person break: an idle lead sitting at their desk. */
+  /** Free for a two-person break: an idle lead at their desk, awake or dozing (a game wakes them up). */
   canJoin(now: number): boolean {
-    return !this.parent && this.isFree(now) && this.idlePhase === 'sit';
+    return !this.parent && !this.intent && !this.isHidden(now) && this.arrived() && !this.queuedFor && (this.idlePhase === 'sit' || this.idlePhase === 'sleep');
   }
 
   private startErrand(steps: readonly Step[], now: number, sim: SimContext, leaving = false): void {
@@ -504,11 +503,6 @@ export class Character implements Rider {
     if (!slot) return;
     this.queuedFor = null;
     this.goTo(slot, this.job.using ? seatedAt(this.job.using, this.job.steps) : false, now);
-  }
-
-
-  isWaitingInLine(): boolean {
-    return this.queuedFor !== null;
   }
 
   /** Walk up to another coworker and face them; stay put if they are not in the office. */
@@ -651,6 +645,10 @@ export class Character implements Rider {
           this.lastCoffeeAt = now;
           this.idlePhase = 'return';
         }
+        return;
+      case 'sleep':
+        // A long idle spell is not one long nap: now and then they get up for a break, then doze off again.
+        if (this.wantsBreak(now)) this.takeBreak(now, sim);
         return;
       default:
         return;

@@ -49,9 +49,10 @@ export interface Rider {
 
 /** If nobody is picked up for this long, the stop calls a bus. */
 export const CALL_AFTER_MS = 20_000;
-/** People step off at most this far apart, and all of them within about the bus's stop. */
+/** People step off this far apart, squeezed to fit the bus's stop, but never closer than a stride. */
 const STEP_OFF_GAP_MS = 400;
 const STEP_OFF_WITHIN_MS = 2_400;
+const STEP_OFF_MIN_GAP_MS = 250;
 /** How often a waiting stop asks for a bus again (the request is ignored while one is coming). */
 const RECALL_EVERY_MS = 5_000;
 
@@ -119,7 +120,7 @@ export class Commute {
 
   private doorsOpen(now: number): void {
     const n = this.riding.length;
-    const gap = n > 0 ? Math.min(STEP_OFF_GAP_MS, STEP_OFF_WITHIN_MS / n) : 0;
+    const gap = n > 0 ? Math.max(STEP_OFF_MIN_GAP_MS, Math.min(STEP_OFF_GAP_MS, STEP_OFF_WITHIN_MS / n)) : 0;
     this.riding.splice(0).forEach((r, i) => {
       r.hiddenUntil = now + i * gap;
       r.street = { from: this.stop.door, pts: [...this.stop.route], face: 'up', done: false };

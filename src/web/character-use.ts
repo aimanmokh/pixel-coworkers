@@ -4,7 +4,7 @@ import { BREAKS, isLunchHour, type Step } from '../core/routes';
 import type { FlashKind } from '../core/director';
 import type { Reaction } from './character-geometry';
 import { hashString } from './person';
-import { BREAK_ARMS } from './character-pace';
+import { BREAK_AFTER_MS, BREAK_ARMS, BREAK_EVERY_MS } from './character-pace';
 import type { Arms } from './person';
 import type { Activity } from './people/poses';
 
@@ -179,4 +179,17 @@ export function flashReaction(kind: FlashKind, now: number): Reaction | null {
   if (kind === 'recover') return { arms: 'cheer', until: now + 1800, bounce: true, face: 'happy' };
   if (kind === 'fail' || kind === 'error') return { arms: 'facepalm', until: now + 1100, bounce: false, face: 'frustrated' };
   return null;
+}
+
+/** A dozing lead gets up for a break this much less often than one awake at the desk. */
+export const ASLEEP_BREAK_FACTOR = 2;
+
+/**
+ * Is a lead due a break? After settling at the desk for a while (their own coffee rhythm plus a
+ * margin), and not more often than every few minutes; a dozing lead only half as often.
+ */
+export function breakDue(p: { readonly lead: boolean; readonly asleep: boolean; readonly now: number; readonly phaseAt: number; readonly lastBreakAt: number; readonly settleMs: number }): boolean {
+  if (!p.lead) return false;
+  const every = BREAK_EVERY_MS * (p.asleep ? ASLEEP_BREAK_FACTOR : 1);
+  return p.now - p.phaseAt > BREAK_AFTER_MS + p.settleMs && p.now - p.lastBreakAt > every;
 }

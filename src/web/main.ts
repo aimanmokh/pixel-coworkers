@@ -14,6 +14,7 @@ import { AwayLog } from '../core/away';
 import { AwayCard } from './away-card';
 import { Character, typingMs, uniqueName, type Bubble, type Effect, type SimContext } from './character';
 import { canHighFive } from './character-types';
+import { traitsFor } from './crew';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawEffect, type View } from './overlay';
@@ -362,7 +363,8 @@ function smallTalk(now: number): void {
   const free = [...chars.values()].filter((c) => c.isFree(now) && !busy.has(c) && now - c.lastChatAt > CHAT_COOLDOWN_MS);
   for (const a of free) {
     const b = free.find((o) => o !== a && Math.hypot(o.x - a.x, o.y - a.y) <= CHAT_PX);
-    if (!b) continue;
+    // Someone has to be the talker: two quiet types just nod and get on with it.
+    if (!b || (!traitsFor(a.sid).sociable && !traitsFor(b.sid).sociable)) continue;
     chats.push({ a, b, started: now, turns: 4 + (Math.floor(now) % 3) });
     a.lastChatAt = now;
     b.lastChatAt = now;
