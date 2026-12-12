@@ -1,29 +1,17 @@
-import { insideFloor } from '../core/building';
-import { COLS, ROWS } from '../core/office';
-import { isoPoint, ISO_H, ISO_W, WALL_H } from './iso-proj';
-import { pixelPoly } from './iso-pixel';
+import { ISO_H, ISO_W } from './iso-proj';
+import { GROUND_TARGETS, NIGHT_MAX_RATIO, rekey, type ColourCount } from './ground-palette';
+import { SPRITES } from './sprites/index';
+import { PALETTE } from './sprites/palette';
+import { TRANSPARENT } from './sprites/format';
 
 /**
- * Air and light over the whole scene: a haze where the ground meets the sky (no hard horizon),
- * a soft vignette that melts the canvas edge into the page, and night lighting that keeps the
- * office lit (a light tint over the rooms) while the city outside goes properly dark.
+ * Air over the scene. By day a light haze settles on the far ground in two flat steps (no
+ * vignette); the ground tiles are re-keyed to the colour judge's lawn and street colours, by day
+ * and by night. Night light itself lives in iso-light.ts.
  */
 
 export const HORIZON = 150;
-const PAGE_INK = '20,17,27';
-const NIGHT = '14,16,44';
-const NIGHT_OUTSIDE = 0.52;
-const NIGHT_INSIDE = 0.12;
-
-/** A band of sky-coloured haze over the far ground, fading out toward the viewer. */
-export function drawHaze(ctx: CanvasRenderingContext2D, skyLow: string, night: boolean): void {
-  const g = ctx.createLinearGradient(0, HORIZON - 6, 0, HORIZON + 70);
-  g.addColorStop(0, withAlpha(skyLow, night ? 0.5 : 0.75));
-  g.addColorStop(0.35, withAlpha(skyLow, night ? 0.2 : 0.3));
-  g.addColorStop(1, withAlpha(skyLow, 0));
-  ctx.fillStyle = g;
-  ctx.fillRect(0, HORIZON - 6, ISO_W, 76);
-}
+const HAZE = '#dfe8ee';
 
 /** `rgb(r,g,b)` or `#rrggbb` with an alpha. */
 export function withAlpha(colour: string, a: number): string {
@@ -33,97 +21,66 @@ export function withAlpha(colour: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-let vignette: HTMLCanvasElement | null = null;
-
-/** Darken the canvas edges into the page colour, so the scene sits in the page instead of on it. */
-export function drawVignette(ctx: CanvasRenderingContext2D): void {
-  if (!vignette) {
-    vignette = document.createElement('canvas');
-    vignette.width = ISO_W;
-    vignette.height = ISO_H;
-    const g = vignette.getContext('2d')!;
-    const [cx, cy] = isoPoint(COLS / 2, ROWS / 2 + 2);
-    const r = Math.hypot(ISO_W, ISO_H) / 2;
-    const grad = g.createRadialGradient(cx, cy, r * 0.42, cx, cy, r * 0.98);
-    grad.addColorStop(0, `rgba(${PAGE_INK},0)`);
-    grad.addColorStop(0.4, `rgba(${PAGE_INK},0.3)`);
-    grad.addColorStop(0.75, `rgba(${PAGE_INK},0.78)`);
-    grad.addColorStop(1, `rgba(${PAGE_INK},1)`);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, ISO_W, ISO_H);
-    featherEdges(g);
-  }
-  ctx.drawImage(vignette, 0, 0);
-}
-
-const FEATHER = 56;
-
-/** Fade all four canvas edges fully into the page colour, so no edge of the picture is a hard line. */
-function featherEdges(g: CanvasRenderingContext2D): void {
-  const edge = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number): void => {
-    const grad = g.createLinearGradient(x0, y0, x1, y1);
-    grad.addColorStop(0, `rgba(${PAGE_INK},1)`);
-    grad.addColorStop(1, `rgba(${PAGE_INK},0)`);
-    g.fillStyle = grad;
-    g.fillRect(rx, ry, rw, rh);
-  };
-  edge(0, 0, 0, FEATHER, 0, 0, ISO_W, FEATHER);
-  edge(0, ISO_H, 0, ISO_H - FEATHER, 0, ISO_H - FEATHER, ISO_W, FEATHER);
-  edge(0, 0, FEATHER, 0, 0, 0, FEATHER, ISO_H);
-  edge(ISO_W, 0, ISO_W - FEATHER, 0, ISO_W - FEATHER, 0, FEATHER, ISO_H);
-}
-
-/** A light veil of air over the ground, so the lawn and street sit back behind the office. */
-export function drawGroundVeil(ctx: CanvasRenderingContext2D, skyLow: string, night: boolean): void {
+/** Daytime haze over the far ground: two flat translucent steps with a hard edge each. */
+export function drawHaze(ctx: CanvasRenderingContext2D, night: boolean): void {
   if (night) return;
-  ctx.fillStyle = withAlpha(skyLow, 0.16);
+  ctx.fillStyle = withAlpha(HAZE, 0.32);
+  ctx.fillRect(0, HORIZON, ISO_W, 14);
+  ctx.fillStyle = withAlpha(HAZE, 0.16);
+  ctx.fillRect(0, HORIZON + 14, ISO_W, 26);
+}
+
+/** A light veil of air over the whole ground by day, so the lawn and street sit back behind the office. */
+export function drawGroundVeil(ctx: CanvasRenderingContext2D, night: boolean): void {
+  if (night) return;
+  ctx.fillStyle = withAlpha(HAZE, 0.1);
   ctx.fillRect(0, HORIZON, ISO_W, ISO_H - HORIZON);
 }
 
-const night = { outside: null as HTMLCanvasElement | null, inside: null as HTMLCanvasElement | null, key: '' };
-
-/** Every floor tile as a column up to the back-wall height: the part of the picture that is indoors. */
-function drawIndoorMask(g: CanvasRenderingContext2D, fill: string): void {
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      if (!insideFloor(x, y)) continue;
-      const a = isoPoint(x, y);
-      const b = isoPoint(x + 1, y);
-      const c = isoPoint(x + 1, y + 1);
-      const d = isoPoint(x, y + 1);
-      pixelPoly(g, [[a[0], a[1] - WALL_H], [b[0], b[1] - WALL_H], b, c, d, [d[0], d[1] - WALL_H]], fill);
+function coloursOf(name: string): ColourCount[] {
+  const sprite = SPRITES.get(name);
+  if (!sprite) return [];
+  const counts = new Map<string, number>();
+  for (const frame of sprite.frames) {
+    for (const row of frame) {
+      for (const ch of row) {
+        if (ch === TRANSPARENT) continue;
+        const hex = (sprite.palette?.[ch] ?? PALETTE[ch] ?? '').slice(0, 7).toLowerCase();
+        if (hex) counts.set(hex, (counts.get(hex) ?? 0) + 1);
+      }
     }
   }
+  return [...counts].map(([hex, count]) => ({ hex, count }));
 }
 
-function tintLayers(key: string): { outside: HTMLCanvasElement; inside: HTMLCanvasElement } {
-  if (night.key !== key || !night.outside || !night.inside) {
-    const make = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {
-      const c = document.createElement('canvas');
-      c.width = ISO_W;
-      c.height = ISO_H;
-      return [c, c.getContext('2d')!];
-    };
-    const [outside, og] = make();
-    og.fillStyle = `rgba(${NIGHT},${NIGHT_OUTSIDE})`;
-    og.fillRect(0, 0, ISO_W, ISO_H);
-    og.globalCompositeOperation = 'destination-out';
-    drawIndoorMask(og, '#000');
-    const [inside, ig] = make();
-    drawIndoorMask(ig, `rgb(${NIGHT})`);
-    night.outside = outside;
-    night.inside = inside;
-    night.key = key;
+const groundMaps = new Map<'day' | 'night', Map<number, number>>();
+
+function groundMap(when: 'day' | 'night'): Map<number, number> {
+  const hit = groundMaps.get(when);
+  if (hit) return hit;
+  const map = new Map<number, number>();
+  for (const [name, target] of Object.entries(GROUND_TARGETS[when])) {
+    for (const [from, to] of rekey(coloursOf(name), target, when === 'night' ? NIGHT_MAX_RATIO : Infinity)) {
+      const key = parseInt(from.slice(1), 16);
+      if (!map.has(key)) map.set(key, parseInt(to.slice(1), 16));
+    }
   }
-  return { outside: night.outside, inside: night.inside };
+  groundMaps.set(when, map);
+  return map;
 }
 
-/** Night: the city dark, the office a lit box in it. `key` changes when the building outline does. */
-export function drawNightTint(ctx: CanvasRenderingContext2D, key: string): void {
-  const { outside, inside } = tintLayers(key);
-  ctx.drawImage(outside, 0, 0);
-  ctx.save();
-  ctx.globalAlpha = NIGHT_INSIDE;
-  ctx.drawImage(inside, 0, 0);
-  ctx.restore();
+/** Re-key the ground tiles already drawn below the horizon to the day or night ground colours. */
+export function regradeGround(g: CanvasRenderingContext2D, night: boolean): void {
+  const map = groundMap(night ? 'night' : 'day');
+  if (map.size === 0) return;
+  const img = g.getImageData(0, HORIZON, ISO_W, ISO_H - HORIZON);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const to = map.get((d[i]! << 16) | (d[i + 1]! << 8) | d[i + 2]!);
+    if (to === undefined) continue;
+    d[i] = (to >> 16) & 255;
+    d[i + 1] = (to >> 8) & 255;
+    d[i + 2] = to & 255;
+  }
+  g.putImageData(img, 0, HORIZON);
 }

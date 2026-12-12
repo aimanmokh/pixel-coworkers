@@ -1,7 +1,7 @@
 import { insideFloor } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, WALL_ROWS, type Furniture, type FurnitureKind } from '../core/office';
-import { isoPoint, ISO_H, ISO_W } from './iso-proj';
+import { isoPoint, ISO_H, ISO_W, tileAt } from './iso-proj';
 import { pixelPoly, type Pt } from './iso-pixel';
 import { runShadow, thresholdOf, type Run } from './iso-walls';
 
@@ -12,9 +12,11 @@ import { runShadow, thresholdOf, type Run } from './iso-walls';
  * fixed opacity, so where two overlap they do not darken twice.
  */
 
-const SHADOW_INK = '#2a2233';
-const SHADOW_ALPHA = 0.24;
-const THRESHOLD = 'rgba(42,34,51,0.22)';
+/** Hue-shifted shadows (report-colour.md): a violet multiply indoors, a deep blue one outdoors. */
+export const SHADOW_INDOOR = '#6b5f8a';
+export const SHADOW_OUTDOOR = '#2b3a5a';
+const SHADOW_ALPHA = 0.42;
+const THRESHOLD = SHADOW_INDOOR;
 
 /** Pieces that stand on a small base (a pot, a pole): a round shadow instead of the whole footprint. */
 const ROUND: ReadonlySet<FurnitureKind> = new Set(['plant', 'coatrack', 'floorLamp', 'cooler', 'easel', 'planter', 'bookstack']);
@@ -79,7 +81,11 @@ function shadowLayer(): CanvasRenderingContext2D {
 
 /** Shadows that never move (furniture, chairs, walls) and doorway thresholds, into the cached backdrop. */
 export function drawStaticShadows(ctx: CanvasRenderingContext2D, plan: FloorPlan, runs: readonly Run[], doors: readonly { x: number; y: number; axis: 'x' | 'y' }[]): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.globalAlpha = 0.35;
   for (const d of doors) pixelPoly(ctx, toScreen(thresholdOf(d.x, d.y, d.axis)), THRESHOLD);
+  ctx.restore();
   const g = shadowLayer();
   const polys: TilePoly[] = [
     ...plan.furniture.map(furnitureShadow).filter((p): p is TilePoly => p !== null),
@@ -88,20 +94,26 @@ export function drawStaticShadows(ctx: CanvasRenderingContext2D, plan: FloorPlan
     ...runs.map(runShadow),
     ...backWallShade(),
   ];
-  for (const p of polys) pixelPoly(g, toScreen(p), SHADOW_INK);
+  for (const p of polys) pixelPoly(g, toScreen(p), SHADOW_INDOOR);
   ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
   ctx.globalAlpha = SHADOW_ALPHA;
   ctx.drawImage(layer!, 0, 0);
   ctx.restore();
 }
 
-/** A small soft ellipse under someone's feet (screen position of the feet). */
+/** A small pixel ellipse under someone's feet (screen position of the feet), violet indoors and blue outdoors. */
 export function drawFeetShadow(ctx: CanvasRenderingContext2D, x: number, y: number, w = 12): void {
   const cx = Math.round(x) + 1;
   const cy = Math.round(y);
   const half = Math.round(w / 2);
-  ctx.fillStyle = 'rgba(42,34,51,0.22)';
+  const [tx, ty] = tileAt(x, y);
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = insideFloor(Math.floor(tx), Math.floor(ty)) ? SHADOW_INDOOR : SHADOW_OUTDOOR;
   ctx.fillRect(cx - half + 2, cy - 2, w - 4, 1);
   ctx.fillRect(cx - half, cy - 1, w, 2);
   ctx.fillRect(cx - half + 2, cy + 1, w - 4, 1);
+  ctx.restore();
 }

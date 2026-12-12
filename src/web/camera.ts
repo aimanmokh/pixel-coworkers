@@ -1,8 +1,95 @@
 /**
- * The iso camera: whole-number zoom so pixel art stays sharp, and when the
- * building is bigger than the view it crops and follows the action instead
- * of shrinking into a blur. Pure functions so they can be tested headless.
+ * The iso camera, as pure maths so it can be tested headless.
+ *
+ * Auto mode frames the building plus one tile of pavement and follows whoever you jump to. Any
+ * manual zoom or pan switches to Manual, where the camera stays put: wheel zoom keeps the point
+ * under the cursor fixed, drags move the scene with the pointer, and the building can never be
+ * panned off screen. Scales may be fractional; the renderer keeps pixels crisp (camera-view.ts).
  */
+
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+export interface Cam {
+  readonly mode: 'auto' | 'manual';
+  /** Screen pixels per scene pixel (device pixels). */
+  readonly scale: number;
+  /** The scene point at the centre of the stage. */
+  readonly cx: number;
+  readonly cy: number;
+}
+
+export const MIN_SCALE = 0.5;
+export const MAX_SCALE = 6;
+/** Movement before a press counts as a drag rather than a click. */
+export const DRAG_PX = 4;
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
+export const clampScale = (s: number): number => clamp(s, MIN_SCALE, MAX_SCALE);
+
+/** The largest scale at which `frame` fits the stage. */
+export function fitScale(stageW: number, stageH: number, frame: Rect): number {
+  return clampScale(Math.min(stageW / frame.w, stageH / frame.h));
+}
+
+/** Where the scene's top-left lands on the stage, on whole pixels. */
+export function offsetOf(c: Cam, stageW: number, stageH: number): { ox: number; oy: number } {
+  return { ox: Math.round(stageW / 2 - c.cx * c.scale), oy: Math.round(stageH / 2 - c.cy * c.scale) };
+}
+
+/** Zoom by `factor` keeping the scene point under stage pixel (px, py) where it is. */
+export function zoomAbout(c: Cam, factor: number, px: number, py: number, stageW: number, stageH: number): Cam {
+  const scale = clampScale(c.scale * factor);
+  const ux = c.cx + (px - stageW / 2) / c.scale;
+  const uy = c.cy + (py - stageH / 2) / c.scale;
+  return { mode: 'manual', scale, cx: ux - (px - stageW / 2) / scale, cy: uy - (py - stageH / 2) / scale };
+}
+
+/** Drag the scene by a stage-pixel movement. */
+export function panBy(c: Cam, dx: number, dy: number): Cam {
+  return { mode: 'manual', scale: c.scale, cx: c.cx - dx / c.scale, cy: c.cy - dy / c.scale };
+}
+
+function axis(centre: number, half: number, lo: number, hi: number, keepLo: number, keepHi: number, end: boolean): number {
+  const kept = clamp(centre, keepLo, keepHi);
+  if (hi - lo <= half * 2) return end ? hi - half : (lo + hi) / 2;
+  return clamp(kept, lo + half, hi - half);
+}
+
+/**
+ * Keep the stage centre over the building, and never show past the scene's edge where the scene is
+ * bigger than the stage. Where it is smaller, it is centred across and sits on the bottom edge, so
+ * the spare room is above it, where the sky's flat top colour continues it seamlessly.
+ */
+export function clampCentre(c: Cam, stageW: number, stageH: number, scene: Rect, building: Rect): Cam {
+  const hw = stageW / 2 / c.scale;
+  const hh = stageH / 2 / c.scale;
+  return {
+    ...c,
+    cx: axis(c.cx, hw, scene.x, scene.x + scene.w, building.x, building.x + building.w, false),
+    cy: axis(c.cy, hh, scene.y, scene.y + scene.h, building.y, building.y + building.h, true),
+  };
+}
+
+export function passedThreshold(dx: number, dy: number): boolean {
+  return Math.hypot(dx, dy) >= DRAG_PX;
+}
+
+/** Zoom factor for one wheel event: pinch gestures (ctrl+wheel) send small deltas, so they count more. */
+export function wheelFactor(deltaY: number, pinch: boolean): number {
+  return Math.exp(-deltaY * (pinch ? 0.01 : 0.0018));
+}
+
+/** Back to Auto: the fit framing. */
+export function toAuto(_c: Cam, fit: { readonly scale: number; readonly cx: number; readonly cy: number }): Cam {
+  return { mode: 'auto', scale: fit.scale, cx: fit.cx, cy: fit.cy };
+}
+
+/* ------------------------------------------------------------------ legacy whole-zoom helpers (kept for the tests and the layout editor) */
 
 export const ZOOMS: readonly number[] = [0.5, 1, 2, 3, 4];
 
@@ -17,7 +104,7 @@ export function cameraScale(stageW: number, stageH: number, contentW: number, co
   return Math.max(1, Math.floor(fit));
 }
 
-function axis(stage: number, content: number, focus: number): number {
+function legacyAxis(stage: number, content: number, focus: number): number {
   if (content <= stage) return Math.floor((stage - content) / 2);
   const wanted = Math.round(stage / 2 - focus);
   return Math.max(stage - content, Math.min(0, wanted));
@@ -26,8 +113,8 @@ function axis(stage: number, content: number, focus: number): number {
 /** Where the content's top-left lands on the stage, centred on `focus` (content pixels × scale). */
 export function frameOffset(stageW: number, stageH: number, contentW: number, contentH: number, scale: number, fx: number, fy: number): { ox: number; oy: number } {
   return {
-    ox: axis(stageW, Math.round(contentW * scale), fx * scale),
-    oy: axis(stageH, Math.round(contentH * scale), fy * scale),
+    ox: legacyAxis(stageW, Math.round(contentW * scale), fx * scale),
+    oy: legacyAxis(stageH, Math.round(contentH * scale), fy * scale),
   };
 }
 

@@ -120,6 +120,52 @@ export const TEAM_HUES: Readonly<Record<TeamHue, { readonly top: Pair; readonly 
   leaf: { top: TOPS.leaf!, light: ['#b9e88a', '#6fc25a'], accent: '#6fc25a', strap: '#3e8a43' },
 };
 const HUE_NAMES = Object.keys(TEAM_HUES) as TeamHue[];
+/**
+ * Hues a lead gets by default: mustard, lavender and leaf sit next to the reserved status colours
+ * (needs you amber, thinking violet, working green), so they are only used when chosen in the cast.
+ */
+export const LEAD_HUES: readonly TeamHue[] = ['coral', 'teal', 'sky', 'pink'];
+
+/**
+ * One colour per agent, worn as the top and used for its chip, tag and card in the UI. Hires get
+ * their own (the team shows on the lanyard), so a team is not a row of identical shirts. None of
+ * these is close to a reserved status colour.
+ */
+export const AGENT_TOPS: readonly Pair[] = [
+  ['#5ea8f0', '#3a6fc0'],
+  ['#3fb8a5', '#24806f'],
+  ['#f28bb0', '#c45a86'],
+  ['#ff9b8a', '#e8584f'],
+  ['#4a6fd8', '#34509e'],
+  ['#8fe3d2', '#4fb8a5'],
+  ['#b06a9e', '#844a76'],
+  ['#a3a85a', '#787c3a'],
+  ['#c9703a', '#97502a'],
+  ['#7d8fa8', '#5a6a80'],
+  ['#e0c08a', '#b8975e'],
+  ['#6a8cc0', '#4a6a98'],
+];
+
+/**
+ * A lead's hue when it has no chosen look: its own pick if no other lead wears it, else the first
+ * free lead hue, else any free hue, so leads in the room never share a colour while hues last.
+ */
+export function freeLeadHue(sid: string, taken: readonly TeamHue[]): TeamHue {
+  const own = LEAD_HUES[hash(`${sid}:top`) % LEAD_HUES.length]!;
+  if (!taken.includes(own)) return own;
+  return LEAD_HUES.find((h) => !taken.includes(h)) ?? HUE_NAMES.find((h) => !taken.includes(h)) ?? own;
+}
+
+/** A hire's own colour: picked by id, never the same as its team's colour. */
+export function agentTop(sid: string, team: TeamHue): Pair {
+  const avoid = TEAM_HUES[team].top[0];
+  const start = hash(`${sid}:agent`) % AGENT_TOPS.length;
+  for (let i = 0; i < AGENT_TOPS.length; i++) {
+    const pick = AGENT_TOPS[(start + i) % AGENT_TOPS.length]!;
+    if (pick[0] !== avoid) return pick;
+  }
+  return AGENT_TOPS[start]!;
+}
 
 /* ------------------------------------------------------------------ deterministic picks */
 
@@ -221,7 +267,7 @@ export function cuesFor(type: string): readonly Extra[] {
   return [];
 }
 
-function hireLook(base: Omit<Look, 'key'>, type: string, team: TeamHue): Omit<Look, 'key'> {
+function hireLook(sid: string, base: Omit<Look, 'key'>, type: string, team: TeamHue): Omit<Look, 'key'> {
   const hue = TEAM_HUES[team];
   const cues = cuesFor(type);
   // A random cap would read as the Explore cue, so hires only wear one as that cue; the cap also
@@ -232,7 +278,8 @@ function hireLook(base: Omit<Look, 'key'>, type: string, team: TeamHue): Omit<Lo
   return {
     ...base,
     extras: [...new Set<Extra>([...random, ...wanted, 'lanyard'])],
-    top: hue.light,
+    top: agentTop(sid, team),
+    outer: agentTop(sid, team),
     accent: hue.accent,
     strap: hue.strap,
     team,
@@ -240,9 +287,10 @@ function hireLook(base: Omit<Look, 'key'>, type: string, team: TeamHue): Omit<Lo
 }
 
 function leadLook(sid: string, base: Omit<Look, 'key'>): Omit<Look, 'key'> {
-  const team = HUE_NAMES[hash(`${sid}:top`) % HUE_NAMES.length]!;
+  const team = LEAD_HUES[hash(`${sid}:top`) % LEAD_HUES.length]!;
   const hue = TEAM_HUES[team];
-  return { ...base, extras: [...base.extras, 'lanyard'], top: hue.top, accent: hue.accent, strap: hue.strap, team };
+  // A blazer is worn in the agent colour too, so the colour the UI uses is always the one you see.
+  return { ...base, extras: [...base.extras, 'lanyard'], top: hue.top, outer: hue.top, accent: hue.accent, strap: hue.strap, team };
 }
 
 /** Section 9: the only blazer-and-tie person in the room. */
@@ -268,7 +316,7 @@ export function lookFor(sid: string, role: Role = { kind: 'none' }): Look {
   if (role.kind === 'boss') return BOSS_LOOK;
   const base = baseLook(sid);
   if (role.kind === 'lead') return withKey(leadLook(sid, base));
-  if (role.kind === 'hire') return withKey(hireLook(base, role.type, teamHueOf(role.team)));
+  if (role.kind === 'hire') return withKey(hireLook(sid, base, role.type, teamHueOf(role.team)));
   return withKey(base);
 }
 
@@ -314,7 +362,10 @@ export function withChoice(base: Look, choice: LookChoice | undefined): Look {
   });
 }
 
-/** The flat palette the rest of the UI uses (chips, cards, the top-down fallback). Hires keep their team colour as the shirt. */
-export function paletteOf(look: Look, teamShirt: string | null = null): PersonPalette {
-  return { skin: look.skin[0], hair: look.hairColour[0], shirt: teamShirt ?? look.top[0], shirtDark: look.top[1], pants: look.bottom[0], shoe: look.shoe };
+/**
+ * The flat palette the rest of the UI uses (chips, tags, cards, the top-down fallback). `shirt` is
+ * the agent's own colour, the same one it wears in the scene; the team is on the lanyard.
+ */
+export function paletteOf(look: Look, _teamShirt: string | null = null): PersonPalette {
+  return { skin: look.skin[0], hair: look.hairColour[0], shirt: look.top[0], shirtDark: look.top[1], pants: look.bottom[0], shoe: look.shoe };
 }

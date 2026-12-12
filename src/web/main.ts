@@ -1,7 +1,6 @@
-import { BOSS_SEAT, DESKS, DOOR, GRID, ROOM_SIGNS, HIRE_SEATS, SLOTS } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, GRID, HIRE_SEATS, SLOTS } from '../core/building';
 import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
-import { BubbleLayout } from '../core/layout';
 import { CodeBoard } from '../core/codeboard';
 import { Crowd } from '../core/crowd';
 import { Progress } from '../core/progress';
@@ -13,17 +12,19 @@ import { Sounds } from './sound';
 import { forgetRecolor } from './atlas';
 import { AwayLog } from '../core/away';
 import { AwayCard } from './away-card';
-import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
+import { Character, typingMs, uniqueName, type Bubble, type Effect, type SimContext } from './character';
 import { canHighFive } from './character-types';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
-import { bubbleMode, drawBubble, drawBubbleDot, drawCard, drawEffect, drawLabel, type TagBox, type View } from './overlay';
+import { drawEffect, type View } from './overlay';
+import { drawSceneOverlay } from './scene-overlay';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
 import { onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
-import { castLookFor, validateCast, withProjectLook, type CastFile } from '../core/cast';
+import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
+import { freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
 import { applyLayoutDoc, hireSpots } from './office-reset';
 import { LayoutEditor } from './layout-editor';
@@ -31,9 +32,13 @@ import { ISO_PROJECTION } from './layout-projection';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
-import { drawIsoWorld, ISO_H, ISO_W, isoPoint, projectWorld } from './iso';
-import { cameraScale, FIT, frameOffset, stepZoom } from './camera';
-import type { Screen, WorldState } from './world';
+import { drawIsoWorld, ISO_H, ISO_W, projectWorld } from './iso';
+import { CameraControl } from './camera-control';
+import { buildingRect, fitRect, SCENE_RECT } from './camera-frame';
+import { blitScene } from './camera-view';
+import { skyTopAt } from './iso-sky';
+import { drawStageVignette } from './iso-light';
+import { isNight, type Screen, type WorldState } from './world';
 import './style.css';
 
 const ASLEEP_IF_QUIET_MS = 10 * 60_000;
@@ -165,15 +170,24 @@ function name(ch: Character): void {
 let cast: CastFile | null = null;
 onConfig('cast', (doc) => {
   cast = validateCast(doc);
-  for (const c of chars.values()) c.applyChoice(castLookFor(cast, c.project));
+  for (const c of chars.values()) c.applyChoice(lookChoice(c.sid, c.project));
 });
+
+/** Leads without a chosen look get a hue no other lead in the room wears (one colour per agent, scene and UI). */
+const autoHues = new Map<string, TeamHue>();
+function lookChoice(sid: string, project: string): LookChoice | undefined {
+  const chosen = castLookFor(cast, project);
+  if (chosen?.team) return chosen;
+  if (!autoHues.has(sid)) autoHues.set(sid, freeLeadHue(sid, [...chars.values()].filter((c) => c.sid !== sid && !c.isSubagent()).map((c) => c.look.team).filter((t): t is TeamHue => t !== null)));
+  return { ...chosen, team: autoHues.get(sid)! };
+}
 
 function ensureLead(sid: string, project: string, lastActive: number, now: number, title?: string): Character | undefined {
   const existing = chars.get(sid);
   if (existing) {
     if (project !== 'session') existing.project = project;
     if (title) existing.title = title;
-    existing.applyChoice(castLookFor(cast, existing.project));
+    existing.applyChoice(lookChoice(sid, existing.project));
     return existing;
   }
   const desk = freeDesk();
@@ -185,7 +199,7 @@ function ensureLead(sid: string, project: string, lastActive: number, now: numbe
   const asleep = mode === 'live' && Date.now() - lastActive > ASLEEP_IF_QUIET_MS;
   const ch = new Character(sid, project, DESKS[desk]!.seat, desk, now, asleep);
   ch.title = title ?? null;
-  ch.applyChoice(castLookFor(cast, project));
+  ch.applyChoice(lookChoice(sid, project));
   name(ch);
   chars.set(sid, ch);
   return ch;
@@ -423,8 +437,7 @@ function worldState(now: number): WorldState {
 
 function view(): View {
   const dpr = window.devicePixelRatio || 1;
-  const scale = cameraScale(stage.width, stage.height, ISO_W, ISO_H, cam.zoom);
-  const { ox, oy } = frameOffset(stage.width, stage.height, ISO_W, ISO_H, scale, cam.fx, cam.fy);
+  const { scale, ox, oy } = camera.view(stage.width, stage.height);
   return { dpr, scale, width: stage.width, height: stage.height, ox, oy, project: projectWorld };
 }
 
@@ -446,82 +459,37 @@ function render(now: number, ws: WorldState): void {
   const v = view();
   ctx.fillStyle = '#14111b';
   ctx.fillRect(0, 0, stage.width, stage.height);
-  ctx.imageSmoothingEnabled = v.scale < 1;
-  ctx.drawImage(isoCanvas, 0, 0, ISO_W, ISO_H, v.ox, v.oy, Math.round(ISO_W * v.scale), Math.round(ISO_H * v.scale));
-  drawOverlay(now, v, ws);
+  ctx.fillStyle = skyTopAt(ws.hour);
+  ctx.fillRect(0, 0, stage.width, Math.max(0, v.oy + 1));
+  blitScene(ctx, isoCanvas, v.scale, v.ox, v.oy, stage.width, stage.height);
+  if (isNight(ws.hour)) drawStageVignette(ctx, stage.width, stage.height);
+  drawOverlay(now, v);
 }
 
-/** Who gets a spot first when bubbles compete for space. */
-const BUBBLE_PRIORITY: Readonly<Record<string, number>> = {
-  ask: 0,
-  reply: 1,
-  note: 2,
-  speak: 3,
-  thought: 4,
-  think: 5,
-  tag: 6,
-  zzz: 7,
-};
-
-/** Room names as small signs at screen resolution, so they stay crisp at any zoom. */
-function drawRoomNames(v: View): void {
-  ctx.save();
-  ctx.font = `600 ${Math.round(10 * v.dpr)}px ui-sans-serif, system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const room of ROOM_SIGNS) {
-    const [ix, iy] = isoPoint(room.x + 0.5, room.y + 0.5);
-    const x = v.ox + ix * v.scale;
-    const y = v.oy + iy * v.scale;
-    const label = room.name.toUpperCase();
-    const w = ctx.measureText(label).width + 10 * v.dpr;
-    const h = 15 * v.dpr;
-    ctx.fillStyle = 'rgba(42,34,51,0.55)';
-    ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.fillText(label, x, y + 0.5);
-  }
-  ctx.restore();
-}
-
-function drawOverlay(now: number, v: View, ws: WorldState): void {
-  drawRoomNames(v);
+/** The screen layer (cards, beacons, tags, bubbles) lives in scene-overlay.ts; effects stay here. */
+function drawOverlay(now: number, v: View): void {
   if (layoutEditor.isOpen()) return;
-  const list = [...chars.values()].filter((c) => onScreen(c, now));
-  list.forEach((c) => {
-    const card = c.card();
-    if (card) drawCard(ctx, v, c, card, now, safe);
+  const bossNote = bossLine && now < bossLine.until ? bossBubble(bossLine) : null;
+  drawSceneOverlay({
+    ctx,
+    view: v,
+    now,
+    people: [...chars.values()].filter((c) => onScreen(c, now)),
+    hovered,
+    safe,
+    waiting: (c) => statusOf(c, now).waiting,
+    contextOf: (sid) => progress.contextOf(sid),
+    bossNote: bossNote ? { at: boss(), bubble: bossNote } : null,
+    door: overflow.size > 0 ? { at: { x: DOOR.x * TILE + 16, y: DOOR.y * TILE + 14, seated: false }, count: overflow.size } : null,
   });
-  const tags: TagBox[] = [];
-  list.forEach((c) => {
-    if (!c.isSubagent() || c === hovered) drawLabel(ctx, v, c, c === hovered, safe, progress.contextOf(c.sid), tags);
-  });
-  const layout = new BubbleLayout(3 * v.dpr);
-  if (bossLine && now < bossLine.until) {
-    const to = bossLine.to.length > 22 ? `${bossLine.to.slice(0, 21)}…` : bossLine.to;
-    const typeMs = typingMs(bossLine.text, bossLine.until - bossLine.since);
-    const note = { kind: 'note', text: bossLine.text, title: `YOU → ${to.toUpperCase()}`, since: bossLine.since, typeMs } as const;
-    if (bubbleMode(v.scale / v.dpr, 'note', false) === 'dot') drawBubbleDot(ctx, v, boss(), 'note');
-    else drawBubble(ctx, v, boss(), note, now, safe, layout);
-  }
-  list
-    .map((c) => ({ c, b: c.bubble(now) }))
-    .filter((x): x is { c: Character; b: NonNullable<typeof x.b> } => x.b !== null)
-    .filter(({ c, b }) => !(b.kind === 'tag' && c.isSubagent() && c !== hovered))
-    .sort((p, q) => (BUBBLE_PRIORITY[p.b.kind] ?? 9) - (BUBBLE_PRIORITY[q.b.kind] ?? 9))
-    .forEach(({ c, b }) => {
-      if (bubbleMode(v.scale / v.dpr, b.kind, c === hovered) === 'dot') drawBubbleDot(ctx, v, c, b.kind);
-      else drawBubble(ctx, v, c, b, now, safe, layout);
-    });
-  if (overflow.size > 0) {
-    const door = { x: DOOR.x * TILE + 16, y: DOOR.y * TILE + 14, seated: false };
-    drawBubble(ctx, v, door, { kind: 'tag', text: `+${overflow.size} waiting outside` }, now, safe);
-  }
   for (let i = effects.length - 1; i >= 0; i--) {
     if (!drawEffect(ctx, v, effects[i]!, now)) effects.splice(i, 1);
   }
+}
+
+function bossBubble(line: NonNullable<typeof bossLine>): Bubble {
+  const to = line.to.length > 22 ? `${line.to.slice(0, 21)}…` : line.to;
+  return { kind: 'note', text: line.text, title: `YOU → ${to.toUpperCase()}`, since: line.since, typeMs: typingMs(line.text, line.until - line.since) };
 }
 
 function step(dt: number, now: number): void {
@@ -550,57 +518,38 @@ function step(dt: number, now: number): void {
     [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived()).map((c) => c.currentTile()),
     waiting ? { id: waiting.sid, tile: waiting.currentTile() } : undefined,
   );
-  followAction(dt, now);
+  camera.tick(dt, layoutEditor.isOpen() ? null : followPoint(now));
 }
 
-/** Iso camera: zoom (0 = auto) and the content point it is centred on. */
-const [homeX, homeY] = isoPoint(20, 14);
-const cam = { zoom: Number(localStorage.getItem('bullpen.zoom') ?? '0') || 0, fx: homeX, fy: homeY, follow: '', followUntil: 0 };
+/** Camera: Auto frames the building and follows whoever you jump to (N); any manual zoom or pan switches to Manual (camera-control.ts). */
+const camera = new CameraControl({
+  stage,
+  indicator: $<HTMLButtonElement>('camera-mode'),
+  editing: () => layoutEditor.isOpen(),
+  frames: () => ({ fit: fitRect(), building: buildingRect(), scene: SCENE_RECT }),
+});
+const follow = { sid: '', until: 0 };
 
 /** How long the camera stays on someone you jumped to. */
 const FOLLOW_MS = 10_000;
-
-/** Who the camera cares about: whoever needs the boss, else whoever is busy, else everyone. */
-function spotlight(now: number): Character[] {
-  const all = [...chars.values()].filter((c) => !c.isHidden(now));
-  const waiting = all.filter((c) => statusOf(c, now).waiting);
-  const busy = all.filter((c) => c.act() !== null);
-  return waiting.length > 0 ? waiting : busy.length > 0 ? busy : all;
-}
 
 /** Chibi people are 28 px tall (docs/CHIBI.md): the camera centres on their middle, the hit box reaches over the head. */
 const FIGURE_MID = 16;
 const FIGURE_TOP = 30;
 
-/** Where the camera should look. */
-function focusPoint(now: number): [number, number] {
-  const followed = now < cam.followUntil ? chars.get(cam.follow) : undefined;
-  if (followed && onScreen(followed, now)) {
-    const [fx, fy] = projectWorld(followed.x, followed.y);
-    return [fx, fy - FIGURE_MID];
-  }
-  const here = spotlight(now).filter((c) => onScreen(c, now));
-  if (here.length === 0) return [homeX, homeY];
-  const pts = here.map((c) => projectWorld(c.x, c.y));
-  return [pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length - FIGURE_MID];
-}
-
-function followAction(dt: number, now: number): void {
-  const [tx, ty] = layoutEditor.isOpen() ? [cam.fx, cam.fy] : focusPoint(now);
-  const k = Math.min(1, dt * 1.5);
-  cam.fx += (tx - cam.fx) * k;
-  cam.fy += (ty - cam.fy) * k;
-}
-
-function setZoom(zoom: number): void {
-  cam.zoom = zoom;
-  localStorage.setItem('bullpen.zoom', String(zoom));
+/** The person being followed after N, as a scene point, while the follow lasts. */
+function followPoint(now: number): [number, number] | null {
+  const who = now < follow.until ? chars.get(follow.sid) : undefined;
+  if (!who || !onScreen(who, now)) return null;
+  const [fx, fy] = projectWorld(who.x, who.y);
+  return [fx, fy - FIGURE_MID];
 }
 
 function leave(c: Character, now: number): void {
   if (!c.isSubagent()) handedIn += c.reportsHandedIn;
   sim.crowd.release(c.sid);
   chars.delete(c.sid);
+  autoHues.delete(c.sid);
   sim.res.release(c.sid);
   forgetRecolor(c.sid);
   if (!c.isSubagent()) progress.forget(c.sid);
@@ -651,37 +600,32 @@ function resize(): void {
   stage.style.height = `${box.height}px`;
 }
 
-stage.addEventListener(
-  'wheel',
-  (e) => {
-    e.preventDefault();
-    setZoom(stepZoom(view().scale, e.deltaY < 0 ? 1 : -1));
-  },
-  { passive: false },
-);
-stage.addEventListener('dblclick', () => setZoom(0));
+stage.addEventListener('dblclick', () => camera.auto());
 
 /** Jump to the next person who needs you (cycling through them), and follow them for a while. */
 function jumpToNextWaiting(now: number): void {
   const waiting = [...chars.values()].filter((c) => !c.isHidden(now) && statusOf(c, now).waiting);
   if (waiting.length === 0) return;
-  const at = waiting.findIndex((c) => c.sid === cam.follow);
-  cam.follow = waiting[(at + 1) % waiting.length]!.sid;
-  cam.followUntil = now + FOLLOW_MS;
+  const at = waiting.findIndex((c) => c.sid === follow.sid);
+  const next = waiting[(at + 1) % waiting.length]!;
+  follow.sid = next.sid;
+  follow.until = now + FOLLOW_MS;
+  const [fx, fy] = projectWorld(next.x, next.y);
+  camera.lookAt(fx, fy - FIGURE_MID);
 }
 
-/** Keys: + / - zoom, 0 fits the whole office, 1 back to auto, N jumps to whoever needs you, E edits the office. */
+/** Keys: + / - zoom, 0 fits the building, 1 back to auto, WASD / arrows move the camera, N jumps to whoever needs you, E edits the office, Shift+D debug. */
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement | null;
   if (e.ctrlKey || e.metaKey || e.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if (camera.panKey(e.key)) return void e.preventDefault();
   const keys: Record<string, () => void> = {
-    '+': () => setZoom(stepZoom(view().scale, 1)),
-    '=': () => setZoom(stepZoom(view().scale, 1)),
-    '-': () => setZoom(stepZoom(view().scale, -1)),
-    '0': () => setZoom(FIT),
-    '1': () => setZoom(0),
+    '+': () => camera.zoomStep(1),
+    '=': () => camera.zoomStep(1),
+    '-': () => camera.zoomStep(-1),
+    '0': () => camera.fit(),
+    '1': () => camera.auto(),
     n: () => jumpToNextWaiting(performance.now()),
-    d: () => debug.toggle(),
     D: () => debug.toggle(),
     N: () => jumpToNextWaiting(performance.now()),
     e: () => layoutEditor.show(),
@@ -716,6 +660,7 @@ stage.addEventListener('mousemove', (e) => {
 });
 
 stage.addEventListener('click', () => {
+  if (camera.consumeClick()) return;
   if (hovered && !layoutEditor.isOpen()) {
     drawer.open(hovered);
     drawer.refresh(safe, true);

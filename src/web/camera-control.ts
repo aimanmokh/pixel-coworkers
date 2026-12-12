@@ -1,0 +1,234 @@
+import { clampCentre, fitScale, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
+
+/**
+ * User control of the iso camera: wheel and pinch zoom toward the cursor, middle-drag to move the
+ * camera (everywhere, the layout editor included), left-drag in the normal view (a plain click
+ * still selects), Space+drag in the editor, one-finger drag and two-finger pinch on touch,
+ * WASD and arrow keys. Any of these switches to Manual; the indicator (or 1) returns to Auto.
+ */
+
+const STORE = 'bullpen.camera';
+const KEY_STEP = 64;
+const KEY_ZOOM = 1.25;
+const FOLLOW_EASE = 1.5;
+
+export interface CameraHost {
+  readonly stage: HTMLCanvasElement;
+  readonly indicator: HTMLButtonElement;
+  /** The layout editor is open (left-drag moves furniture there; arrows nudge it). */
+  editing(): boolean;
+  /** The building plus a tile of pavement (fit framing), the building alone (pan clamp), and the whole scene. */
+  frames(): { readonly fit: Rect; readonly building: Rect; readonly scene: Rect };
+}
+
+interface Press {
+  readonly id: number;
+  x: number;
+  y: number;
+  readonly startX: number;
+  readonly startY: number;
+  dragging: boolean;
+}
+
+const centreOf = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2];
+
+export class CameraControl {
+  private cam: Cam;
+  private readonly presses = new Map<number, Press>();
+  private pinchGap = 0;
+  private space = false;
+  private dragged = false;
+
+  constructor(private readonly host: CameraHost) {
+    this.cam = this.load();
+    this.listen();
+    host.indicator.addEventListener('click', () => this.auto());
+    this.paintIndicator();
+  }
+
+  get mode(): Cam['mode'] {
+    return this.cam.mode;
+  }
+
+  /** Scale and offset for this frame (device pixels). */
+  view(stageW: number, stageH: number): { scale: number; ox: number; oy: number } {
+    const { ox, oy } = offsetOf(this.cam, stageW, stageH);
+    return { scale: this.cam.scale, ox, oy };
+  }
+
+  /** Auto mode eases to the fit framing, or to `follow` (a scene point) while following someone. */
+  tick(dt: number, follow: readonly [number, number] | null): void {
+    if (this.cam.mode !== 'auto') return;
+    const { stage } = this.host;
+    const { fit } = this.host.frames();
+    const scale = fitScale(stage.width, stage.height, fit);
+    const [tx, ty] = follow ?? centreOf(fit);
+    const k = Math.min(1, dt * FOLLOW_EASE);
+    const eased = { ...this.cam, scale, cx: this.cam.cx + (tx - this.cam.cx) * k, cy: this.cam.cy + (ty - this.cam.cy) * k };
+    this.cam = this.clamped(eased);
+  }
+
+  /** True once after a press that turned into a drag, so the click that ends it selects nothing. */
+  consumeClick(): boolean {
+    const was = this.dragged;
+    this.dragged = false;
+    return was;
+  }
+
+  auto(): void {
+    const { stage } = this.host;
+    const { fit } = this.host.frames();
+    const [cx, cy] = centreOf(fit);
+    this.set(toAuto(this.cam, { scale: fitScale(stage.width, stage.height, fit), cx, cy }));
+  }
+
+  /** Fit the building in Manual mode (key 0). */
+  fit(): void {
+    this.auto();
+    this.set({ ...this.cam, mode: 'manual' });
+  }
+
+  /** Centre on a scene point (N: whoever needs you). In Auto the follow does this; in Manual we pan there. */
+  lookAt(x: number, y: number): void {
+    if (this.cam.mode === 'manual') this.set({ ...this.cam, cx: x, cy: y });
+  }
+
+  zoomStep(dir: 1 | -1): void {
+    const { stage } = this.host;
+    this.set(zoomAbout(this.cam, dir > 0 ? KEY_ZOOM : 1 / KEY_ZOOM, stage.width / 2, stage.height / 2, stage.width, stage.height));
+  }
+
+  /** WASD and arrows; arrows belong to the layout editor while it is open. Returns whether the key was used. */
+  panKey(key: string): boolean {
+    const arrows: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+    const wasd: Record<string, [number, number]> = { a: [1, 0], d: [-1, 0], w: [0, 1], s: [0, -1] };
+    const dir = wasd[key] ?? (this.host.editing() ? undefined : arrows[key]);
+    if (!dir) return false;
+    const step = KEY_STEP * (window.devicePixelRatio || 1);
+    this.set(panBy(this.cam, dir[0] * step, dir[1] * step));
+    return true;
+  }
+
+  private set(next: Cam): void {
+    const before = this.cam.mode;
+    this.cam = this.clamped(next);
+    localStorage.setItem(STORE, JSON.stringify(this.cam));
+    localStorage.setItem('bullpen.zoom', this.cam.mode === 'auto' ? '0' : String(this.cam.scale));
+    if (before !== this.cam.mode) this.paintIndicator();
+  }
+
+  private clamped(c: Cam): Cam {
+    const { stage } = this.host;
+    const { building, scene } = this.host.frames();
+    return clampCentre(c, stage.width, stage.height, scene, building);
+  }
+
+  private load(): Cam {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as Cam | null;
+      if (saved && (saved.mode === 'auto' || saved.mode === 'manual') && [saved.scale, saved.cx, saved.cy].every(Number.isFinite)) return saved;
+    } catch {
+      // A broken saved camera just starts in Auto.
+    }
+    const [cx, cy] = centreOf(this.host.frames().fit);
+    return { mode: 'auto', scale: 1, cx, cy };
+  }
+
+  private paintIndicator(): void {
+    const b = this.host.indicator;
+    const manual = this.cam.mode === 'manual';
+    b.dataset.mode = this.cam.mode;
+    b.setAttribute('aria-pressed', String(!manual));
+    b.querySelector('[data-cam-label]')!.textContent = manual ? 'Manual' : 'Auto';
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  private listen(): void {
+    const { stage } = this.host;
+    stage.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
+    stage.addEventListener('mousedown', (e) => e.button === 1 && e.preventDefault());
+    stage.addEventListener('auxclick', (e) => e.button === 1 && e.preventDefault());
+    stage.addEventListener('pointerdown', (e) => this.down(e), { capture: true });
+    window.addEventListener('pointermove', (e) => this.move(e));
+    window.addEventListener('pointerup', (e) => this.up(e));
+    window.addEventListener('pointercancel', (e) => this.up(e));
+    window.addEventListener('keydown', (e) => e.key === ' ' && this.host.editing() && !isTyping(e) && ((this.space = true), e.preventDefault()));
+    window.addEventListener('keyup', (e) => e.key === ' ' && (this.space = false));
+    window.addEventListener('blur', () => (this.space = false));
+  }
+
+  private wheel(e: WheelEvent): void {
+    e.preventDefault();
+    const dpr = window.devicePixelRatio || 1;
+    const delta = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
+    const { stage } = this.host;
+    this.set(zoomAbout(this.cam, wheelFactor(delta, e.ctrlKey), e.offsetX * dpr, e.offsetY * dpr, stage.width, stage.height));
+  }
+
+  /** Which presses move the camera: middle always; left outside the editor (after the threshold) or with Space held; touch. */
+  private pans(e: PointerEvent): 'now' | 'after-threshold' | null {
+    if (e.pointerType === 'touch') return 'after-threshold';
+    if (e.button === 1) return 'now';
+    if (e.button !== 0) return null;
+    if (this.host.editing()) return this.space ? 'now' : null;
+    return 'after-threshold';
+  }
+
+  private down(e: PointerEvent): void {
+    this.dragged = false;
+    const how = this.pans(e);
+    if (!how) return;
+    if (how === 'now') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    this.presses.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, dragging: how === 'now' });
+    if (this.presses.size === 2) this.pinchGap = this.gap();
+  }
+
+  private move(e: PointerEvent): void {
+    const p = this.presses.get(e.pointerId);
+    if (!p) return;
+    const dpr = window.devicePixelRatio || 1;
+    const [dx, dy] = [e.clientX - p.x, e.clientY - p.y];
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (this.presses.size === 2) return this.pinch(dpr);
+    if (!p.dragging && passedThreshold(e.clientX - p.startX, e.clientY - p.startY)) {
+      p.dragging = true;
+      this.set(panBy(this.cam, (e.clientX - p.startX) * dpr, (e.clientY - p.startY) * dpr));
+      return;
+    }
+    if (p.dragging) this.set(panBy(this.cam, dx * dpr, dy * dpr));
+  }
+
+  private gap(): number {
+    const [a, b] = [...this.presses.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  }
+
+  private pinch(dpr: number): void {
+    const [a, b] = [...this.presses.values()];
+    const now = this.gap();
+    if (!a || !b || this.pinchGap <= 0 || now <= 0) return;
+    const r = this.host.stage.getBoundingClientRect();
+    const mx = ((a.x + b.x) / 2 - r.left) * dpr;
+    const my = ((a.y + b.y) / 2 - r.top) * dpr;
+    this.set(zoomAbout(this.cam, now / this.pinchGap, mx, my, this.host.stage.width, this.host.stage.height));
+    this.pinchGap = now;
+    a.dragging = b.dragging = true;
+  }
+
+  private up(e: PointerEvent): void {
+    const p = this.presses.get(e.pointerId);
+    if (!p) return;
+    if (p.dragging) this.dragged = true;
+    this.presses.delete(e.pointerId);
+    this.pinchGap = this.presses.size === 2 ? this.gap() : 0;
+  }
+}
+
+function isTyping(e: KeyboardEvent): boolean {
+  return !!(e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]');
+}
