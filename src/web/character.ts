@@ -1,4 +1,4 @@
-import { Director, type Act, type Intent } from '../core/director';
+import { Director, type Act, type Intent, type StationId } from '../core/director';
 import { DOOR, GRID, SLOTS } from '../core/building';
 import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
 import { perchOf } from '../core/affordances';
@@ -379,8 +379,10 @@ export class Character implements Rider {
     this.worked = true;
     if (this.away) this.comeBack();
     if (!this.parent) this.coatHung = true;
-    const station = routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0);
-    if (station === 'here') return;
+    const routed = routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0);
+    // Desk work (thinking, talking, notes) happens at the desk, never wherever they happen to stand.
+    const station = routed === 'here' ? 'desk' : routed;
+    this.workAt = station;
     if (station === 'desk') return this.goTo(this.seat(), this.homeSeated, now);
     if (station === 'peer') return this.goNear(sim.locate(intent.target), now, sim);
     if (intent.act === 'report' && this.parent) return this.goNear(sim.locate(this.parent), now, sim);
@@ -392,6 +394,8 @@ export class Character implements Rider {
   private lastBreakAt = -Infinity;
   private breaksTaken = 0;
   private turns = 0;
+  /** The place the current work was sent to (core/routes.ts). */
+  private workAt: StationId | SlotStation | null = null;
   private compacted = false;
   private contextShare = 0;
 
@@ -673,6 +677,16 @@ export class Character implements Rider {
 
   act(): Act | null {
     return this.intent?.act ?? null;
+  }
+
+  /** Where their current work takes them, while they are not there yet. */
+  headingTo(): StationId | SlotStation | null {
+    return this.intent && this.intent.arrivedAt === null ? this.workAt : null;
+  }
+
+  /** The station they queue for, once standing in its line. */
+  inLineFor(): SlotStation | null {
+    return this.queuedFor && this.arrived() ? this.queuedFor : null;
   }
 
   /** The face shows real state: see core/mood.ts. */

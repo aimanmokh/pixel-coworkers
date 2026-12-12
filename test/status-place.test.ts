@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { DESKS, DOOR, SLOTS } from '../src/core/building';
+import { inRoom } from '../src/web/seating';
+import { statusText } from '../src/web/status-text';
+import { officeSim, tool } from './helpers/office-sim';
+
+/**
+ * Agents are where their work is (docs/LIVING-OFFICE.md): the roster's words and the person on
+ * screen agree. Desk work happens seated at the desk; walking errands say where they are headed
+ * until they get there.
+ */
+
+const atTile = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => a.x === b.x && a.y === b.y;
+
+describe('status and place agree', () => {
+  it('a lead who starts thinking in the lobby walks to the desk, says so, and thinks seated there', () => {
+    const o = officeSim();
+    const lead = o.lead('lead0', 0);
+    o.run(0, 300);
+    expect(inRoom('Lobby', lead.currentTile())).toBe(true);
+    lead.push({ t: 'prompt', sid: 'lead0', ts: 300, text: 'fix the bug' }, 300);
+    o.run(300, 600);
+    expect(statusText(lead, false)).toBe('heading to the desk');
+    o.run(600, 20_000);
+    lead.push({ t: 'thinking', sid: 'lead0', ts: 20_000 }, 20_000);
+    o.run(20_000, 21_000);
+    expect(atTile(lead.currentTile(), DESKS[0]!.seat)).toBe(true);
+    expect(lead.seated).toBe(true);
+    expect(statusText(lead, false)).toBe('thinking');
+  });
+
+  it('writing code only once seated at the desk', () => {
+    const o = officeSim();
+    const lead = o.lead('lead0', 0);
+    lead.push(tool('lead0', 'edit', 500, 'app.ts')[0], 500);
+    let seenWritingAway = false;
+    o.run(0, 16_000, () => {
+      if (statusText(lead, false) === 'writing code' && !(lead.seated && atTile(lead.currentTile(), DESKS[0]!.seat))) seenWritingAway = true;
+    });
+    expect(seenWritingAway).toBe(false);
+    expect(statusText(lead, false)).toBe('writing code');
+  });
+
+  it('a walking errand names the place, then the work once there', () => {
+    const o = officeSim();
+    const lead = o.lead('lead0', 0, true);
+    lead.push(tool('lead0', 'bash', 100, 'npm run build')[0], 100);
+    o.run(0, 300);
+    expect(statusText(lead, false)).toBe('heading to the server room');
+    o.run(300, 12_000);
+    expect(SLOTS.racks!.some((s) => atTile(s, lead.currentTile()))).toBe(true);
+    expect(statusText(lead, false)).toBe('running a command');
+  });
+
+  it('a helper thinking works from their own place, never the lobby', () => {
+    const o = officeSim();
+    o.lead('lead0', 0, true);
+    const hire = o.hire('hire0', 'lead0', 0);
+    hire.push({ t: 'thinking', sid: 'hire0', ts: 100 }, 100);
+    o.run(0, 15_000);
+    expect(atTile(hire.currentTile(), hire.home)).toBe(true);
+    expect(atTile(hire.currentTile(), DOOR)).toBe(false);
+  });
+});

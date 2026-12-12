@@ -3,6 +3,7 @@ import type { AgentEvent, TodoItem, ToolKind } from '../core/types';
 import type { Character } from './character';
 import { rosterRows } from './roster-groups';
 import { toneOf, type Tone } from './status-tone';
+import { statusText } from './status-text';
 import { teamSummary, type TeamSummary } from './team-strip';
 import { tells, waited } from './tell-hub';
 import { clock } from './tells';
@@ -104,39 +105,6 @@ export function appendLog(list: HTMLElement, ev: AgentEvent, who: Character | un
   li.append(time, chip, tag, text);
   list.prepend(li);
   while (list.childElementCount > MAX_LOG) list.lastElementChild?.remove();
-}
-
-const ACT_WORDS: Readonly<Record<string, string>> = {
-  read: 'reading files',
-  type: 'writing code',
-  bash: 'running a command',
-  browse: 'researching',
-  surf: 'at the browser kiosk',
-  publish: 'printing a page',
-  design: 'designing',
-  skill: 'reading a manual',
-  plan: 'planning',
-  delegate: 'briefing helpers',
-  message: 'talking to a teammate',
-  mail: 'calling another team',
-  ask: 'asking you',
-  think: 'thinking',
-  note: 'reading your note',
-  speak: 'talking',
-  report: 'reporting back',
-  archive: 'archiving context',
-  other: 'working',
-};
-
-function statusText(ch: Character, waiting: boolean): string {
-  if (waiting) return 'needs you';
-  const act = ch.act();
-  if (ch.isAway()) return 'out for lunch';
-  if (act === 'note' && ch.isSubagent()) return 'reading the brief';
-  if (act) return ACT_WORDS[act] ?? 'working';
-  if (ch.isAsleep()) return 'asleep';
-  if (ch.isAtCoffee()) return 'coffee break';
-  return 'idle';
 }
 
 /** What someone is doing, whether they are waiting on you, and the reserved status colour for it. */
