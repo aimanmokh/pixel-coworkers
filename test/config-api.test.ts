@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startServer, type RunningServer } from '../src/server/server';
 import type { EventSource } from '../src/server/sources';
+import { defaultLayout } from '../src/core/layout-file';
 
 const idle: EventSource = { mode: 'replay', start: () => undefined, stop: () => undefined, sessions: () => [] };
 const CAST = { version: 1, looks: { 'shop-api': { skin: 2, hair: 'bob', hairColour: 3, outfit: 'hoodie', team: 'teal', extras: ['glasses'] } } };
@@ -69,5 +70,12 @@ describe('config API', () => {
     await new Promise((r) => setTimeout(r, 100));
     ws.close();
     expect(messages).toContainEqual(expect.objectContaining({ type: 'config', name: 'cast', doc: CAST }));
+  });
+
+  it('saves a usable office layout and refuses one that breaks the office', async () => {
+    const { base, token } = await boot();
+    expect((await put(base, 'layout', defaultLayout(), { 'x-bullpen-token': token })).status).toBe(204);
+    const noDesks = { ...defaultLayout(), furniture: defaultLayout().furniture.filter((p) => p.kind !== 'desk') };
+    expect((await put(base, 'layout', noDesks, { 'x-bullpen-token': token })).status).toBe(422);
   });
 });

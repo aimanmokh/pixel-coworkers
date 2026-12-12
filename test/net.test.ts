@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterClose } from '../src/web/net';
+import { afterClose, isMessage } from '../src/web/net';
 
 describe('connection state after a close', () => {
   it('says reconnecting after a socket that was open drops', () => {
@@ -11,5 +11,16 @@ describe('connection state after a close', () => {
   });
   it('says it cannot connect once attempts keep failing before they open', () => {
     expect(afterClose(false, 5)).toEqual({ state: 'denied', failures: 6 });
+  });
+});
+
+describe('which server messages the page accepts', () => {
+  it('takes hello, events and saved documents, nothing else', () => {
+    expect(isMessage({ type: 'hello' })).toBe(true);
+    expect(isMessage({ type: 'event' })).toBe(true);
+    expect(isMessage({ type: 'config', name: 'layout', doc: {} })).toBe(true);
+    expect(isMessage({ type: 'config', name: 'secrets', doc: {} })).toBe(false);
+    expect(isMessage({ type: 'other' })).toBe(false);
+    expect(isMessage(null)).toBe(false);
   });
 });

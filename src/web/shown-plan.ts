@@ -1,0 +1,24 @@
+import { FLOORS, PLAN_VERSION } from '../core/building';
+import type { FloorPlan } from '../core/floorplan';
+
+/**
+ * The plan being drawn: the live office, or the layout editor's draft while it is open. The
+ * simulation always uses the live office; only the picture follows the draft.
+ */
+
+let preview: FloorPlan | null = null;
+let previewVersion = 0;
+
+export function shownPlan(): FloorPlan {
+  return preview ?? FLOORS[0]!;
+}
+
+export function setPreviewPlan(plan: FloorPlan | null): void {
+  preview = plan;
+  previewVersion += 1;
+}
+
+/** Changes whenever the drawn plan does, so cached drawings (the floor) know to redraw. */
+export function shownVersion(): string {
+  return `${PLAN_VERSION}:${previewVersion}`;
+}

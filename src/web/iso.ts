@@ -1,4 +1,3 @@
-import { FLOORS } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { ROWS, TILE, type Furniture, type FurnitureKind, type Slot } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
@@ -20,6 +19,7 @@ import { BOSS_PALETTE, type Pose } from './person';
 import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
+import { shownPlan, shownVersion } from './shown-plan';
 
 export { ISO_H, ISO_W, isoPoint, projectWorld } from './iso-proj';
 
@@ -212,7 +212,7 @@ function drawDeskClutter(ctx: CanvasRenderingContext2D, desk: number, ax: number
 
 /** Chairs suit their room: meeting chairs in meeting rooms, wooden chairs on the terrace and in the lounge. */
 function chairSprite(x: number, y: number): string {
-  const room = FLOORS[0]!.rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h));
+  const room = shownPlan().rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h));
   const name = room?.name.toLowerCase() ?? '';
   if (/board|huddle|meeting/.test(name) && hasSprite('iso-chair-meeting')) return 'iso-chair-meeting';
   if (/terrace|lounge|canteen|café|cafe/.test(name) && hasSprite('iso-chair-kitchen')) return 'iso-chair-kitchen';
@@ -220,7 +220,7 @@ function chairSprite(x: number, y: number): string {
 }
 
 function furnitureItems(f: Furniture, w: WorldState): Item[] {
-  if (f.kind === 'bossChair') return [];
+  if (f.kind === 'bossChair' || f.kind === 'whiteboard') return [];
   const { x, y, w: fw, h: fh } = f.rect;
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   return [{ depth: x + fw - 1 + y + fh - 1 + 0.9, box: [x, y, x + fw, y + fh], draw: (ctx) => drawFurniture(ctx, f, w) }];
@@ -325,7 +325,7 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
 const backdrop = { canvas: null as HTMLCanvasElement | null, key: '' };
 
 function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
-  const key = String(Math.floor(hour * 60));
+  const key = `${Math.floor(hour * 60)}|${shownVersion()}`;
   if (!backdrop.canvas) {
     backdrop.canvas = document.createElement('canvas');
     backdrop.canvas.width = ISO_W;
@@ -348,7 +348,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const night = isNight(w.hour);
   drawBackdrop(ctx, w.hour);
   [...outsideItems(night, w.t), ...scene.vehicles.map((v) => vehicleItem(v, w.t))].sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
-  const plan = FLOORS[0]!;
+  const plan = shownPlan();
   const decor: Item[] =
     [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w) }];
   sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));

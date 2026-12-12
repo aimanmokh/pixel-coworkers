@@ -30,7 +30,7 @@ export function typingMs(text: string, holdMs: number): number {
 
 /** What a character needs from the rest of the office while it updates. */
 export interface SimContext {
-  readonly res: Reservations;
+  res: Reservations;
   readonly live: boolean;
   locate(idOrName: string): Character | undefined;
   /** True if someone other than `who` stands on, or has claimed, this tile. */

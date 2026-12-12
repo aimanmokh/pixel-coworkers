@@ -16,18 +16,26 @@ const SLEEP_MS: readonly [number, number] = [35_000, 80_000];
 const SIT_MS: readonly [number, number] = [7_000, 15_000];
 const VISITS_PER_OUTING: readonly [number, number] = [1, 3];
 
-const bedRect = FLOORS[0]!.furniture.find((f) => f.kind === 'dogbed')?.rect;
-/** The dog's bed tile, or a quiet corner if the office has no bed. */
-const BED: Tile = bedRect ? { x: bedRect.x, y: bedRect.y } : { x: 2, y: 3 };
+/** The dog's bed tile, or a quiet corner if the office has no bed (read live: the bed can be moved). */
+const bedCache: { plan: unknown; tile: Tile } = { plan: null, tile: { x: 2, y: 3 } };
+function bed(): Tile {
+  const plan = FLOORS[0]!;
+  if (bedCache.plan !== plan) {
+    const r = plan.furniture.find((f) => f.kind === 'dogbed')?.rect;
+    bedCache.plan = plan;
+    bedCache.tile = r ? { x: r.x, y: r.y } : { x: 2, y: 3 };
+  }
+  return bedCache.tile;
+}
 
 /** The dog may also walk onto its own bed. */
-const DOG_GRID = { ...GRID, blocked: (x: number, y: number) => !(x === BED.x && y === BED.y) && GRID.blocked(x, y) };
+const DOG_GRID = { ...GRID, blocked: (x: number, y: number) => !(x === bed().x && y === bed().y) && GRID.blocked(x, y) };
 
 const between = (range: readonly [number, number], seed: number): number => range[0] + (seed % 1000) / 1000 * (range[1] - range[0]);
 
 export class OfficeDog {
-  x = BED.x + 0.5;
-  y = BED.y + 0.5;
+  x = bed().x + 0.5;
+  y = bed().y + 0.5;
   state: DogState = 'sleep';
   dir: 'up' | 'down' | 'left' | 'right' = 'down';
   step = 0;
@@ -38,6 +46,17 @@ export class OfficeDog {
 
   /** Whoever the dog is keeping company because they need you. */
   private comforting: string | null = null;
+
+  /** The office was rearranged: back to bed for a nap, wherever the bed is now. */
+  reset(now: number): void {
+    this.x = bed().x + 0.5;
+    this.y = bed().y + 0.5;
+    this.state = 'sleep';
+    this.path = [];
+    this.visitsLeft = 0;
+    this.comforting = null;
+    this.until = now + SLEEP_MS[0];
+  }
 
   /**
    * `people` are tiles of people who could get a visit. `needsYou` is someone waiting on you: the dog
@@ -65,7 +84,7 @@ export class OfficeDog {
       const who = people[hashString(`dog:${this.outing}:${this.visitsLeft}`) % people.length]!;
       return this.goTo(this.besideOf(who), now);
     }
-    this.goTo(BED, now);
+    this.goTo(bed(), now);
   }
 
   /** A free tile next to someone, so the dog sits at their feet, not on them. */
@@ -112,7 +131,7 @@ export class OfficeDog {
   }
 
   private arrive(now: number): void {
-    const home = Math.floor(this.x) === BED.x && Math.floor(this.y) === BED.y;
+    const home = Math.floor(this.x) === bed().x && Math.floor(this.y) === bed().y;
     this.state = home ? 'sleep' : 'sit';
     this.dir = 'down';
     this.until = now + between(home ? SLEEP_MS : SIT_MS, hashString(`dog:${this.outing}:${this.visitsLeft}:${home}`));

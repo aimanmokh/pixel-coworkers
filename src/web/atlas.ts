@@ -124,3 +124,13 @@ export function topRow(name: string, frame = 0): number {
   const i = f.findIndex((row) => [...row].some((c) => c !== TRANSPARENT));
   return i < 0 ? 0 : i;
 }
+
+/** Frame 0 of a sprite scaled to fit a w x h box and centred, crisp: for the layout editor's palette. */
+export function drawSpriteFit(ctx: CanvasRenderingContext2D, name: string, w: number, h: number): boolean {
+  const img = frames(name, undefined, '')?.[0];
+  if (!img || img.width === 0) return false;
+  const k = Math.min(w / img.width, h / img.height, 2);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, Math.round((w - img.width * k) / 2), Math.round((h - img.height * k) / 2), Math.round(img.width * k), Math.round(img.height * k));
+  return true;
+}

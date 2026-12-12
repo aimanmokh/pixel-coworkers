@@ -32,7 +32,13 @@ Click someone and choose **Look** to pick how that project's agent appears (buil
 
 Two optional toggles in the header, both off by default: **Sound** (a chime when someone needs you, a ding when tests pass) and **Radio** (a quiet chiptune loop, bright by day and mellow at night, a new song every three hours).
 
-Keys: `+` / `-` zoom, `0` fits the whole office, `1` back to auto, `N` jumps to whoever needs you, `D` toggles a debug view (connection, frame rate, each agent's last activity and context). Double-click resets the zoom. **Snapshot** (top right) saves a picture with prompts and code hidden. Come back after a while away and a small card tells you what happened.
+Keys: `+` / `-` zoom, `0` fits the whole office, `1` back to auto, `N` jumps to whoever needs you, `E` edits the office, `D` toggles a debug view (connection, frame rate, each agent's last activity and context). Double-click resets the zoom. **Snapshot** (top right) saves a picture with prompts and code hidden. Come back after a while away and a small card tells you what happened.
+
+### Edit the office
+
+Click **Edit office** (or press `E`) to rearrange the furniture. Pick a piece from the palette and click the floor to place it; click a piece to select it, drag to move it, arrow keys nudge it, `Delete` removes it and `Ctrl+Z` undoes. Desks, chairs and stations (coffee counter, whiteboard, archive, kiosk, ping-pong and the rest) carry the spots where people sit or stand with them. You can also repaint each room's floor. The building itself (outline, walls, doorways, windows) stays as it is.
+
+The editor checks the office still works as you go: at least 4 desks, every station the agents use, and every desk, chair and station reachable from the entrance. Problems show as red tiles and a list; **Save** waits until they are fixed. Saved layouts live in `~/.bullpen/layout.json` and every open view updates at once. **Export** and **Import** move a layout as JSON (in the editor's webview, Export copies to the clipboard).
 
 ## Quick start
 

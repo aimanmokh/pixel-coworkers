@@ -1,4 +1,4 @@
-import { BOSS_SEAT, DESKS, DOOR, GRID, ROOM_SIGNS, HIRE_SEATS, SLOTS, STANDING } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, GRID, ROOM_SIGNS, HIRE_SEATS, SLOTS } from '../core/building';
 import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { BubbleLayout } from '../core/layout';
@@ -23,6 +23,9 @@ import { connectEditor } from './editor';
 import { onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
 import { castLookFor, validateCast, withProjectLook, type CastFile } from '../core/cast';
+import '../core/layout-register';
+import { applyLayoutDoc, hireSpots } from './office-reset';
+import { LayoutEditor } from './layout-editor';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
@@ -32,8 +35,6 @@ import type { Screen, WorldState } from './world';
 import './style.css';
 
 const ASLEEP_IF_QUIET_MS = 10 * 60_000;
-const HIRE_SPOTS: readonly Slot[] = [...HIRE_SEATS, ...STANDING];
-const SEATED_SPOTS = new Set(HIRE_SEATS);
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -47,6 +48,7 @@ const isoCanvas = document.createElement('canvas');
 isoCanvas.width = ISO_W;
 isoCanvas.height = ISO_H;
 const ictx = isoCanvas.getContext('2d')!;
+const layoutEditor = new LayoutEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toIso: (cx, cy) => toIso(cx, cy) });
 const ui = {
   log: $('log'),
   roster: $('roster'),
@@ -118,6 +120,7 @@ const sim: SimContext = {
   locate: (idOrName) => chars.get(idOrName) ?? [...chars.values()].find((c) => c.project === idOrName),
 };
 let mode: 'live' | 'replay' = 'live';
+onConfig('layout', (doc) => applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now()));
 let archived = 0;
 /** Hires walk in one after another, this far apart. */
 const HIRE_GAP_MS = 600;
@@ -126,8 +129,8 @@ let nextHireAt = 0;
 let handedIn = 0;
 /** What you (the boss) last said out loud, shown over your desk for a few seconds. */
 let bossLine: { text: string; to: string; since: number; until: number } | null = null;
-const BOSS_TILE = BOSS_SEAT;
-const BOSS = { x: BOSS_TILE.x * TILE + 8, y: BOSS_TILE.y * TILE + 13, seated: true } as const;
+/** The boss, for speech bubbles and who they turn to (the boss chair can move with the boss desk). */
+const boss = (): { x: number; y: number; seated: true } => ({ x: BOSS_SEAT.x * TILE + 8, y: BOSS_SEAT.y * TILE + 13, seated: true });
 let hovered: Character | null = null;
 let safe = localStorage.getItem('bullpen.safe') === '1';
 ui.safe.checked = safe;
@@ -147,7 +150,7 @@ function freeDesk(): number | null {
 
 function freeHireSpot(): Slot | null {
   const taken = new Set([...chars.values()].map((c) => c.home));
-  return HIRE_SPOTS.find((s) => !taken.has(s)) ?? null;
+  return hireSpots().find((s) => !taken.has(s)) ?? null;
 }
 
 /** Everyone in the office gets their own name. */
@@ -198,7 +201,7 @@ function hire(ev: Extract<AgentEvent, { t: 'subagent_start' }>, now: number): Ch
   const ch = new Character(ev.sid, ev.label, spot, null, now, false, ev.parent, ev.role, lead?.palette.shirt ?? '#f4efe1');
   ch.hiddenUntil = Math.max(now, nextHireAt);
   nextHireAt = ch.hiddenUntil + HIRE_GAP_MS;
-  ch.homeSeated = SEATED_SPOTS.has(spot);
+  ch.homeSeated = HIRE_SEATS.includes(spot);
   name(ch);
   chars.set(ev.sid, ch);
   return ch;
@@ -288,7 +291,7 @@ function onState(s: ConnState): void {
 function bossLook(all: readonly Character[]): 'down' | 'left' | 'right' {
   const visitor = all.find((c) => (c.act() === 'report' || c.act() === 'ask') && c.intent?.arrivedAt !== null);
   if (!visitor) return 'down';
-  const dx = visitor.x - BOSS.x;
+  const dx = visitor.x - boss().x;
   return Math.abs(dx) < 6 ? 'down' : dx < 0 ? 'left' : 'right';
 }
 
@@ -436,6 +439,7 @@ function render(now: number, ws: WorldState): void {
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
   });
+  layoutEditor.draw(ictx, now);
   const v = view();
   ctx.fillStyle = '#14111b';
   ctx.fillRect(0, 0, stage.width, stage.height);
@@ -481,6 +485,7 @@ function drawRoomNames(v: View): void {
 
 function drawOverlay(now: number, v: View, ws: WorldState): void {
   drawRoomNames(v);
+  if (layoutEditor.isOpen()) return;
   const list = [...chars.values()].filter((c) => onScreen(c, now));
   list.forEach((c) => {
     const card = c.card();
@@ -494,8 +499,8 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     const to = bossLine.to.length > 22 ? `${bossLine.to.slice(0, 21)}…` : bossLine.to;
     const typeMs = typingMs(bossLine.text, bossLine.until - bossLine.since);
     const note = { kind: 'note', text: bossLine.text, title: `YOU → ${to.toUpperCase()}`, since: bossLine.since, typeMs } as const;
-    if (bubbleMode(v.scale / v.dpr, 'note', false) === 'dot') drawBubbleDot(ctx, v, BOSS, 'note');
-    else drawBubble(ctx, v, BOSS, note, now, safe, layout);
+    if (bubbleMode(v.scale / v.dpr, 'note', false) === 'dot') drawBubbleDot(ctx, v, boss(), 'note');
+    else drawBubble(ctx, v, boss(), note, now, safe, layout);
   }
   list
     .map((c) => ({ c, b: c.bubble(now) }))
@@ -577,7 +582,7 @@ function focusPoint(now: number): [number, number] {
 }
 
 function followAction(dt: number, now: number): void {
-  const [tx, ty] = focusPoint(now);
+  const [tx, ty] = layoutEditor.isOpen() ? [cam.fx, cam.fy] : focusPoint(now);
   const k = Math.min(1, dt * 1.5);
   cam.fx += (tx - cam.fx) * k;
   cam.fy += (ty - cam.fy) * k;
@@ -661,7 +666,7 @@ function jumpToNextWaiting(now: number): void {
   cam.followUntil = now + FOLLOW_MS;
 }
 
-/** Keys: + / - zoom, 0 fits the whole office, 1 back to auto, N jumps to whoever needs you. */
+/** Keys: + / - zoom, 0 fits the whole office, 1 back to auto, N jumps to whoever needs you, E edits the office. */
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement | null;
   if (e.ctrlKey || e.metaKey || e.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
@@ -675,6 +680,8 @@ window.addEventListener('keydown', (e) => {
     d: () => debug.toggle(),
     D: () => debug.toggle(),
     N: () => jumpToNextWaiting(performance.now()),
+    e: () => layoutEditor.show(),
+    E: () => layoutEditor.show(),
   };
   const run = keys[e.key];
   if (!run) return;
@@ -682,11 +689,17 @@ window.addEventListener('keydown', (e) => {
   run();
 });
 
-stage.addEventListener('mousemove', (e) => {
+/** The iso canvas pixel under a point on the page. */
+function toIso(clientX: number, clientY: number): [number, number] {
   const v = view();
   const r = stage.getBoundingClientRect();
-  const wx = ((e.clientX - r.left) * v.dpr - v.ox) / v.scale;
-  const wy = ((e.clientY - r.top) * v.dpr - v.oy) / v.scale;
+  return [((clientX - r.left) * v.dpr - v.ox) / v.scale, ((clientY - r.top) * v.dpr - v.oy) / v.scale];
+}
+
+stage.addEventListener('mousemove', (e) => {
+  if (layoutEditor.isOpen()) return void (hovered = null);
+  const v = view();
+  const [wx, wy] = toIso(e.clientX, e.clientY);
   hovered =
     [...chars.values()].find((c) => {
       const [fx, fy] = v.project ? v.project(c.x, c.y) : [c.x, c.y];
@@ -699,7 +712,7 @@ stage.addEventListener('mousemove', (e) => {
 });
 
 stage.addEventListener('click', () => {
-  if (hovered) {
+  if (hovered && !layoutEditor.isOpen()) {
     drawer.open(hovered);
     drawer.refresh(safe, true);
   }

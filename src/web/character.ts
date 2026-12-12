@@ -13,44 +13,16 @@ import { traitsFor, type Traits } from './crew';
 import { endedAfter, pairAt, timeToLeave, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
 import { preferredName } from './crew';
+import { intentBubble } from './character-bubble';
 export { preferredName, uniqueName } from './crew';
 import type { Activity } from './people/poses';
 
 /** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 
-const WALK_TILES_PER_SEC = 4.4;
-/**
- * The walk cycle advances by distance, not time, so feet never slide: one of its 8 frames per
- * 6 world px, about 12 fps at the normal pace (docs/CHIBI.md section 3).
- */
-const WALK_PX_PER_FRAME = 6;
-const WALK_FRAMES = 8;
-/** Thoughts shorter than this stay invisible, or the office would flicker. */
-const THINK_VISIBLE_AFTER_MS = 3_000;
-const THINK_TIMER_AFTER_MS = 15_000;
-const COFFEE_STAY_MS = 9_000;
-const LEAVE_AFTER_MS = 30 * 60_000;
-
-type IdlePhase = 'arrive' | 'hang' | 'return' | 'sit' | 'coffee' | 'break' | 'sleep' | 'lunch' | 'leave';
-
-/** How long a break lasts, by where it is taken. */
-const BREAK_MS: Readonly<Record<BreakSpot, number>> = { pingpong: 26_000, arcade: 18_000, snack: 32_000, terrace: 28_000 };
-/** A lead takes a longer break only after sitting idle this long, and not more often than this. */
-const BREAK_AFTER_MS = 40_000;
-const BREAK_EVERY_MS = 4 * 60_000;
-/** What hands do on a break: rally the ball, tap the buttons, eat, or just relax. */
-const BREAK_ARMS: Readonly<Record<BreakSpot, (now: number) => Arms>> = {
-  pingpong: (now) => (Math.floor(now / 450) % 2 === 0 ? 'raise' : 'swing'),
-  arcade: () => 'type',
-  snack: (now) => (Math.floor(now / 1600) % 3 === 0 ? 'cup' : 'hold'),
-  terrace: (now) => (Math.floor(now / 5000) % 4 === 0 ? 'cup' : 'down'),
-};
-
-const LUNCH_AFTER_IDLE_MS = 5 * 60_000;
-const LUNCH_LENGTH_MS = 45 * 60_000;
-const isLunchtime = (d: Date): boolean => d.getHours() * 60 + d.getMinutes() >= 12 * 60 && d.getHours() * 60 + d.getMinutes() < 13 * 60 + 30;
-
-const STRETCH_EVERY_MS = 25 * 60_000;
+import {
+  BREAK_AFTER_MS, BREAK_ARMS, BREAK_EVERY_MS, BREAK_MS, COFFEE_STAY_MS, isLunchtime, LEAVE_AFTER_MS, LUNCH_AFTER_IDLE_MS, LUNCH_LENGTH_MS,
+  STRETCH_EVERY_MS, WALK_FRAMES, WALK_PX_PER_FRAME, WALK_TILES_PER_SEC, type IdlePhase,
+} from './character-pace';
 
 interface Reaction {
   readonly arms: Arms;
@@ -112,14 +84,16 @@ export class Character {
   constructor(
     readonly sid: string,
     public project: string,
-    readonly home: Slot,
-    readonly desk: number | null,
+    home: Slot,
+    desk: number | null,
     now: number,
     asleep: boolean,
     readonly parent: string | null = null,
     readonly role = '',
     public badge: string | null = null,
   ) {
+    this.homeSlot = home;
+    this.deskIndex = desk;
     this.bornAt = now;
     this.traits = traitsFor(sid);
     this.look = lookFor(sid, parent ? { kind: 'hire', type: role, team: badge ?? '' } : { kind: 'lead' });
@@ -148,8 +122,46 @@ export class Character {
   private hangAt = 0;
   private lastStretchAt = 0;
 
+  private homeSlot: Slot;
+  private deskIndex: number | null;
+
+  /** Where this person sits (a desk seat for leads, a hire seat or standing spot for hires). */
+  get home(): Slot {
+    return this.homeSlot;
+  }
+
+  /** The lead's desk number, null for hires. */
+  get desk(): number | null {
+    return this.deskIndex;
+  }
+
   seat(): Slot {
-    return this.home;
+    return this.homeSlot;
+  }
+
+  /**
+   * The office was rearranged: drop the current errand, appear at the new home and start over
+   * from there. Whatever they were working on is picked up again on the next update.
+   */
+  relocate(home: Slot, desk: number | null, seated: boolean, sim: SimContext): void {
+    sim.res.release(this.sid);
+    sim.crowd.release(this.sid);
+    this.homeSlot = home;
+    this.deskIndex = desk;
+    this.homeSeated = seated;
+    this.tile = home;
+    ({ x: this.x, y: this.y } = feet(home));
+    this.path = [];
+    this.dest = null;
+    this.placed = false;
+    this.blockedSince = null;
+    this.queuedFor = null;
+    this.intent = null;
+    this.breakAt = null;
+    this.dir = home.face;
+    this.seated = seated;
+    if (this.idlePhase !== 'sleep' && this.idlePhase !== 'lunch' && this.idlePhase !== 'leave') this.idlePhase = 'return';
+    if (!this.parent) this.coatHung = true;
   }
 
   displayName(): string {
@@ -377,7 +389,9 @@ export class Character {
 
   /** Ping-pong, the arcade, a snack in the canteen or some air on the terrace: each person has their own taste. */
   private takeBreak(now: number, sim: SimContext): void {
-    const spot = BREAK_SPOTS[hashString(`${this.sid}:break:${this.breaksTaken}`) % BREAK_SPOTS.length]!;
+    const open = BREAK_SPOTS.filter((b) => (SLOTS[b]?.length ?? 0) > 0);
+    if (open.length === 0) return void (this.lastBreakAt = now);
+    const spot = open[hashString(`${this.sid}:break:${this.breaksTaken}`) % open.length]!;
     this.breaksTaken += 1;
     this.breakAt = spot;
     this.idlePhase = 'break';
@@ -789,42 +803,7 @@ export class Character {
       return this.chat && now < this.chat.until ? { kind: 'speak', text: this.chat.text } : null;
     }
     if (i.arrivedAt === null && i.station !== 'here') return null;
-    const counted = i.count > 1 ? `${i.label}  ×${i.count}` : i.label;
-    switch (i.act) {
-      case 'speak':
-        return { kind: 'speak', text: i.text, since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
-      case 'note':
-        return this.parent
-          ? { kind: 'note', text: i.text, title: 'BRIEF FROM LEAD' }
-          : { kind: 'tag', text: 'reading your note' };
-      case 'message':
-        return { kind: 'speak', text: i.text, since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
-      case 'mail':
-        if (i.text) return { kind: 'note', text: i.text, title: '✉ MESSAGE FROM A TEAMMATE', since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
-        return i.label ? { kind: 'tag', text: i.label } : null;
-      case 'think': {
-        if (i.text) {
-          const title = i.label ? i.label.toUpperCase() : 'THINKING';
-          return { kind: 'thought', text: i.text, title, since: i.arrivedAt ?? now, typeMs: typingMs(i.text, i.minHold) };
-        }
-        if (i.label) return { kind: 'tag', text: `💭 ${i.label}` };
-        const elapsed = now - (i.arrivedAt ?? now);
-        if (elapsed < THINK_VISIBLE_AFTER_MS) return null;
-        return { kind: 'think', text: elapsed > THINK_TIMER_AFTER_MS ? `${Math.round(elapsed / 1000)}s` : '' };
-      }
-      case 'report': {
-        const text = i.text || (this.parent ? 'Report is ready.' : 'Done.');
-        const title = this.parent ? `REPORT FROM ${this.displayName().toUpperCase().slice(0, 24)}` : 'REPLY';
-        return { kind: 'reply', text, title, since: i.arrivedAt ?? now, typeMs: typingMs(text, i.minHold) };
-      }
-      case 'archive':
-        return { kind: 'tag', text: 'Packing old context…' };
-      case 'type':
-      case 'bash':
-        return null;
-      default:
-        return i.label ? { kind: 'tag', text: counted } : null;
-    }
+    return intentBubble(i, now, this.parent !== null, this.displayName());
   }
 
   card(): Card | null {

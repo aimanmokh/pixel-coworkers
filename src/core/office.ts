@@ -62,10 +62,14 @@ export type FurnitureKind =
   | 'lounger'
   | 'planter'
   | 'floorLamp'
-  | 'bookstack';
+  | 'bookstack'
+  /** The planning spot under the back-wall whiteboard: a walk-through marker, the board itself hangs on the wall. */
+  | 'whiteboard';
 
-/** Furniture you can walk into: a glass pod is an enclosure, not an obstacle. */
-export const WALK_THROUGH: ReadonlySet<FurnitureKind> = new Set(['pod']);
+/** Furniture you can walk into: a glass pod is an enclosure, the whiteboard spot is open floor. */
+export const WALK_THROUGH: ReadonlySet<FurnitureKind> = new Set(['pod', 'whiteboard']);
+/** Walk-through furniture that other pieces may stand inside (a table in the glass pod). */
+export const ENCLOSURES: ReadonlySet<FurnitureKind> = new Set(['pod']);
 
 export interface Furniture {
   readonly kind: FurnitureKind;

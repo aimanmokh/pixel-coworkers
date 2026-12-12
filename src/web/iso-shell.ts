@@ -1,10 +1,11 @@
-import { BUILD_LIGHT, FILE_WALL, FLOOR_WALLS, FLOORS, insideFloor, WHITEBOARD } from '../core/building';
+import { BUILD_LIGHT, FILE_WALL, FLOOR_WALLS, insideFloor, WHITEBOARD } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, WALL_ROWS, type Rect, type WallTile } from '../core/office';
 import type { TodoItem } from '../core/types';
 import { drawSprite, hasSprite } from './atlas';
 import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
+import { shownPlan } from './shown-plan';
 
 /**
  * The office floor's own shell: floor finishes, the back and left walls with
@@ -17,12 +18,11 @@ const FRONT_Y = ROWS - 1;
 
 const within = (x: number, y: number, r: Rect): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
-/** The floor whose shell is drawn. */
-const plan: FloorPlan = FLOORS[0]!;
-const segments: readonly WallTile[] = FLOOR_WALLS[0]!;
+/** The floor whose shell is drawn (the live office, or the editor's draft). */
+const plan = (): FloorPlan => shownPlan();
 
 const inRoom = (x: number, y: number, room: FloorPlan['rooms'][number]): boolean => within(x, y, room.rect) || (room.more ?? []).some((m) => within(x, y, m));
-const roomAt = (x: number, y: number): FloorPlan['rooms'][number] | undefined => plan.rooms.find((z) => inRoom(x, y, z));
+const roomAt = (x: number, y: number): FloorPlan['rooms'][number] | undefined => plan().rooms.find((z) => inRoom(x, y, z));
 /** Inside the storey being drawn. */
 const inside = (x: number, y: number): boolean => insideFloor(x, y);
 const outdoorAt = (x: number, y: number): boolean => roomAt(x, y)?.outdoor === true;
@@ -120,7 +120,7 @@ function drawLowWall(ctx: CanvasRenderingContext2D, run: Run): void {
 
 /** Interior walls and glass, as low runs. */
 export function interiorWallItems(_people: readonly (readonly [number, number])[]): Item[] {
-  const tiles = segments.filter((w) => !w.door).map((w) => ({ x: w.x, y: w.y, axis: w.axis, kind: w.kind, paint: paintFor(w) }));
+  const tiles = FLOOR_WALLS[0]!.filter((w) => !w.door).map((w) => ({ x: w.x, y: w.y, axis: w.axis, kind: w.kind, paint: paintFor(w) }));
   return runsOf(tiles, 0.5 - THICK / 2).map(runItem);
 }
 
@@ -166,7 +166,7 @@ function paintFor(w: WallTile): string {
 
 
 
-const isWindow = (x: number): boolean => plan.windows.some((w) => x >= w.x && x < w.x + w.w);
+const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
 export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[]): Item[] {
@@ -313,7 +313,7 @@ export function sillItems(): Item[] {
       if (!inside(x + 1, y)) items.push(spriteAt('iso-rail-y', x + 1, y, x + y + 1.05));
     }
   }
-  const door = plan.entrance;
+  const door = plan().entrance;
   if (door) {
     items.push({
       depth: door.x + door.y + 1.05,
