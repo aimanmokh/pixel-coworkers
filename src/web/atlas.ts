@@ -125,6 +125,12 @@ export function topRow(name: string, frame = 0): number {
   return i < 0 ? 0 : i;
 }
 
+/** How many px a sprite stands above its anchor (its north corner): how tall a piece looks. */
+export function riseAbove(name: string): number {
+  const s = SPRITES.get(name);
+  return s ? s.anchor[1] - topRow(name) : 0;
+}
+
 /** Frame 0 of a sprite scaled to fit a w x h box and centred, crisp: for the layout editor's palette. */
 export function drawSpriteFit(ctx: CanvasRenderingContext2D, name: string, w: number, h: number): boolean {
   const img = frames(name, undefined, '')?.[0];

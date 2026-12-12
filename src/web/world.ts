@@ -1,5 +1,7 @@
 import type { BuildState, FileCard } from '../core/codeboard';
 import type { DiffLine, TodoItem } from '../core/types';
+import type { LobbyState, Occupancy } from './lobby-life';
+import type { Weather } from './weather';
 
 /** What the office shows besides the people: screens, stations in use, the boss, the board. */
 
@@ -40,6 +42,20 @@ export interface WorldState {
   readonly build: BuildState;
   readonly files: readonly FileCard[];
   readonly serversUp: number;
+  /** Rooms with someone in them right now (a room's TV is on only then). */
+  readonly occupied: ReadonlySet<string>;
+  /** The lobby, mail room and lounge's memory of the work (lobby-life), with each lead's shirt colour. */
+  readonly lobby: LobbyView;
+  /** The weather outside, as the scene shows it (the lobby's mat, umbrellas and coats react). */
+  readonly weather: Weather;
+}
+
+export interface LobbyView extends LobbyState {
+  readonly shirts: ReadonlyMap<string, string>;
+  /** Lobby places in use right now (the pod, the ping-pong ends, the waiting sofa, a kiosk). */
+  readonly inUse: Occupancy;
+  /** Tile positions of people, and whether each is waiting on the user (tall pieces fade over them). */
+  readonly people: readonly { readonly x: number; readonly y: number; readonly waiting: boolean }[];
 }
 
 export function isNight(hour: number): boolean {

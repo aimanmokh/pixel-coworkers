@@ -8,6 +8,7 @@ import { pixelPoly } from './iso-pixel';
 import { softPool } from './pixel-draw';
 import { stepMix } from './pixel-light';
 import type { WorldState } from './world';
+import { roomAt } from './lobby-world';
 import { drawGroundVeil, drawHaze, regradeGround } from './iso-atmosphere';
 
 /**
@@ -163,7 +164,13 @@ const FIXTURE_LIGHT: Readonly<Record<string, readonly [r: number, colour: string
   arcade: [1.0, '#b49be6', 0.26],
   coffee: [0.9, INDOOR, 0.2],
   fridge: [0.7, '#d8eef8', 0.14],
+  // Lobby pass: the check-in totem's screen, and a TV (only while someone is in its room)
+  kiosk: [0.7, '#bfe6ff', 0.14],
+  tvStand: [0.9, '#9fd0ff', 0.18],
 };
+
+/** A fixture whose light depends on its room being in use: a TV is switched off in an empty room. */
+const ROOM_SWITCHED: ReadonlySet<string> = new Set(['tvStand']);
 
 /** Warm pools at night: ceilings of occupied rooms, occupied desks (lamp plus a cool monitor glow), lamps and machines. */
 export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState, people: readonly (readonly [number, number])[]): void {
@@ -181,6 +188,7 @@ export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, 
   for (const f of plan.furniture) {
     const light = FIXTURE_LIGHT[f.kind];
     if (!light) continue;
+    if (ROOM_SWITCHED.has(f.kind) && !w.occupied.has(roomAt(plan, f.rect.x, f.rect.y) ?? '')) continue;
     const [r, colour, strength] = light;
     softPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2 + 0.2), r * 1.3, colour, strength);
   }

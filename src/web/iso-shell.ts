@@ -283,8 +283,7 @@ function wallArtSpots(): { name: string; x: number; h: number; frame: number }[]
   return spots;
 }
 
-/** The cut-away walls facing the camera: a low sill along the front and the right side. */
-/** Front railings on terraces, and the revolving door in the ground floor's front edge. */
+/** Front railings on terraces (the revolving door is drawn by iso-lobby, in two layers round the people in it). */
 export function sillItems(): Item[] {
   const items: Item[] = [];
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
@@ -293,15 +292,6 @@ export function sillItems(): Item[] {
       if (!inside(x, y + 1)) items.push(spriteAt('iso-rail-x', x, y + 1, x + y + 1.05));
       if (!inside(x + 1, y)) items.push(spriteAt('iso-rail-y', x + 1, y, x + y + 1.05));
     }
-  }
-  const door = plan().entrance;
-  if (door) {
-    items.push({
-      depth: door.x + door.y + 1.05,
-      draw: (ctx) => {
-        if (hasSprite('iso-revolving-door')) drawSprite(ctx, 'iso-revolving-door', ...isoPoint(door.x, door.y + 1), { frame: Math.floor(Date.now() / 400) % 3 });
-      },
-    });
   }
   return items;
 }
