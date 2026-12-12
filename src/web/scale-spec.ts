@@ -1,14 +1,32 @@
 import type { Shape } from './scale-measure';
 
 /**
- * The scale every placed sprite is checked against (docs/POLISH.md, "Scale").
- * Across: 1 tile = 0.5 m (a chair, a person's footprint, the depth of a desk).
- * Up: 20 px per metre. `px` is the height above the floor; `tolerance` allows for pixel-art
- * rounding and, for round things measured from the footprint centre, their own depth.
+ * The scale every placed sprite is checked against (docs/POLISH.md, "Scale"; judge item A4).
+ * Across: 1 tile = 1 m (the eye reads the 32x16 diamond as a metre; the old 0.5 m made a 12 m bus
+ * look 28 m). The reference is the person as drawn: the standing chibi with hair is PERSON_PX = 28 px
+ * for 1.75 m, so the street is drawn at STREET_PX_PER_M = 16 px per metre and checked in visible
+ * person heights (a bus about 7.7 people long, a shelter 1.35 people tall). The interior entries
+ * still use PX_PER_M = 20 px per metre, the heights measured in the earlier pass.
+ * `px` is the height above the floor; `tolerance` allows for pixel-art rounding and, for round
+ * things measured from the footprint centre, their own depth. `pad` is the deliberate overhang of
+ * a sprite past its footprint columns (a tree canopy); its anchor x is then h * 16 + pad.
  */
 
 export const PX_PER_M = 20;
-export const TILE_M = 0.5;
+export const TILE_M = 1;
+/** A standing person (1.75 m) as drawn on screen (the chibi with hair), px: the unit the street is drawn in. */
+export const PERSON_PX = 28;
+/** The street's vertical scale: PERSON_PX / 1.75 m. */
+export const STREET_PX_PER_M = PERSON_PX / 1.75;
+/** On-screen length of one tile edge, px (a 2:1 step of 16 across and 8 down). */
+export const TILE_EDGE_PX = Math.hypot(16, 8);
+
+/** Vehicle footprints in tiles (length along x, width along y) at 1 m per tile; traffic.ts uses these. */
+export const STREET_SIZE = {
+  bus: [12, 2.5],
+  van: [5.5, 2],
+  taxi: [4.5, 1.8],
+} as const satisfies Record<string, readonly [number, number]>;
 
 export interface ScaleEntry {
   readonly sprite: string;
@@ -21,6 +39,8 @@ export interface ScaleEntry {
   readonly metres: number;
   readonly px: number;
   readonly tolerance: number;
+  /** Px a sprite deliberately overhangs its footprint columns on each side (anchor x = h * 16 + pad). */
+  readonly pad?: number;
 }
 
 const e = (sprite: string, what: string, w: number, h: number, shape: Shape, metres: number, tolerance = 4): ScaleEntry => ({
@@ -32,6 +52,12 @@ const e = (sprite: string, what: string, w: number, h: number, shape: Shape, met
   metres,
   px: Math.round(metres * PX_PER_M),
   tolerance: shape === 'round' ? tolerance + 4 : tolerance,
+});
+
+/** A street entry: the same as e() but at the street's STREET_PX_PER_M. */
+const street = (sprite: string, what: string, w: number, h: number, shape: Shape, metres: number, tolerance = 4): ScaleEntry => ({
+  ...e(sprite, what, w, h, shape, metres, tolerance),
+  px: Math.round(metres * STREET_PX_PER_M),
 });
 
 export const SCALE_SPEC: readonly ScaleEntry[] = [
@@ -70,11 +96,16 @@ export const SCALE_SPEC: readonly ScaleEntry[] = [
   e('iso-plant-3', 'floor plant 1.4 m', 1, 1, 'round', 1.4),
   e('iso-lounger', 'sun lounger, back 0.8 m', 1, 2, 'box', 0.8),
   e('iso-terrace-table', 'terrace table with parasol 2.5 m', 1, 1, 'round', 2.4),
-  e('iso-taxi', 'car 4.5 x 1.8 x 1.5 m; the north corner shows the body (beltline 0.85 m)', 9, 3.6, 'box', 0.85, 2),
-  e('iso-van', 'van 5 x 2 x 2.2 m', 10, 4, 'box', 2.2, 2),
-  e('iso-bus', 'bus 12 x 2.5 x 3.1 m body (+ roof unit)', 24, 5, 'box', 3.1, 2),
-  e('iso-bus-stop', 'bus shelter 3 x 1.5 x 2.5 m', 6, 3, 'box', 2.5, 2),
-  e('iso-streetlamp', 'street lamp 4.5 m', 1, 1, 'round', 4.5),
-  e('iso-tree', 'street tree 4.3 m', 1, 1, 'round', 4.3),
-  e('iso-bin-street', 'litter bin 0.9 m', 1, 1, 'round', 0.9),
+  // Street: 1 tile = 1 m, STREET_PX_PER_M (16) px per metre up, heights in visible persons (PERSON_PX).
+  street('iso-taxi', 'car 4.5 x 1.8 x 1.5 m (roof 24 px); measured at the north corner, where the set-back cabin shows 0.95 m', 4.5, 1.8, 'box', 0.95, 2),
+  street('iso-van', 'van 5.5 x 2 x 2.4 m', 5.5, 2, 'box', 2.4, 2),
+  street('iso-bus', 'bus 12 x 2.5 x 3.2 m', 12, 2.5, 'box', 3.2, 3),
+  street('iso-bus-stop', 'bus shelter 3 x 1.5 m, 1.35 persons tall', 3, 1.5, 'box', 2.4, 3),
+  street('iso-streetlamp', 'street lamp, head at 4.5 persons', 1, 1, 'round', 7.9, 4),
+  street('iso-bin-street', 'litter bin, half a person', 1, 1, 'round', 0.875, 1),
+  { ...street('iso-tree', 'street tree, about 3.8 persons', 1, 1, 'round', 6.6), pad: 24 },
+  { ...street('iso-tree-b', 'street tree, second canopy', 1, 1, 'round', 6.6), pad: 24 },
+  { ...street('iso-tree-blossom', 'street tree in blossom', 1, 1, 'round', 6.6), pad: 24 },
+  { ...street('iso-tree-bare', 'street tree, bare (winter)', 1, 1, 'round', 6.6), pad: 24 },
+  street('iso-tree-pit', 'tree pit grate set in the paving', 1, 1, 'box', 0.1, 2),
 ];
