@@ -88,8 +88,20 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   });
 }
 
+/** Above this much unsent data a client is behind: skip events. Far above it, cut it off; it reconnects and resyncs from hello. */
+const BEHIND_BYTES = 4 * 1024 * 1024;
+const HOPELESS_BYTES = 16 * 1024 * 1024;
+
+export function backpressure(buffered: number): 'send' | 'skip' | 'drop' {
+  if (buffered > HOPELESS_BYTES) return 'drop';
+  return buffered > BEHIND_BYTES ? 'skip' : 'send';
+}
+
 function send(ws: WebSocket, msg: ServerMessage): void {
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  if (ws.readyState !== WebSocket.OPEN) return;
+  const action = msg.type === 'hello' ? 'send' : backpressure(ws.bufferedAmount);
+  if (action === 'drop') return ws.terminate();
+  if (action === 'send') ws.send(JSON.stringify(msg));
 }
 
 function listen(http: Server, port: number): Promise<void> {

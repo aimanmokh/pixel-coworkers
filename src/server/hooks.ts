@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentEvent } from '../core/types';
@@ -84,16 +84,43 @@ async function readSettings(): Promise<Settings> {
   } catch {
     return {};
   }
-  const parsed: unknown = JSON.parse(raw);
-  if (!isRecord(parsed)) throw new Error(`${SETTINGS} is not a JSON object; not touching it.`);
+  return parseSettings(raw, SETTINGS);
+}
+
+/** Read settings text, with a clear message (and no changes) when the file is not usable. */
+export function parseSettings(raw: string, path: string): Settings {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`${path} is not valid JSON, so Bullpen left it alone. Please fix it by hand (or restore a backup) and try again.`);
+  }
+  if (!isRecord(parsed)) throw new Error(`${path} is not a JSON object; not touching it.`);
   return parsed as Settings;
 }
 
+const KEEP_BACKUPS = 3;
+
+/** Backup files beyond the newest few, to delete. */
+export function staleBackups(names: readonly string[], base: string): string[] {
+  const prefix = `${base}.bullpen-backup-`;
+  return names
+    .filter((n) => n.startsWith(prefix))
+    .sort((a, b) => Number(b.slice(prefix.length)) - Number(a.slice(prefix.length)))
+    .slice(KEEP_BACKUPS);
+}
+
+/** Back up, then write atomically (temp file + rename) so a crash never leaves half a settings file. */
 async function writeSettings(next: Settings): Promise<string> {
+  const dir = join(homedir(), '.claude');
   const backup = `${SETTINGS}.bullpen-backup-${Date.now()}`;
   await copyFile(SETTINGS, backup).catch(() => undefined);
-  await mkdir(join(homedir(), '.claude'), { recursive: true });
-  await writeFile(SETTINGS, `${JSON.stringify(next, null, 2)}\n`);
+  await mkdir(dir, { recursive: true });
+  const temp = `${SETTINGS}.bullpen-tmp-${process.pid}`;
+  await writeFile(temp, `${JSON.stringify(next, null, 2)}\n`);
+  await rename(temp, SETTINGS);
+  const names = await readdir(dir).catch(() => [] as string[]);
+  await Promise.all(staleBackups(names, 'settings.json').map((n) => rm(join(dir, n), { force: true })));
   return backup;
 }
 

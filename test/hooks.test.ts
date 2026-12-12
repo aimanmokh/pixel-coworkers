@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOOK_PATH, hookEventFromBody, withHook, withoutHook } from '../src/server/hooks';
+import { HOOK_PATH, hookEventFromBody, parseSettings, staleBackups, withHook, withoutHook } from '../src/server/hooks';
 
 const url = `http://127.0.0.1:4317${HOOK_PATH}`;
 
@@ -48,5 +48,18 @@ describe('hookEventFromBody', () => {
     expect(hookEventFromBody({ session_id: 's1', notification_type: 'auth_success' }, 1)).toBeNull();
     expect(hookEventFromBody('nope', 1)).toBeNull();
     expect(hookEventFromBody({ notification_type: 'permission_prompt' }, 1)).toBeNull();
+  });
+});
+
+describe('settings file handling', () => {
+  it('explains a broken settings file instead of throwing a raw parse error', () => {
+    expect(() => parseSettings('{ "hooks": ', '/x/settings.json')).toThrow(/not valid JSON.*fix it by hand/);
+    expect(() => parseSettings('[1,2]', '/x/settings.json')).toThrow(/not a JSON object/);
+    expect(parseSettings('{"a":1}', '/x/settings.json')).toEqual({ a: 1 });
+  });
+
+  it('keeps only the newest three backups', () => {
+    const names = ['settings.json', 'settings.json.bullpen-backup-100', 'settings.json.bullpen-backup-400', 'settings.json.bullpen-backup-200', 'settings.json.bullpen-backup-300', 'other.json'];
+    expect(staleBackups(names, 'settings.json')).toEqual(['settings.json.bullpen-backup-100']);
   });
 });

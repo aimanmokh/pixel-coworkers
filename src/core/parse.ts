@@ -85,12 +85,18 @@ function touchesSecret(input: Rec): boolean {
   return (file !== '' && isSecretPath(file)) || SECRET_IN_COMMAND.test(str(input.command).slice(0, 2000));
 }
 
+/** Pending secret-file tool calls remembered per session; the oldest are forgotten past this. */
+const MAX_SECRET_IDS = 500;
+
 function remember(events: AgentEvent[], rec: Rec, secretIds: Set<string> | undefined): AgentEvent[] {
   if (!secretIds) return events;
   const content = contentOf(rec);
   const blocks = Array.isArray(content) ? content.filter(isRec) : [];
   for (const b of blocks) {
-    if (b.type === 'tool_use' && isRec(b.input) && touchesSecret(b.input)) secretIds.add(str(b.id));
+    if (b.type === 'tool_use' && isRec(b.input) && touchesSecret(b.input)) {
+      if (secretIds.size >= MAX_SECRET_IDS) secretIds.delete(secretIds.values().next().value!);
+      secretIds.add(str(b.id));
+    }
   }
   return events;
 }
