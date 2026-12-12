@@ -2,6 +2,7 @@ import { MAIN_SHELL } from './floors/main';
 import type { LayoutFile } from './layout-file';
 import { ENCLOSURES } from './office';
 import { pieceRect, type PlacedPiece } from './pieces';
+import type { FloorShell } from './plan-derive';
 
 /**
  * The layout being edited: the current document and the ones before it, for undo. Every edit
@@ -69,9 +70,18 @@ export function removePiece(d: Draft, index: number): Draft {
   return edit(d, withFurniture(d.layout, d.layout.furniture.filter((_, i) => i !== index)));
 }
 
+/** Chairs round a table for hired agents, or none. */
+export function setChairs(d: Draft, index: number, on: boolean): Draft {
+  const p = d.layout.furniture[index];
+  if (!p) return d;
+  const { chairs: _, ...rest } = p;
+  const next: PlacedPiece = on ? { ...rest, chairs: true } : rest;
+  return edit(d, withFurniture(d.layout, d.layout.furniture.map((q, i) => (i === index ? next : q))));
+}
+
 /** Repaint a room; picking its shipped floor again drops the override. */
-export function setFloor(d: Draft, room: string, floor: string): Draft {
-  const shipped = MAIN_SHELL.rooms.find((r) => r.name === room)?.floor;
+export function setFloor(d: Draft, room: string, floor: string, shell: FloorShell = MAIN_SHELL): Draft {
+  const shipped = shell.rooms.find((r) => r.name === room)?.floor;
   const rest = Object.fromEntries(Object.entries(d.layout.floors).filter(([name]) => name !== room));
   return edit(d, { ...d.layout, floors: floor === shipped ? rest : { ...rest, [room]: floor } });
 }

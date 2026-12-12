@@ -3,7 +3,7 @@ import { WALK_THROUGH, type Furniture, type Rect, type Room, type Slot, type Slo
 import { expandPiece, type ExpandedPiece, type PieceKind, type PlacedPiece } from './pieces';
 
 /**
- * A storey's plan from its fixed shell (outline, walls, doorways, windows, the street door,
+ * A storey's plan from its fixed shell (outline, walls, doorways, windows, the entrance,
  * rooms) and the furniture placed in it. Desks, hire seats and station slots all come from
  * the pieces that own them; free standing room is whatever stays open.
  */

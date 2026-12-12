@@ -1,61 +1,63 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PIECES, MAIN, MAIN_SHELL } from '../src/core/floors/main';
 import { PIECES, expandPiece, type PlacedPiece } from '../src/core/pieces';
 import { planFromPieces } from '../src/core/plan-derive';
+import { TINY_PIECES, TINY_SHELL } from './helpers/tiny-office';
 
 const key = (s: { x: number; y: number; face?: string }): string => `${s.x},${s.y},${s.face}`;
-const sorted = (a: readonly { x: number; y: number; face?: string }[]): string[] => a.map(key).sort();
+const plan = (pieces: readonly PlacedPiece[] = TINY_PIECES): ReturnType<typeof planFromPieces> => planFromPieces(TINY_SHELL, pieces);
 
-/** The office as it was hand-listed before furniture owned its slots. */
-const BEFORE = JSON.parse(readFileSync(new URL('../fixtures/default-plan.json', import.meta.url), 'utf8')) as {
-  slots: Record<string, string[]>;
-  desks: string[];
-  seats: string[];
-  furniture: number;
-};
-
-describe('the default office, derived from its pieces', () => {
-  it('has the same station slots as the hand-listed plan', () => {
-    for (const [station, slots] of Object.entries(BEFORE.slots)) {
-      expect(sorted((MAIN.slots as Record<string, readonly { x: number; y: number }[]>)[station] ?? []), station).toEqual(slots);
-    }
+describe('a plan derived from its pieces', () => {
+  it('keeps the shell and lists the pieces as furniture', () => {
+    const p = plan();
+    expect(p.outline).toBe(TINY_SHELL.outline);
+    expect(p.entrance).toEqual(TINY_SHELL.entrance);
+    expect(p.furniture.filter((f) => f.kind !== 'bossChair')).toHaveLength(TINY_PIECES.length);
   });
 
-  it('has the same desks, hire seats and furniture count', () => {
-    expect(sorted(MAIN.desks.map((d) => d.seat))).toEqual(BEFORE.desks);
-    expect(sorted(MAIN.seats)).toEqual(BEFORE.seats);
-    expect(MAIN.furniture.filter((f) => f.kind !== 'whiteboard')).toHaveLength(BEFORE.furniture);
+  it('numbers desks in order and seats each at its front', () => {
+    const p = plan();
+    expect(p.furniture.filter((f) => f.kind === 'desk').map((f) => f.desk)).toEqual([0, 1, 2, 3]);
+    expect(p.desks.map((d) => key(d.seat))).toEqual(['3,6,up', '7,6,up', '3,9,up', '7,9,up']);
   });
 
-  it('keeps each station\'s favourite slot first', () => {
-    expect(key(MAIN.slots.board![0]!)).toBe('15,2,up');
-    expect(key(MAIN.slots.cabinet![0]!)).toBe('2,9,left');
-    expect(key(MAIN.slots.coffee![0]!)).toBe('3,20,up');
-    expect(MAIN.slots.studio!.map((s) => s.x)).toEqual([34, 38, 33, 37, 35, 39]);
+  it('gives each station the slots of its pieces, favourite first', () => {
+    const p = plan();
+    expect(p.slots.board!.map(key)).toEqual(['5,2,up', '4,2,up', '6,2,up', '3,2,up', '7,2,up']);
+    expect(p.slots.cabinet![0]).toEqual({ x: 14, y: 7, face: 'left' });
+    expect(p.slots.coffee!.map((s) => s.x)).toEqual([16, 17, 15, 18]);
   });
 
-  it('numbers desks in order and gives the boss a chair behind the boss desk', () => {
-    expect(MAIN.furniture.filter((f) => f.kind === 'desk').map((f) => f.desk)).toEqual(MAIN.desks.map((_, i) => i));
-    const chair = MAIN.furniture.find((f) => f.kind === 'bossChair')!;
-    expect(chair.rect).toMatchObject({ x: 27, y: 5 });
+  it('interleaves the slots of two pieces of the same station', () => {
+    const p = plan([...TINY_PIECES, { kind: 'arcade', x: 19, y: 5 }, { kind: 'arcade', x: 20, y: 5 }]);
+    expect(p.slots.arcade!.map(key)).toEqual(['19,6,up', '20,6,up']);
+    const studio = plan([...TINY_PIECES, { kind: 'easel', x: 1, y: 2 }]).slots.studio!.map((s) => `${s.x},${s.y}`);
+    expect(studio).toEqual(['13,11', '2,3', '12,11', '1,3', '14,11', '3,3']);
   });
 
-  it('fills the meeting rooms before the canteen and the terrace', () => {
-    const firstCanteen = MAIN.seats.findIndex((s) => s.x <= 12 && (s.y === 21 || s.y === 23));
-    const lastBoard = MAIN.seats.reduce((n, s, i) => (s.x >= 29 && s.y >= 20 && s.y <= 23 ? i : n), -1);
-    expect(lastBoard).toBeLessThan(firstCanteen);
+  it('fills meeting tables before canteen and terrace tables', () => {
+    const p = plan([{ kind: 'terraceTable', x: 3, y: 3 }, { kind: 'canteenTable', x: 6, y: 3 }, { kind: 'table', x: 14, y: 6, chairs: true }]);
+    expect(p.seats.slice(0, 8).every((s) => s.x >= 13 && s.x <= 16)).toBe(true);
+    expect(p.seats.slice(-4).every((s) => Math.abs(s.x - 3) + Math.abs(s.y - 3) === 1)).toBe(true);
+  });
+
+  it('drops standing room that furniture or chairs now cover', () => {
+    expect(plan().standing).toEqual(TINY_SHELL.standing);
+    expect(plan([...TINY_PIECES, { kind: 'plant', x: 20, y: 6 }]).standing).toEqual([]);
+  });
+
+  it('lets a room\'s floor be repainted, colour fallback included', () => {
+    const p = planFromPieces(TINY_SHELL, TINY_PIECES, { Work: 'iso-floor-terrazzo' });
+    expect(p.rooms.find((r) => r.name === 'Work')).toMatchObject({ floor: 'iso-floor-terrazzo', colour: '#ece5d7' });
+    expect(p.rooms.find((r) => r.name === 'Lounge')!.floor).toBe('iso-floor-oak');
   });
 });
 
 describe('pieces carry their own slots', () => {
-  const at = (p: PlacedPiece, dx: number, dy: number): PlacedPiece => ({ ...p, x: p.x + dx, y: p.y + dy });
-
   it('moves a coffee counter\'s slots with it', () => {
-    const coffee = DEFAULT_PIECES.find((p) => p.kind === 'coffee')!;
-    const here = expandPiece(coffee);
-    const there = expandPiece(at(coffee, 3, -2));
-    expect(there.slots.coffee!.map(key)).toEqual(here.slots.coffee!.map((s) => key({ ...s, x: s.x + 3, y: s.y - 2 })));
+    const coffee: PlacedPiece = { kind: 'coffee', x: 4, y: 4 };
+    const here = expandPiece(coffee).slots.coffee!;
+    const there = expandPiece({ ...coffee, x: 7, y: 2 }).slots.coffee!;
+    expect(there.map(key)).toEqual(here.map((s) => key({ ...s, x: s.x + 3, y: s.y - 2 })));
   });
 
   it('moves a desk\'s seat with it', () => {
@@ -68,33 +70,24 @@ describe('pieces carry their own slots', () => {
     expect(expandPiece({ kind: 'table', x: 10, y: 10 }).seats).toHaveLength(0);
     expect(expandPiece({ kind: 'table', x: 10, y: 10, chairs: true }).seats).toHaveLength(8);
     expect(expandPiece({ kind: 'table', x: 10, y: 10, w: 3, h: 1, chairs: true }).seats).toHaveLength(6);
+    expect(expandPiece({ kind: 'canteenTable', x: 10, y: 10 }).slots.snack).toHaveLength(6);
   });
 
-  it('puts the boss chair and the reporting spots around the boss desk', () => {
+  it('puts the boss chair behind the boss desk and the reporting spots in front', () => {
     const boss = expandPiece({ kind: 'bossDesk', x: 10, y: 10 });
-    expect(boss.furniture.map((f) => f.kind)).toEqual(['bossDesk', 'bossChair']);
+    expect(boss.furniture.map((f) => [f.kind, f.rect.x, f.rect.y])).toEqual([['bossDesk', 10, 10], ['bossChair', 11, 9]]);
     expect(boss.slots.boss!.map(key)).toEqual(['11,11,up', '10,11,up', '12,11,up']);
   });
 
-  it('interleaves the slots of two pieces of the same station', () => {
-    const plan = planFromPieces(MAIN_SHELL, [
-      ...DEFAULT_PIECES.filter((p) => p.kind !== 'arcade'),
-      { kind: 'arcade', x: 1, y: 26 },
-      { kind: 'arcade', x: 3, y: 26 },
-    ]);
-    expect(plan.slots.arcade!.map(key)).toEqual(['1,27,up', '3,27,up']);
+  it('stands ping-pong players at either end of the table', () => {
+    expect(expandPiece({ kind: 'pingpong', x: 7, y: 27 }).slots.pingpong).toEqual([{ x: 6, y: 27, face: 'right' }, { x: 10, y: 28, face: 'left' }]);
   });
 
-  it('lets a room\'s floor be repainted', () => {
-    const plan = planFromPieces(MAIN_SHELL, DEFAULT_PIECES, { Library: 'iso-floor-oak' });
-    expect(plan.rooms.find((r) => r.name === 'Library')!.floor).toBe('iso-floor-oak');
-    expect(plan.rooms.find((r) => r.name === 'Engineering')!.floor).toBe('iso-floor-carpet-sage');
-  });
-
-  it('lists a preview sprite and a default size for every placeable kind', () => {
+  it('lists a label, a palette sprite and a default size for every placeable kind', () => {
     for (const [kind, spec] of Object.entries(PIECES)) {
       expect(spec.sizes.length, kind).toBeGreaterThan(0);
       expect(spec.label.length, kind).toBeGreaterThan(0);
+      expect(spec.sprite, kind).toMatch(/^iso-/);
     }
   });
 });

@@ -2,7 +2,7 @@ import type { FloorPlan } from './floorplan';
 import { DEFAULT_PIECES, MAIN_SHELL } from './floors/main';
 import { checkLayout } from './layout-check';
 import { isPieceKind, PIECES, type PlacedPiece } from './pieces';
-import { FLOOR_FINISHES, planFromPieces, type RoomFloors } from './plan-derive';
+import { FLOOR_FINISHES, planFromPieces, type FloorShell, type RoomFloors } from './plan-derive';
 
 export { checkLayout, MIN_DESKS, REQUIRED_STATIONS, type LayoutIssue } from './layout-check';
 
@@ -39,10 +39,10 @@ function parsePiece(v: unknown): PlacedPiece | null {
 }
 
 /** Only indoor rooms of the shell, only known floor finishes. */
-function parseFloors(v: unknown): RoomFloors | null {
+function parseFloors(v: unknown, shell: FloorShell): RoomFloors | null {
   if (v === undefined) return {};
   if (!isObject(v)) return null;
-  const indoor = new Set(MAIN_SHELL.rooms.filter((r) => !r.outdoor).map((r) => r.name));
+  const indoor = new Set(shell.rooms.filter((r) => !r.outdoor).map((r) => r.name));
   const out: Record<string, string> = {};
   for (const [room, floor] of Object.entries(v)) {
     if (!indoor.has(room) || typeof floor !== 'string' || !Object.hasOwn(FLOOR_FINISHES, floor)) return null;
@@ -51,18 +51,18 @@ function parseFloors(v: unknown): RoomFloors | null {
   return out;
 }
 
-/** The document's shape only (no usability checks). */
-export function parseLayout(doc: unknown): LayoutFile | null {
+/** The document's shape only (no usability checks), against a building shell (the shipped one by default). */
+export function parseLayout(doc: unknown, shell: FloorShell = MAIN_SHELL): LayoutFile | null {
   if (!isObject(doc) || !onlyKeys(doc, ['version', 'furniture', 'floors']) || doc.version !== 1) return null;
   if (!Array.isArray(doc.furniture) || doc.furniture.length > MAX_PIECES) return null;
   const furniture = doc.furniture.map(parsePiece);
-  const floors = parseFloors(doc.floors);
+  const floors = parseFloors(doc.floors, shell);
   if (furniture.some((p) => p === null) || floors === null) return null;
   return { version: 1, furniture: furniture as PlacedPiece[], floors };
 }
 
 /** A layout document that is well formed and keeps the office usable, or null. */
-export function validateLayout(doc: unknown): LayoutFile | null {
+export function validateLayout(doc: unknown, shell: FloorShell = MAIN_SHELL): LayoutFile | null {
   let size: number;
   try {
     size = JSON.stringify(doc)?.length ?? 0;
@@ -70,16 +70,16 @@ export function validateLayout(doc: unknown): LayoutFile | null {
     return null;
   }
   if (size > MAX_DOC_CHARS) return null;
-  const layout = parseLayout(doc);
-  return layout && checkLayout(MAIN_SHELL, layout).length === 0 ? layout : null;
+  const layout = parseLayout(doc, shell);
+  return layout && checkLayout(shell, layout).length === 0 ? layout : null;
 }
 
-/** The office as shipped, as a layout document. */
+/** The office as shipped (the furniture of floors/main.ts), as a layout document. */
 export function defaultLayout(): LayoutFile {
   return { version: 1, furniture: DEFAULT_PIECES, floors: {} };
 }
 
 /** The floor plan a layout describes. */
-export function layoutPlan(layout: LayoutFile): FloorPlan {
-  return planFromPieces(MAIN_SHELL, layout.furniture, layout.floors);
+export function layoutPlan(layout: LayoutFile, shell: FloorShell = MAIN_SHELL): FloorPlan {
+  return planFromPieces(shell, layout.furniture, layout.floors);
 }

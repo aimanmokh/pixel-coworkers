@@ -8,7 +8,7 @@ import { planGrid, reachableFrom } from './plan-grid';
  * Does a layout keep the office usable? Furniture must sit inside the building, off walls and
  * doorways and off each other; and everyone must still be able to work: enough desks, every
  * station the agents walk to, and every desk seat, chair and station slot reachable on foot from
- * the street door. Each problem names the piece and the tiles, so the editor can point at it.
+ * the plan's entrance (a street door or a lift landing, wherever the plan puts it). Each problem names the piece and the tiles, so the editor can point at it.
  */
 
 export interface LayoutIssue {
@@ -52,11 +52,14 @@ function placementIssue(shell: FloorShell, p: PlacedPiece, part: ExpandedPiece, 
   const inDoor = tiles.filter((t) => walls.doors.has(key(t)));
   if (inDoor.length > 0) return fail('blocks a doorway.', inDoor);
   const door = shell.entrance;
-  if (door && tiles.some((t) => t.x === door.x && t.y === door.y)) return fail('blocks the street door.', [door]);
+  if (door && tiles.some((t) => t.x === door.x && t.y === door.y)) return fail('blocks the entrance.', [door]);
   return p.kind === 'whiteboard' ? whiteboardIssue(shell, p, fail) : null;
 }
 
-/** The board hangs on the back wall over its spot, with the build light and file wall beside it. */
+/**
+ * The board hangs on the back wall (the frame's rows 0-1, see FloorPlan) over its spot, with the
+ * build light and file wall beside it, so the spot must be in the first row and the wall clear.
+ */
 function whiteboardIssue(shell: FloorShell, p: PlacedPiece, fail: (why: string, bad: readonly Tile[]) => LayoutIssue): LayoutIssue | null {
   const r = pieceRect(p);
   if (r.y !== WALL_ROWS) return fail('must stand against the back wall.', rectTiles(r));
@@ -103,7 +106,7 @@ function overlapIssues(pieces: readonly PlacedPiece[], parts: readonly ExpandedP
   return [...issues.values()];
 }
 
-/** Desk seats, chairs and station slots that are blocked or cut off from the street door. */
+/** Desk seats, chairs and station slots that are blocked or cut off from the entrance. */
 function reachIssues(shell: FloorShell, pieces: readonly PlacedPiece[], parts: readonly ExpandedPiece[]): LayoutIssue[] {
   const { grid } = planGrid(planFromPieces(shell, pieces));
   const reachable = shell.entrance ? reachableFrom(grid, shell.entrance) : new Set<string>();
@@ -112,7 +115,7 @@ function reachIssues(shell: FloorShell, pieces: readonly PlacedPiece[], parts: r
     const bad = spots.filter((s) => !reachable.has(key(s)));
     if (bad.length === 0) return [];
     const what = part.desk ? 'its seat' : part.seats.length > 0 ? 'some of its chairs' : 'the spot where people use it';
-    return [{ message: `${where(pieces[i]!)}: ${what} is blocked or can't be reached from the door.`, tiles: bad.map(tile), piece: i }];
+    return [{ message: `${where(pieces[i]!)}: ${what} is blocked or can't be reached from the entrance.`, tiles: bad.map(tile), piece: i }];
   });
 }
 
