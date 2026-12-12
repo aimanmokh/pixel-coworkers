@@ -66,7 +66,7 @@ const ROOMS: readonly Room[] = [
   },
   { name: 'Boardroom', rect: r(29, 19, 12, 7), floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
   { name: 'Huddle', rect: r(29, 27, 7, 4), floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
-  { name: 'Terrace', rect: r(37, 27, 4, 3), outdoor: true, floor: 'iso-floor-wood', colour: '#b08a5e' },
+  { name: 'Terrace', rect: r(37, 27, 4, 3), outdoor: true, floor: 'iso-floor-deck', colour: '#b08a5e' },
 ];
 
 const WALL_RUNS: readonly WallRun[] = [
