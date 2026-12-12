@@ -1,4 +1,4 @@
-import { COLS, ROWS, LIFT_SHAFT } from '../core/office';
+import { COLS, ROWS, LIFT_SHAFT, RIGHT_WALL } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
 import { isNight } from './world';
@@ -12,7 +12,7 @@ import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, ISO_W, ISO_H, poly, STO
 
 /** The building's outer edge lines: front face on y = FRONT, right face on x = RIGHT. */
 export const FRONT = ROWS - 1;
-export const RIGHT = 40;
+export const RIGHT = RIGHT_WALL + 1;
 const LEFT = 1;
 const BACK = 2;
 const HORIZON = 150;
@@ -169,9 +169,9 @@ export function drawGroundFloor(ctx: CanvasRenderingContext2D, night: boolean): 
   }
 }
 
-export const STREET_LAMPS: readonly (readonly [number, number])[] = [[3, ROWS + 1], [15, ROWS + 1], [27, ROWS + 1], [38, ROWS + 1]];
-const TREES: readonly (readonly [number, number])[] = [[-2, ROWS], [42, 15], [41, 10], [43, 8], [-3, 12]];
-const BUSHES: readonly (readonly [number, number])[] = [[40, 12], [42, 11], [-1, 15]];
+export const STREET_LAMPS: readonly (readonly [number, number])[] = [[3, ROWS + 1], [14, ROWS + 1], [25, ROWS + 1], [35, ROWS + 1]];
+const TREES: readonly (readonly [number, number])[] = [[-2, ROWS], [RIGHT + 2, 15], [RIGHT + 1, 10], [RIGHT + 3, 21], [-3, 12]];
+const BUSHES: readonly (readonly [number, number])[] = [[RIGHT, 12], [RIGHT + 2, 11], [RIGHT + 1, 19], [-1, 15]];
 
 function spriteItem(name: string, x: number, y: number, opts: { frame?: number; t?: number }, fallback?: (ctx: CanvasRenderingContext2D) => void): Item {
   return {
@@ -208,7 +208,7 @@ export function outsideItems(night: boolean, t: number): Item[] {
     ...STREET_LAMPS.map(([x, y]) => lamp(x, y)),
     ...TREES.map(([x, y]) => tree(x, y)),
     ...BUSHES.map(([x, y]) => spriteItem('iso-bush-flower', x, y, {})),
-    spriteItem('iso-bus-stop', 31, ROWS, {}),
+    spriteItem('iso-bus-stop', 20, ROWS, {}),
     spriteItem('iso-elevator-shaft-back', LIFT_SHAFT.x, LIFT_SHAFT.y, {}),
     { ...spriteItem('iso-elevator-shaft-front', LIFT_SHAFT.x, LIFT_SHAFT.y, {}), depth: LIFT_SHAFT.x + LIFT_SHAFT.y + LIFT_SHAFT.w + LIFT_SHAFT.h },
   ];

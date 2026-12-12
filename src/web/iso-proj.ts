@@ -40,9 +40,42 @@ export function projectWorld(x: number, y: number): [number, number] {
   return isoPoint(x / TILE, (y - 6) / TILE);
 }
 
+/** Something to draw on the floor: `box` is its footprint [x0, y0, x1, y1) in tiles, `depth` the fallback order. */
 export interface Item {
   readonly depth: number;
+  readonly box?: readonly [number, number, number, number];
   draw(ctx: CanvasRenderingContext2D): void;
+}
+
+/** -1 if a is surely behind b, 1 if in front, 0 if their footprints overlap on both axes. */
+function footprintOrder(a: Item, b: Item): number {
+  if (!a.box || !b.box) return 0;
+  const [ax0, ay0, ax1, ay1] = a.box;
+  const [bx0, by0, bx1, by1] = b.box;
+  if (ax1 <= bx0 + 1e-6 || ay1 <= by0 + 1e-6) return -1;
+  if (bx1 <= ax0 + 1e-6 || by1 <= ay0 + 1e-6) return 1;
+  return 0;
+}
+
+/**
+ * Painter's order for iso: an item whose footprint lies wholly behind another's
+ * (lower x or lower y edge) is drawn first, so a person in front of a wide
+ * shelf or table is never drawn under it. Items without a box fall back to depth.
+ */
+export function sortItems(items: readonly Item[]): Item[] {
+  const byDepth = [...items].sort((a, b) => a.depth - b.depth);
+  const out: Item[] = [];
+  for (const item of byDepth) {
+    let at = out.length;
+    while (at > 0) {
+      const prev = out[at - 1]!;
+      const order = footprintOrder(item, prev);
+      if (order < 0 || (order === 0 && item.depth < prev.depth)) at--;
+      else break;
+    }
+    out.splice(at, 0, item);
+  }
+  return out;
 }
 
 export interface Block {

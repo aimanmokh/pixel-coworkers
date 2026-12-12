@@ -10,14 +10,17 @@ import {
   LIFT_CAB,
   LIFT_DOORS,
   MEETING_SEATS,
+  ROOMS,
+  ROWS,
   SLOTS,
+  WALLS,
 } from '../src/core/office';
 import { findPath } from '../src/core/path';
 
 const allSpots = [...Object.values(SLOTS).flat(), ...DESKS.map((d) => d.seat), ...MEETING_SEATS, ...AISLE_SPOTS, ...BENCH_SEATS];
 const key = (t: { x: number; y: number }): string => `${t.x},${t.y}`;
 
-describe('office layout (F1)', () => {
+describe('office layout (F1 rooms)', () => {
   it('has twelve desks in pods, each with its own seat', () => {
     expect(DESKS).toHaveLength(12);
     expect(new Set(DESKS.map((d) => key(d.seat))).size).toBe(12);
@@ -40,7 +43,7 @@ describe('office layout (F1)', () => {
 
   it('opens the right wall only at the lift doors', () => {
     const wallX = LIFT_DOORS[0]!.x;
-    for (let y = 2; y < 16; y++) {
+    for (let y = 2; y < ROWS - 1; y++) {
       const isDoor = LIFT_DOORS.some((d) => d.y === y);
       expect(GRID.blocked(wallX, y), `wall at y${y}`).toBe(!isDoor);
     }
@@ -66,6 +69,19 @@ describe('office layout (F1)', () => {
         expect(path!.length, `${station} from ${key(d.seat)}`).toBeLessThanOrEqual(34);
       }
     }
+  });
+
+  it('has the rooms of a real office', () => {
+    const names = ROOMS.map((r) => r.name);
+    for (const name of ['Engineering', 'Boss', 'Library', 'Lobby', 'Boardroom', 'Canteen', 'Print room', 'Server room', 'Huddle']) {
+      expect(names).toContain(name);
+    }
+  });
+
+  it('blocks interior walls but leaves doorways open', () => {
+    for (const w of WALLS) expect(GRID.blocked(w.x, w.y), key(w)).toBe(true);
+    const walled = new Set(WALLS.map(key));
+    expect(walled.size).toBeGreaterThan(60);
   });
 
   it('blocks the boss chair so agents never sit in it', () => {
