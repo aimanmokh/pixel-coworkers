@@ -87,6 +87,8 @@ function deskFrame(index: number, w: WorldState): number {
 /** Which frame a stateful prop shows; undefined lets the sprite animate on its own clock. */
 function stateFrame(f: Furniture, w: WorldState): number | undefined {
   switch (f.kind) {
+    case 'floorLamp':
+      return isNight(w.hour) ? 1 : 0;
     case 'desk':
       return deskFrame(f.desk ?? 0, w);
     case 'terminal':
@@ -167,10 +169,46 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     }
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
-    if (drawSprite(ctx, sprite, ax, ay, frame === undefined ? { t: w.t } : { frame })) return;
+    const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
+    if (drawSprite(ctx, name, ax, ay, frame === undefined ? { t: w.t } : { frame })) {
+      if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
+      return;
+    }
   }
   const block = BLOCKS[f.kind];
   if (block) drawBox(ctx, x, y, fw, fh, block);
+}
+
+const tileHash = (x: number, y: number): number => (Math.imul(x * 73856093 ^ y * 19349663, 2654435761) >>> 0) % 1000;
+
+/** Each potted plant picks one of the plant designs, by its tile. */
+function plantVariant(x: number, y: number): string {
+  const names = ['iso-plant', 'iso-plant-2', 'iso-plant-3', 'iso-plant-4'].filter(hasSprite);
+  return names[tileHash(x, y) % names.length] ?? 'iso-plant';
+}
+
+/** Desk clutter grows with work: a mug once someone sits there, papers while busy, notes and a second screen after a long spell or failures. */
+function drawDeskClutter(ctx: CanvasRenderingContext2D, desk: number, ax: number, ay: number, w: WorldState): void {
+  const mode = w.screens.get(desk)?.mode ?? 'off';
+  if (mode === 'off') return;
+  const h = tileHash(desk, 7);
+  const busy = w.busyDesks.has(desk);
+  const papers = w.deskPapers.get(desk) ?? 0;
+  const put = (name: string, dx: number, dy: number, frame: number): void => void (hasSprite(name) && drawSprite(ctx, name, ax + dx, ay + dy, { frame }));
+  if (h % 3 === 0) put('iso-desk-monitor2', 34, 5, deskFrame(desk, w));
+  else if (h % 3 === 1) put('iso-desk-succulent', 34, 5, 0);
+  put('iso-desk-mug', 29, 9, h % 3);
+  if (busy || papers > 0) put('iso-desk-papers', 21, 5, papers > 1 ? 1 : 0);
+  if (papers > 0) put('iso-desk-notes', 29, 3, h % 2);
+}
+
+/** Chairs suit their room: meeting chairs in meeting rooms, wooden chairs on the terrace and in the lounge. */
+function chairSprite(x: number, y: number): string {
+  const room = FLOORS[0]!.rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h));
+  const name = room?.name.toLowerCase() ?? '';
+  if (/board|huddle|meeting/.test(name) && hasSprite('iso-chair-meeting')) return 'iso-chair-meeting';
+  if (/terrace|lounge|canteen|café|cafe/.test(name) && hasSprite('iso-chair-kitchen')) return 'iso-chair-kitchen';
+  return 'iso-chair';
 }
 
 function furnitureItems(f: Furniture, w: WorldState): Item[] {
@@ -223,7 +261,7 @@ function chairItem(x: number, y: number, back: boolean): Item {
     depth: x + y + (back ? 0.6 : 0.2),
     draw: (ctx) => {
       const [ax, ay] = isoPoint(x, y);
-      if (hasSprite('iso-chair') && drawSprite(ctx, 'iso-chair', ax, ay, { frame: back ? 0 : 1 })) return;
+      if (drawSprite(ctx, chairSprite(x, y), ax, ay, { frame: back ? 0 : 1 })) return;
       const [cx, cy] = isoPoint(x + 0.5, y + 0.5);
       ctx.fillStyle = '#1b1622';
       ctx.fillRect(cx - 6, cy - 13, 12, 9);
@@ -263,12 +301,6 @@ export interface IsoScene {
 
 /** Floor-local tile position of a person, and their storey. */
 const tileOf = (c: Character): [number, number] => [c.x / TILE, (c.y - 6) / TILE];
-/** Rooms where a busy meeting turns the TV on. */
-const MEETING = FLOORS[0]!.rooms.filter((r) => /board|huddle/i.test(r.name));
-const inMeeting = (c: Character): boolean => {
-  const [x, y] = tileOf(c);
-  return MEETING.some((r) => x >= r.rect.x && x < r.rect.x + r.rect.w && y >= r.rect.y && y < r.rect.y + r.rect.h);
-};
 
 function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'], scene: IsoScene, night: boolean): Item[] {
   return [
@@ -322,11 +354,23 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   outsideItems(night, w.t).sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
   const plan = FLOORS[0]!;
   const decor: Item[] =
-    [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w, scene.people.some(({ c }) => inMeeting(c))) }];
+    [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w) }];
   sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));
   if (night) {
     ctx.fillStyle = 'rgba(14,16,44,0.38)';
     ctx.fillRect(0, 0, ISO_W, ISO_H);
     drawNightGlow(ctx);
+    drawIndoorGlow(ctx, plan, w);
+  }
+}
+
+/** Things that light up at night are redrawn over the night tint: lamps, the snack machine, the arcade. */
+const GLOW: Partial<Record<FurnitureKind, string>> = { floorLamp: 'iso-floor-lamp-glow', vending: 'iso-vending-glow', arcade: 'iso-arcade-glow' };
+
+function drawIndoorGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState): void {
+  for (const f of plan.furniture) {
+    const at = isoPoint(f.rect.x, f.rect.y);
+    const glow = GLOW[f.kind];
+    if (glow && hasSprite(glow)) drawSprite(ctx, glow, at[0], at[1], { t: w.t });
   }
 }

@@ -260,7 +260,15 @@ function drawWhiteboard(ctx: CanvasRenderingContext2D, todos: readonly TodoItem[
   });
 }
 
-const BUILD_FRAME = { none: 0, pass: 1, running: 2, fail: 3 } as const;
+/** Status board frames: 0 idle, 1 running, 2 pass, 3 fail; 4 and 5 are running/fail with the lamp off (blink). */
+function boardFrame(build: WorldState['build'], t: number): number {
+  const off = Math.floor(t / 500) % 2 === 1;
+  if (build === 'running') return off ? 4 : 1;
+  if (build === 'fail') return off ? 5 : 3;
+  return build === 'pass' ? 2 : 0;
+}
+
+const hashOf = (n: number): number => (Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0) % 1000;
 
 function hang(ctx: CanvasRenderingContext2D, name: string, tx: number, h: number, frame = 0): void {
   if (!hasSprite(name)) return;
@@ -269,17 +277,29 @@ function hang(ctx: CanvasRenderingContext2D, name: string, tx: number, h: number
 }
 
 /** Things on the back wall: whiteboard, build light, file wall, clock, pictures, meeting-room TV. */
-export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState, meetingBusy: boolean): void {
+export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): void {
   drawWhiteboard(ctx, w.boardTodos);
-  hang(ctx, 'iso-build-light', BUILD_LIGHT.x + 0.5, 22, BUILD_FRAME[w.build]);
+  hang(ctx, 'iso-status-board', BUILD_LIGHT.x + BUILD_LIGHT.w / 2, 13, boardFrame(w.build, w.t));
   hang(ctx, 'iso-file-wall', FILE_WALL.x + FILE_WALL.w / 2, 8, w.files.length > 4 ? 1 : 0);
-  hang(ctx, 'iso-wall-clock', 7.5, 26);
-  hang(ctx, 'iso-wall-frame', 25.5, 18, 0);
-  hang(ctx, 'iso-wall-frame', 32, 18, 1);
-  if (meetingBusy && hasSprite('iso-tv')) {
-    const [x, y] = isoPoint(27, WALL_ROWS);
-    drawSprite(ctx, 'iso-tv', x, y, { frame: 1 + (Math.floor(w.t / 6000) % 2) });
+  for (const spot of wallArtSpots()) hang(ctx, spot.name, spot.x, spot.h, spot.frame);
+}
+
+/** Posters, pictures and a clock along free stretches of the back wall (not over windows or the whiteboard). */
+function wallArtSpots(): { name: string; x: number; h: number; frame: number }[] {
+  const busy = (x: number): boolean =>
+    isWindow(x) || isWindow(x + 1) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(Math.floor(x), WALL_ROWS);
+  const spots: { name: string; x: number; h: number; frame: number }[] = [];
+  let clock = false;
+  for (let x = 3; x < EDGE_X - 2; x += 5) {
+    if (busy(x)) continue;
+    const h = hashOf(x);
+    if (!clock) {
+      spots.push({ name: 'iso-wall-clock', x: x + 0.5, h: 24, frame: new Date().getHours() % 12 });
+      clock = true;
+    } else if (h % 2 === 0) spots.push({ name: 'iso-poster', x: x + 0.5, h: 12, frame: h % 4 });
+    else spots.push({ name: 'iso-wall-frame', x: x + 0.5, h: 18, frame: h % 4 });
   }
+  return spots;
 }
 
 /** The cut-away walls facing the camera: a low sill along the front and the right side. */

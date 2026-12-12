@@ -56,8 +56,8 @@ const boardXs = (SLOTS.board ?? []).map((s) => s.x);
 const boardFrom = Math.min(...boardXs) - 1;
 const boardTo = Math.max(...boardXs) + 2;
 export const WHITEBOARD: Rect = { x: boardFrom, y: 0, w: boardTo - boardFrom, h: 2 };
-export const BUILD_LIGHT: Rect = { x: boardTo, y: 0, w: 1, h: 2 };
-export const FILE_WALL: Rect = { x: boardTo + 1, y: 0, w: 3, h: 2 };
+export const BUILD_LIGHT: Rect = { x: boardTo, y: 0, w: 2, h: 2 };
+export const FILE_WALL: Rect = { x: boardTo + 2, y: 0, w: 3, h: 2 };
 
 /** Where each room's name sign goes: the open floor tile nearest the middle of the room (never on furniture). */
 export interface RoomSign {

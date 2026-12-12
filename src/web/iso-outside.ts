@@ -59,9 +59,12 @@ function drawSunMoon(ctx: CanvasRenderingContext2D, hour: number): void {
 }
 
 function drawSkyline(ctx: CanvasRenderingContext2D, night: boolean): void {
-  for (const [name, base] of [['iso-skyline-far', HORIZON - 8], ['iso-skyline-near', HORIZON + 2]] as const) {
+  for (const [name, base, shift] of [['iso-skyline-far', HORIZON - 8, 0], ['iso-skyline-near', HORIZON + 2, 100]] as const) {
     if (!hasSprite(name)) continue;
-    for (let x = 0; x < ISO_W; x += 200) drawSprite(ctx, name, x, base, { frame: night ? 1 : 0 });
+    for (let x = -shift, i = 0; x < ISO_W; x += 200, i++) {
+      const variant = i % 2 === 1 && hasSprite(`${name}-b`) ? `${name}-b` : name;
+      drawSprite(ctx, variant, x, base, { frame: night ? 1 : 0 });
+    }
   }
   if (hasSprite('iso-skyline-near')) return;
   for (let i = 0; i < 30; i++) {
@@ -159,7 +162,7 @@ export function outsideItems(night: boolean, t: number): Item[] {
       ctx.fillRect(gx - 3, gy - 47, 6, 3);
     });
   const tree = (x: number, y: number): Item =>
-    spriteItem('iso-tree', x, y, { t }, (ctx) => {
+    spriteItem(treeVariant(x, y), x, y, { t }, (ctx) => {
       const [gx, gy] = groundPoint(x + 0.5, y + 0.5);
       ctx.fillStyle = '#5b4030';
       ctx.fillRect(gx - 1, gy - 14, 3, 14);
@@ -171,9 +174,26 @@ export function outsideItems(night: boolean, t: number): Item[] {
   return [
     ...STREET_LAMPS.map(([x, y]) => lamp(x, y)),
     ...TREES.map(([x, y]) => tree(x, y)),
-    ...BUSHES.map(([x, y]) => spriteItem('iso-bush-flower', x, y, {})),
+    ...BUSHES.map(([x, y]) => spriteItem('iso-bush-flower', x, y, { frame: Math.abs(x * 7 + y) % 3 })),
     spriteItem('iso-bus-stop', 20, ROWS, {}),
+    ...STREET_PROPS.map(([name, x, y, frame]) => spriteItem(name, x, y, { frame })),
   ];
+}
+
+/** Street furniture on the pavement: bins and a bike rack. */
+const STREET_PROPS: readonly (readonly [string, number, number, number])[] = [
+  ['iso-bin-street', 8, ROWS + 1, 0],
+  ['iso-bike-rack', 23, ROWS, 1],
+  ['iso-bike-rack', 24, ROWS, 0],
+  ['iso-bin-street', 31, ROWS + 1, 0],
+];
+
+/** Trees vary by spot, and follow the season: blossom in spring, bare in winter (northern hemisphere). */
+function treeVariant(x: number, y: number): string {
+  const month = new Date().getMonth();
+  if ((month === 11 || month <= 1) && hasSprite('iso-tree-bare') && (x + y) % 3 === 0) return 'iso-tree-bare';
+  if (month >= 2 && month <= 4 && hasSprite('iso-tree-blossom') && (x + y) % 2 === 0) return 'iso-tree-blossom';
+  return (x + y) % 2 === 1 && hasSprite('iso-tree-b') ? 'iso-tree-b' : 'iso-tree';
 }
 
 /** Warm light pools under the street lamps and from the lit facade, drawn over the night tint. */
@@ -189,4 +209,8 @@ export function drawNightGlow(ctx: CanvasRenderingContext2D): void {
     ctx.fillRect(gx - 34, gy - 34, 68, 68);
   }
   ctx.restore();
+  for (const [x, y] of STREET_LAMPS) {
+    const [gx, gy] = groundPoint(x, y);
+    if (hasSprite('iso-streetlamp')) drawSprite(ctx, 'iso-streetlamp', gx, gy, { frame: 1, alpha: 0.6 });
+  }
 }
