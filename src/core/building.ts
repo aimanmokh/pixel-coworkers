@@ -3,6 +3,7 @@ import type { FloorPlan } from './floorplan';
 import { MAIN } from './floors/main';
 import { findPath, type Grid, type Tile } from './path';
 import { planGrid, reachableFrom, type PlanGrid } from './plan-grid';
+import { roomSigns, type RoomSign } from './room-signs';
 
 /**
  * The office as one walkable grid: the main floor's footprint, minus its interior walls (doorways
@@ -35,11 +36,7 @@ export let BUILD_LIGHT: Rect = { x: 0, y: 0, w: 2, h: 2 };
 export let FILE_WALL: Rect = { x: 0, y: 0, w: 3, h: 2 };
 
 /** Where each room's name sign goes: the open floor tile nearest the middle of the room (never on furniture). */
-export interface RoomSign {
-  readonly name: string;
-  readonly x: number;
-  readonly y: number;
-}
+export type { RoomSign };
 export let ROOM_SIGNS: readonly RoomSign[] = [];
 
 let current: PlanGrid = planGrid(MAIN);
@@ -68,17 +65,6 @@ function farFirstByRoom(plan: FloorPlan, seats: readonly Slot[]): Slot[] {
   return groups.flatMap((g) => [...g].sort((a, b) => walk(b) - walk(a)));
 }
 
-function signFor(room: FloorPlan['rooms'][number]): RoomSign | null {
-  const rects = [room.rect, ...(room.more ?? [])];
-  const tiles = rects.flatMap((r) => Array.from({ length: r.w * r.h }, (_, i) => ({ x: r.x + (i % r.w), y: r.y + Math.floor(i / r.w) })));
-  const cx = tiles.reduce((n, t) => n + t.x, 0) / tiles.length;
-  const cy = tiles.reduce((n, t) => n + t.y, 0) / tiles.length;
-  const open = tiles.filter((t) => !GRID.blocked(t.x, t.y));
-  if (open.length === 0) return null;
-  const best = open.reduce((a, b) => (Math.hypot(a.x - cx, a.y - cy) <= Math.hypot(b.x - cx, b.y - cy) ? a : b));
-  return { name: room.name, ...best };
-}
-
 function placeWallDecor(slots: readonly Slot[]): void {
   const xs = slots.map((s) => s.x);
   const from = xs.length > 0 ? Math.min(...xs) - 1 : 0;
@@ -102,10 +88,7 @@ export function applyPlan(plan: FloorPlan): void {
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   BOSS_SEAT = chair ? { x: chair.rect.x, y: chair.rect.y } : { x: 1, y: 2 };
   placeWallDecor(SLOTS.board ?? []);
-  ROOM_SIGNS = plan.rooms
-    .filter((r) => !/corridor/i.test(r.name))
-    .map(signFor)
-    .filter((s): s is RoomSign => s !== null);
+  ROOM_SIGNS = roomSigns(plan, GRID.blocked);
   PLAN_VERSION += 1;
 }
 

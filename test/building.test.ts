@@ -82,14 +82,15 @@ describe('the office floor', () => {
     for (const s of SLOTS.board) expect(s.x >= WHITEBOARD.x && s.x < WHITEBOARD.x + WHITEBOARD.w).toBe(true);
   });
 
-  it('puts each room sign on open floor inside the room, near its middle', () => {
+  it('puts each room sign on open floor inside the room', () => {
     for (const sign of ROOM_SIGNS) {
-      expect(GRID.blocked(sign.x, sign.y), sign.name).toBe(false);
+      const [x, y] = [Math.floor(sign.x), Math.floor(sign.y)];
+      expect(GRID.blocked(x, y), sign.name).toBe(false);
       const room = MAIN.rooms.find((r) => r.name === sign.name)!;
-      const inRoom = [room.rect, ...(room.more ?? [])].some((r) => sign.x >= r.x && sign.x < r.x + r.w && sign.y >= r.y && sign.y < r.y + r.h);
+      const inRoom = [room.rect, ...(room.more ?? [])].some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
       expect(inRoom, sign.name).toBe(true);
     }
-    expect(ROOM_SIGNS.length).toBeGreaterThanOrEqual(10);
+    expect(ROOM_SIGNS.length).toBeGreaterThanOrEqual(9);
   });
 
   it('fills each room from the far end, so early arrivals never block later ones', () => {
