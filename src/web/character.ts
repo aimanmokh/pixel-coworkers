@@ -9,7 +9,7 @@ import type { AgentEvent } from '../core/types';
 import { hashString, type Arms, type Palette, type Pose } from './person';
 import { lookFor, paletteOf, type Look } from './people/look';
 import { traitsFor, type Traits } from './crew';
-import { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
+import { pairAt, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
 import { preferredName } from './crew';
 export { preferredName, uniqueName } from './crew';
@@ -213,11 +213,11 @@ export class Character {
   /** When this person last handed a report over (the office pairs it with the receiver). */
   handedOver = 0;
 
-  private pair: { readonly kind: 'give' | 'receive' | 'highfive'; readonly until: number } | null = null;
+  private pair: PairMoment | null = null;
 
   /** Play one side of a two-person moment: handing over, receiving, or a high-five. */
-  startPair(kind: 'give' | 'receive' | 'highfive', now: number, ms = 1100): void {
-    this.pair = { kind, until: now + ms };
+  startPair(kind: PairKind, from: number, ms = 1100): void {
+    this.pair = { kind, from, until: from + ms };
   }
 
   /** Only leads, only at real lunchtime, only after a real idle spell, and once a day. */
@@ -359,7 +359,8 @@ export class Character {
 
   /** What the person is doing beyond the pose, for the body animation (ping-pong, hanging a coat, small talk...). */
   activity(now: number): Activity | null {
-    if (this.pair && now < this.pair.until && !this.seated) return this.pair.kind;
+    const pair = this.seated ? null : pairAt(this.pair, now);
+    if (pair) return pair;
     const r = this.reaction && now < this.reaction.until ? this.reaction : null;
     if (r?.arms === 'cheer' && !r.bounce && !r.face) return 'stretch';
     if (this.isOnBreak() && this.breakAt) return this.breakAt;

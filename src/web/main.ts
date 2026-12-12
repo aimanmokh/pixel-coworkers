@@ -13,6 +13,7 @@ import { Sounds } from './sound';
 import { forgetRecolor } from './atlas';
 import { AwayLog, type AwaySummary } from '../core/away';
 import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
+import { canHighFive } from './character-types';
 import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawBubble, drawCard, drawEffect, drawLabel, type View } from './overlay';
@@ -104,6 +105,7 @@ ui.safe.addEventListener('change', () => {
   safe = ui.safe.checked;
   localStorage.setItem('bullpen.safe', safe ? '1' : '0');
   drawer.refresh(safe, true);
+  if (lastAway && !awayCard.hidden) showAway(lastAway);
 });
 
 function freeDesk(): number | null {
@@ -231,6 +233,7 @@ function bossLook(all: readonly Character[]): 'down' | 'left' | 'right' {
 }
 
 const NEIGHBOUR_PX = 5 * TILE;
+const HIGH_FIVE_REACH_PX = 1.5 * TILE;
 const CHAT_PX = 6 * TILE;
 const CHAT_COOLDOWN_MS = 75_000;
 const CHAT_TURN_MS = 1700;
@@ -292,8 +295,8 @@ function reactToColleague(source: Character, e: Effect, now: number): void {
   near.forEach((other, i) => {
     const delay = 200 + i * 250;
     other.lookAt(source.x, source.y, 1400 + delay, now + delay);
-    const bothStanding = !other.pose(now).seated && !source.pose(now).seated;
-    if (happy && i === 0 && bothStanding) {
+    const bothStill = !other.pose(now).seated && !source.pose(now).seated && other.isStillOrStuck() && source.isStillOrStuck();
+    if (happy && i === 0 && canHighFive(other.x, other.y, source.x, source.y, bothStill, HIGH_FIVE_REACH_PX)) {
       other.startPair('highfive', now + delay);
       source.lookAt(other.x, other.y, 1400, now);
       source.startPair('highfive', now + delay);
@@ -648,7 +651,9 @@ requestAnimationFrame(frame);
 
 /** "While you were away": a small card when you come back to the office after a while. */
 const awayCard = $('away');
+let lastAway: AwaySummary | null = null;
 function showAway(s: AwaySummary): void {
+  lastAway = s;
   const mins = Math.round(s.awayMs / 60_000);
   const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
   const lines = [

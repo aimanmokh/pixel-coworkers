@@ -46,3 +46,21 @@ export interface Card {
   readonly failed: boolean;
 }
 
+
+export type PairKind = 'give' | 'receive' | 'highfive';
+
+/** One side of a two-person moment, playing only between its start and end. */
+export interface PairMoment {
+  readonly kind: PairKind;
+  readonly from: number;
+  readonly until: number;
+}
+
+export function pairAt(pair: PairMoment | null, now: number): PairKind | null {
+  return pair && now >= pair.from && now < pair.until ? pair.kind : null;
+}
+
+/** A high-five needs two people standing still within arm's reach. */
+export function canHighFive(ax: number, ay: number, bx: number, by: number, bothStill: boolean, reachPx: number): boolean {
+  return bothStill && Math.hypot(ax - bx, ay - by) <= reachPx;
+}
