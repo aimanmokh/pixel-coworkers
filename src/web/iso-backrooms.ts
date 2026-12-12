@@ -45,7 +45,7 @@ export function rugLook(f: Furniture, plan: FloorPlan, has: (name: string) => bo
   const pick = (name: string, more: Look = {}): Look => (has(name) ? { name, ...more } : { name: 'iso-rug' });
   if (room === 'Library') return pick('iso-rug-3');
   if (room === 'Boss') return pick('iso-rug-2', { recolor: BURGUNDY, recolorKey: 'boss-rug' });
-  if (room === 'Lobby') return pick('iso-rug-2');
+  if (room === 'Lobby') return f.rect.h > f.rect.w && has('iso-rug-lobby-y') ? { name: 'iso-rug-lobby-y' } : pick('iso-rug-2');
   if (room === 'Game lounge') return { name: 'iso-rug' };
   return (f.rect.x + f.rect.y) % 2 === 0 ? { name: 'iso-rug' } : pick('iso-rug-2');
 }

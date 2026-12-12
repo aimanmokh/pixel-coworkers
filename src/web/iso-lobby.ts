@@ -1,0 +1,408 @@
+import type { FloorPlan } from '../core/floorplan';
+import { TILE, type Furniture } from '../core/office';
+import type { Tile } from '../core/path';
+import { blinking } from '../core/mood';
+import { drawSprite, hasSprite, type DrawOptions } from './atlas';
+import { drawIsoPerson } from './iso-person';
+import { isoPoint, type Item } from './iso-proj';
+import { roomAt } from './lobby-world';
+import type { Palette as PersonPalette, Pose } from './person';
+import { lookFor } from './people/look';
+import { shownPlan } from './shown-plan';
+import { TINY_ADVANCE, tinyPixels, tinyStepped, tinyWidth } from './tiny-font';
+import { isNight, type WorldState } from './world';
+
+/**
+ * The lobby, mail room and game lounge's states, traces and small motions (the lobby detail pass):
+ * the revolving door that turns only when someone goes through and coasts to a stop, the
+ * receptionist on duty in office hours, the check-in totem's screen, the parcels, letters, copier,
+ * shredder, bell, logo ticker, lounge TV and arcade, the coats in their owners' colours, the wet
+ * mat and umbrellas on a wet day, the mess a place leaves for a while after it is used, and the
+ * daylight through the lounge windows. Everything here reads WorldState; nothing here decides.
+ */
+
+/** The rooms this pass looks after. */
+export const LOBBY_ROOMS: ReadonlySet<string> = new Set(['Lobby', 'Mail & print', 'Game lounge']);
+
+const since = (at: number | null, now: number): number => (at === null ? Infinity : now - at);
+const tileHash = (x: number, y: number): number => (Math.imul(x * 73856093 ^ y * 19349663, 2654435761) >>> 0) % 1000;
+const wet = (w: WorldState): boolean => w.weather === 'rain' || w.weather === 'snow';
+
+/** One pixel, in screen space. */
+function dot(ctx: CanvasRenderingContext2D, x: number, y: number, colour: string): void {
+  ctx.fillStyle = colour;
+  ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+}
+
+/** Pixels relative to a sprite's own top-left, given its anchor and where the anchor is drawn. */
+function spritePx(ax: number, ay: number, anchor: readonly [number, number]): (sx: number, sy: number) => [number, number] {
+  return (sx, sy) => [ax - anchor[0] + sx, ay - anchor[1] + sy];
+}
+
+/* ------------------------------------------------------------------ frames */
+
+/** The frame a lobby piece shows, or undefined to leave it to iso.ts. `room` is where it stands. */
+export function lobbyFrame(f: Furniture, w: WorldState, room: string | null): number | undefined {
+  const lobby = w.lobby;
+  switch (f.kind) {
+    case 'kiosk':
+      if (f.rect.w !== 1) return w.kioskBusy ? 1 : 0;
+      if (w.kioskBusy) return 1;
+      if (isNight(w.hour)) return 2;
+      return Math.floor(w.t / 1000) % 2 === 0 ? 0 : 3;
+    case 'parcels':
+      return Math.min(3, Math.max(0, lobby.helpersOut - 1));
+    case 'umbrellaStand':
+      return w.weather === 'rain' ? 2 : w.weather === 'clear' ? 0 : 1;
+    case 'mat':
+      return wet(w) ? 1 : 0;
+    case 'printer':
+      if (w.printBusy) return 1 + (Math.floor(w.t / 700) % 2);
+      return since(lobby.printDoneAt, w.t) < 20_000 ? 2 : 0;
+    case 'pingpong':
+      return lobby.inUse.pingpong ? undefined : 0;
+    default:
+      return undefined;
+  }
+}
+
+/** Recolours for a lobby piece: the coats on the rack in their owners' shirt colours, darker when wet. */
+export function lobbyDrawOptions(f: Furniture, w: WorldState): DrawOptions {
+  if (f.kind !== 'coatrack' || w.coats.length === 0) return {};
+  const [a = '#8f8170', b = '#3a6fc0'] = w.coats;
+  const damp = wet(w) ? 0.78 : 1;
+  const ramp = (hex: string, k: number): string => shade(hex, k * damp);
+  return {
+    recolor: { h: ramp(a, 1.12), i: ramp(a, 1), j: ramp(a, 0.8), E: ramp(b, 1.12), F: ramp(b, 1), I: ramp(b, 0.8) },
+    recolorKey: `coats|${a}|${b}|${damp}`,
+  };
+}
+
+/** Scale a '#rrggbb' colour's brightness (k > 1 lightens toward white). */
+export function shade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(k >= 1 ? c + (255 - c) * (k - 1) : c * k));
+  return `#${ch.map((c) => Math.max(0, Math.min(255, c)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/* ------------------------------------------------------------------ overlays */
+
+/** Details drawn over a lobby piece once its sprite is down. */
+export function drawLobbyOverlay(ctx: CanvasRenderingContext2D, f: Furniture, ax: number, ay: number, w: WorldState, room: string | null): void {
+  if (!room || !LOBBY_ROOMS.has(room)) return;
+  switch (f.kind) {
+    case 'kiosk':
+      return f.rect.w === 1 ? drawKioskSite(ctx, ax, ay, w) : undefined;
+    case 'tvStand':
+      return drawTestBadge(ctx, ax, ay, w, room);
+    case 'arcade':
+      return drawArcadeScore(ctx, f, ax, ay, w);
+    case 'mail':
+      return drawLetters(ctx, ax, ay, w);
+    case 'printer':
+      return drawCopierLed(ctx, ax, ay, w);
+    case 'recycleBins':
+      return drawShredder(ctx, ax, ay, w);
+    case 'reception':
+      return drawBell(ctx, ax, ay, w);
+    case 'logoWall':
+      return f.rect.w === 3 ? drawTicker(ctx, ax, ay, w) : undefined;
+    case 'huddleTable':
+      return drawHuddleTraces(ctx, ax, ay, w);
+    case 'pingpong':
+      return drawPingpongTraces(ctx, f, w);
+    case 'sofa':
+      return room === 'Lobby' ? drawSofaTraces(ctx, f, w) : undefined;
+    default:
+      return;
+  }
+}
+
+/** A tile point of a piece (dx, dy from its north corner, z px up) on screen. */
+const at = (ax: number, ay: number, dx: number, dy: number, z: number): [number, number] => [ax + (dx - dy) * 16, ay + (dx + dy) * 8 - z];
+
+function fillFace(ctx: CanvasRenderingContext2D, pts: readonly (readonly [number, number])[], colour: string, alpha: number): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(Math.round(x), Math.round(y)) : ctx.lineTo(Math.round(x), Math.round(y))));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+const SITE_TINTS = ['#a9d8ff', '#6cc4b2', '#ffd86b', '#f2a37a', '#d9c6ff', '#b9e88a'] as const;
+const hostTint = (host: string): string => SITE_TINTS[[...host].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % SITE_TINTS.length]!;
+
+/** The kiosk's screen shows the site being browsed, tinted by host, and keeps it for half a minute after. */
+function drawKioskSite(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState): void {
+  const site = w.lobby.site;
+  if (!site || (!w.kioskBusy && since(site.at, w.t) > 30_000)) return;
+  const face = (x0: number, x1: number, z0: number, z1: number): [number, number][] => [at(ax, ay, x0, 0.62, z0), at(ax, ay, x1, 0.62, z0), at(ax, ay, x1, 0.62, z1), at(ax, ay, x0, 0.62, z1)];
+  fillFace(ctx, face(0.36, 0.64, 19, 26), hostTint(site.host), 0.75);
+  fillFace(ctx, face(0.36, 0.64, 26, 28), '#eef1f4', 0.9);
+}
+
+/** The lounge TV shows the last test run: a green tick or a red cross, for ten minutes, while it is on. */
+function drawTestBadge(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState, room: string): void {
+  const test = w.lobby.lastTest;
+  if (room !== 'Game lounge' || !test || since(test.at, w.t) > 600_000 || !w.occupied.has(room)) return;
+  const [cx, cy] = [ax + 8, ay - 12];
+  const mark = test.ok ? ['......#', '.....#.', '#...#..', '.#.#...', '..#....'] : ['#...#', '.#.#.', '..#..', '.#.#.', '#...#'];
+  ctx.fillStyle = '#1d2b3a';
+  ctx.fillRect(cx - 5, cy - 4, 11, 9);
+  mark.forEach((row, y) => [...row].forEach((c, x) => c === '#' && dot(ctx, cx - 3 + x, cy - 2 + y, test.ok ? '#55d68a' : '#e05d5d')));
+}
+
+/** The arcades: the left one shows the day's best clean streak (flashing on a new record), the right one the current run. */
+function drawArcadeScore(ctx: CanvasRenderingContext2D, f: Furniture, ax: number, ay: number, w: WorldState): void {
+  const { best, streak, recordAt } = w.lobby;
+  const left = !shownPlan().furniture.some((g) => g.kind === 'arcade' && g.rect.y === f.rect.y && g.rect.x < f.rect.x);
+  const n = left ? best : streak;
+  if (n <= 0) return;
+  const flash = left && since(recordAt, w.t) < 3_000 && Math.floor(w.t / 250) % 2 === 0;
+  const px = spritePx(ax, ay, [16, 40]);
+  const text = String(Math.min(99, n));
+  for (const [x, y] of tinyStepped(text, 1)) dot(ctx, ...px(10 + x, 20 + y), flash ? '#ffd86b' : '#7ef0c9');
+}
+
+/** The pigeonholes: a tab in each lead's shirt colour on their cubby, and a letter in it while one waits. */
+function drawLetters(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState): void {
+  const px = spritePx(ax, ay, [16, 33]);
+  w.lobby.cubbies.forEach((lead, i) => {
+    const [col, row] = [i % 4, Math.floor(i / 4)];
+    const [cx, cy] = [8 + col * 6, 10 + col * 3 + row * 7];
+    const shirt = w.lobby.shirts.get(lead) ?? '#bfb09a';
+    dot(ctx, ...px(cx, cy - 1), shirt);
+    dot(ctx, ...px(cx + 1, cy - 1), shirt);
+    if ((w.lobby.letters.get(lead) ?? 0) === 0) return;
+    for (const [x, y] of [[1, 1], [2, 1], [3, 2], [1, 2], [2, 2], [3, 3]] as const) dot(ctx, ...px(cx + x, cy + y), y === 1 ? '#fbf6ee' : '#efe6d6');
+  });
+}
+
+/** The copier: its LED blinks while idle, glows red with a crumpled sheet in the tray when a print failed. */
+function drawCopierLed(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState): void {
+  const px = spritePx(ax, ay, [16, 20]);
+  const jammed = since(w.lobby.jamAt, w.t) < 12_000;
+  if (jammed) {
+    dot(ctx, ...px(31, 15), '#e05d5d');
+    dot(ctx, ...px(32, 15), '#e05d5d');
+    for (const [x, y, c] of [[5, 15, '#fbf6ee'], [6, 14, '#fbf6ee'], [7, 15, '#ddd0bb'], [6, 16, '#efe6d6'], [8, 16, '#fbf6ee'], [7, 13, '#ddd0bb']] as const) dot(ctx, ...px(x, y), c);
+    return;
+  }
+  if (!w.printBusy && Math.floor(w.t / 1000) % 2 === 1) {
+    dot(ctx, ...px(31, 15), '#444d59');
+    dot(ctx, ...px(32, 15), '#444d59');
+  }
+}
+
+/** The grey shred bin: paper peeks from its slot once anything was refused today; flecks fly as a sheet goes in. */
+function drawShredder(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState): void {
+  const { shredded, shredAt } = w.lobby;
+  if (shredded === 0) return;
+  const px = spritePx(ax, ay, [16, 18]);
+  for (let i = 0; i < Math.min(3, shredded); i++) dot(ctx, ...px(17 + i, 11), '#fbf6ee');
+  const age = since(shredAt, w.t);
+  if (age > 1_500) return;
+  const rise = Math.floor(age / 150);
+  for (const [x, y] of [[16, 9], [19, 8], [21, 9], [18, 7]] as const) dot(ctx, ...px(x + ((x + rise) % 2), y - rise), '#fbf6ee');
+}
+
+/** The reception bell: a ring of sparkle round it for a moment when the user writes. */
+function drawBell(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState): void {
+  const age = since(w.lobby.bellAt, w.t);
+  if (age > 900) return;
+  const px = spritePx(ax, ay, [16, 20]);
+  const r = 2 + Math.floor(age / 300);
+  for (const [dx, dy] of [[0, -1], [1, -1], [-1, -1], [1.4, 0], [-1.4, 0]] as const) dot(ctx, ...px(14 + dx * r, 4 + dy * r), '#ffd86b');
+}
+
+/** The logo wall's ticker: today's session titles scroll along the plinth strip in warm LEDs. */
+function drawTicker(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState): void {
+  const titles = w.lobby.titles;
+  if (titles.length === 0) return;
+  const text = titles.map((t) => t.toUpperCase()).join('  -  ');
+  const [x0, y0] = at(ax, ay, 0.22, 0.65, 8);
+  const span = Math.round(2.56 * 16);
+  const loop = tinyWidth(text) + span;
+  const shift = span - (Math.floor(w.t / 90) % loop);
+  ctx.save();
+  ctx.globalAlpha = isNight(w.hour) ? 1 : 0.85;
+  for (const [x, y] of tinyPixels(text)) {
+    const u = x + shift;
+    if (u < 0 || u >= span) continue;
+    // Each glyph stays square and steps down the sloping strip from where it starts (tiny-font).
+    const start = Math.max(0, Math.floor(x / TINY_ADVANCE) * TINY_ADVANCE + shift);
+    dot(ctx, x0 + u, y0 + y + Math.floor(start / 2), '#ffcf73');
+  }
+  ctx.restore();
+}
+
+/** The huddle table: a notepad open while people sit there, two cups left for a while after. */
+function drawHuddleTraces(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState): void {
+  const px = spritePx(ax, ay, [16, 21]);
+  const left = w.lobby.left.pod;
+  if (w.lobby.inUse.pod) {
+    for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) dot(ctx, ...px(19 + x, 15 + y + Math.floor(x / 2)), '#fbf6ee');
+    return;
+  }
+  if (since(left, w.t) > 90_000) return;
+  for (const [x, y] of [[10, 12], [21, 14]] as const) {
+    dot(ctx, ...px(x, y), '#cfd6de');
+    dot(ctx, ...px(x + 1, y), '#cfd6de');
+    dot(ctx, ...px(x, y + 1), '#a3aebb');
+    dot(ctx, ...px(x + 1, y + 1), '#a3aebb');
+    dot(ctx, ...px(x, y - 1), '#2a2233');
+  }
+}
+
+/** After a rally: a paddle on the floor by the far end and the ball under the table, for a minute. */
+function drawPingpongTraces(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
+  if (since(w.lobby.left.pingpong, w.t) > 60_000) return;
+  const [px, py] = isoPoint(f.rect.x + f.rect.w + 0.35, f.rect.y + f.rect.h - 0.4);
+  for (const [x, y, c] of [[0, 0, '#d8693c'], [1, 0, '#d8693c'], [-1, 0, '#a84a2a'], [0, 1, '#a84a2a'], [2, 1, '#5e3824']] as const) dot(ctx, px + x, py + y, c);
+  const [bx, by] = isoPoint(f.rect.x + 1.2, f.rect.y + f.rect.h - 0.2);
+  dot(ctx, bx, by, '#fbf6ee');
+}
+
+/** A magazine left open on the waiting sofa's seat for a minute after someone gets up. */
+function drawSofaTraces(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
+  if (since(w.lobby.left.sofa, w.t) > 60_000) return;
+  const [sx, sy] = isoPoint(f.rect.x + 0.6, f.rect.y + 1.4);
+  for (let x = 0; x < 4; x++) {
+    dot(ctx, sx + x, sy - 10 + Math.floor(x / 2), x < 2 ? '#fbf6ee' : '#efe6d6');
+    dot(ctx, sx + x, sy - 9 + Math.floor(x / 2), x === 1 ? '#f2a37a' : '#ddd0bb');
+  }
+}
+
+/* ------------------------------------------------------------------ plants */
+
+/** Plants in the lobby rooms sway a pixel now and then, each on its own clock; the pot stays put. */
+export function drawSwayingPlant(ctx: CanvasRenderingContext2D, name: string, ax: number, ay: number, x: number, y: number, t: number): void {
+  const h = tileHash(x, y);
+  const period = 2000 + (h % 2000);
+  const dx = (t + h * 7) % period < period * 0.22 ? (h % 2 === 0 ? 1 : -1) : 0;
+  if (dx === 0) {
+    drawSprite(ctx, name, ax, ay);
+    return;
+  }
+  const cut = Math.round(ay + 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ax - 64, cut, 128, 64);
+  ctx.clip();
+  drawSprite(ctx, name, ax, ay);
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ax - 64, cut - 96, 128, 96);
+  ctx.clip();
+  drawSprite(ctx, name, ax + dx, ay);
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ items */
+
+const door = { near: -Infinity, frame: 0, stepAt: 0 };
+/** How long the wings coast after the last person, and how they slow. */
+const COAST_MS = 900;
+
+/** The door's frame: turning every 400 ms while someone is in or by it, slowing over a few steps after, then still. */
+export function doorFrame(now: number, someoneNear: boolean): number {
+  if (someoneNear) door.near = now;
+  const quiet = now - door.near;
+  if (quiet > COAST_MS && door.frame === 0) return 0;
+  const step = quiet <= 0 ? 400 : 400 + quiet * 0.6;
+  if (now - door.stepAt >= step) {
+    door.frame = (door.frame + 1) % 3;
+    door.stepAt = now;
+  }
+  return door.frame;
+}
+
+/** The revolving door in two layers round the people inside it, the drum centred on the facade line. */
+export function revolvingDoorItems(entrance: Tile, w: WorldState): Item[] {
+  const { x, y } = entrance;
+  const near = w.lobby.people.some((p) => p.x >= x - 0.6 && p.x <= x + 2.6 && p.y >= y - 0.9 && p.y <= y + 1.9);
+  const frame = doorFrame(w.t, near);
+  const anchor = (): [number, number] => isoPoint(x, y + 0.5);
+  return [
+    { depth: x + y + 0.5, box: [x, y + 0.45, x + 2, y + 0.5], draw: (ctx) => void drawSprite(ctx, 'iso-revolving-door-back', ...anchor(), { frame }) },
+    { depth: x + y + 2.05, box: [x, y + 1.5, x + 2, y + 1.55], draw: (ctx) => void drawSprite(ctx, 'iso-revolving-door-front', ...anchor(), { frame }) },
+  ];
+}
+
+/** A door mat lies under everyone who crosses it. */
+export function matItem(f: Furniture, w: WorldState): Item {
+  return matAt(f.rect.x, f.rect.y, w);
+}
+
+function matAt(x: number, y: number, w: WorldState): Item {
+  return { depth: x + y - 0.9, box: [x, y, x + 2, y + 0.02], draw: (ctx) => void drawSprite(ctx, 'iso-door-mat', ...isoPoint(x, y), { frame: wet(w) ? 1 : 0 }) };
+}
+
+/** The entrance mat, on the forecourt in front of the drum: inside, the drum would hide it. Wet prints on a wet day. */
+export function entranceMatItem(entrance: Tile, w: WorldState): Item {
+  return matAt(entrance.x, entrance.y + 1.65, w);
+}
+
+/** The mail room's blade sign, off the jamb on the far side of its corridor door. */
+export function mailSignItems(plan: FloorPlan): Item[] {
+  const room = plan.rooms.find((r) => r.name === 'Mail & print');
+  if (!room || !hasSprite('iso-sign-mail')) return [];
+  const doors = plan.doorways.filter((d) => d.y === room.rect.y - 1 && d.x >= room.rect.x && d.x < room.rect.x + room.rect.w);
+  if (doors.length === 0) return [];
+  const jamb = Math.max(...doors.map((d) => d.x)) + 1;
+  const y = room.rect.y - 1.6;
+  return [{ depth: jamb + y + 0.6, box: [jamb, y, jamb + 0.08, y + 1.1], draw: (ctx) => void drawSprite(ctx, 'iso-sign-mail', ...isoPoint(jamb, y)) }];
+}
+
+const RECEPTION_LOOK = lookFor('front-desk-reception');
+const RECEPTION_PALETTE: PersonPalette = { skin: '#c98e68', hair: '#2b2030', shirt: '#6cc4b2', shirtDark: '#3f9a8a', pants: '#2f3557', shoe: '#231d29' };
+
+/** The receptionist, at the desk in office hours (08:00 to 18:00), looking toward the door. */
+export function receptionistItems(plan: FloorPlan, w: WorldState): Item[] {
+  if (w.hour < 8 || w.hour >= 18) return [];
+  const chair = plan.furniture.find((f) => f.kind === 'staffChair');
+  if (!chair) return [];
+  const { x: bx, y: by } = chair.rect;
+  const who = { sid: 'reception', look: RECEPTION_LOOK, palette: RECEPTION_PALETTE, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
+  const pose: Pose = {
+    dir: 'down',
+    step: 0,
+    seated: true,
+    arms: since(w.lobby.bellAt, w.t) < 1_200 ? 'raise' : 'type',
+    frame: 0,
+    headDown: !isNight(w.hour) && Math.floor(w.t / 9000) % 3 === 2,
+    lift: 0,
+    blink: blinking('reception', w.t),
+    face: 'neutral',
+  };
+  return [{ depth: bx + by + 0.8, box: [bx + 0.1, by + 0.1, bx + 0.9, by + 0.9], draw: (g) => drawIsoPerson(g, who, pose, w.t, () => undefined) }];
+}
+
+/* ------------------------------------------------------------------ daylight */
+
+/** Window bays on the lounge's left wall: two tiles glazed in every four (iso-facade's bay grid). */
+const LOUNGE_BAYS: readonly number[] = [19, 23, 27];
+
+/** Sun through the game lounge's left windows, falling toward +x like every shadow; softer when cloudy, none in rain or at night. */
+export function drawDaylight(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState): void {
+  if (isNight(w.hour) || w.weather === 'rain' || w.weather === 'snow') return;
+  const room = plan.rooms.find((r) => r.name === 'Game lounge');
+  if (!room) return;
+  const strength = w.weather === 'cloudy' ? 0.05 : 0.11;
+  const reach = 2.6;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const y of LOUNGE_BAYS) {
+    if (y + 2 > room.rect.y + room.rect.h) continue;
+    const x0 = room.rect.x;
+    const pts = [isoPoint(x0, y), isoPoint(x0, y + 2), isoPoint(x0 + reach, y + 2.5), isoPoint(x0 + reach, y + 0.5)];
+    fillFace(ctx, pts, '#ffe9a8', strength);
+  }
+  ctx.restore();
+}
+
+export { roomAt };

@@ -33,7 +33,9 @@ import { ISO_PROJECTION } from './layout-projection';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
-import { drawIsoWorld, ISO_H, ISO_W, projectWorld } from './iso';
+import { drawIsoWorld, ISO_H, ISO_W, projectWorld, sceneWeather } from './iso';
+import { lobbyLife, lobbyWorld, whoOf } from './lobby-world';
+import { shownPlan } from './shown-plan';
 import { CameraControl } from './camera-control';
 import { buildingRect, fitRect, SCENE_RECT } from './camera-frame';
 import { blitScene } from './camera-view';
@@ -239,6 +241,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   records.apply(ev, now);
   backrooms.apply(ev, now);
   codeboard.apply(ev, now);
+  lobbyLife.push(ev, now, whoOf(ev, chars), log);
   if (ev.t === 'session' || ev.t === 'subagent_start') {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
     const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now, ev.title) : hire(ev, now);
@@ -442,6 +445,8 @@ function worldState(now: number): WorldState {
     deskPapers: new Map(all.filter((c) => c.desk !== null).map((c) => [c.desk!, c.failStreak()] as const)),
     busyDesks: new Set(all.filter((c) => c.desk !== null && c.act() !== null).map((c) => c.desk!)),
     bossPapers: handedIn + all.filter((c) => !c.isSubagent()).reduce((n, c) => n + c.reportsHandedIn, 0),
+    ...lobbyWorld(shownPlan(), all, now),
+    weather: sceneWeather(),
   };
 }
 

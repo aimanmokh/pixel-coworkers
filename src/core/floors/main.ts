@@ -124,13 +124,19 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   p('bistroTable', 38, 3), p('bistroTable', 38, 5), p('planter', 40, 2), p('planter', 40, 6),
   // Game lounge: arcades on the back wall, a sofa facing the TV, ping-pong with room at both ends
   p('arcade', 8, 18), p('arcade', 9, 18), p('tvStand', 2, 18), p('rug', 2, 20), p('coffeeTable', 2, 20), p('sofaBack', 2, 22),
-  sized('pingpong', 5, 25, 3, 2), p('beanbag', 10, 22), p('beanbag', 11, 22), p('plant', 1, 28), p('plant', 11, 28),
+  // Bean bags a tile apart behind the ping-pong table, facing the rally, clear of the sofa; plants in the back corners, clear of the sill
+  sized('pingpong', 5, 25, 3, 2), p('beanbag', 6, 23), p('beanbag', 8, 23), p('plant', 1, 18), p('plant', 11, 18),
   // Mail & print: pigeonholes and copier with a tile clear, a sorting counter, parcels and bins
-  p('mail', 13, 18), p('printer', 17, 18), p('sortingCounter', 15, 20), p('parcels', 13, 21), p('recycleBins', 18, 21),
-  // Lobby: reception facing the door with the logo wall behind, the check-in kiosk, waiting seats facing reception
-  p('logoWall', 17, 23), p('reception', 19, 25), p('kiosk', 23, 25),
-  sized('sofa', 13, 23, 1, 3), p('rug', 14, 23), p('coffeeTable', 15, 24), p('coatrack', 13, 27), p('coatrack', 13, 28),
-  p('plant', 17, 28), p('plant', 27, 28), p('plant', 27, 24),
+  // (parcels and bins on the counter's row: the row behind the front wall is hidden by it)
+  p('mail', 13, 18), p('printer', 17, 18), p('sortingCounter', 15, 20), p('parcels', 13, 20), p('recycleBins', 18, 20),
+  // Lobby: reception facing the door with the logo wall centred behind it, a clear walk (x 21) from the
+  // corridor door to the revolving door, two check-in totems either side of the pod's way in (x 24), the
+  // waiting sofa with its table and rug turned to it, a lamp; by the door the coat rack (clear of the drum,
+  // which hides the tiles just behind it), umbrellas and a bin. The mat lies outside, where it shows (iso-lobby).
+  sized('logoWall', 18, 23, 3, 1), p('reception', 18, 25), p('kiosk', 23, 25), p('kiosk', 25, 25),
+  sized('sofa', 13, 23, 1, 3), sized('rug', 14, 23, 2, 3), sized('coffeeTable', 15, 23, 1, 3), p('floorLamp', 13, 26),
+  p('coatrack', 17, 27), p('umbrellaStand', 22, 28), p('bin', 22, 26),
+  p('plant', 14, 28), p('plant', 27, 28), p('plant', 27, 24),
   // Boardroom: one long table for twelve, the screen on the short wall, a credenza
   sized('tvStand', 29, 20, 1, 2), sized('table', 32, 20, 6, 2, true), p('credenza', 38, 18), p('plant', 29, 18),
   // Huddle: a round glass pod with its door to the lobby, four seats round a small table

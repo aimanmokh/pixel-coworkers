@@ -87,11 +87,15 @@ export type FurnitureKind =
   | 'huddleTable'
   | 'coffeeTable'
   | 'rug'
+  /** A flat door mat: walked on, drawn under people. */
+  | 'mat'
+  | 'umbrellaStand'
+  | 'bin'
   /** The planning spot under the back-wall whiteboard: a walk-through marker, the board itself hangs on the wall. */
   | 'whiteboard';
 
 /** Furniture you can walk into: a glass pod is an enclosure, the whiteboard spot is open floor. */
-export const WALK_THROUGH: ReadonlySet<FurnitureKind> = new Set(['pod', 'whiteboard', 'rug']);
+export const WALK_THROUGH: ReadonlySet<FurnitureKind> = new Set(['pod', 'whiteboard', 'rug', 'mat']);
 /** Walk-through furniture that other pieces may stand inside (a table in the glass pod). */
 export const ENCLOSURES: ReadonlySet<FurnitureKind> = new Set(['pod', 'rug']);
 
