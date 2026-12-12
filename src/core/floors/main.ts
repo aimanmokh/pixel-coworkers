@@ -1,6 +1,8 @@
 import type { FloorPlan, WallRun } from '../floorplan';
-import type { Dir, Furniture, FurnitureKind, Rect, Room, Slot } from '../office';
+import type { Dir, Rect, Room, Slot } from '../office';
 import type { Tile } from '../path';
+import type { PieceKind, PlacedPiece } from '../pieces';
+import { planFromPieces, type FloorShell } from '../plan-derive';
 
 /**
  * The Main floor: Bullpen's one and only storey, street level. Interior tiles
@@ -20,10 +22,8 @@ import type { Tile } from '../path';
 
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 const slot = (x: number, y: number, face: Dir): Slot => ({ x, y, face });
-const f = (kind: FurnitureKind, x: number, y: number, w = 1, h = 1): Furniture => ({ kind, rect: r(x, y, w, h) });
 const span = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const row = (xs: readonly number[], y: number, face: Dir): Slot[] => xs.map((x) => slot(x, y, face));
-const col = (x: number, ys: readonly number[], face: Dir): Slot[] => ys.map((y) => slot(x, y, face));
 const run = (x: number, y: number, len: number, axis: 'x' | 'y', kind: WallRun['kind']): WallRun => ({ x, y, len, axis, kind });
 
 /**
@@ -107,108 +107,69 @@ const DOORWAYS: readonly Tile[] = ([
   [36, 27], [36, 28], // huddle -> terrace
 ] as const).map(([x, y]) => ({ x, y }));
 
+/** A piece at (x, y) in its default size, or w x h. */
+const p = (kind: PieceKind, x: number, y: number, more: Partial<PlacedPiece> = {}): PlacedPiece => ({ kind, x, y, ...more });
+const sized = (kind: PieceKind, x: number, y: number, w: number, h: number, chairs = false): PlacedPiece => p(kind, x, y, { w, h, ...(chairs ? { chairs } : {}) });
+
 /** Engineering: three columns of cubicles, four rows deep, under the whiteboard wall. */
-const DESKS = [4, 7, 10, 13].flatMap((y) =>
-  [10, 14, 18].map((x) => ({ rect: r(x, y, 3, 1), seat: slot(x + 1, y + 1, 'up') })),
-);
+const DESKS: readonly PlacedPiece[] = [4, 7, 10, 13].flatMap((y) => [10, 14, 18].map((x) => p('desk', x, y)));
 
-/** Round tables in the boardroom, four chairs a side... */
-const BOARD_TABLES: readonly Rect[] = [r(30, 21, 2, 2), r(34, 21, 2, 2), r(38, 21, 2, 2)];
-/** The huddle is a round glass pod with a round table for eight. */
-const POD: Rect = r(31, 27, 4, 4);
-const HUDDLE_TABLE: Rect = r(32, 28, 2, 2);
-const CANTEEN_TABLES: readonly Rect[] = [r(2, 22, 3, 1), r(6, 22, 3, 1), r(10, 22, 3, 1)];
-const LOUNGE_TABLE: Rect = r(2, 29, 3, 1);
-const TERRACE_TABLE: Rect = r(38, 28, 1, 1);
-
-const FURNITURE: readonly Furniture[] = [
+/**
+ * The furniture, in the default arrangement. Order matters only for ties: desks are numbered in
+ * this order, and the meeting tables (with chairs) put out their hire seats before the canteen.
+ */
+export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   // Library
-  f('plant', 1, 2), f('shelf', 3, 2, 5, 1),
-  f('cabinet', 1, 7, 1, 5), f('table', 5, 7, 2, 2),
-  f('armchair', 4, 12), f('armchair', 6, 12), f('plant', 1, 14),
+  p('plant', 1, 2), p('shelf', 3, 2), p('cabinet', 1, 7), sized('table', 5, 7, 2, 2),
+  p('armchair', 4, 12), p('armchair', 6, 12), p('plant', 1, 14),
   // Engineering
-  ...DESKS.map((d, i) => ({ kind: 'desk' as const, rect: d.rect, desk: i })),
-  f('plant', 9, 2), f('plant', 22, 2), f('cooler', 22, 4),
+  ...DESKS, p('whiteboard', 13, 2),
+  p('plant', 9, 2), p('plant', 22, 2), p('cooler', 22, 4),
   // Boss
-  f('plant', 24, 2), f('sofa', 25, 2, 3, 1), f('bossChair', 27, 5), f('bossDesk', 26, 6, 3, 1), f('plant', 30, 2), f('dogbed', 30, 7),
+  p('plant', 24, 2), p('sofa', 25, 2), p('bossDesk', 26, 6), p('plant', 30, 2), p('dogbed', 30, 7),
   // Server room
-  f('terminal', 25, 10, 3, 1), f('rack', 28, 10, 1, 2), f('rack', 29, 10, 1, 2), f('rack', 30, 10, 1, 2),
+  p('terminal', 25, 10), p('rack', 28, 10), p('rack', 29, 10), p('rack', 30, 10),
   // Studio
-  f('plant', 32, 2), f('easel', 33, 2, 3, 1), f('easel', 37, 2, 3, 1), f('plant', 40, 2), f('table', 34, 6, 3, 1),
+  p('plant', 32, 2), p('easel', 33, 2), p('easel', 37, 2), p('plant', 40, 2), sized('table', 34, 6, 3, 1),
   // Archive
-  f('archive', 32, 10, 3, 1), f('archive', 38, 10, 3, 1), f('plant', 32, 14), f('plant', 40, 14),
+  p('archive', 32, 10), p('archive', 38, 10), p('plant', 32, 14), p('plant', 40, 14),
   // Canteen
-  f('vending', 1, 19), f('coffee', 2, 19, 4, 1), f('cooler', 6, 19), f('fridge', 12, 19),
-  ...CANTEEN_TABLES.map((t) => ({ kind: 'canteenTable' as const, rect: t })),
+  p('vending', 1, 19), p('coffee', 2, 19), p('cooler', 6, 19), p('fridge', 12, 19),
+  p('canteenTable', 2, 22), p('canteenTable', 6, 22), p('canteenTable', 10, 22),
   // Game lounge
-  f('arcade', 1, 26), f('arcade', 2, 26), f('beanbag', 11, 26), f('beanbag', 12, 26),
-  f('pingpong', 7, 27, 3, 2), { kind: 'table' as const, rect: LOUNGE_TABLE }, f('sofa', 6, 30, 3, 1), f('plant', 10, 30),
+  p('arcade', 1, 26), p('arcade', 2, 26), p('beanbag', 11, 26), p('beanbag', 12, 26),
+  p('pingpong', 7, 27), p('sofa', 6, 30), p('plant', 10, 30),
   // Lobby: coat rack, kiosks, reception, waiting bay
-  f('coatrack', 14, 19), f('coatrack', 14, 20), f('coatrack', 14, 21), f('plant', 17, 19),
-  f('kiosk', 25, 19, 3, 1), f('reception', 22, 21, 3, 1), f('plant', 22, 25), f('plant', 27, 22),
-  f('armchair', 24, 26), f('plant', 27, 26), f('sofa', 24, 28, 3, 1),
+  p('coatrack', 14, 19), p('coatrack', 14, 20), p('coatrack', 14, 21), p('plant', 17, 19),
+  p('kiosk', 25, 19), p('reception', 22, 21), p('plant', 22, 25), p('plant', 27, 22),
+  p('armchair', 24, 26), p('plant', 27, 26), p('sofa', 24, 28),
   // Mail & print
-  f('mail', 14, 23, 2, 1), f('printer', 16, 23, 2, 1), f('table', 15, 26, 2, 2), f('plant', 14, 28),
-  // Boardroom, huddle, terrace
-  ...BOARD_TABLES.map((t) => ({ kind: 'table' as const, rect: t })),
-  f('plant', 29, 19), f('plant', 40, 19),
-  { kind: 'pod' as const, rect: POD }, { kind: 'roundTable' as const, rect: HUDDLE_TABLE },
-  f('plant', 29, 30), f('plant', 35, 30), f('floorLamp', 35, 27), f('bookstack', 29, 27),
-  { kind: 'terraceTable' as const, rect: TERRACE_TABLE }, f('lounger', 40, 27, 1, 2), f('planter', 40, 29),
-];
-
-/** Chairs on both long sides of a table: the row behind faces down, the row in front faces up. */
-const longSides = (t: Rect): Slot[] => [
-  ...row(span(t.x, t.x + t.w - 1), t.y - 1, 'down'),
-  ...row(span(t.x, t.x + t.w - 1), t.y + t.h, 'up'),
-];
-/** All four sides of a table. */
-const around = (t: Rect): Slot[] => [
-  ...longSides(t),
-  ...col(t.x - 1, span(t.y, t.y + t.h - 1), 'right'),
-  ...col(t.x + t.w, span(t.y, t.y + t.h - 1), 'left'),
-];
-
-const SEATS: readonly Slot[] = [
-  ...BOARD_TABLES.flatMap(around), // 24
-  ...around(HUDDLE_TABLE), // 8, inside the pod
-  ...longSides(LOUNGE_TABLE), // 6
-  ...CANTEEN_TABLES.flatMap(longSides), // 18
-  ...around(TERRACE_TABLE), // 4
+  p('mail', 14, 23), p('printer', 16, 23), sized('table', 15, 26, 2, 2), p('plant', 14, 28),
+  // Boardroom: round tables, four chairs a side
+  sized('table', 30, 21, 2, 2, true), sized('table', 34, 21, 2, 2, true), sized('table', 38, 21, 2, 2, true),
+  p('plant', 29, 19), p('plant', 40, 19),
+  // Huddle: a round glass pod with a round table for eight
+  p('pod', 31, 27), p('roundTable', 32, 28, { chairs: true }),
+  p('plant', 29, 30), p('plant', 35, 30), p('floorLamp', 35, 27), p('bookstack', 29, 27),
+  // The lounge table seats six (after the meeting rooms), the terrace table four
+  sized('table', 2, 29, 3, 1, true),
+  p('terraceTable', 38, 28), p('lounger', 40, 27), p('planter', 40, 29),
 ];
 
 /** Standing room: along the boardroom's front glass, then the lobby by the waiting bay. */
 const STANDING: readonly Slot[] = [...row(span(29, 40), 25, 'up'), ...row(span(24, 26), 24, 'up')];
 
-export const MAIN: FloorPlan = {
+/** The fixed building: everything but the furniture. */
+export const MAIN_SHELL: FloorShell = {
   level: 0,
   name: 'Main',
   outline: OUTLINE,
   rooms: ROOMS,
   wallRuns: WALL_RUNS,
   doorways: DOORWAYS,
-  furniture: FURNITURE,
-  slots: {
-    cabinet: col(2, [9, 10, 8, 11, 7], 'left'),
-    shelf: row([5, 6, 4, 7, 3], 3, 'up'),
-    board: row([15, 14, 16, 13, 17], 2, 'up'),
-    boss: row([27, 26, 28], 7, 'up'),
-    terminal: row([26, 25, 27], 11, 'up'),
-    studio: row([34, 38, 33, 37, 35, 39], 3, 'up'),
-    archive: row([33, 39, 32, 38, 34, 40], 11, 'up'),
-    coffee: row([3, 4, 2, 5], 20, 'up'),
-    coatrack: col(15, [20, 19, 21], 'left'),
-    kiosk: row([26, 25, 27], 20, 'up'),
-    mail: row([14, 15], 24, 'up'),
-    print: row([16, 17], 24, 'up'),
-    pingpong: [slot(6, 27, 'right'), slot(10, 28, 'left')],
-    arcade: row([1, 2], 27, 'up'),
-    snack: CANTEEN_TABLES.flatMap(longSides),
-    terrace: around(TERRACE_TABLE),
-  },
-  desks: DESKS,
-  seats: SEATS,
   standing: STANDING,
   windows: [r(2, 0, 4, 2), r(25, 0, 4, 2), r(34, 0, 5, 2)],
   entrance: { x: 20, y: 25 },
 };
+
+export const MAIN: FloorPlan = planFromPieces(MAIN_SHELL, DEFAULT_PIECES);
