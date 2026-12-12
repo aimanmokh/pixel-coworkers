@@ -5,6 +5,7 @@ import { MAIN } from './floors/main';
 import { findPath, type Grid, type Tile } from './path';
 import { planGrid, reachableFrom, type PlanGrid } from './plan-grid';
 import { roomSigns, type RoomSign } from './room-signs';
+import { podDoor } from './pieces';
 
 /**
  * The office as one walkable grid: the main floor's footprint, minus its interior walls (doorways
@@ -116,6 +117,33 @@ export function isDoorway(x: number, y: number): boolean {
   return (x === DOOR.x && y === DOOR.y) || FLOORS[0]!.doorways.some((d) => d.x === x && d.y === y);
 }
 
+/** Thin posts (the check-in kiosks): anyone on the tiles round one but its user's reads as standing in it. */
+const POSTS: ReadonlySet<string> = new Set(['kiosk']);
+let clearTiles: ReadonlySet<string> = new Set();
+
+/** The tiles round a rectangle (not its corners). */
+function ringOf(r: Rect): [number, number][] {
+  const across = Array.from({ length: r.w }, (_, i): [number, number][] => [[r.x + i, r.y - 1], [r.x + i, r.y + r.h]]);
+  const down = Array.from({ length: r.h }, (_, j): [number, number][] => [[r.x - 1, r.y + j], [r.x + r.w, r.y + j]]);
+  return [...across, ...down].flat();
+}
+
+/** Tiles to walk through but never to wait or idle on: round a post (but where its user stands) and a pod's door. */
+function keepClearTiles(plan: FloorPlan, slots: Readonly<Record<string, readonly Slot[]>>): Set<string> {
+  const used = new Set(Object.values(slots).flat().map((s) => `${s.x},${s.y}`));
+  const out = new Set<string>();
+  for (const f of plan.furniture) {
+    if (f.kind === 'pod') out.add(`${podDoor(f.rect).x},${podDoor(f.rect).y}`);
+    if (POSTS.has(f.kind)) for (const [x, y] of ringOf(f.rect)) if (!used.has(`${x},${y}`)) out.add(`${x},${y}`);
+  }
+  return out;
+}
+
+/** Nobody waits or idles here (doorways, the street door, round a post, a pod's door); walking through is fine. */
+export function noWaiting(x: number, y: number): boolean {
+  return isDoorway(x, y) || clearTiles.has(`${x},${y}`);
+}
+
 /** Swap in a (rearranged) office and recompute everything derived from it. */
 export function applyPlan(plan: FloorPlan): void {
   current = planGrid(plan);
@@ -127,6 +155,7 @@ export function applyPlan(plan: FloorPlan): void {
   HIRE_SEATS = farFirstByRoom(plan, plan.seats);
   const reachable = reachableFrom(GRID, DOOR);
   SLOTS = { ...useSlots(plan.furniture, standable(plan, reachable)), ...plan.slots } as Record<SlotStation, readonly Slot[]>;
+  clearTiles = keepClearTiles(plan, SLOTS);
   STANDING = plan.standing.filter((s) => reachable.has(`${s.x},${s.y}`));
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   BOSS_SEAT = chair ? { x: chair.rect.x, y: chair.rect.y } : { x: 1, y: 2 };

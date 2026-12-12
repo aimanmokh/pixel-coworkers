@@ -34,24 +34,37 @@ export function claimNext(y: Yielding, me: Walker, target: Tile, now: number, si
   const waited = now - y.blockedSince;
   const other = sim.locate(sim.crowd.blockerAt(target, me.sid) ?? '');
   if (other) me.lookAt(other.x, other.y, 300, now);
+  // Walking behind someone going the same way: keep in step rather than dodge round them.
+  if (other && following(other, me.tile) && waited < FOLLOW_PATIENCE_MS) return { ok: false };
   // Someone standing still or stuck themselves will not clear the way: look for another way
   // sooner, and squeeze past sooner, so one knot never jams the whole floor.
   const stuck = !other || other.isStillOrStuck();
+  // Already squeezed onto someone's tile: keep going rather than stand on top of them.
+  const sharing = sim.crowd.isOccupied(me.tile, me.sid);
   const rerouteAfter = stuck ? 600 : 1200;
   const squeezeAfter = stuck ? 1500 : 3500;
-  if (waited > rerouteAfter * (y.rerouted + 1) && waited <= squeezeAfter && y.rerouted < 3) {
+  if (!sharing && waited > rerouteAfter * (y.rerouted + 1) && waited <= squeezeAfter && y.rerouted < 3) {
     y.rerouted += 1;
     const goal = me.path.at(-1)!;
     const detour = findPath({ ...GRID, blocked: (x, yy) => GRID.blocked(x, yy) || (x === target.x && yy === target.y) }, me.tile, goal);
     const better = detour && detour.length > 0 && detour.length <= me.path.length + 8;
     return better ? { ok: false, path: detour } : { ok: false };
   }
-  if (waited > squeezeAfter) {
+  if (sharing || waited > squeezeAfter) {
     sim.crowd.force(me.sid, me.tile);
     y.blockedSince = null;
     return { ok: true };
   }
   return { ok: false };
+}
+
+/** How long someone waits behind a walker going their way before treating them as in the way. */
+const FOLLOW_PATIENCE_MS = 6000;
+
+/** The blocker is on the move and not coming toward us (their next step is not onto our tile). */
+function following(other: { arrived(): boolean; nextStep(): Tile | null }, mine: Tile): boolean {
+  const next = other.nextStep();
+  return !other.arrived() && next !== null && !(next.x === mine.x && next.y === mine.y);
 }
 
 /** Feet position (world px) of a point in tile coordinates (tile centres at .5), as feet() does for tiles. */

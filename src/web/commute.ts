@@ -21,8 +21,10 @@ export interface BusStop {
   doorsOpen(now: number): boolean;
   /** Ask for a bus to the stop; a no-op while one is already on its way or standing there. */
   call(): void;
-  /** Where people step on and off the bus. */
+  /** Where people step off the bus (its front door). */
   readonly door: Point;
+  /** Kerb points by each of the bus's doors: people board through the nearest. */
+  readonly doors: readonly Point[];
   /** Where people wait for the bus, best first: under the shelter, then along the pavement. */
   readonly queue: readonly Point[];
   /** The route between the bus door and the office door, bus end first. */
@@ -55,8 +57,10 @@ const STEP_OFF_WITHIN_MS = 2_400;
 const STEP_OFF_MIN_GAP_MS = 250;
 /** How often a waiting stop asks for a bus again (the request is ignored while one is coming). */
 const RECALL_EVERY_MS = 5_000;
+/** Those waiting step aboard one at a time, this far apart, so nobody bunches at the door. */
+export const BOARD_GAP_MS = 500;
 
-type Out = { readonly r: Rider; state: 'walking' | 'waiting' | 'boarding'; readonly spot: number };
+type Out = { readonly r: Rider; state: 'walking' | 'waiting' | 'boarding'; readonly spot: number; since: number };
 
 export class Commute {
   private readonly riding: Rider[] = [];
@@ -64,6 +68,7 @@ export class Commute {
   private readonly out = new Map<string, Out>();
   private waitingSince: number | null = null;
   private lastCall = -Infinity;
+  private nextBoardAt = 0;
 
   constructor(private readonly stop: BusStop) {}
 
@@ -77,17 +82,21 @@ export class Commute {
   /** A finished hire walks out to the stop and waits there. */
   depart(r: Rider, now: number): void {
     const taken = new Set([...this.out.values()].map((o) => o.spot));
-    const spot = this.stop.queue.findIndex((_, i) => !taken.has(i));
-    const index = spot >= 0 ? spot : this.out.size % Math.max(1, this.stop.queue.length);
-    const to = this.stop.queue[index] ?? this.stop.door;
-    r.street = { pts: [...[...this.stop.route].reverse(), to], face: 'down', done: false };
-    this.out.set(r.sid, { r, state: 'walking', spot: index });
+    const index = this.stop.queue.findIndex((_, i) => !taken.has(i));
+    const to = this.stop.queue[index] ?? overflowSpot(this.stop, taken.size);
+    r.street = { pts: [...[...this.stop.route].reverse(), { x: to.x, y: this.stop.route[0]!.y }, to], face: 'down', done: false };
+    this.out.set(r.sid, { r, state: 'walking', spot: index >= 0 ? index : taken.size, since: now });
     this.waitingSince ??= now;
   }
 
   /** Is this person on their way home (the office should not count them as leaving yet)? */
   has(sid: string): boolean {
     return this.out.has(sid);
+  }
+
+  /** Helpers stepping aboard right now (the bus holds its doors for them). */
+  boarding(): number {
+    return [...this.out.values()].filter((o) => o.state === 'boarding').length;
   }
 
   /** Who is waiting at the stop right now. */
@@ -109,7 +118,10 @@ export class Commute {
     const boarded: string[] = [];
     for (const o of this.out.values()) {
       if (!o.r.street?.done) continue;
-      if (o.state === 'walking') o.state = 'waiting';
+      if (o.state === 'walking') {
+        o.state = 'waiting';
+        o.since = now;
+      }
       else if (o.state === 'boarding') boarded.push(o.r.sid);
     }
     boarded.forEach((sid) => this.out.delete(sid));
@@ -126,12 +138,20 @@ export class Commute {
       r.street = { from: this.stop.door, pts: [...this.stop.route], face: 'up', done: false };
       this.walkingIn.push(r);
     });
-    for (const o of this.out.values()) {
-      if (o.state !== 'waiting') continue;
-      o.state = 'boarding';
-      o.r.street = { pts: [this.stop.door], face: 'down', done: false };
-    }
-    this.waitingSince = [...this.out.values()].some((o) => o.state === 'walking') ? now : null;
+    this.boardNext(now);
+    this.waitingSince = [...this.out.values()].some((o) => o.state !== 'boarding') ? now : null;
+  }
+
+  /** The longest waiting steps aboard through the nearest door, once the one before is a gap ahead. */
+  private boardNext(now: number): void {
+    if (now < this.nextBoardAt) return;
+    const next = [...this.out.values()].filter((o) => o.state === 'waiting').sort((a, b) => a.since - b.since || a.spot - b.spot)[0];
+    if (!next) return;
+    const at = this.stop.queue[next.spot] ?? this.stop.door;
+    const door = [...this.stop.doors].sort((a, b) => Math.abs(a.x - at.x) - Math.abs(b.x - at.x))[0] ?? this.stop.door;
+    next.state = 'boarding';
+    next.r.street = { pts: [door], face: 'down', done: false };
+    this.nextBoardAt = now + BOARD_GAP_MS;
   }
 
   private callBus(now: number): void {
@@ -139,4 +159,11 @@ export class Commute {
     this.lastCall = now;
     this.stop.call();
   }
+}
+
+/** Past the last waiting spot: further along the same line, a stride apart. */
+function overflowSpot(stop: BusStop, n: number): Point {
+  const [a, b] = [stop.queue.at(-2) ?? stop.door, stop.queue.at(-1) ?? stop.door];
+  const k = n - stop.queue.length + 1;
+  return { x: b.x + (b.x - a.x) * k, y: b.y + (b.y - a.y) * k };
 }

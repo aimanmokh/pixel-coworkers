@@ -108,6 +108,19 @@ export function busHeadway(hour: number, weekday: boolean): number | null {
   return hour >= 19 ? 300_000 : 240_000;
 }
 
+/**
+ * Don't block the box: whether a vehicle still short of the zebra would end up standing on the
+ * stripes if it went as far as `limit` (so it waits at the give-way line instead).
+ */
+export function blocksCrossing(v: Pick<Vehicle, 'kind' | 'x'>, limit: number): boolean {
+  const half = VEHICLE_SIZE[v.kind][0] / 2;
+  if (!Number.isFinite(limit) || v.x + half > GIVE_WAY_X + 0.01) return false;
+  return limit + half > CROSSING.from && limit - half < CROSSING.to + 1;
+}
+
+/** Still on its way to its stop, or standing at it: it will be there for a while. */
+const pullingIn = (v: Vehicle): boolean => v.stopAt !== null && v.waited < STOP_MS + v.hold;
+
 const doorsShutAt = (v: Vehicle): number => STOP_MS + v.hold - DOOR_MS;
 
 /** Whether a vehicle is standing at its stop now. */
@@ -242,13 +255,16 @@ export class Traffic {
     return GIVE_WAY_X - half;
   }
 
-  /** The furthest a vehicle may go: a safe gap behind the nearest vehicle ahead in its lane. */
+  /** The furthest a vehicle may go: a safe gap behind the nearest vehicle ahead in its lane, never stopping on the zebra. */
   private limitBehind(v: Vehicle): number {
     let limit = Infinity;
+    let settles = Infinity;
     for (const o of this.vehicles) {
       if (o === v || o.y !== v.y || o.x <= v.x) continue;
-      limit = Math.min(limit, o.x - VEHICLE_SIZE[o.kind][0] / 2 - VEHICLE_SIZE[v.kind][0] / 2 - HEADWAY);
+      const gap = VEHICLE_SIZE[o.kind][0] / 2 + VEHICLE_SIZE[v.kind][0] / 2 + HEADWAY;
+      limit = Math.min(limit, o.x - gap);
+      settles = Math.min(settles, (pullingIn(o) ? Math.max(o.x, o.stopAt!) : Infinity) - gap);
     }
-    return limit;
+    return blocksCrossing(v, Number.isFinite(settles) ? settles : limit) ? Math.min(limit, GIVE_WAY_X - VEHICLE_SIZE[v.kind][0] / 2) : limit;
   }
 }

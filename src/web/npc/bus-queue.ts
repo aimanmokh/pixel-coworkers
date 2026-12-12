@@ -1,12 +1,15 @@
 import { BUS_STOP_WAIT, PAVEMENT, SHELTER } from '../street-layout';
 
 /**
- * The queue at the bus shelter: the first two to arrive sit on the bench, the rest stand at the
- * street plan's waiting spots (under the roof, then beside the shelter on its pad), and past those
- * in a short line along the building edge of the pavement (leaving the kerb side free for walkers). When the bus opens its doors, passengers board one by one in arrival order, a short gap
- * apart; once released a passenger is committed and steps aboard (the bus should hold its doors
- * while anyone is `boarding`); when the doors close nobody new is released and the rest keep their
- * place. Anyone leaving the line lets the people behind step up.
+ * The queue at the bus shelter: the first two to arrive sit on the bench (a seat that frees stays
+ * free while anyone stands in front of it), the rest stand at the street plan's waiting spots
+ * (under the roof, then beside the shelter on its pad), and past those in a short line along the
+ * building edge of the pavement (leaving the kerb side free for walkers). Each keeps the place they
+ * took until they leave (nobody shuffles past the others to step up); a freed place goes to the
+ * next to arrive. When the bus opens its doors, passengers board one by one in arrival order, a
+ * short gap apart; once released a passenger is committed and steps aboard (the bus should hold its
+ * doors while anyone is `boarding`); when the doors close nobody new is released and the rest keep
+ * their place.
  */
 
 export type BusSpot =
@@ -17,9 +20,11 @@ export const BENCH: readonly (readonly [number, number])[] = [
   [SHELTER.x + 0.85, SHELTER.y + 0.55],
   [SHELTER.x + 1.75, SHELTER.y + 0.55],
 ];
-/** Standing places in order: the plan's waiting spots, then two along the pavement's building edge. */
+/** The plan's two waiting spots right in front of the bench: kept clear so the seated can get out (rain huddles use them). */
+export const FRONT_OF_BENCH: readonly (readonly [number, number])[] = BUS_STOP_WAIT.slice(0, 2);
+/** Standing places in order: the plan's other waiting spots, then two along the pavement's building edge. */
 const STANDS: readonly (readonly [number, number])[] = [
-  ...BUS_STOP_WAIT,
+  ...BUS_STOP_WAIT.slice(2),
   [SHELTER.x + SHELTER.w + 1.3, PAVEMENT.from + 0.35],
   [SHELTER.x + SHELTER.w + 2.0, PAVEMENT.from + 0.35],
 ];
@@ -29,7 +34,8 @@ export const BOARD_GAP_MS = 650;
 
 export class BusQueue {
   private readonly seats: (string | null)[] = BENCH.map(() => null);
-  private readonly line: string[] = [];
+  /** Who stands at each standing place (null: free). */
+  private readonly line: (string | null)[] = [];
   /** Everyone waiting, in the order they arrived (the boarding order). */
   private readonly order: string[] = [];
   private readonly boarding = new Set<string>();
@@ -40,21 +46,22 @@ export class BusQueue {
   }
 
   hasRoom(): boolean {
-    return this.seats.some((s) => s === null) || this.line.length < MAX_LINE;
+    return this.standing() < MAX_LINE;
   }
 
   /** Join the wait; null if the stop is full. */
   join(id: string): BusSpot | null {
     if (this.order.includes(id)) return this.spotOf(id);
-    const seat = this.seats.indexOf(null);
+    // The bench is behind the standing places: once anyone stands, nobody squeezes past them to sit.
+    const seat = this.standing() === 0 ? this.seats.indexOf(null) : -1;
     if (seat >= 0) this.seats[seat] = id;
-    else if (this.line.length < MAX_LINE) this.line.push(id);
+    else if (this.standing() < MAX_LINE) this.line[this.freePlace()] = id;
     else return null;
     this.order.push(id);
     return this.spotOf(id);
   }
 
-  /** Where someone waits now (it moves up as the line shortens). */
+  /** Where someone waits: the place they took on arrival. */
   spotOf(id: string): BusSpot | null {
     const seat = this.seats.indexOf(id);
     if (seat >= 0) return { kind: 'seat', x: BENCH[seat]![0], y: BENCH[seat]![1] };
@@ -67,10 +74,19 @@ export class BusQueue {
     const seat = this.seats.indexOf(id);
     if (seat >= 0) this.seats[seat] = null;
     const i = this.line.indexOf(id);
-    if (i >= 0) this.line.splice(i, 1);
+    if (i >= 0) this.line[i] = null;
     const k = this.order.indexOf(id);
     if (k >= 0) this.order.splice(k, 1);
     this.boarding.delete(id);
+  }
+
+  private standing(): number {
+    return this.line.filter((id) => id !== null).length;
+  }
+
+  private freePlace(): number {
+    const i = this.line.indexOf(null);
+    return i >= 0 ? i : this.line.length;
   }
 
   /** Passengers released and on their way through the doors. */

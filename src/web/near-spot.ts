@@ -1,6 +1,7 @@
 import { DESKS, HIRE_SEATS } from '../core/building';
-import type { Dir } from '../core/office';
+import type { Dir, Slot } from '../core/office';
 import type { Tile } from '../core/path';
+import { nearestFree } from '../core/occupancy';
 
 /**
  * Choosing where to stand next to someone (UI-17). A free tile squeezed between two pieces of
@@ -25,4 +26,14 @@ export function nearSpot<T extends Tile & { readonly face: Dir }>(spots: readonl
 /** A chair tile (a hire seat or a desk seat): only someone sitting down belongs on one (UI-19). */
 export function isChair(t: Tile): boolean {
   return HIRE_SEATS.some((s) => s.x === t.x && s.y === t.y) || DESKS.some((d) => d.seat.x === t.x && d.seat.y === t.y);
+}
+
+/** The free tile nearest `target` (a desk seat, say), facing it; null when none is within reach. */
+export function spotFacing(target: Tile, blocked: (t: Tile) => boolean, taken: (t: Tile) => boolean): Slot | null {
+  const spot = nearestFree(target, blocked, taken, 4);
+  if (!spot) return null;
+  const dx = target.x - spot.x;
+  const dy = target.y - spot.y;
+  const face: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+  return { ...spot, face };
 }

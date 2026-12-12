@@ -30,6 +30,34 @@ export function actArms(act: Act, seated: boolean): Arms {
   return act === 'think' && seated ? 'down' : BY_ACT[act];
 }
 
+/** What a person's arms do now, from what they are doing and carrying. */
+export interface ArmsState {
+  readonly walking: boolean;
+  readonly act: Act | null;
+  /** Something carried from an idle errand (lunch, a box). */
+  readonly carry: Arms | null;
+  /** Back at the desk with a fresh coffee. */
+  readonly sipping: boolean;
+  readonly waiting: boolean;
+  /** The arms of the furniture use under way, if any. */
+  readonly use: Arms | null;
+  readonly atCoffee: boolean;
+  readonly seated: boolean;
+}
+
+export function bodyArms(s: ArmsState): Arms {
+  if (s.walking) {
+    if (s.act === 'archive') return 'box';
+    if (!s.act && s.carry) return s.carry;
+    if (s.act === 'report') return 'hold';
+    return !s.act && s.sipping ? 'cup' : 'swing';
+  }
+  if (s.waiting) return 'raise';
+  if (s.use) return s.use;
+  if (!s.act) return s.atCoffee ? 'cup' : 'down';
+  return actArms(s.act, s.seated);
+}
+
 /**
  * What an idle person does with their hands and eyes, on their own rhythm: glance around, sip
  * from the mug, check the phone, lean on a hand. Empty most of the time, so nobody twitches.

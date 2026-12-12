@@ -1,7 +1,6 @@
 import { ARCHETYPES } from './archetypes';
-import type { BusQueue, BusSpot } from './bus-queue';
+import { FRONT_OF_BENCH, type BusQueue, type BusSpot } from './bus-queue';
 import { lookingWay, readyToCross } from './crossing';
-import { BUS_STOP_WAIT } from '../street-layout';
 import { CROSS_X, KERB_WAIT_Y, SHELTER_FRONT_Y, SHELTER_ZONE, band, laneY, offScene } from './pavement';
 import { steer, type Body, type Walker } from './steer';
 import type { Archetype, Errand, Facing, Heading, Icon, Mode, Prop, Side, Stop, StreetView } from './types';
@@ -33,6 +32,8 @@ export interface Tick {
   readonly queue: BusQueue;
   /** Stretches of the near kerb with a vehicle stopped at it (x ranges): walkers keep off that edge. */
   readonly kerbBlocked: readonly (readonly [number, number])[];
+  /** Places taken or being walked to at the crossing's kerbs (one person each); a new pick is added. */
+  readonly kerbTaken: Point[];
 }
 
 export interface Init {
@@ -112,6 +113,12 @@ export class Civilian {
 
   get bob(): boolean {
     return ARCHETYPES[this.archetype].bob;
+  }
+
+  /** Where they are walking to or waiting at, at the crossing's kerb. */
+  kerbPlace(): Point | null {
+    if (this.mode === 'kerb') return [this.x, this.y];
+    return this.mode === 'to-kerb' ? (this.path.at(-1) ?? null) : null;
   }
 
   /** Free to be drawn into a chat, a wave or a look up at the office. */
@@ -216,7 +223,8 @@ export class Civilian {
     const d = Math.hypot(tx - this.x, ty - this.y);
     const step = speed * (k.dt / 1000);
     const f = d <= ARRIVE ? 1 : Math.min(1, step / d);
-    if (this.giveWay(k, this.x + (tx - this.x) * f, this.y + (ty - this.y) * f)) return;
+    // On the zebra nobody stops: they keep walking to the far kerb.
+    if (this.mode !== 'cross' && this.giveWay(k, this.x + (tx - this.x) * f, this.y + (ty - this.y) * f)) return;
     this.vx = ((tx - this.x) * f) / Math.max(1e-6, k.dt / 1000);
     this.x += (tx - this.x) * f;
     this.y += (ty - this.y) * f;
@@ -268,7 +276,9 @@ export class Civilian {
     if (e.kind === 'cross' && !this.crossed) {
       const cx = this.side === 'near' ? CROSS_X.out : CROSS_X.back;
       if (!reached(cx)) return false;
-      this.walkPath('to-kerb', [[cx, KERB_WAIT_Y[this.side]]], () => void (this.mode = 'kerb'));
+      const spot = kerbSpot(this.side, cx, k.kerbTaken);
+      k.kerbTaken.push(spot);
+      this.walkPath('to-kerb', [spot], () => void (this.mode = 'kerb'));
       return true;
     }
     if (e.kind === 'bus' && this.side === 'near') return this.towardBus(k, reached);
@@ -384,12 +394,25 @@ function pathTo(spot: BusSpot, fromY: number): Point[] {
   return spot.y < FRONT_Y ? [[spot.x, FRONT_Y], [spot.x, spot.y]] : [[spot.x, fromY], [spot.x, spot.y]];
 }
 
-/** Under the roof: the street plan's first three waiting spots. */
-const HUDDLE: readonly Point[] = BUS_STOP_WAIT.slice(0, 3);
+/** Under the roof, in front of the bench (the bus queue leaves these free). */
+const HUDDLE: readonly Point[] = FRONT_OF_BENCH;
+/** Nobody huddles closer than this to anyone already there. */
+const HUDDLE_GAP = 0.6;
 
 /** A free place to stand under the shelter roof out of the rain, if any. */
 function huddleSpot(bodies: readonly Body[]): Point | null {
-  return HUDDLE.find(([x, y]) => !bodies.some((b) => Math.abs(b.x - x) < 0.5 && Math.abs(b.y - y) < 0.3)) ?? null;
+  return HUDDLE.find(([x, y]) => !bodies.some((b) => Math.hypot(b.x - x, b.y - y) < HUDDLE_GAP)) ?? null;
+}
+
+/** Waiting places at the kerb: the edge first, then a step back onto the pavement each. */
+const KERB_STEP_BACK = 0.65;
+const KERB_PLACES = 3;
+
+/** The first free place to wait to cross at x, a stride from anyone else waiting there. */
+function kerbSpot(side: Side, x: number, taken: readonly Point[]): Point {
+  const back = side === 'near' ? -KERB_STEP_BACK : KERB_STEP_BACK;
+  const places: Point[] = Array.from({ length: KERB_PLACES }, (_, i) => [x, KERB_WAIT_Y[side] + i * back]);
+  return places.find(([px, py]) => !taken.some(([tx, ty]) => Math.hypot(tx - px, ty - py) < KERB_STEP_BACK - 0.05)) ?? places.at(-1)!;
 }
 
 function approach(v: number, to: number, step: number): number {

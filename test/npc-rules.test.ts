@@ -149,12 +149,22 @@ describe('bus queue', () => {
     expect(q.spotOf('a')).toMatchObject({ x: BENCH[0]![0] });
   });
 
-  it('steps the line up when someone leaves', () => {
+  it('keeps everyone in their place when someone leaves, and gives the place to the next to arrive', () => {
     const q = new BusQueue();
     ['a', 'b', 'c', 'd'].forEach((id) => q.join(id));
+    const cBefore = q.spotOf('c')!;
     const dBefore = q.spotOf('d')!;
     q.leave('c');
-    expect(q.spotOf('d')!.x).toBeLessThan(dBefore.x);
+    expect(q.spotOf('d')).toEqual(dBefore);
+    q.join('e');
+    expect(q.spotOf('e')).toEqual(cBefore);
+  });
+
+  it('never seats a newcomer behind someone already standing', () => {
+    const q = new BusQueue();
+    ['a', 'b', 'c'].forEach((id) => q.join(id));
+    q.leave('a');
+    expect(q.join('d')?.kind).toBe('line');
   });
 
   it('boards in arrival order, one at a time, releasing only while the doors are open', () => {
