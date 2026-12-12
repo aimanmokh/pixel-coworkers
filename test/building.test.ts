@@ -59,6 +59,17 @@ describe('the office floor', () => {
     }
   });
 
+  it('spreads standing room out: no two spots side by side, none next to a station or the front door (UI-20)', () => {
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
+    const stations = Object.values(SLOTS).flat();
+    for (const [i, s] of STANDING.entries()) {
+      for (const t of STANDING.slice(i + 1)) expect(near(s, t), `${s.x},${s.y} by ${t.x},${t.y}`).toBe(false);
+      for (const t of stations) expect(near(s, t), `${s.x},${s.y} by a station at ${t.x},${t.y}`).toBe(false);
+      expect(Math.abs(s.x - DOOR.x) + Math.abs(s.y - DOOR.y), `${s.x},${s.y} by the door`).toBeGreaterThanOrEqual(3);
+    }
+    expect(STANDING.length).toBeGreaterThanOrEqual(5);
+  });
+
   it('seats 12 leads and at least 40 hired agents (plus standing room), all on distinct tiles', () => {
     expect(DESKS).toHaveLength(12);
     expect(HIRE_SEATS.length).toBeGreaterThanOrEqual(40);
