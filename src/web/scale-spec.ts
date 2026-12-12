@@ -26,6 +26,8 @@ export const STREET_SIZE = {
   bus: [12, 2.5],
   van: [5.5, 2],
   taxi: [4.5, 1.8],
+  sweeper: [3.6, 1.6],
+  bike: [2.2, 0.7],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export interface ScaleEntry {
@@ -100,6 +102,8 @@ export const SCALE_SPEC: readonly ScaleEntry[] = [
   street('iso-taxi', 'car 4.5 x 1.8 x 1.5 m (roof 24 px); measured at the north corner, where the set-back cabin shows 0.95 m', 4.5, 1.8, 'box', 0.95, 2),
   street('iso-van', 'van 5.5 x 2 x 2.4 m', 5.5, 2, 'box', 2.4, 2),
   street('iso-bus', 'bus 12 x 2.5 x 3.2 m', 12, 2.5, 'box', 3.2, 3),
+  street('iso-sweeper', 'street sweeper 3.6 x 1.6 m, hopper 1.9 m at the north corner (cab 2.2 m)', 3.6, 1.6, 'box', 1.9, 3),
+  street('iso-bike', 'cargo bike 2.2 x 0.7 m with its courier, helmet at 1.7 m', 2.2, 0.7, 'box', 1.7, 3),
   street('iso-bus-stop', 'bus shelter 3 x 1.5 m, 1.35 persons tall', 3, 1.5, 'box', 2.4, 3),
   street('iso-streetlamp', 'street lamp, head at 4.5 persons', 1, 1, 'round', 7.9, 4),
   street('iso-bin-street', 'litter bin, half a person', 1, 1, 'round', 0.875, 1),

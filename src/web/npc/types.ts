@@ -102,8 +102,8 @@ export interface VehicleView {
 /** What civilians need from the street (implemented by the Street agent; an adapter over traffic.ts for now). */
 export interface StreetView {
   readonly vehicles: readonly VehicleView[];
-  /** The bus at the shelter, or null when no bus is at the stop. */
-  readonly bus: { readonly doorsOpen: boolean; readonly doorX: number } | null;
+  /** The bus at the shelter, or null when no bus is at the stop: whether its doors are open, and the kerb points by its doors. */
+  readonly bus: { readonly doorsOpen: boolean; readonly doors: readonly (readonly [number, number])[] } | null;
 }
 
 export type { Weather };

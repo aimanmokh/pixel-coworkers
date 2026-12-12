@@ -8,134 +8,57 @@ import { FURNI_PALETTE } from './furni-palette';
  *
  * To keep the file small the art is stored as contact-sheet blocks (frames side by side, one
  * transparent column between them) and cut out by position; a few frames are derived:
- * night skylines and seasonal/variant greenery are palette swaps, tree sway shifts the crown.
+ * night skylines and seasonal/variant greenery are palette swaps. Street lamps, street trees and
+ * the litter bin are drawn to the street scale in furni-street.ts (scripts/gen-street-sprites.ts).
  */
 
 /** One frame (x, y, w, h) out of a contact-sheet block. */
 const cut = (block: readonly string[], x: number, y: number, w: number, h: number): string[] =>
   block.slice(y, y + h).map((row) => row.slice(x, x + w));
+/** A ground tile turned half round (the diamond maps onto itself). */
+const turn = (frame: readonly string[]): string[] => [...frame].reverse().map((row) => [...row].reverse().join(''));
 /** Swap palette keys (day -> night, leaf -> blossom). */
 const recolor = (frame: readonly string[], map: Readonly<Record<string, string>>): string[] =>
   frame.map((row) => row.replace(/./g, (c) => map[c] ?? c));
-/** Shift the top `rows` rows 1 px right: the crown sways, trunk and planter stay put. */
-/** Repeat row `row` n more times: grows a pole or a trunk to scale without touching the rest. */
-const grow = (frame: readonly string[], row: number, n: number): string[] => [...frame.slice(0, row), ...new Array<string>(n).fill(frame[row]!), ...frame.slice(row)];
-const sway = (frame: readonly string[], rows: number): string[] => frame.map((row, i) => (i < rows ? `.${row.slice(0, -1)}` : row));
 
 // prettier-ignore
 const GROUND_A = [
   '...............LL...............................LL...............................ii...............................ii...............................ii...............',
   '.............LLLLLL...........................LLLLLL...........................iihhii...........................iihhii...........................iihhii.............',
   '...........LLLLLLLLLL.......................LLLLLLLLLL.......................iihhhhhhii.......................iihhhhhhii.......................iihhhhhhii...........',
-  '.........LLLLLLLLLLLLLL...................LLLLLLLLLLLLLL...................iihhghhhhhhhii...................iihhghhhhhhhii...................iihhhhhhhhhhii.........',
-  '.......LLLLLLLLKLLLLLLLLL...............LLLLLLLLKLLLLLLLLL...............iihhhhhhhhhhhhhhii...............iihhhhhhhhhhhhhhii...............gggghhhhhhhhhhhhii.......',
-  '.....LLLLLLLLLLLLLLLLLLLLLL...........LLLLLLLLLLLLLLLLLLLLLL...........iihhiihhhhhhhhhhiihhii...........iihhiihhhhhhhhhhiihhii...........&&jjgggghhhhhhhhiihhii.....',
-  '...LLLLLLL0LLLLLLLLLLLLLLLLLL.......LLLLLLL0LLLLLLLLLaLLLLLLLL.......iihhhhhhiihhhhhhiihhhhhhii.......iihhhhhhKihhhhhhiihhhhhhii.......%%%&&&jjgggghhhhiihhhhhhii...',
-  '.LLLLLLLL0LLLLLLLLLLLLLLKLLLLLL...LLLLLLLL0LaLLLLLLLaxaLLKLLLLLL...iihhhhhhhhhhiihhiihhhhhhhhhhii...iihhhhhhhLLLiihhiihhhhhhhhhhii...%%%%%%%&&&jjggggiihhhhhhhhhhii.',
-  '.LLLLLLLLLLLLLLLLLLLLLLLLLLLLLL...LLLLLLLLLaxaLLLLLLLLLLLLLLLLLL...hhhhhhhhhhhhhhiihhhhhhghhhhhhh...hhhhhhhhhhhhhhiihihhhhghhhhhhh...%%%%%%%%%&&&jjgggghhhhhhhhhhhh.',
-  '...LLLLLLLLLLLLLLLLLLL0LLLLLL.......LLLLLLLLLLLLLLLLLLL0LLLLLL.......hhhhhhhhhhiihhiihhhhhhhhhh.......hhhhhhhhhhiihhiiihhhhhhhhh.......%%%%%%%%%&&&jjgggghhhhhhhh...',
-  '.....LLLLLLLLLLLLLLLL0LLLLL...........LLLLLLLLLLLLLLLL0LLLLL...........hhhhhgiihhhhhhiihhhhhh...........hhhhhgiihhhhhhiiihhhhh...........%%%%%%%%%&&&jjgggghhhh.....',
-  '.......LLLLLLLLLLLLLLLLLL...............LLLLLLLLLLLLLLLLLL...............hhiihhhhhhhhhhiihh...............hhiihhhhhhhhhhiihh...............%%%%&&&&%&&&jjgggg.......',
-  '.........LLLLLLLLLLLLLL...................LLLLLLLLLLLLLL...................hhhhhhhhhhhhhh...................hhhhhhhhhhhhhh...................%%%%%%%%%&&&jj.........',
-  '...........LLLLLLLLLL.......................LLLLLLLLLL.......................hhhhhhhhhh.......................hhhhhhhhhh.......................%%%%%%%%%&...........',
-  '.............LLLLLL...........................LLLLLL...........................hhhhhh...........................hhhhhh...........................%%%%%%.............',
-  '...............LL...............................LL...............................hh...............................hh...............................%%...............',
+  '.........LLLLLLLLLLLLLL...................LLLLLLLLLLLLLL...................iihhghhhhhhhii...................iihhghhhhhhhii...................iihhghhhhhhhii.........',
+  '.......LLLLLLLLKLLLLLLLLL...............LLLLLLLLKLLLLLLLLL...............iihhhhhhhhhhhhhhii...............iihhhhhhhhhhhhhhii...............iihhhhhhhhhhhhhhii.......',
+  '.....LLLLLLLLLLLLLLLLLLLLLL...........LLLLLLLLLLLLLLLLLLLLLL...........iihhiihhhhhhhhhhiihhii...........iihhiihhhhhhhhhhiihhii...........iihhiihhhhhhhhhhiihhii.....',
+  '...LLLLLLL0LLLLLLLLLLLLLLLLLL.......LLLLLLL0LLLLLLLLLaLLLLLLLL.......iihhhhhhiihhhhhhiihhhhhhii.......iihhhhhhKihhhhhhiihhhhhhii.......gggghhhhiihhhhhhiihhhhhhii...',
+  '.LLLLLLLL0LLLLLLLLLLLLLLKLLLLLL...LLLLLLLL0LaLLLLLLLaxaLLKLLLLLL...iihhhhhhhhhhiihhiihhhhhhhhhhii...iihhhhhhhLLLiihhiihhhhhhhhhhii...gggggggghhhhiihhiihhhhhhhhhhii.',
+  '.LLLLLLLLLLLLLLLLLLLLLLLLLLLLLL...LLLLLLLLLaxaLLLLLLLLLLLLLLLLLL...hhhhhhhhhhhhhhiihhhhhhghhhhhhh...hhhhhhhhhhhhhhiihihhhhghhhhhhh...jjgggggggghhhhiihhhhhhghhhhhhh.',
+  '...LLLLLLLLLLLLLLLLLLL0LLLLLL.......LLLLLLLLLLLLLLLLLLL0LLLLLL.......hhhhhhhhhhiihhiihhhhhhhhhh.......hhhhhhhhhhiihhiiihhhhhhhhh.......jjggggggggiihhiihhhhhhhhhh...',
+  '.....LLLLLLLLLLLLLLLL0LLLLL...........LLLLLLLLLLLLLLLL0LLLLL...........hhhhhgiihhhhhhiihhhhhh...........hhhhhgiihhhhhhiiihhhhh...........jjgggggggghhhhiihhhhhh.....',
+  '.......LLLLLLLLLLLLLLLLLL...............LLLLLLLLLLLLLLLLLL...............hhiihhhhhhhhhhiihh...............hhiihhhhhhhhhhiihh...............jjgggggggghhhhiihh.......',
+  '.........LLLLLLLLLLLLLL...................LLLLLLLLLLLLLL...................hhhhhhhhhhhhhh...................hhhhhhhhhhhhhh...................jjgggggggghhhh.........',
+  '...........LLLLLLLLLL.......................LLLLLLLLLL.......................hhhhhhhhhh.......................hhhhhhhhhh.......................jjgggggggg...........',
+  '.............LLLLLL...........................LLLLLL...........................hhhhhh...........................hhhhhh...........................jjgggg.............',
+  '...............LL...............................LL...............................hh...............................hh...............................jj...............',
 ];
 
 // prettier-ignore
 const GROUND_B = [
   '...............%%...............................%%...............................%%...............................%%...............',
   '.............%%%%%%...........................%%%%%%...........................%%%%%%...........................%%%%%%.............',
-  '...........%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%.......................%%%ggg%%%%...........',
-  '.........%%%%%%%%%%%%%%...................%%%%%%%%%%%%%%...................%%%%%%%%%%%%%%...................%%%ggggggg%%%%.........',
-  '.......%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%...............%%%%%%gggggggg%%%%.......',
-  '.....%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%yyyy%%%%%%%%%%%%%%...........%%%%%%%%%%gggggggg%%%%.....',
-  '...%%%%%%%%%%%%%%&&%%%%%%%%%%.......%%%%%%%%%%jjjjjjjj%%%%%%%%.......%%%%%%%%yyyy%%&&%%%%%%%%%%.......%%%ggg%%%%%%%%ggghgggg%%%%...',
-  '.%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%...%%%%%%%%%%%kk&&&&&&kk%%%%%%%%%...%%%%%%%%%%%%yyyy%%%%%%%%%%%%%%...%%%ggghhgg%%%%%%%%gggggggg%%%%.',
-  '.%%%%%%%%%%%%%%%%%%%%%%%%%%&&%%...%%%%%%%%%%%kk&kkkk&kk%%%%%&&%%...%%%%%%%%%%%%%%yyyy%%%%%%%%&&%%...%%%%ghgggggg%%%%%%%%ggggggg&%%.',
-  '...%%%%%%%%%%%%%%%%%%%%%%%%%%.......%%%%%%%%%%kkkkkkkk%%%%%%%%.......%%%%%%%%%%%%%%yy%%%%%%%%%%.......%%%%gggggggh%%%%%%%%ggg%%%...',
-  '.....%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%gggggggg%%%%%%%%%%.....',
-  '.......%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%%%%%%%%%...............%%&&gggggggh%%%%%%.......',
-  '.........%%%%%%&&%%%%%%...................%%%%%%&&%%%%%%...................%%%%%%&&%%%%%%...................%%%%ggggggg%%%.........',
-  '...........%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%ggg%%%...........',
+  '...........%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%.......................gggg%%%%%%...........',
+  '.........%%%%%%%%%%%%%%...................%%%%%%%%%%%%%%...................%%%%%%%%%%%%%%...................gggggggg%%%%%%.........',
+  '.......%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%...............gggggggggggg%%%%%%.......',
+  '.....%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%yyyy%%%%%%%%%%%%%%...........hhgggggggggggggg%%%%%%.....',
+  '...%%%%%%%%%%%%%%&&%%%%%%%%%%.......%%%%%%%%%%jjjjjjjj%%%%%%%%.......%%%%%%%%yyyy%%&&%%%%%%%%%%.......%%%%hhgggggggggggggg%%%%%%...',
+  '.%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%...%%%%%%%%%%%kk&&&&&&kk%%%%%%%%%...%%%%%%%%%%%%yyyy%%%%%%%%%%%%%%...%%%%%%%%hhgggggggggggggg%%%%%%.',
+  '.%%%%%%%%%%%%%%%%%%%%%%%%%%&&%%...%%%%%%%%%%%kk&kkkk&kk%%%%%&&%%...%%%%%%%%%%%%%%yyyy%%%%%%%%&&%%...%%%%%%%%%%hhgggggggggggggg&&%%.',
+  '...%%%%%%%%%%%%%%%%%%%%%%%%%%.......%%%%%%%%%%kkkkkkkk%%%%%%%%.......%%%%%%%%%%%%%%yy%%%%%%%%%%.......%%%%%%%%%%hhgggggggggggggg...',
+  '.....%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%%%%%%%%%%%%%...........%%%%%%%%%%hhgggggggggg.....',
+  '.......%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%%%%%%%%%...............%%&&%%%%%%hhgggggg.......',
+  '.........%%%%%%&&%%%%%%...................%%%%%%&&%%%%%%...................%%%%%%&&%%%%%%...................%%%%%%&&%%hhgg.........',
+  '...........%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%.......................%%%%%%%%%%...........',
   '.............%%%%%%...........................%%%%%%...........................%%%%%%...........................%%%%%%.............',
   '...............%%...............................%%...............................%%...............................%%...............',
-];
-
-// prettier-ignore
-const TALL = [
-  '....................................................................................................................................................................',
-  '................................................................................OOOO.............................OOOO...........................o.....o.............',
-  '..............OOO..............................OOO............................OOJJJJOO..........................OKKKLO.......................o..o.....o.............',
-  '............OOjjl............................OOjjl...........................OJJJJJJKKO........................OKKKLLLO......................o...o.....o............',
-  '..OOOOOOOOOOjjlll..................OOOOOOOOOOjjlll...........................OJJJJJKKKO........................OKKLLLLO.......................o..rt....o...o........',
-  '.OkkkkkkkkkOll.jl.................OkkkkkkkkkOll.jl.......................OOOOJJJJKKKKKKOOOO...................OLLLLL00O...............o......oo..rt.....o..o.....o..',
-  '.OkkkkkkkkkO...jl.................OkkkkkkkkkO...jl.....................OOJJJJKKJKKKKKKKJJJJOO...............OOKKKKL0LLLO...............o.....oo..rt.....rt.o....o...',
-  '.OOOOOOOOOOO...jl.................OOOOOOOOOOO...jl....................OJJJJJJKKLKKKKKJJJJJJKKO..............OKKKKLLLKKKKOO.............o.....o.o..rt....rtoo...o....',
-  '.OgghhhhhhhO...jl.................OYYYYYYYYYO...jl....................OJJJJJKKKKKKKKKJJJJJKKKO.............OKKKKLLLKKKKLLO..............o....o..o.rt....rtoo..rt....',
-  '.OiiiiiiiiiO...jl.................OYYYYYYYYYO...jl...................OJJJJKKKKKKJJJJKKJJKKKKKKO............OKKLLLLKKKKLLLLO.............rt...o...ort....rt.o..rt....',
-  '..OOOOOOOOO....jl..................SSSSSSSSS....jl...................OJJJKKKKKJJJJJJJKLKKKKKKLO............OKLLLLLLLLLLLL0O.............rt..o.....rt...rt...o.rt....',
-  '...............jl...............................jl...................OJJKKKKKJJJJJJKKKKLKKKLLLO............OLLLLLKKKKLLL00O..............rt.o.....rt...rt...ort.....',
-  '...............jl...............................jl...................OKKKKKKKJJJJJKKKKKK0KLLLLO.............OLLKKKKKKLL000O..............rto.......rt..rt....rt.....',
-  '...............jl...............................jl....................OKKKKKJJJJJKKKKKKL0LLLLO..............OLLKKKKKLLL00O...........o....rt.......rt..rt....rt.....',
-  '...............jl...............................jl...................OKKKKKKJJJKKKKKKKLL0KKKKKO..............OKKKKLLLLLL0O............o...rt.......rt..rt....rt...o.',
-  '...............jl...............................jl..................OJJJJJKKJJKKKKKKKLLL0JJJJJKO.............OKKKLLLLLL0O.............o....rt......rt.rt....rt...o..',
-  '...............jl...............................jl.................OJJJJJKKKJKKKKKKKLLLL0JJJJKKKO............OKKLLLLL000O..............oo..rt.....Orrtrt....rt...o..',
-  '...............jl...............................jl.................OJJJKKKKKKKKKKKLLLLLL0JJKKKKKO...........OLLLLLLL0000O................oo.rt....Orrtrt...rt.ooo...',
-  '...............jl...............................jl.................OJJKKKKKLLKKKKLLLLLL0JJKKKKKLO..........OKKKKKL00LLLLLO.................ort....Orrtrt...rto......',
-  '...............jl...............................jl.................OJKKKKKKKKKKKLLLLLKKKKKKKKKLLO.........OKKKKKLLLLKKKKKLO..................rt...Orstrt..rt........',
-  '...............jl...............................jl.................OKKKKKJJJJJJKLLLKKJJJJJJKLLLLO.........OKKKLLLLLKKKKKLLLO.................rt...Orsrt...rt........',
-  '...............jl...............................jl.................O0KKKJJJJJJKKLLLKJJJJJJKKLLL0O.........OKKLLLLLLLLKLLLLLO..................rt..Orsrt..rt.........',
-  '...............jl...............................jl..................O0KJJJJJKKKKKKKJJJJJKKKKKL0O..........OKLLLLLKKKKLLLLL0O..................rt..Orsrt..rto........',
-  '...............jl...............................jl...................OKJJJJKKKKKKKKKJJJKKKKKK0O...........OLLLLKKKKKKLL0L00O..............ooo..rt.OrstO.rt..ooo.....',
-  '...............jl...............................jl....................OJJJKKKKKKJJJJKKKKKKKKLO............O0LLLKKKKKLLL0000O.................oort.OrstO.rt..........',
-  '...............jl...............................jl....................OJKKKKKKJJJJJJKKLKKKKLLO.............O0LKKKKLLLLLL000O....................rtOrstOrt...........',
-  '...............jl...............................jl....................OKKKKKKKJJJJJKKKLKKLLLLO..............OLKKKLLLLLL000O......................rtrstrt............',
-  '...............jl...............................jl....................OKKKKKKJJJJKKKKKK0LLLLLO...............OLLLLLLL0000O.......................rtrstrt............',
-  '...............jl...............................jl.....................O0KKLKJJJKKKKKKL0LLL0O..............OOKKKKL0L0LLLO.........................rtsrt.............',
-  '...............jl...............................jl.....................OO0000JJKKKKKLLL0000OO..............OKKKKLL0LLKKKKOO.......................rtstO.............',
-  '...............jl...............................jl.......................OOOOKKKKKKLLLLOOOO...............OKKKKLLLLLKKKKLLO.......................OrttO.............',
-  '...............jl...............................jl...........................OKKKKLLLLO...................OKKLLLLLLKKKKLLLLO......................OrstO.............',
-  '...............jl...............................jl...........................O00LLLL00O...................OKLLLLLLLLLLLLLL0O......................OrstO.............',
-  '...............jl...............................jl............................OO0000OO....................OLLLLLKKKKLL0LL00O......................OrstO.............',
-  '...............jl...............................jl..............................OOOOO......................O0L0LKKKLLL0L000O......................OrstO.............',
-  '...............jl...............................jl..............................OrstO......................OO00LKKLLLL0000O.......................OrstO.............',
-  '...............jl...............................jl..............................OrstO........................OOLLLLLL0000OO.......................OrstO.............',
-  '...............jl...............................jl..............................OrstO..........................OLLL0000OO.........................OrstO.............',
-  '...............jl...............................jl..............................OrstO..........................O000000O...........................OrstO.............',
-  '...............jl...............................jl..............................OrstO...........................OOOOOO............................OrstO.............',
-  '...............jl...............................jl..............................OrstO............................OrstO............................OrstO.............',
-  '...............jl...............................jl..............................OrstO............................OrstO............................OrstO.............',
-  '...............jl...............................jl..............................OrstO............................OrstO............................OrstO.............',
-  '..............OjkO.............................OjkO.............................OrstO............................OrstO............................OrstO.............',
-  '..............OjkO.............................OjkO.............................OrstO............................OrstO............................OrstO.............',
-  '...............jl...............................jl..............................OrstO............................OrstO............................OrstO.............',
-  '...............jl...............................jl.............................OOrstO...........................OOrstO...........................OOrstO.............',
-  '...............jl...............................jl...........................OOmOrstOOO.......................OOmOrstOOO.......................OOmOrstOOO...........',
-  '...............jl...............................jl.........................OOmmtOrstOmmOO...................OOmmtOrstOmmOO...................OOmmtOrstOmmOO.........',
-  '...............jl...............................jl.......................OOmmtttOrstOttmmOO...............OOmmtttOrstOttmmOO...............OOmmtttOrstOttmmOO.......',
-  '...............jl...............................jl......................OmmmmttttttttttmmmmO.............OmmmmttttttttttmmmmO.............OmmmmttttttttttmmmmO......',
-  '...............jl...............................jl......................OnnmmmmttttttmmmmppO.............OnnmmmmttttttmmmmppO.............OnnmmmmttttttmmmmppO......',
-  '...............jl...............................jl......................OnnnnmmmmttmmmmppppO.............OnnnnmmmmttmmmmppppO.............OnnnnmmmmttmmmmppppO......',
-  '...............jl...............................jl......................OnnnnnnmmmmmmppppppO.............OnnnnnnmmmmmmppppppO.............OnnnnnnmmmmmmppppppO......',
-  '...............jl...............................jl......................OpnnnnnnnmmpppppppqO.............OpnnnnnnnmmpppppppqO.............OpnnnnnnnmmpppppppqO......',
-  '...............jl...............................jl......................OnppnnnnnnppppppqqpO.............OnppnnnnnnppppppqqpO.............OnppnnnnnnppppppqqpO......',
-  '...............jl...............................jl......................OnnnppnnnnppppqqpppO.............OnnnppnnnnppppqqpppO.............OnnnppnnnnppppqqpppO......',
-  '..............OjlO.............................OjlO.....................OnnnnnppnnppqqpppppO.............OnnnnnppnnppqqpppppO.............OnnnnnppnnppqqpppppO......',
-  '.............OjjljO...........................OjjljO.....................OOnnnnnppqqpppppOO**.............OOnnnnnppqqpppppOO**.............OOnnnnnppqqpppppOO**.....',
-  '............OkkklllO.........................OkkklllO....................**OOnnnnnpppppOO****.............**OOnnnnnpppppOO****.............**OOnnnnnpppppOO****.....',
-  '...........OjjkklljjO.......................OjjkklljjO.....................**OOnnnpppOO****.................**OOnnnpppOO****.................**OOnnnpppOO****.......',
-  '...........OkkjjjjllO.......................OkkjjjjllO.......................**OOnpOO****.....................**OOnpOO****.....................**OOnpOO****.........',
-  '...........OkkkkllllO.......................OkkkkllllO.........................**OO****.........................**OO****.........................**OO****...........',
-  '...........OkkkkllllO.......................OkkkkllllO...........................****.............................****.............................****.............',
-  '...........OkkkkllllO.......................OkkkkllllO..............................................................................................................',
-  '...........*OOkkllOO*.......................*OOkkllOO*..............................................................................................................',
-  '.............*OOOO***.........................*OOOO***..............................................................................................................',
-  '...............****.............................****................................................................................................................',
-  '....................................................................................................................................................................',
-  '....................................................................................................................................................................',
-  '....................................................................................................................................................................',
-  '....................................................................................................................................................................',
 ];
 
 // prettier-ignore
@@ -294,8 +217,6 @@ const DOOR = [
   '...................................................................................................................................................................................................',
 ];
 
-// prettier-ignore
-// prettier-ignore
 // prettier-ignore
 const FAR_A = [
   '........................................................................................................................................................................................................',
@@ -484,16 +405,11 @@ const NEAR_B = [
   '.hiiiiiiiiiiijj..cdddddddddddee..hiiiiiiiiiiiiiiijjDXXXXXXXXXXXXXXXXXFFDXXXXXXXXXXXXXXXXXFFhiiiiiiiiiiiiiiiiiiiiiiiijj..cdddddddddddddddddee...cddddddddddddddddddddddddddddddee...hiiiiiiiiiiiiiiiijj..',
 ];
 
-/** Street trees grow to about 4.3 m (ART scale: 20 px per metre): the trunk gets 30 px more. */
-const TREE_GROW = 30;
-const TREE = grow(cut(TALL, 66, 0, 32, 66), 42, TREE_GROW);
-const TREE_B = grow(cut(TALL, 99, 0, 32, 66), 42, TREE_GROW);
-const BARE = grow(cut(TALL, 132, 0, 32, 66), 42, TREE_GROW);
-const BLOSSOM = recolor(TREE, { J: 'M', K: 'M', L: 'N', '0': 'P' });
 const BUSH = cut(LOW, 0, 0, 32, 22);
 /** Hedge segments with buds in M (kept in iso-hedge-flower, turned to leaf in iso-hedge). */
 const HEDGE = [cut(LOW, 33, 0, 32, 27), cut(LOW, 66, 0, 32, 27), cut(LOW, 99, 0, 32, 27), cut(LOW, 132, 0, 32, 27)];
-const FAR_NIGHT = { 'g': 'F', 'h': 'Z', 'i': 'Z', 'T': 'Y', 'U': 'Z' };
+/** Night far skyline: silhouettes a little darker than the sky behind them, edged darker still (one outline rule). */
+const FAR_NIGHT = { 'g': 'Q', 'h': 'Z', 'i': 'Z', 'T': 'Y', 'U': 'Z' };
 const NEAR_NIGHT = { 'h': 'k', 'i': 'l', 'j': 'l', 'c': 'k', 'd': 'l', 'e': 'l', 'D': 'k', 'X': 'l', 'F': 'l', 'r': 'k', 's': 'l', 't': 'l', 'q': 'k', 'T': 'Y', 'U': 'Q' };
 
 export const FURNI_OUTDOOR: SpriteSet = {
@@ -515,8 +431,14 @@ export const FURNI_OUTDOOR: SpriteSet = {
     {
       name: 'iso-kerb',
       anchor: [16, 0],
-      note: 'Pavement-to-road edge along x: slabs on the low-y half, light kerb stone, kerb face, gutter, asphalt on the +y side. 32x16, anchor = north corner.',
+      note: 'Last row of the pavement along x: slabs, then a light kerb stone along the +y edge and a 1 px kerb face where the road starts (the road tile begins at the tile edge, so street furniture on the tile centre stands half a metre back from it). 32x16, anchor = north corner.',
       frames: [cut(GROUND_A, 132, 0, 32, 16)],
+    },
+    {
+      name: 'iso-kerb-far',
+      anchor: [16, 0],
+      note: 'First row of the far pavement: iso-kerb turned half round, the kerb stone along the -y edge facing the road. 32x16, anchor = north corner.',
+      frames: [turn(cut(GROUND_A, 132, 0, 32, 16))],
     },
     {
       name: 'iso-road',
@@ -533,42 +455,8 @@ export const FURNI_OUTDOOR: SpriteSet = {
     {
       name: 'iso-crosswalk',
       anchor: [16, 0],
-      note: 'Zebra crossing tile for a road along x: two white bars parallel to the traffic; stack tiles along y across the road. 32x16, anchor = north corner.',
+      note: 'Zebra crossing tile for a road along x: one white bar 0.45 m wide parallel to the traffic, edge to edge along x, so neighbouring tiles join into one long bar; stack tiles along y across the road. 32x16, anchor = north corner.',
       frames: [cut(GROUND_B, 99, 0, 32, 16)],
-    },
-    {
-      name: 'iso-streetlamp',
-      anchor: [16, 83],
-      note: 'Street lamp, footprint 1x1, 4.5 m (90 px) tall: plinth at the tile centre, 2 px pole with a collar, arm toward +y (over the kerb), lamp head clearly above people. 32x98, anchor = north corner. Frame 0 off (day), frame 1 on (night: Y glass, 1 px S halo; draw the light pool in code). Pick by clock.',
-      frames: [grow(cut(TALL, 0, 0, 32, 72), 30, 26), grow(cut(TALL, 33, 0, 32, 72), 30, 26)],
-    },
-    {
-      name: 'iso-tree',
-      anchor: [16, 80],
-      fps: 1,
-      note: 'Round leafy tree in a honey-wood planter, ~87 px (4.3 m) tall. Frames 0/1 = gentle sway (crown 1 px, planter and trunk still). 32x96, footprint 1x1, anchor = north corner. Variants with the same size and frames: iso-tree-b, iso-tree-blossom, iso-tree-bare.',
-      frames: [TREE, sway(TREE, 36)],
-    },
-    {
-      name: 'iso-tree-b',
-      anchor: [16, 80],
-      fps: 1,
-      note: 'Variant of iso-tree: slender columnar tree, darker greens. Same size, anchor and sway frames; pick per tile by hash.',
-      frames: [TREE_B, sway(TREE_B, 36)],
-    },
-    {
-      name: 'iso-tree-blossom',
-      anchor: [16, 80],
-      fps: 1,
-      note: 'Optional spring variant of iso-tree: pink blossom crown. Same size, anchor and sway frames.',
-      frames: [BLOSSOM, sway(BLOSSOM, 36)],
-    },
-    {
-      name: 'iso-tree-bare',
-      anchor: [16, 80],
-      fps: 1,
-      note: 'Optional winter variant of iso-tree: bare walnut limbs and twigs. Same size, anchor and sway frames.',
-      frames: [BARE, sway(BARE, 36)],
     },
     {
       name: 'iso-bush-flower',
@@ -593,12 +481,6 @@ export const FURNI_OUTDOOR: SpriteSet = {
       anchor: [16, 11],
       note: 'Variant of iso-hedge: darker boxwood. Same size, anchor and segment frames.',
       frames: HEDGE.map((f) => recolor(f, { J: 'K', K: 'L', L: '0', M: 'L' })),
-    },
-    {
-      name: 'iso-bin-street',
-      anchor: [16, 10],
-      note: 'Street litter bin: round charcoal bin with a teal band and a lid, at the tile centre. 32x26, footprint 1x1, anchor = north corner.',
-      frames: [cut(LOW, 165, 0, 32, 26)],
     },
     {
       name: 'iso-bike-rack',

@@ -15,7 +15,9 @@ function sign(c: Canvas): void {
   c.box(0.25, 0.42, 0.75, 0.58, 3, 32, FACES.cream);
   c.sideBand(0.58, 0.32, 0.68, 18, 28, 'y');
   c.sideBand(0.58, 0.38, 0.62, 20, 26, 'x');
-  c.sideBand(0.58, 0.25, 0.75, 6, 7, 'p');
+  // a 2 px kick plate round the foot of the panel (a 1 px stripe read as a smear at fit)
+  c.sideBand(0.58, 0.25, 0.75, 3, 5, 'd');
+  c.frontBand(0.75, 0.42, 0.58, 3, 5, 'e');
 }
 
 /** Warm stone paving, 2 x 2 slabs a tile, joints a step darker. */

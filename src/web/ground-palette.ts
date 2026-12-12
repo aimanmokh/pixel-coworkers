@@ -31,6 +31,9 @@ export function rekey(colours: readonly ColourCount[], target: string, maxRatio 
 /** At night bright specks (flowers, glints) may only be this much brighter than their tile, so the lawn reads calm, not confetti. */
 export const NIGHT_MAX_RATIO = 1.3;
 
+/** Road paint (lane line, zig-zags) by day, and what it becomes at night under the sodium-lit dark. */
+export const ROAD_PAINT = { day: '#e9e6dc', night: '#4b4d5c' } as const;
+
 /** Target base colours for each ground sprite: the lawn by day, the whole street by night. */
 export const GROUND_TARGETS: Readonly<Record<'day' | 'night', Readonly<Record<string, string>>>> = {
   day: { 'iso-grass': '#5a9a52' },
@@ -38,8 +41,10 @@ export const GROUND_TARGETS: Readonly<Record<'day' | 'night', Readonly<Record<st
     'iso-grass': '#1e2b36',
     'iso-sidewalk': '#3a4054',
     'iso-kerb': '#3a4054',
+    'iso-kerb-far': '#3a4054',
     'iso-road': '#1d2030',
     'iso-road-line': '#1d2030',
     'iso-crosswalk': '#1d2030',
+    'iso-paving': '#4a4552',
   },
 };

@@ -4,10 +4,10 @@ import { civilianLook } from '../src/web/npc/look';
 import { seeded } from '../src/web/npc/rng';
 import { BusQueue } from '../src/web/npc/bus-queue';
 import { Civilian } from '../src/web/npc/civilian';
-import { BUS_DOOR_X, TrafficView } from '../src/web/npc/street-api';
+import { TrafficView } from '../src/web/npc/street-api';
 import { lookFor } from '../src/web/people/look';
 import type { Vehicle } from '../src/web/traffic';
-import { BUS_STOP_X } from '../src/web/street-layout';
+import { BUS_STOP_KERB, BUS_STOP_X } from '../src/web/street-layout';
 
 describe('civilian looks', () => {
   it('are civilians: never a lanyard, tie or office pen', () => {
@@ -61,24 +61,22 @@ describe('dawn pigeons', () => {
 });
 
 describe('street seam', () => {
-  const bus = (x: number, waited: number): Vehicle => ({ kind: 'bus', x, y: 36.5, stopAt: BUS_STOP_X, waited });
+  const bus = (x: number, waited: number): Vehicle => ({ id: 1, kind: 'bus', x, y: 36.5, stopAt: BUS_STOP_X, waited, speed: 0, hazardUntil: 0, hold: 0, sign: null });
 
   it('reads vehicle speeds and the bus doors from traffic', () => {
     const view = new TrafficView();
-    const v: Vehicle = { kind: 'taxi', x: 0, y: 39.5, stopAt: null, waited: 0 };
-    view.read([v], 100);
-    v.x = 0.9;
-    expect(view.read([v], 100).vehicles[0]!.speed).toBeCloseTo(9);
-    expect(new TrafficView().read([bus(BUS_STOP_X, 1000)], 16).bus).toEqual({ doorsOpen: true, doorX: BUS_DOOR_X });
-    expect(new TrafficView().read([bus(BUS_STOP_X, 100)], 16).bus?.doorsOpen).toBe(false);
-    expect(new TrafficView().read([bus(BUS_STOP_X - 4, 0)], 16).bus).toBeNull();
+    const v: Vehicle = { id: 2, kind: 'taxi', x: 0, y: 39.5, stopAt: null, waited: 0, speed: 9, hazardUntil: 0, hold: 0, sign: null };
+    expect(view.read([v]).vehicles[0]!.speed).toBe(9);
+    expect(view.read([bus(BUS_STOP_X, 1000)]).bus).toEqual({ doorsOpen: true, doors: BUS_STOP_KERB });
+    expect(view.read([bus(BUS_STOP_X, 100)]).bus?.doorsOpen).toBe(false);
+    expect(view.read([bus(BUS_STOP_X - 4, 0)]).bus).toBeNull();
   });
 
   it('a passenger released by the queue walks to the door and fades in', () => {
     const q = new BusQueue();
     const c = new Civilian({ id: 'a', archetype: 'commuter', side: 'near', heading: 1, x: 4, want: 1.3, prop: null, umbrella: null, bundled: false, errand: { kind: 'bus' }, stops: [], jitter: 0, patienceMs: 1e9, born: -10_000 });
     c.waitAt(q.join('a')!);
-    const street = { vehicles: [], bus: { doorsOpen: true, doorX: BUS_DOOR_X } };
+    const street = { vehicles: [], bus: { doorsOpen: true, doors: BUS_STOP_KERB } };
     let now = 0;
     let faded = false;
     for (; now < 10_000 && c.mode !== 'gone'; now += 50) {
@@ -88,7 +86,7 @@ describe('street seam', () => {
     }
     expect(c.mode).toBe('gone');
     expect(faded).toBe(true);
-    expect(Math.abs(c.x - BUS_DOOR_X)).toBeLessThan(0.1);
+    expect(BUS_STOP_KERB.some(([x, y]) => Math.hypot(c.x - x, c.y - y) < 0.1)).toBe(true);
     expect(q.size).toBe(0);
   });
 });

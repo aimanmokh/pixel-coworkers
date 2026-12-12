@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BENCH, BusQueue, BOARD_GAP_MS, MAX_LINE } from '../src/web/npc/bus-queue';
 import { crossingOccupied, LOOK_MS, lookingWay, readyToCross, safeToCross } from '../src/web/npc/crossing';
-import { band, inKeepClear, inNarrow, laneY, LINGER_LAMPS, NARROW, PASS_GAP } from '../src/web/npc/pavement';
+import { band, inKeepClear, laneY, LINGER_LAMPS, PASS_GAP, SHELTER_FRONT_Y } from '../src/web/npc/pavement';
 import { crowdFor, dayKind, isRush, MAX_CIVILIANS, MIN_CIVILIANS, mixFor, slotOf } from '../src/web/npc/schedule';
 import { steer, type Walker } from '../src/web/npc/steer';
 import type { VehicleView } from '../src/web/npc/types';
-import { CROSSING, KERB_Y, PAVEMENT } from '../src/web/street-layout';
+import { CROSSING, KERB_Y, PAVEMENT, SHELTER } from '../src/web/street-layout';
 
 const MON = 1;
 const SAT = 6;
@@ -59,11 +59,12 @@ describe('pavement lanes', () => {
     expect(laneY('far', -1, 12) - laneY('far', 1, 12)).toBeGreaterThanOrEqual(PASS_GAP);
   });
 
-  it('narrows in front of the shelter, still wide enough to squeeze past', () => {
-    expect(inNarrow('near', 4)).toBe(true);
-    expect(inNarrow('far', 4)).toBe(false);
-    expect(band('near', 4).min).toBe(NARROW.min);
-    expect(laneY('near', -1, 4) - laneY('near', 1, 4)).toBeGreaterThan(0.25);
+  it('keeps its full width in front of the shelter, which stands on its own pad behind it', () => {
+    const front = SHELTER.x + SHELTER.w / 2;
+    expect(band('near', front)).toEqual(band('near', 30));
+    expect(SHELTER.y + SHELTER.h).toBeLessThanOrEqual(PAVEMENT.from);
+    expect(SHELTER_FRONT_Y).toBeLessThan(band('near', front).min);
+    expect(laneY('near', -1, front) - laneY('near', 1, front)).toBeGreaterThanOrEqual(PASS_GAP);
   });
 
   it('keeps the door and crossing clear, and lingers only under lamps outside it', () => {

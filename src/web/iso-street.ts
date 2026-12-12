@@ -1,11 +1,21 @@
-import { drawSprite, hasSprite } from './atlas';
+import { drawSprite, hasSprite, type Recolor } from './atlas';
 import { groundPoint, type Item } from './iso-proj';
-import { SIGN, inFrontOfBuilding, LAMPS, SHELTER, STREET_PROPS, streetDepth, TREES, HEDGE_Y } from './street-layout';
+import { softPool } from './pixel-draw';
+import { stepMix } from './pixel-light';
+import { drawKeys, drawSnowCap } from './sprite-fx';
+import type { StreetLife } from './street-state';
+import { drawPoster, drawStopScreen, posterFor } from './street-signs';
+import { BEACONS, BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMPS, SHELTER, SIGN, STREET_PROPS, streetDepth, STRIP_Y, TREES } from './street-layout';
+import { vehicleItems } from './street-vehicles';
+import type { Vehicle } from './traffic';
+import type { Weather } from './weather';
 
 /**
- * Street furniture and trees as sortable items, in the same outlined style as the furniture. Every
- * street item sorts by where it stands (foot y, then x), so a lamp behind a bus is never drawn on
- * its roof. Items in front of the building are drawn after it; the rest before.
+ * Street furniture, trees and vehicles as sortable items, in the same outlined style as the
+ * furniture. Every street item sorts by where it stands (foot y, then x), so a lamp behind a bus is
+ * never drawn on its roof. Items in front of the building are drawn after it; the rest before. At
+ * night each item's `glow` redraws what still gives off light (lamp heads, the shelter's strip
+ * light and poster, the entrance sign's mark, the beacons) over the night tint.
  */
 
 export interface StreetItem extends Item {
@@ -13,77 +23,166 @@ export interface StreetItem extends Item {
   readonly front: boolean;
 }
 
-function at(name: string, x: number, y: number, w: number, h: number, opts: { frame?: number; t?: number } = {}): StreetItem {
+/** What the street is drawn from this frame. */
+export interface StreetScene {
+  readonly night: boolean;
+  readonly t: number;
+  readonly now: number;
+  readonly month: number;
+  readonly weather: Weather;
+  /** 1 raining, 0.6 drying, 0 dry (puddles, spray). */
+  readonly wet: number;
+  readonly life: StreetLife;
+  readonly vehicles: readonly Vehicle[];
+}
+
+interface Opts {
+  readonly frame?: number;
+  readonly t?: number;
+  readonly recolor?: Recolor;
+  readonly recolorKey?: string;
+}
+
+function place(name: string, x: number, y: number, w: number, h: number, s: StreetScene, opts: Opts = {}, glow?: Item['glow']): StreetItem {
+  const [gx, gy] = groundPoint(x, y);
+  const snow = s.weather === 'snow';
   return {
     depth: streetDepth(x, y, w, h),
     front: inFrontOfBuilding(x, y),
-    draw: (ctx) => void (hasSprite(name) && drawSprite(ctx, name, ...groundPoint(x, y), opts)),
+    draw: (ctx) => {
+      if (!hasSprite(name) || !drawSprite(ctx, name, gx, gy, opts)) return;
+      if (snow) drawSnowCap(ctx, name, gx, gy, opts.frame ?? 0, s.night);
+    },
+    ...(glow ? { glow } : {}),
   };
 }
 
-/** Trees follow the season: blossom in spring, bare in winter (northern hemisphere). */
+/** Round-canopied street trees are deciduous; the columnar ones evergreen. */
 function treeVariant(x: number, y: number, month: number): string {
-  if ((month === 11 || month <= 1) && (x + y) % 3 === 0) return 'iso-tree-bare';
-  if (month >= 2 && month <= 4 && (x + y) % 2 === 0) return 'iso-tree-blossom';
-  return Math.abs(x + y) % 2 === 1 ? 'iso-tree-b' : 'iso-tree';
+  const round = Math.abs(x + y) % 2 === 0;
+  if (!round) return 'iso-tree-b';
+  if (month === 11 || month <= 1) return 'iso-tree-bare';
+  if (month >= 2 && month <= 4 && (x + y) % 4 === 0) return 'iso-tree-blossom';
+  return 'iso-tree';
 }
 
-function hedgeItems(): StreetItem[] {
+const AUTUMN: Recolor = { J: '#f2c46b', K: '#e0913a', L: '#b85c28', '0': '#7a3a1c' };
+
+/** In October and November the round trees turn; in September about half have started. */
+function autumnLeaves(x: number, y: number, month: number): boolean {
+  return month === 9 || month === 10 || (month === 8 && (x * 7 + y) % 2 === 0);
+}
+
+function treeItems(s: StreetScene): StreetItem[] {
+  return TREES.flatMap((tr) => {
+    const name = treeVariant(tr.x, tr.y, s.month);
+    const turned = name === 'iso-tree' && autumnLeaves(tr.x, tr.y, s.month);
+    const tree = place(name, tr.x, tr.y, 1, 1, s, { t: s.t, ...(turned ? { recolor: AUTUMN, recolorKey: 'autumn' } : {}) });
+    if (!tr.pit) return [tree];
+    return [{ ...place('iso-tree-pit', tr.x, tr.y, 1, 1, s), depth: streetDepth(tr.x, tr.y, 1, 1) - 0.5 }, tree];
+  });
+}
+
+/** Hedge frames: 0 middle, 1 start cap (closed -x end), 2 end cap (closed +x end). */
+function hedgeFrame(x: number): number {
+  if (hedgeGap(x + 1)) return 2;
+  return hedgeGap(x - 1) ? 1 : 0;
+}
+
+function hedgeItems(s: StreetScene): StreetItem[] {
   const items: StreetItem[] = [];
-  for (let x = -24; x <= 64; x++) items.push(at('iso-hedge', x, HEDGE_Y, 1, 1, { frame: 0 }));
+  for (let x = -24; x <= 64; x++) if (!hedgeGap(x)) items.push(place('iso-hedge', x, HEDGE_Y, 1, 1, s, { frame: hedgeFrame(x) }));
   return items;
 }
 
-/** Lamps, trees (with their pits), the shelter, bins, bike racks and the far hedge. Same assets by day and night. */
-export function streetItems(night: boolean, t: number, month = new Date().getMonth()): StreetItem[] {
-  return [
-    ...LAMPS.map(([x, y]) => at('iso-streetlamp', x, y, 1, 1, { frame: night ? 1 : 0 })),
-    ...TREES.flatMap((tr) => [
-      ...(tr.pit ? [{ ...at('iso-tree-pit', tr.x, tr.y, 1, 1), depth: streetDepth(tr.x, tr.y, 1, 1) - 0.5 }] : []),
-      at(treeVariant(tr.x, tr.y, month), tr.x, tr.y, 1, 1, { t }),
-    ]),
-    at('iso-bus-stop', SHELTER.x, SHELTER.y, SHELTER.w, SHELTER.h, { frame: 0 }),
-    at('iso-sign', SIGN.x, SIGN.y, 1, 1),
-    ...STREET_PROPS.map(([name, x, y, frame]) => at(name, x, y, 1, 1, { frame })),
-    ...hedgeItems(),
-  ];
+/** One parked bike per lead in today, in the lead's colour, earliest first; empty stands after. */
+function rackItems(s: StreetScene): StreetItem[] {
+  return BIKE_RACKS.map((x, i) => {
+    const colour = s.life.bikes[i];
+    if (!colour) return place('iso-bike-rack', x, STRIP_Y, 1, 1, s, { frame: 0 });
+    const recolor = { B: colour, C: stepMix(colour, '#2a2233', 0.35) };
+    return place('iso-bike-rack', x, STRIP_Y, 1, 1, s, { frame: 1, recolor, recolorKey: `bike:${colour}` });
+  });
 }
 
-const POOL_STEPS: readonly (readonly [radius: number, alpha: number])[] = [[2.2, 0.12], [1.5, 0.14], [0.8, 0.16]];
-
-/**
- * Sodium light under each lamp head at night: stepped 2:1 ellipses on the ground plane (no smooth
- * gradient), drawn with the ground, so they never land on a roof. The head hangs over the road,
- * about a tile out from the pole along +y.
- */
-export function drawLampPools(ctx: CanvasRenderingContext2D): void {
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (const [x, y] of LAMPS) {
-    const [cx, cy] = groundPoint(x + 0.5, y + 1.4);
-    for (const [r, a] of POOL_STEPS) {
-      ctx.fillStyle = `rgba(255,204,122,${a})`;
-      const rx = Math.round(r * 16 * Math.SQRT2);
-      const ry = Math.round(rx / 2);
-      for (let dy = -ry; dy <= ry; dy++) {
-        const half = Math.round(rx * Math.sqrt(1 - (dy / ry) ** 2));
-        ctx.fillRect(Math.round(cx) - half, Math.round(cy) + dy, half * 2, 1);
-      }
-    }
-  }
-  ctx.restore();
-}
-
-/** At night the lamp heads are redrawn over the dark tint, clipped to the head so the pole never lands on anything. */
-export function drawLampHeads(ctx: CanvasRenderingContext2D): void {
-  if (!hasSprite('iso-streetlamp')) return;
-  for (const [x, y] of LAMPS) {
-    const [gx, gy] = groundPoint(x, y);
+/** The lamp head redrawn lit at night (sprite rows 0..20: the arm and head; the pole stays dark). */
+function lampHead(x: number, y: number): (ctx: CanvasRenderingContext2D) => void {
+  const [gx, gy] = groundPoint(x, y);
+  return (ctx) => {
     ctx.save();
     ctx.beginPath();
-    ctx.rect(gx - 20, gy - 140, 40, 24);
+    ctx.rect(gx - 16, gy - 123, 20, 21);
     ctx.clip();
     drawSprite(ctx, 'iso-streetlamp', gx, gy, { frame: 1 });
     ctx.restore();
-  }
+  };
+}
+
+function lampItems(s: StreetScene): StreetItem[] {
+  return LAMPS.map(([x, y]) => place('iso-streetlamp', x, y, 1, 1, s, { frame: s.night ? 1 : 0 }, lampHead(x, y)));
+}
+
+/** Beacons blink about once a second, day and night. */
+const beaconOn = (now: number, i: number): boolean => Math.floor(now / 520 + i) % 2 === 0;
+
+function beaconItems(s: StreetScene): StreetItem[] {
+  return BEACONS.map(([x, y], i) => {
+    const on = beaconOn(s.now, i);
+    const [gx, gy] = groundPoint(x, y);
+    return place('iso-beacon', x, y, 1, 1, s, { frame: on ? 1 : 0 }, (ctx) => void (on && drawSprite(ctx, 'iso-beacon-lights', gx, gy)));
+  });
+}
+
+/** The shelter in two parts (people inside sort between them), its poster and screen, its strip light at night. */
+function shelterItems(s: StreetScene): StreetItem[] {
+  const { x, y, w, h } = SHELTER;
+  const poster = posterFor(s.life.tools, s.now);
+  const back = place('iso-bus-stop', x, y, w, 0.7, s, {});
+  const [gx, gy] = groundPoint(x, y);
+  const [px, py] = groundPoint(x + w / 2, y + h * 0.6);
+  return [
+    {
+      ...back,
+      draw: (ctx) => {
+        back.draw(ctx);
+        drawPoster(ctx, poster);
+        drawStopScreen(ctx, s.life.helpersAtWork, s.life.helpersDone);
+      },
+      glow: (ctx) => {
+        drawPoster(ctx, poster, true);
+        drawStopScreen(ctx, s.life.helpersAtWork, s.life.helpersDone);
+      },
+    },
+    place('iso-bus-stop-roof', x, y, w, h, s, { frame: s.night ? 1 : 0 }, (ctx) => {
+      drawSprite(ctx, 'iso-bus-stop-roof-lights', gx, gy);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      softPool(ctx, px, py, 1.8, '#ffe9a8', 0.34);
+      ctx.restore();
+    }),
+  ];
+}
+
+/** The entrance sign: its mustard mark glows at night. */
+function signItem(s: StreetScene): StreetItem {
+  const [gx, gy] = groundPoint(SIGN.x, SIGN.y);
+  return place('iso-sign', SIGN.x, SIGN.y, 1, 1, s, {}, (ctx) => {
+    drawKeys(ctx, 'iso-sign', gx, gy, 0, 'x', '#ffe9a8');
+    drawKeys(ctx, 'iso-sign', gx, gy, 0, 'y', '#ffcf73');
+  });
+}
+
+/** Lamps, trees (with their pits), the shelter, sign, bins, bike racks, beacons, the far hedge and the traffic. */
+export function streetItems(s: StreetScene): StreetItem[] {
+  return [
+    ...lampItems(s),
+    ...treeItems(s),
+    ...shelterItems(s),
+    signItem(s),
+    ...STREET_PROPS.map(([name, x, y, frame]) => place(name, x, y, 1, 1, s, { frame })),
+    ...rackItems(s),
+    ...beaconItems(s),
+    ...hedgeItems(s),
+    ...vehicleItems(s),
+  ];
 }

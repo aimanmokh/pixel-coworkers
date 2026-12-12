@@ -47,7 +47,7 @@ export class StreetPopulation implements CivilianSignals {
       weekday: WEEKDAY ?? d.getDay(),
       weather,
       night: isNight(world.hour),
-      street: this.traffic.read(world.vehicles, dt),
+      street: this.traffic.read(world.vehicles),
       agents: world.agents,
       officeDogAtDoor: dogAtDoor,
     };

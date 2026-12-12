@@ -16,12 +16,6 @@ const KNOWN_CLASHES: ReadonlySet<string> = new Set([
   'iso-vending',
   'iso-floor-lamp',
   'iso-lockers',
-  'iso-streetlamp',
-  'iso-tree',
-  'iso-tree-b',
-  'iso-tree-blossom',
-  'iso-tree-bare',
-  'iso-bin-street',
 ]);
 
 function clashes(): string[] {

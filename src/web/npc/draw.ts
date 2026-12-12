@@ -7,7 +7,7 @@ import { hash } from '../people/look';
 import { drawLayered } from '../people/draw';
 import type { Activity } from '../people/poses';
 import type { Arms, Pose } from '../person';
-import { SHELTER, streetDepth } from '../street-layout';
+import { streetDepth } from '../street-layout';
 import type { Civilian } from './civilian';
 import { civilianLook } from './look';
 import type { Facing, Icon } from './types';
@@ -111,13 +111,10 @@ function drawOverhead(ctx: CanvasRenderingContext2D, p: Civilian, pose: Pose, x:
   if (p.icon && p.stop?.kind !== 'greet-dog') drawSprite(ctx, 'npc-icon', x + 5, y - (pose.seated ? 27 : 31) - (p.umbrella ? 4 : 0), { frame: ICONS.indexOf(p.icon.kind) });
 }
 
-/** Under the shelter roof (on the bench, sheltering from rain): drawn after the shelter, in front of its back panel and bench. */
-const SHELTER_DEPTH = streetDepth(SHELTER.x, SHELTER.y, SHELTER.w, SHELTER.h);
-const underShelter = (p: Civilian): boolean => p.x > SHELTER.x && p.x < SHELTER.x + SHELTER.w && p.y < SHELTER.y + SHELTER.h;
-
 function personItem(p: Civilian, now: number): Item {
   return {
-    depth: underShelter(p) ? SHELTER_DEPTH + 0.5 + p.x * 0.01 : streetDepth(p.x - 0.3, p.y - 0.3, 0.6, 0.6),
+    // Under the shelter this falls between its back part and its roof (iso-street), as it should.
+    depth: streetDepth(p.x - 0.3, p.y - 0.3, 0.6, 0.6),
     draw: (ctx) => {
       const [x, y] = groundPoint(p.x, p.y);
       const pose = poseOf(p, now);
@@ -204,28 +201,6 @@ function strollerItem(p: Civilian, now: number): Item {
   };
 }
 
-/** The shelter roof's outline in its sprite (iso-bus-stop, anchor 24,39): everything above the front lip. */
-const ROOF: readonly (readonly [number, number])[] = [[0, -1], [73, -1], [73, 26], [47, 39], [0, 16]];
-const SHELTER_ANCHOR: readonly [number, number] = [24, 39];
-
-/** People under the shelter sit beneath its roof: the roof is drawn again over them. */
-function roofItem(): Item {
-  return {
-    depth: SHELTER_DEPTH + 0.9,
-    draw: (ctx) => {
-      const [gx, gy] = groundPoint(SHELTER.x, SHELTER.y);
-      const [left, top] = [Math.round(gx) - SHELTER_ANCHOR[0], Math.round(gy) - SHELTER_ANCHOR[1]];
-      ctx.save();
-      ctx.beginPath();
-      ROOF.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(left + x, top + y) : ctx.lineTo(left + x, top + y)));
-      ctx.closePath();
-      ctx.clip();
-      drawSprite(ctx, 'iso-bus-stop', gx, gy, { frame: 0 });
-      ctx.restore();
-    },
-  };
-}
-
 /** Sortable items for every civilian on the street. */
 export function civilianItems(people: readonly Civilian[], now: number): Item[] {
   const items: Item[] = [];
@@ -235,6 +210,5 @@ export function civilianItems(people: readonly Civilian[], now: number): Item[] 
     if (p.prop === 'dog') items.push(dogItem(p, now));
     if (p.prop === 'stroller') items.push(strollerItem(p, now));
   }
-  if (people.some((p) => p.alpha > 0 && underShelter(p))) items.push(roofItem());
   return items;
 }

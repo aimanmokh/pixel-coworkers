@@ -1,9 +1,9 @@
-import { SHELTER } from '../street-layout';
+import { BUS_STOP_WAIT, PAVEMENT, SHELTER } from '../street-layout';
 
 /**
- * The queue at the bus shelter: the first two to arrive sit on the bench, the rest stand in line
- * along the building side of the pavement beyond the shelter (leaving the kerb side free for
- * walkers). When the bus opens its doors, passengers board one by one in arrival order, a short gap
+ * The queue at the bus shelter: the first two to arrive sit on the bench, the rest stand at the
+ * street plan's waiting spots (under the roof, then beside the shelter on its pad), and past those
+ * in a short line along the building edge of the pavement (leaving the kerb side free for walkers). When the bus opens its doors, passengers board one by one in arrival order, a short gap
  * apart; once released a passenger is committed and steps aboard (the bus should hold its doors
  * while anyone is `boarding`); when the doors close nobody new is released and the rest keep their
  * place. Anyone leaving the line lets the people behind step up.
@@ -17,11 +17,13 @@ export const BENCH: readonly (readonly [number, number])[] = [
   [SHELTER.x + 0.85, SHELTER.y + 0.55],
   [SHELTER.x + 1.75, SHELTER.y + 0.55],
 ];
-const LINE_START = SHELTER.x + SHELTER.w + 0.55;
-/** Along the building-side edge, leaving room for two people to pass on the kerb side. */
-const LINE_Y = SHELTER.y + 0.45;
-const LINE_GAP = 0.7;
-export const MAX_LINE = 6;
+/** Standing places in order: the plan's waiting spots, then two along the pavement's building edge. */
+const STANDS: readonly (readonly [number, number])[] = [
+  ...BUS_STOP_WAIT,
+  [SHELTER.x + SHELTER.w + 1.3, PAVEMENT.from + 0.35],
+  [SHELTER.x + SHELTER.w + 2.0, PAVEMENT.from + 0.35],
+];
+export const MAX_LINE = STANDS.length;
 /** Time between two passengers stepping onto the bus. */
 export const BOARD_GAP_MS = 650;
 
@@ -57,7 +59,7 @@ export class BusQueue {
     const seat = this.seats.indexOf(id);
     if (seat >= 0) return { kind: 'seat', x: BENCH[seat]![0], y: BENCH[seat]![1] };
     const i = this.line.indexOf(id);
-    return i < 0 ? null : { kind: 'line', x: LINE_START + i * LINE_GAP, y: LINE_Y };
+    return i < 0 ? null : { kind: 'line', x: STANDS[i]![0], y: STANDS[i]![1] };
   }
 
   /** Leave the stop (boarded, or tired of waiting). */

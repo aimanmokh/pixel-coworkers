@@ -1,5 +1,5 @@
 import { ARCHETYPES, STOP_MS } from './archetypes';
-import { BINS, inKeepClear, inNarrow, LINGER_LAMPS, band } from './pavement';
+import { BINS, inKeepClear, inShelterZone, LINGER_LAMPS, band } from './pavement';
 import { between, chance, type Rng } from './rng';
 import { isRush } from './schedule';
 import type { Archetype, Errand, Heading, Prop, Side, Stop, StopKind, Weather } from './types';
@@ -12,11 +12,10 @@ import type { Archetype, Errand, Heading, Prop, Side, Stop, StopKind, Weather } 
 
 /** Where stops may happen: in view, but never at the door, the crossing, the shelter or its queue. */
 const VIEW = { from: -1, to: 41 } as const;
-const QUEUE_ZONE = { from: 2, to: 11 } as const;
 
 function stopSpotOk(side: Side, x: number): boolean {
   if (x < VIEW.from || x > VIEW.to || inKeepClear(x)) return false;
-  return side === 'far' || ((x < QUEUE_ZONE.from || x > QUEUE_ZONE.to) && !inNarrow('near', x));
+  return side === 'far' || !inShelterZone(x);
 }
 
 function randomSpot(r: Rng, side: Side): number | null {

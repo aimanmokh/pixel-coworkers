@@ -93,3 +93,6 @@ export function tinyStepped(text: string, slope: 1 | -1): Array<[number, number]
     return [x, y + slope * Math.floor(start / 2)];
   });
 }
+
+/** Glyph height, under the name the street signs use. */
+export const TINY_HEIGHT = TINY_H;

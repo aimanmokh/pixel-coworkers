@@ -54,6 +54,8 @@ export interface Item {
   readonly depth: number;
   readonly box?: readonly [number, number, number, number];
   draw(ctx: CanvasRenderingContext2D): void;
+  /** At night outdoors: what still gives off light (lamps, lit windows), drawn over the night tint, hidden by anything in front. */
+  glow?(ctx: CanvasRenderingContext2D): void;
 }
 
 const EPS = 1e-6;

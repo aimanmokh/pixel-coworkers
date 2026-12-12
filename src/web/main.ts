@@ -25,6 +25,7 @@ import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
 import { forcedHour } from './preview';
+import { busSignFor, streetDay, streetEvent } from './street-state';
 import { onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
@@ -255,10 +256,10 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
     const isNew = !chars.has(ev.sid) && !overflow.has(ev.sid);
     const ch = ev.t === 'session' ? ensureLead(ev.sid, ev.project, ev.lastActive, now, ev.title) : hire(ev, now);
     if (isNew && log) appendLog(ui.log, ev, ch ?? (ev.t === 'subagent_start' ? chars.get(ev.parent) : undefined), safe);
-    if (isNew && log) traffic.call(ev.t === 'session' ? 'taxi' : 'bus', ev.t === 'session' ? DOOR.x : BUS_STOP_X);
+    if (isNew && log) traffic.call(ev.t === 'session' ? 'taxi' : 'bus', ev.t === 'session' ? DOOR.x : BUS_STOP_X, ev.t === 'session' ? null : busSignFor(chars.get(ev.parent)));
     return;
   }
-  if (log && ev.t === 'tool_start' && ev.kind === 'web') traffic.call('van', null);
+  if (log) streetEvent(traffic, ev, now);
   const ch = chars.get(ev.sid);
   if (!ch) return;
   if (ev.t === 'title') {
@@ -485,6 +486,7 @@ function render(now: number, ws: WorldState): void {
     dog,
     vehicles: traffic.vehicles,
     street,
+    streetLife: streetDay.snapshot(ws.coats, [...chars.values()].filter((c) => c.isSubagent() && !c.isHidden(now)).length),
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
     glow: (c) => statusGlow(c, statusOf(c, now), view()),
@@ -540,9 +542,12 @@ function step(dt: number, now: number): void {
   listen(now);
   smallTalk(now);
   celebrate(now);
-  const hour = new Date().getHours();
-  traffic.update(dt * 1000, now, hour < 6 || hour >= 23);
-  street.update(now, { hour: FORCED_HOUR ?? hour + new Date().getMinutes() / 60, vehicles: traffic.vehicles, agents: outsideTiles(now), dog });
+  const d = new Date();
+  traffic.update(dt * 1000, now, FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60, d.getDay() > 0 && d.getDay() < 6);
+  traffic.crossingOccupied = street.crossingOccupied();
+  // Hold the doors for exactly as long as someone is still stepping aboard (holdBus adds up, to 15 s).
+  if (street.boarding() > 0 && traffic.busAtStop()) traffic.holdBus(dt * 1000);
+  street.update(now, { hour: FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60, vehicles: traffic.vehicles, agents: outsideTiles(now), dog });
   const waitingNow = new Set([...chars.values()].filter((c) => !c.isHidden(now) && statusOf(c, now).waiting).map((c) => c.sid));
   if ([...waitingNow].some((sid) => !waitingBefore.has(sid))) sounds.play('needs-you', now);
   waitingBefore = waitingNow;
@@ -597,6 +602,7 @@ function followPoint(now: number): [number, number] | null {
 }
 
 function leave(c: Character, now: number): void {
+  if (c.isSubagent()) streetDay.helperDone();
   if (!c.isSubagent()) handedIn += c.reportsHandedIn;
   sim.crowd.release(c.sid);
   chars.delete(c.sid);

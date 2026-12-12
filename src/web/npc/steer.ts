@@ -1,4 +1,4 @@
-import { band, inNarrow, KEEP, PASS_GAP } from './pavement';
+import { band, KEEP, PASS_GAP } from './pavement';
 import type { Heading, Side } from './types';
 
 /**
@@ -88,7 +88,7 @@ function edgePast(w: Walker, near: readonly Body[], min: number, max: number): S
 /** Where to walk and how fast, given everyone else nearby. */
 export function steer(w: Walker, others: readonly Body[], preferred: number, stuck = false): Steer {
   const near = others.filter((o) => o.id !== w.id && Math.abs(o.x - w.x) <= LOOK + 0.5);
-  const { min, max } = inNarrow(w.side, w.x) ? band(w.side, w.x) : band(w.side, w.x + w.heading * 1.6);
+  const { min, max } = band(w.side, w.x);
   if (stuck) return edgePast(w, near, min, max);
   const free = candidates(min, max, preferred).find((y) => !near.some((o) => blocks(w, o, y)));
   return { y: free ?? w.y, speed: paceBehind(w, near) };

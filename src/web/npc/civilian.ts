@@ -1,7 +1,8 @@
 import { ARCHETYPES } from './archetypes';
 import type { BusQueue, BusSpot } from './bus-queue';
 import { lookingWay, readyToCross } from './crossing';
-import { CROSS_X, KERB_WAIT_Y, NARROW, band, inNarrow, laneY, offScene } from './pavement';
+import { BUS_STOP_WAIT } from '../street-layout';
+import { CROSS_X, KERB_WAIT_Y, SHELTER_FRONT_Y, SHELTER_ZONE, band, laneY, offScene } from './pavement';
 import { steer, type Body, type Walker } from './steer';
 import type { Archetype, Errand, Facing, Heading, Icon, Mode, Prop, Side, Stop, StreetView } from './types';
 
@@ -19,12 +20,10 @@ const FADE_MS = 600;
 const BOARD_FADE_MS = 450;
 /** Waiting this long with nowhere to go, a walker edges past at the far side. */
 const STUCK_MS = 2500;
-/** Kerb edge at the bus door. */
-const DOOR_Y = 34.75;
-/** The open front of the shelter, where people step in and out. */
-const FRONT_Y = (NARROW.min + NARROW.max) / 2;
-/** Where the walk toward the bus stop begins (before the shelter strip, either way). */
-const BUS_TRIGGER: Readonly<Record<Heading, number>> = { 1: NARROW.from - 0.6, [-1]: 12 } as Record<Heading, number>;
+/** The shelter's open front (the back of the pavement), where people step in and out. */
+const FRONT_Y = SHELTER_FRONT_Y;
+/** Where the walk toward the bus stop begins: a few metres before the shelter, either way. */
+const BUS_TRIGGER: Readonly<Record<Heading, number>> = { 1: SHELTER_ZONE.from - 1, [-1]: SHELTER_ZONE.to + 1 } as Record<Heading, number>;
 
 export interface Tick {
   readonly dt: number;
@@ -250,9 +249,7 @@ export class Civilian {
       return;
     }
     const s = steer(this.asWalker(), k.bodies, this.preferredY(k), this.blockedMs > STUCK_MS);
-    // Never cut across the shelter's corner: line up with the strip in front of it first.
-    const intoStrip = !inNarrow(this.side, this.x) && inNarrow(this.side, this.x + this.heading * 0.35) && this.y < NARROW.min - 0.02;
-    const speed = intoStrip ? 0 : s.speed;
+    const speed = s.speed;
     this.blockedMs = speed < 0.05 ? this.blockedMs + k.dt : Math.max(0, this.blockedMs - k.dt * 0.5);
     if (this.blockedMs > STUCK_MS + 2500) this.blockedMs = 0;
     this.vx = speed * this.heading;
@@ -276,10 +273,10 @@ export class Civilian {
     }
     if (e.kind === 'bus' && this.side === 'near') return this.towardBus(k, reached);
     if (e.kind === 'shelter' && this.side === 'near') {
-      const sx = huddleSpot(k.bodies);
-      if (sx === null) return void (this.errand = { kind: 'pass' }), false;
-      if (!reached(sx)) return false;
-      this.walkPath('to-shelter', [[sx, FRONT_Y], [sx, HUDDLE_Y]], () => void (this.mode = 'huddle'));
+      const spot = huddleSpot(k.bodies);
+      if (spot === null) return void (this.errand = { kind: 'pass' }), false;
+      if (!reached(spot[0])) return false;
+      this.walkPath('to-shelter', [[spot[0], FRONT_Y], spot], () => void (this.mode = 'huddle'));
       return true;
     }
     return false;
@@ -328,15 +325,15 @@ export class Civilian {
     this.busSpot = null;
     this.errand = { kind: 'pass' };
     if (gaveUp) this.showIcon('dots', k.now, 1400);
-    const inside = this.x > NARROW.from && this.x < NARROW.to && this.y < NARROW.min;
-    const out: Point[] = inside ? [[this.x, FRONT_Y]] : [];
+    const out: Point[] = this.y < FRONT_Y ? [[this.x, FRONT_Y]] : [];
     this.walkPath('to-shelter', out, () => void (this.mode = 'walk'));
   }
 
   private startBoarding(k: Tick): void {
-    const door = k.street.bus?.doorX ?? this.x;
+    const doors = k.street.bus?.doors ?? [];
+    const door = [...doors].sort((a, b) => Math.abs(a[0] - this.x) - Math.abs(b[0] - this.x))[0] ?? [this.x, FRONT_Y + 1];
     this.boardStart = 0;
-    this.walkPath('board', [[this.x, FRONT_Y], [door, FRONT_Y], [door, DOOR_Y]], (at) => {
+    this.walkPath('board', [[this.x, Math.max(this.y, FRONT_Y)], door], (at) => {
       this.mode = 'board';
       this.boardStart = Math.max(1, at.now);
     });
@@ -382,17 +379,17 @@ export class Civilian {
   }
 }
 
-/** Into a seat by the shelter's open front; into the line by stepping straight across. */
+/** Into the shelter or onto its pad across its open front; onto the pavement line by stepping straight across. */
 function pathTo(spot: BusSpot, fromY: number): Point[] {
-  return spot.kind === 'seat' ? [[spot.x, FRONT_Y], [spot.x, spot.y]] : [[spot.x, fromY], [spot.x, spot.y]];
+  return spot.y < FRONT_Y ? [[spot.x, FRONT_Y], [spot.x, spot.y]] : [[spot.x, fromY], [spot.x, spot.y]];
 }
 
-const HUDDLE_X: readonly number[] = [NARROW.from + 1.0, NARROW.from + 1.8, NARROW.from + 2.6];
-const HUDDLE_Y = 33.05;
+/** Under the roof: the street plan's first three waiting spots. */
+const HUDDLE: readonly Point[] = BUS_STOP_WAIT.slice(0, 3);
 
-/** A free place to stand under the shelter roof, if any. */
-function huddleSpot(bodies: readonly Body[]): number | null {
-  return HUDDLE_X.find((x) => !bodies.some((b) => Math.abs(b.x - x) < 0.5 && Math.abs(b.y - HUDDLE_Y) < 0.3)) ?? null;
+/** A free place to stand under the shelter roof out of the rain, if any. */
+function huddleSpot(bodies: readonly Body[]): Point | null {
+  return HUDDLE.find(([x, y]) => !bodies.some((b) => Math.abs(b.x - x) < 0.5 && Math.abs(b.y - y) < 0.3)) ?? null;
 }
 
 function approach(v: number, to: number, step: number): number {

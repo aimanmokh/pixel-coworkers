@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.setConfig({ testTimeout: 60_000 });
 import { Civilians } from '../src/web/npc/civilians';
-import { CROSSING, PAVEMENT, ROAD } from '../src/web/street-layout';
+import { BUS_STOP_KERB, CROSSING, PAVEMENT, ROAD, SHELTER } from '../src/web/street-layout';
 import type { StreetInput, StreetView, VehicleView } from '../src/web/npc/types';
 import { crowdFor, MAX_CIVILIANS } from '../src/web/npc/schedule';
 
@@ -31,12 +31,13 @@ describe('civilian population', () => {
     }
   });
 
-  it('never puts anyone in the building or on the road outside the crossing', () => {
+  it('keeps everyone on the pavement or the shelter pad, and off the road outside the crossing', () => {
     const sim = new Civilians(11);
     const bad: string[] = [];
     run(sim, 300_000, () => input(8.2), () => {
       for (const p of sim.people) {
-        if (p.y < PAVEMENT.from) bad.push(`${p.mode} in the building at ${p.x},${p.y}`);
+        const onPad = p.x >= SHELTER.x - 1 && p.x <= SHELTER.x + SHELTER.w + 1 && p.y >= SHELTER.y && ['to-shelter', 'wait-bus', 'huddle', 'board'].includes(p.mode);
+        if (p.y < PAVEMENT.from && !onPad) bad.push(`${p.mode} off the pavement at ${p.x},${p.y}`);
         const onRoad = p.y > ROAD.from + 0.05 && p.y < ROAD.to + 0.95;
         if (onRoad && (p.mode !== 'cross' || p.x < CROSSING.from || p.x > CROSSING.to + 1)) bad.push(`${p.mode} on the road at ${p.x},${p.y}`);
       }
@@ -121,7 +122,7 @@ describe('bus stop', () => {
     run(sim, 120_000, () => input(8));
     const waiting = sim.people.filter((p) => p.mode === 'wait-bus').map((p) => p.id);
     expect(waiting.length).toBeGreaterThan(0);
-    const open: StreetView = { vehicles: [], bus: { doorsOpen: true, doorX: 4.5 } };
+    const open: StreetView = { vehicles: [], bus: { doorsOpen: true, doors: BUS_STOP_KERB } };
     const gone: string[] = [];
     run(sim, 20_000, () => input(8, open), () => {
       for (const id of waiting) if (!gone.includes(id) && !sim.people.some((p) => p.id === id)) gone.push(id);
