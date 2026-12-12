@@ -130,7 +130,21 @@ function parseAssistant(rec: Rec, sid: string, ts: number): AgentEvent[] {
     return [];
   });
   const stop = isRec(rec.message) ? rec.message.stop_reason : undefined;
-  return typeof stop === 'string' && TURN_ENDING.has(stop) ? [...events, { t: 'turn_end', sid, ts }] : events;
+  const withContext = [...events, ...contextEvents(rec, sid, ts)];
+  return typeof stop === 'string' && TURN_ENDING.has(stop) ? [...withContext, { t: 'turn_end', sid, ts }] : withContext;
+}
+
+const STANDARD_WINDOW = 200_000;
+const LARGE_WINDOW = 1_000_000;
+const tokens = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+
+/** The prompt that produced this reply is what fills the window: fresh input plus cached input. */
+function contextEvents(rec: Rec, sid: string, ts: number): AgentEvent[] {
+  const usage = isRec(rec.message) && isRec(rec.message.usage) ? rec.message.usage : null;
+  if (!usage) return [];
+  const used = tokens(usage.input_tokens) + tokens(usage.cache_creation_input_tokens) + tokens(usage.cache_read_input_tokens);
+  if (used === 0) return [];
+  return [{ t: 'context', sid, ts, used, limit: used > STANDARD_WINDOW ? LARGE_WINDOW : STANDARD_WINDOW }];
 }
 
 function thinkingEvent(b: Rec, rec: Rec, sid: string, ts: number): AgentEvent {

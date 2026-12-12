@@ -189,6 +189,7 @@ export class Director {
   private lastSay = '';
 
   push(ev: AgentEvent, now: number): void {
+    if (ev.t === 'context') return;
     if (ev.t === 'waiting') {
       this.confirmedWait = true;
       return;

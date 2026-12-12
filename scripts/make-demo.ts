@@ -20,22 +20,28 @@ function session(sid: string, cwd: string, offset: number) {
   const out: Timed[] = [];
   const push = (at: number, line: Line): void =>
     void out.push({ at: at + offset, line: { sessionId: sid, cwd, timestamp: new Date(BASE + (at + offset) * 1000).toISOString(), ...line } });
+  /** Each reply carries usage, so the office shows each agent's context filling up. */
+  let used = 40_000 + offset * 25_000;
+  const assist = (at: number, message: Line): void =>
+    push(at, { type: 'assistant', message: { ...message, usage: { input_tokens: 6, cache_read_input_tokens: (used += 2_600) } } });
   return {
     out,
     prompt: (at: number, text: string) => push(at, { type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: text } }),
-    think: (at: number) => push(at, { type: 'assistant', message: { content: [{ type: 'thinking', thinking: '' }] } }),
-    say: (at: number, text: string, end = false) =>
-      push(at, { type: 'assistant', message: { content: [{ type: 'text', text }], stop_reason: end ? 'end_turn' : null } }),
+    think: (at: number) => assist(at, { content: [{ type: 'thinking', thinking: '' }] }),
+    say: (at: number, text: string, end = false) => assist(at, { content: [{ type: 'text', text }], stop_reason: end ? 'end_turn' : null }),
     tool: (at: number, name: string, input: Line, doneAt: number, result: string, isError = false) => {
       const id = `toolu_demo_${++toolSeq}`;
-      push(at, { type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use' } });
+      assist(at, { content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use' });
       push(doneAt, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: result, is_error: isError }] } });
     },
-    compact: (at: number) => push(at, { type: 'system', subtype: 'compact_boundary' }),
+    compact: (at: number) => {
+      used = 120_000;
+      push(at, { type: 'system', subtype: 'compact_boundary' });
+    },
     todos: (at: number, items: ReadonlyArray<readonly [string, string]>) => {
       const id = `toolu_demo_${++toolSeq}`;
       const todos = items.map(([content, status]) => ({ content, status, activeForm: content }));
-      push(at, { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'TodoWrite', input: { todos } }] } });
+      assist(at, { content: [{ type: 'tool_use', id, name: 'TodoWrite', input: { todos } }] });
       push(at + 0.2, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
     },
     raw: push,

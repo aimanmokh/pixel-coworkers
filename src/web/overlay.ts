@@ -1,6 +1,7 @@
 import { DESKS } from '../core/building';
 import { TILE } from '../core/office';
 import type { BubbleLayout } from '../core/layout';
+import type { ContextReading } from '../core/progress';
 import { pageAt, paginate, REPLY_LINES, REPLY_WIDTH } from '../core/text';
 import type { Bubble, Card, Character, Effect } from './character';
 
@@ -285,7 +286,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
 
 const greek = (s: string): string => s.replace(/[^\s+\-$]/g, '▪');
 
-export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character, highlight: boolean, safe = false): void {
+export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character, highlight: boolean, safe = false, context: ContextReading | null = null): void {
   const [x, y] = toScreen(v, ch.x, ch.y, -2);
   const d = v.dpr;
   ctx.font = font(v, 9.5, 700);
@@ -301,7 +302,18 @@ export function drawLabel(ctx: CanvasRenderingContext2D, v: View, ch: Character,
   ctx.fillRect(bx + 4 * d, y + 5 * d, 4 * d, 4 * d);
   ctx.fillStyle = '#f4efe1';
   ctx.fillText(text, bx + 11 * d, y + 2 * d);
+  if (context) drawContextBar(ctx, bx, y + 12 * d, w, 2 * d, context);
   ctx.globalAlpha = 1;
+}
+
+const CONTEXT_COLOUR: Readonly<Record<ContextReading['level'], string>> = { ok: '#5fd38a', warm: '#ffb547', full: '#ff6b6b' };
+
+/** A thin strip along the bottom of the name label: how full this agent's context window is. */
+function drawContextBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: ContextReading): void {
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = CONTEXT_COLOUR[c.level];
+  ctx.fillRect(x, y, Math.max(h, Math.round(w * c.share)), h);
 }
 
 const EFFECT_MS = 1100;

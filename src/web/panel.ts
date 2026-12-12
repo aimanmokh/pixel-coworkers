@@ -1,4 +1,4 @@
-import type { Count, MemberState, Progress } from '../core/progress';
+import { contextText, type ContextReading, type Count, type MemberState, type Progress } from '../core/progress';
 import type { AgentEvent, TodoItem, ToolKind } from '../core/types';
 import type { Character } from './character';
 
@@ -117,7 +117,14 @@ export function statusOf(ch: Character, now: number): { text: string; waiting: b
   return { text: 'idle', waiting: false };
 }
 
-export function renderRoster(list: HTMLElement, chars: readonly Character[], overflow: number, now: number, safe = false): void {
+export function renderRoster(
+  list: HTMLElement,
+  chars: readonly Character[],
+  overflow: number,
+  now: number,
+  safe = false,
+  contextOf: (sid: string) => ContextReading | null = () => null,
+): void {
   const items = chars.map((ch) => {
     const { text, waiting } = statusOf(ch, now);
     const li = document.createElement('li');
@@ -135,6 +142,8 @@ export function renderRoster(list: HTMLElement, chars: readonly Character[], ove
     state.className = 'state';
     state.textContent = text;
     li.append(chip, name, state);
+    const ctx = contextOf(ch.sid);
+    if (ctx) li.append(contextMeter(ctx));
     return li;
   });
   if (overflow > 0) {
@@ -144,6 +153,16 @@ export function renderRoster(list: HTMLElement, chars: readonly Character[], ove
     items.push(li);
   }
   list.replaceChildren(...items);
+}
+
+/** A short bar showing how full the agent's context window is. */
+function contextMeter(c: ContextReading): HTMLElement {
+  const meter = el('span', `ctx ${c.level}`);
+  meter.style.setProperty('--fill', `${Math.round(c.share * 100)}%`);
+  meter.title = `Context ${contextText(c)}`;
+  meter.setAttribute('role', 'meter');
+  meter.setAttribute('aria-label', `Context ${Math.round(c.share * 100)} percent used`);
+  return meter;
 }
 
 const TODO_GLYPH: Readonly<Record<TodoItem['status'], string>> = { completed: '✓', in_progress: '▶', pending: '○' };

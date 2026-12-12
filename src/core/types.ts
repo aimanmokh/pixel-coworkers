@@ -75,6 +75,8 @@ export type AgentEvent =
       readonly full?: string;
     })
   | (Base & { readonly t: 'turn_end' })
+  /** How full the context window is: the last prompt's size (input + cache) and the window it fits in. */
+  | (Base & { readonly t: 'context'; readonly used: number; readonly limit: number })
   | (Base & { readonly t: 'compact' })
   | (Base & { readonly t: 'api_error' });
 

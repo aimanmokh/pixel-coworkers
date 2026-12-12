@@ -427,7 +427,7 @@ function drawOverlay(now: number, v: View, ws: WorldState): void {
     if (card) drawCard(ctx, v, c, card, now, safe);
   });
   list.forEach((c) => {
-    if (!c.isSubagent() || c === hovered) drawLabel(ctx, v, c, c === hovered, safe);
+    if (!c.isSubagent() || c === hovered) drawLabel(ctx, v, c, c === hovered, safe, progress.contextOf(c.sid));
   });
   const layout = new BubbleLayout(3 * v.dpr);
   if (bossLine && now < bossLine.until) {
@@ -531,6 +531,7 @@ function leave(c: Character, now: number): void {
   sim.res.release(c.sid);
   forgetRecolor(c.sid);
   if (!c.isSubagent()) progress.forget(c.sid);
+  else progress.forgetContext(c.sid);
   if (!drawer.isOpenFor(c.sid)) records.forget(c.sid);
   const waiting = [...overflow.values()].find((ev) => (ev.t === 'session') === !c.isSubagent());
   if (waiting) {
@@ -544,7 +545,7 @@ function refreshPanel(now: number): void {
   const leads = list.filter((c) => !c.isSubagent());
   const ordered = leads.flatMap((l) => [l, ...list.filter((c) => c.parent === l.sid)]);
   const orphans = list.filter((c) => c.isSubagent() && !chars.has(c.parent!));
-  renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now, safe);
+  renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now, safe, (sid) => progress.contextOf(sid));
   renderProgress(ui.progress, leads, progress, safe);
   drawer.refresh(safe);
   ui.empty.hidden = list.length > 0;
