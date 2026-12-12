@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { isConfigName, validateConfig, type ConfigName } from '../core/configs';
+import '../core/layout-register';
 
 /**
  * /api/config/<name>: read and save the page's documents (the cast, the layout) in one folder.

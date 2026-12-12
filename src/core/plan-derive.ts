@@ -12,6 +12,17 @@ export type FloorShell = Omit<FloorPlan, 'furniture' | 'slots' | 'desks' | 'seat
 /** Room name to floor sprite, for rooms repainted by the layout. */
 export type RoomFloors = Readonly<Record<string, string>>;
 
+/** Floor finishes a room may be repainted with: the floor sprite and its flat colour fallback. */
+export const FLOOR_FINISHES: Readonly<Record<string, string>> = {
+  'iso-floor-oak': '#c6a475',
+  'iso-floor-terrazzo': '#ece5d7',
+  'iso-floor-vinyl': '#d5d8d7',
+  'iso-floor-carpet-forest': '#4d6857',
+  'iso-floor-carpet-sage': '#95a38e',
+  'iso-floor-carpet-warm': '#a1978c',
+  'iso-floor-deck': '#b08a5e',
+};
+
 /** Hire seats fill meeting tables first, then the canteen, then the terrace. */
 const SEAT_RANK: Partial<Record<PieceKind, number>> = { canteenTable: 1, terraceTable: 2 };
 
@@ -57,7 +68,8 @@ export function rectTiles(r: Rect): { x: number; y: number }[] {
 }
 
 function repaint(rooms: readonly Room[], floors: RoomFloors): Room[] {
-  return rooms.map((r) => (Object.hasOwn(floors, r.name) ? { ...r, floor: floors[r.name]! } : r));
+  const paint = (r: Room, floor: string): Room => ({ ...r, floor, colour: FLOOR_FINISHES[floor] ?? r.colour });
+  return rooms.map((r) => (Object.hasOwn(floors, r.name) ? paint(r, floors[r.name]!) : r));
 }
 
 export function planFromPieces(shell: FloorShell, pieces: readonly PlacedPiece[], floors: RoomFloors = {}): FloorPlan {
