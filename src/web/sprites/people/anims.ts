@@ -24,6 +24,10 @@ export type AnimId =
   | 'sit-raise-hand'
   | 'sit-talk'
   | 'sit-sleep'
+  | 'sit-read'
+  | 'sit-phone'
+  | 'sit-drink'
+  | 'read-book'
   | 'pingpong'
   | 'talk'
   | 'nod'
@@ -80,6 +84,10 @@ export const ANIMS: Readonly<Record<AnimId, AnimMeta>> = {
   'sit-raise-hand': m(2, 4, 'sit', { face: 'worried' }),
   'sit-talk': m(2, 3, 'sit', { face: 'talking' }),
   'sit-sleep': m(2, 1, 'sit', { face: 'asleep' }),
+  'sit-read': m(2, 1, 'sit', { face: 'focused' }),
+  'sit-phone': m(2, 2, 'sit', { frontZ: 'face' }),
+  'sit-drink': m(3, 3, 'sit', { frontZ: 'face' }),
+  'read-book': m(2, 1, 'stand', { face: 'focused' }),
   pingpong: m(3, 6, 'stand', { face: 'focused' }),
   talk: m(2, 3, 'stand', { face: 'talking' }),
   nod: m(2, 2, 'stand'),
