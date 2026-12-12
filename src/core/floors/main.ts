@@ -116,7 +116,7 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   p('archiveRow', 25, 2), p('archiveRow', 26, 4), p('archive', 26, 6),
   // Boss: the desk centred in the room facing the door, the credenza behind, a reading lamp and
   // the dog's bed on the left, a rug where visitors stand; nothing low on x 29 or y 13 (behind the walls)
-  p('credenza', 26, 9), p('bossDesk', 26, 11), p('plant', 25, 9), p('floorLamp', 25, 10), p('dogbed', 25, 12), p('rug', 26, 12),
+  p('credenza', 26, 9), p('bossDesk', 26, 11), p('plant', 25, 9), p('floorLamp', 25, 11), p('dogbed', 25, 12), p('rug', 26, 12),
   // Canteen: kitchen run with the fridge at its end, the snack machine and bins, three tables in a row
   p('fridge', 31, 2), p('coffee', 32, 2), p('vending', 31, 5), p('recycleBins', 31, 6),
   p('canteenTable', 32, 10), p('canteenTable', 35, 10), p('canteenTable', 38, 10),
@@ -142,8 +142,8 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
 /** Standing room when every chair is taken: in the lobby, clear of the door and the kiosk. */
 const STANDING: readonly Slot[] = [...row(span(22, 26), 27, 'up'), ...row(span(31, 33), 12, 'up')];
 
-/** Windows in the tall back wall: one bay of Engineering beside the whiteboard wall. */
-const WINDOWS: readonly Rect[] = [r(2, 0, 2, 2)];
+/** Windows in the tall back wall: one bay of Engineering beside the whiteboard wall, one in the Library between the bookshelf and the plant. */
+const WINDOWS: readonly Rect[] = [r(2, 0, 2, 2), r(22, 0, 1, 2)];
 
 /** The fixed building: everything but the furniture. */
 export const MAIN_SHELL: FloorShell = {

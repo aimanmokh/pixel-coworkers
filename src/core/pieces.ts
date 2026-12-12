@@ -65,7 +65,7 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   pod: { label: 'Glass pod', group: 'meeting', sprite: 'iso-pod5-back', sizes: [[5, 5], [4, 4]] },
   canteenTable: { label: 'Canteen table', group: 'break', sprite: 'iso-canteen-table-2', sizes: [[2, 1], [3, 1]], seats: 'always', station: 'snack' },
   bistroTable: { label: 'Bistro table', group: 'break', sprite: 'iso-bistro-table', sizes: [[1, 1]], seats: 'always', station: 'terrace', seatSpots: () => [s(-1, 0, 'right'), s(1, 0, 'left')] },
-  studyDesk: { label: 'Study desk', group: 'meeting', sprite: 'iso-study-desk', sizes: [[2, 1]], seats: 'always', seatSpots: () => [s(0, 1, 'up')] },
+  studyDesk: { label: 'Study desk', group: 'meeting', sprite: 'iso-study-desk', sizes: [[2, 1]], seats: 'always', seatSpots: (w) => Array.from({ length: w }, (_, i) => s(i, 1, 'up')) },
   terraceTable: { label: 'Terrace table', group: 'break', sprite: 'iso-terrace-table', sizes: [[1, 1]], seats: 'always', station: 'terrace' },
   pingpong: { label: 'Ping-pong', group: 'break', sprite: 'iso-pingpong', sizes: [[3, 2]], station: 'pingpong', slots: (w, h) => [s(-1, 0, 'right'), s(w, h - 1, 'left')] },
   arcade: { label: 'Arcade', group: 'break', sprite: 'iso-arcade', sizes: [[1, 1]], station: 'arcade', slots: front(0) },

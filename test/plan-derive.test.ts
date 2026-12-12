@@ -85,6 +85,11 @@ describe('pieces carry their own slots', () => {
     expect(desk.furniture.map((f) => [f.kind, f.rect.x, f.rect.y])).toEqual([['archive', 26, 6], ['staffChair', 27, 5]]);
   });
 
+  it('seats a study desk on both halves of its front, so no chair hangs off one end', () => {
+    const desk = expandPiece({ kind: 'studyDesk', x: 21, y: 4 });
+    expect(desk.seats.map((s) => [s.x, s.y, s.face])).toEqual([[21, 5, 'up'], [22, 5, 'up']]);
+  });
+
   it('fits the bookshelf to its 4-tile drawing, slots in front of the books only', () => {
     const shelf = expandPiece({ kind: 'shelf', x: 18, y: 2 });
     expect(shelf.furniture[0]!.rect).toEqual({ x: 18, y: 2, w: 4, h: 1 });

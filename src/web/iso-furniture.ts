@@ -92,8 +92,8 @@ export const benchSprite = (w: number): string => (w === 2 ? 'iso-canteen-bench-
 /** One chair family per room: executive chairs in the boardroom, wooden chairs in the studio and outdoors, task chairs elsewhere. */
 export function chairFamily(room: Room | undefined): string {
   const name = room?.name.toLowerCase() ?? '';
-  if (/board/.test(name)) return 'iso-chair-exec';
+  if (/board|boss/.test(name)) return 'iso-chair-exec';
   if (/huddle|lobby|meeting/.test(name)) return 'iso-chair-meeting';
-  if (/terrace|studio|lounge|canteen|café|cafe/.test(name)) return 'iso-chair-kitchen';
+  if (/terrace|studio|lounge|canteen|café|cafe|library/.test(name)) return 'iso-chair-kitchen';
   return 'iso-chair';
 }

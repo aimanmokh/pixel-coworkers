@@ -30,6 +30,7 @@ import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
+import { armchairLook, rugLook } from './iso-backrooms';
 
 export { ISO_H, ISO_W, isoPoint, projectWorld } from './iso-proj';
 
@@ -158,7 +159,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const [ax, ay] = isoPoint(x, y);
     const frame = stateFrame(f, w);
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
-    if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(f.kind === 'desk' ? deskFinish(x) : {}) })) {
+    if (drawSprite(ctx, name, ax, ay, { ...(frame === undefined ? { t: w.t } : { frame }), ...(f.kind === 'desk' ? deskFinish(x) : {}), ...(f.kind === 'armchair' ? armchairLook(f, shownPlan()) : {}) })) {
       if (f.kind === 'desk') drawDeskClutter(ctx, f.desk ?? 0, ax, ay, w);
       if (f.kind === 'terminal' && hasSprite('iso-desk-monitor2')) drawSprite(ctx, 'iso-desk-monitor2', ax + 34, ay + 5, { frame: frame ?? 1 });
       return;
@@ -216,9 +217,9 @@ function chairSprite(x: number, y: number): string {
 }
 
 function furnitureItems(f: Furniture, w: WorldState): Item[] {
-  if (f.kind === 'bossChair' || f.kind === 'whiteboard' || f.kind === 'podGlass' || f.kind === 'rug') return [];
+  if (f.kind === 'whiteboard' || f.kind === 'podGlass' || f.kind === 'rug') return [];
   const { x, y, w: fw, h: fh } = f.rect;
-  if (f.kind === 'staffChair') return [chairItem(x, y, false)];
+  if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, false)];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   return [{ depth: x + fw - 1 + y + fh - 1 + 0.9, box: [x, y, x + fw, y + fh], draw: (ctx) => drawFurniture(ctx, f, w) }];
 }
@@ -381,7 +382,11 @@ const castsShadow = (plan: FloorPlan): FloorPlan => ({ ...plan, furniture: plan.
 
 /** Rugs lie flat on the floor, under everything that stands on them. */
 function drawRugs(ctx: CanvasRenderingContext2D, plan: FloorPlan): void {
-  for (const f of plan.furniture) if (f.kind === 'rug') drawSprite(ctx, (f.rect.x + f.rect.y) % 2 === 0 ? 'iso-rug' : hasSprite('iso-rug-2') ? 'iso-rug-2' : 'iso-rug', ...isoPoint(f.rect.x, f.rect.y));
+  for (const f of plan.furniture) {
+    if (f.kind !== 'rug') continue;
+    const { name = 'iso-rug', ...look } = rugLook(f, plan, hasSprite);
+    drawSprite(ctx, name, ...isoPoint(f.rect.x, f.rect.y), look);
+  }
 }
 
 /** Things that light up at night are redrawn over the night tint: lamps, the snack machine, the arcade. */
