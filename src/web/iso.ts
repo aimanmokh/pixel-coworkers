@@ -16,15 +16,12 @@ import { drawIndoorAmbient, drawIndoorLight, drawOutside, lightGround } from './
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
 import { drawRoomDecals } from './room-decals';
 import { weatherFor, type Weather } from './weather';
+import { forcedWeather } from './preview';
 
 /** `?weather=rain` (or clear, cloudy, snow) previews the weather without waiting for it. */
-const FORCED_WEATHER = ((): Weather | null => {
-  const w = new URLSearchParams(location.search).get('weather');
-  return w === 'clear' || w === 'cloudy' || w === 'rain' || w === 'snow' ? w : null;
-})();
+const FORCED_WEATHER: Weather | null = forcedWeather(location.search);
 import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, outerLowRuns, outerWallItems, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows } from './iso-shadows';
-import { streetWalkerItems } from './street-life';
 import { BOSS_PALETTE, type Pose } from './person';
 import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
@@ -291,6 +288,8 @@ export interface IsoScene {
   readonly people: readonly { readonly c: Character; readonly pose: Pose }[];
   readonly dog: OfficeDog;
   readonly vehicles: readonly Vehicle[];
+  /** Civilians and pigeons on the street (npc/population). */
+  readonly street?: { items(now: number): Item[] };
   readonly now: number;
   drawPerson(ctx: CanvasRenderingContext2D, c: Character, pose: Pose, x: number, y: number): void;
 }
@@ -370,7 +369,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
     drawIndoorLight(ctx, plan, w, here.map(({ c }) => tileOf(c)));
   }
   // Street in front of the building and everything that moves, after the indoor light so it is never tinted as indoors.
-  const moving = [...streetWalkerItems(scene.now, night), ...scene.vehicles.map((v) => vehicleItem(v, w.t))];
+  const moving = [...(scene.street?.items(scene.now) ?? []), ...scene.vehicles.map((v) => vehicleItem(v, w.t))];
   drawOutside(ctx, [...street.filter((i) => i.front), ...moving].sort(byDepth), night);
   drawWeather(ctx, FORCED_WEATHER ?? weatherFor(new Date()), scene.now);
 }
