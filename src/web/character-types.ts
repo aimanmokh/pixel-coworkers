@@ -64,3 +64,8 @@ export function pairAt(pair: PairMoment | null, now: number): PairKind | null {
 export function canHighFive(ax: number, ay: number, bx: number, by: number, bothStill: boolean, reachPx: number): boolean {
   return bothStill && Math.hypot(ax - bx, ay - by) <= reachPx;
 }
+
+/** A lead goes home when the session was closed, or after a long quiet spell; never in a replay. */
+export function timeToLeave(s: { readonly live: boolean; readonly ended: boolean; readonly quietMs: number; readonly leaveAfterMs: number }): boolean {
+  return s.live && (s.ended || s.quietMs > s.leaveAfterMs);
+}

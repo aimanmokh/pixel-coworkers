@@ -9,7 +9,7 @@ import type { AgentEvent } from '../core/types';
 import { hashString, type Arms, type Palette, type Pose } from './person';
 import { lookFor, paletteOf, type Look } from './people/look';
 import { traitsFor, type Traits } from './crew';
-import { pairAt, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
+import { pairAt, timeToLeave, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
 import { preferredName } from './crew';
 export { preferredName, uniqueName } from './crew';
@@ -156,7 +156,15 @@ export class Character {
     return this.tile;
   }
 
+  /** The session was closed (SessionEnd hook): head home once the current work is done. */
+  private ended = false;
+
   push(ev: AgentEvent, now: number): void {
+    if (ev.t === 'session_end') {
+      this.ended = true;
+      return;
+    }
+    this.ended = false;
     if (ev.t === 'prompt' && this.isAsleep()) this.wakeUp(now);
     this.lastEventAt = now;
     if (ev.t === 'say') this.lastReply = ev.text;
@@ -553,7 +561,7 @@ export class Character {
       this.idlePhase = 'leave';
       return this.goTo({ ...DOOR, face: 'down' }, false, now);
     }
-    if (sim.live && now - this.lastEventAt > LEAVE_AFTER_MS) {
+    if (timeToLeave({ live: sim.live, ended: this.ended, quietMs: now - this.lastEventAt, leaveAfterMs: LEAVE_AFTER_MS })) {
       this.idlePhase = 'leave';
       return this.goTo({ ...DOOR, face: 'down' }, false, now);
     }

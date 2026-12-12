@@ -155,12 +155,12 @@ async function playDemo(context: vscode.ExtensionContext): Promise<void> {
   }
 }
 
-/** Add or remove the optional "needs you" hook in ~/.claude/settings.json, after asking. */
+/** Add or remove the optional Bullpen hooks in ~/.claude/settings.json, after asking. */
 async function hooks(context: vscode.ExtensionContext, install: boolean): Promise<void> {
   const question = install
-    ? 'Add one Notification hook to ~/.claude/settings.json so Bullpen knows instantly when an agent needs you? Your settings are backed up first.'
-    : 'Remove the Bullpen hook from ~/.claude/settings.json?';
-  const answer = await vscode.window.showWarningMessage(question, { modal: true }, install ? 'Add hook' : 'Remove hook');
+    ? 'Add two notice-only hooks (Notification, SessionEnd) to ~/.claude/settings.json so Bullpen knows instantly when an agent needs you and when a session closes? They cannot approve or block anything. Your settings are backed up first.'
+    : 'Remove the Bullpen hooks from ~/.claude/settings.json?';
+  const answer = await vscode.window.showWarningMessage(question, { modal: true }, install ? 'Add hooks' : 'Remove hooks');
   if (!answer) return;
   try {
     if (install) await ensureServer(context);

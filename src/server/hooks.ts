@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import type { AgentEvent } from '../core/types';
 
 /**
- * Optional Claude Code hook that tells Bullpen the instant an agent is
- * waiting on you. It only listens to Notification events, which cannot
- * approve, deny or block anything, so Bullpen can never act on your behalf.
+ * Optional Claude Code hooks: one tells Bullpen the instant an agent is waiting on you
+ * (Notification), one the instant a session closes (SessionEnd). Both are notices only:
+ * they cannot approve, deny, block or add context, so Bullpen can never act on your behalf.
  */
 
 export const HOOK_PATH = '/api/hooks/bullpen';
@@ -46,8 +46,12 @@ export function withHook(settings: Settings, url: string, secret: string): Setti
     matcher: MATCHER,
     hooks: [{ type: 'http', url, timeout: 3, headers: { 'X-Bullpen-Secret': secret } }],
   };
+  const ended: Group = { hooks: [{ type: 'http', url, timeout: 3, headers: { 'X-Bullpen-Secret': secret } }] };
   const hooks = base.hooks ?? {};
-  return { ...base, hooks: { ...hooks, Notification: [...(hooks.Notification ?? []), ours] } };
+  return {
+    ...base,
+    hooks: { ...hooks, Notification: [...(hooks.Notification ?? []), ours], SessionEnd: [...(hooks.SessionEnd ?? []), ended] },
+  };
 }
 
 const REASONS: Readonly<Record<string, 'permission' | 'input'>> = {
@@ -58,8 +62,9 @@ const REASONS: Readonly<Record<string, 'permission' | 'input'>> = {
 
 export function hookEventFromBody(body: unknown, ts: number): AgentEvent | null {
   if (!isRecord(body)) return null;
-  const reason = REASONS[String(body.notification_type)];
   const session = typeof body.session_id === 'string' ? body.session_id : '';
+  if (body.hook_event_name === 'SessionEnd') return session ? { t: 'session_end', sid: session, ts } : null;
+  const reason = REASONS[String(body.notification_type)];
   if (!reason || !session) return null;
   const agent = typeof body.agent_id === 'string' ? body.agent_id.replace(/^agent-/, '') : '';
   return { t: 'waiting', sid: agent || session, ts, reason };

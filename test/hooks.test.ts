@@ -20,9 +20,14 @@ describe('withHook / withoutHook', () => {
     expect(withHook(once, url, 's')).toEqual(once);
   });
 
-  it('never registers on events that can approve or block actions', () => {
+  it('never registers on events that can approve, block or add context', () => {
     const after = withHook({}, url, 's');
-    expect(Object.keys(after.hooks)).toEqual(['Notification']);
+    expect(Object.keys(after.hooks).sort()).toEqual(['Notification', 'SessionEnd']);
+  });
+
+  it('adds a SessionEnd hook so agents leave as soon as their session closes', () => {
+    const group = withHook({}, url, 's').hooks.SessionEnd?.[0];
+    expect(group?.hooks[0]).toMatchObject({ type: 'http', url, headers: { 'X-Bullpen-Secret': 's' } });
   });
 
   it('removes only its own entries and drops empty events', () => {
@@ -34,6 +39,11 @@ describe('withHook / withoutHook', () => {
 });
 
 describe('hookEventFromBody', () => {
+  it('turns SessionEnd into a session_end event', () => {
+    expect(hookEventFromBody({ session_id: 's1', hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }, 5)).toEqual({ t: 'session_end', sid: 's1', ts: 5 });
+    expect(hookEventFromBody({ hook_event_name: 'SessionEnd' }, 5)).toBeNull();
+  });
+
   it('turns a permission prompt into a waiting event for the session', () => {
     const ev = hookEventFromBody({ session_id: 's1', hook_event_name: 'Notification', notification_type: 'permission_prompt' }, 10);
     expect(ev).toEqual({ t: 'waiting', sid: 's1', ts: 10, reason: 'permission' });

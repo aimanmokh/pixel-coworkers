@@ -66,7 +66,7 @@ Usage:
   bullpen                    watch your live sessions (opens the browser)
   bullpen --demo             replay the built-in demo
   bullpen --replay <file>    replay a transcript (.jsonl)
-  bullpen install-hooks      opt in: instant "needs you" signals via a Notification hook
+  bullpen install-hooks      opt in: instant "needs you" and "session closed" (notice-only hooks)
   bullpen uninstall-hooks    remove that hook again
 
 Options: --port <n> (default 4317)  --speed <x>  --root <dir>  --no-open

@@ -65,9 +65,9 @@ Then install `extension/bullpen.vsix` (Extensions view → `…` → *Install fr
 
 Out of the box Bullpen only **reads** your transcripts (`~/.claude/projects/**.jsonl`). It guesses that an agent is waiting for permission when a quick tool has not finished after a few seconds.
 
-`install-hooks` adds one HTTP hook to `~/.claude/settings.json` so Claude Code tells Bullpen when a permission prompt is open. It:
+`install-hooks` adds two HTTP hooks to `~/.claude/settings.json` so Claude Code tells Bullpen when a permission prompt is open and when a session closes (its person heads home at once instead of after 30 quiet minutes). It:
 
-- listens only to the `Notification` event, which cannot approve, deny or block anything;
+- listens only to `Notification` and `SessionEnd`, which cannot approve, deny, block or add context;
 - sends a random secret from `~/.bullpen/hook-secret`, and the endpoint accepts loopback requests only;
 - backs up your settings first, and `uninstall-hooks` removes exactly what it added.
 
@@ -84,7 +84,7 @@ Everything stays on your machine; nothing is sent anywhere. Text is redacted bef
 
 ```
 ~/.claude/projects/**.jsonl ──tail──▶ parse + redact ──▶ WebSocket ──▶ Director ──▶ Canvas
-                (optional) Notification hook ──────────▶ (127.0.0.1)   (per agent)   (pixel office)
+                (optional) Notification + SessionEnd ──▶ (127.0.0.1)   (per agent)   (pixel office)
 ```
 
 - `src/core/parse.ts` turns transcript lines into a small set of events. The format is undocumented, so unknown lines are ignored rather than trusted.

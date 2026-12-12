@@ -54,6 +54,8 @@ function describe(ev: AgentEvent, safe: boolean): LogLine | null {
       return { tag: 'DONE', text: 'turn finished', tone: 'good' };
     case 'compact':
       return { tag: 'PACK', text: 'context compacted', tone: 'neutral' };
+    case 'session_end':
+      return { tag: 'BYE', text: 'session closed, heading home', tone: 'neutral' };
     case 'api_error':
       return { tag: 'ERR', text: 'API error, retrying', tone: 'warn' };
     case 'interrupt':
