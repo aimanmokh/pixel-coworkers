@@ -17,7 +17,10 @@ import { drawSkyLife } from './sky-life';
 import { streetItems } from './iso-street';
 // Stream B lighting hooks (docs/JUDGE-REVIEW.md B1): sky, ground light, night ambient and pools.
 import { drawSkyB } from './iso-sky';
-import { drawIndoorAmbient, drawIndoorLight, drawOutside, gradeOpenAirFloor, lightGround } from './iso-light';
+import { drawIndoorAmbient, drawIndoorLight, drawIndoorMask, drawOutside, gradeOpenAirFloor, lightGround } from './iso-light';
+import { sceneGrade, type SceneGrade } from './scene-grade';
+import { drawCachedSky, finishGrade, gradeTarget } from './grade-layer';
+import { sceneMonth } from './season';
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
 import { drawRoomDecals } from './room-decals';
 import { chairShift, drawLife, lifeFrame, updateLife } from './room-life';
@@ -180,7 +183,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
     if (f.kind === 'plant' && ours && alpha === 1) return drawSwayingPlant(ctx, name, ax, ay, x, y, w.t);
     const paint = hasDeskFinish(f.kind) ? deskFinish(x) : f.kind === 'terminal' ? (terminalVerdict(w) ?? {}) : {};
-    const season = canteenRecolor(f, new Date().getMonth());
+    const season = canteenRecolor(f, sceneMonth());
     const look = { ...(frame === undefined ? { t: w.t } : { frame }), ...paint, ...(f.kind === 'armchair' ? armchairLook(f, shownPlan()) : {}), ...(ours ? lobbyDrawOptions(f, w) : {}), ...(alpha < 1 ? { alpha } : {}), ...season };
     if (drawSprite(ctx, name, ax, ay, look)) {
       if (ours) drawLobbyOverlay(ctx, f, ax, ay, w, room);
@@ -259,7 +262,7 @@ function furnitureItems(f: Furniture, w: WorldState): Item[] {
   if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, 'down')];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   if (f.kind === 'mat') return [matItem(f, w)];
-  if (f.kind === 'pergola') return pergolaItems(x, y, fw, fh);
+  if (f.kind === 'pergola') return pergolaItems(x, y, fw, fh, sceneWeather() === 'snow');
   const box = [x, y, x + fw, y + fh] as const;
   const sprite = furnitureSprite(f);
   const rise = sprite ? riseAbove(sprite) : 0;
@@ -410,9 +413,9 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
  */
 const backdrop = { canvas: null as HTMLCanvasElement | null, key: '' };
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: ReadonlySet<string>): void {
+function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: ReadonlySet<string>, grade: SceneGrade, weather: Weather): void {
   // At night the facade's light on the ground follows which rooms are in use
-  const key = `${Math.floor(hour * 60)}|${shownVersion()}|${isNight(hour) ? facadeSpill(used).map((c) => (c.lit ? 1 : 0)).join('') : ''}`;
+  const key = `${Math.floor(hour * 60)}|${weather}|${shownVersion()}|${isNight(hour) ? facadeSpill(used).map((c) => (c.lit ? 1 : 0)).join('') : ''}`;
   if (!backdrop.canvas) {
     backdrop.canvas = document.createElement('canvas');
     backdrop.canvas.width = ISO_W;
@@ -421,9 +424,8 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: Readonl
   if (backdrop.key !== key) {
     const g = backdrop.canvas.getContext('2d')!;
     g.clearRect(0, 0, ISO_W, ISO_H);
-    drawSkyB(g, hour);
     drawGround(g, groundWeatherAt(hour));
-    lightGround(g, isNight(hour), used);
+    lightGround(g, isNight(hour), used, grade);
     drawFloor(g);
     if (isNight(hour)) gradeOpenAirFloor(g, shownPlan());
     drawThresholds(g);
@@ -440,13 +442,18 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const here = scene.people;
   const night = isNight(w.hour);
   updateLife(shownPlan(), w, here.map(({ c, pose }) => ({ x: tileOf(c)[0], y: tileOf(c)[1], seated: pose.seated })), night, scene.now);
-  drawBackdrop(ctx, w.hour, roomsInUse(here.map(({ c }) => tileOf(c))));
-  drawDaylight(ctx, shownPlan(), w);
   const weather = weatherNow();
+  const grade = sceneGrade(w.hour, weather);
+  drawCachedSky(ctx, `${Math.floor(w.hour * 60)}|${weather}`, (g) => drawSkyB(g, w.hour, grade, weather === 'snow'));
   drawSkyLife(ctx, w.hour, scene.now, weather);
+  // Everything but the sky takes the scene grade (dusk, rain, snow): drawn on a layer when graded.
+  const sky = ctx;
+  ctx = gradeTarget(sky, grade);
+  drawBackdrop(ctx, w.hour, roomsInUse(here.map(({ c }) => tileOf(c))), grade, weather);
+  drawDaylight(ctx, shownPlan(), w);
   const byDepth = (p: { depth: number }, q: { depth: number }): number => p.depth - q.depth;
   const ground = groundWeatherAt(w.hour);
-  const street = streetItems({ night, t: w.t, now: scene.now, month: new Date().getMonth(), weather, wet: ground.wet, life: scene.streetLife ?? QUIET_STREET, vehicles: scene.vehicles });
+  const street = streetItems({ night, t: w.t, now: scene.now, month: sceneMonth(), weather, wet: ground.wet, lamps: grade.lamps, life: scene.streetLife ?? QUIET_STREET, vehicles: scene.vehicles });
   // Street behind the building, graded for night as one layer (Stream B), lamps from the street plan (Stream A).
   drawOutside(ctx, street.filter((i) => !i.front).sort(byDepth), night);
   const plan = shownPlan();
@@ -461,7 +468,8 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   }
   // Street in front of the building and everything that moves, after the indoor light so it is never tinted as indoors.
   drawOutside(ctx, [...street.filter((i) => i.front), ...(scene.street?.items(scene.now) ?? [])].sort(byDepth), night);
-  drawPrecipitation(ctx, weather, scene.now, ground.autumn);
+  finishGrade(sky, grade, shownVersion(), drawIndoorMask);
+  drawPrecipitation(sky, weather, scene.now, ground.autumn, grade);
 }
 
 /** Parts that are not solid things on the floor (a pod's glass ring, rugs) cast no block shadow. */

@@ -17,6 +17,8 @@ import { drawPinboard, PIN_H, PIN_W } from './eng-wall';
 import { statusAlarm } from './eng-room';
 import { railFrame } from './iso-terrace';
 import { isLunch } from './canteen-life';
+import { withRunSnow } from './wall-snow';
+import { drawSnowCap } from './sprite-fx';
 
 /**
  * The office floor's own shell: floor finishes, the back and left walls with
@@ -226,8 +228,8 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
   const used = roomsInUse(people);
   return [
     ...items,
-    ...outerLowRuns().map((r) => runItem(r, shownVersion(), people)),
-    ...facadeRuns().map((r) => runItem(r, shownVersion(), people, facadeLook(r, night, used))),
+    ...outerLowRuns().map((r) => withRunSnow(runItem(r, shownVersion(), people), r, snow)),
+    ...facadeRuns().map((r) => withRunSnow(runItem(r, shownVersion(), people, facadeLook(r, night, used)), r, snow)),
     ...beaconItems(alerts, t),
   ];
 }
@@ -302,7 +304,9 @@ function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people:
       const sprite = axis === 'x' ? (windowed ? 'iso-window-x' : 'iso-wall-x') : windowed && hasSprite('iso-window-y') ? 'iso-window-y' : 'iso-wall-y';
       ctx.save();
       ctx.globalAlpha = alpha;
-      if (!(hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: night ? 1 : 0 }))) {
+      const drawn = hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: night ? 1 : 0 });
+      if (drawn && snow) drawSnowCap(ctx, sprite, tx, ty, night ? 1 : 0);
+      if (!drawn) {
         const a = isoPoint(x, y);
         const b = axis === 'x' ? isoPoint(x + 1, y) : isoPoint(x, y + 1);
         poly(ctx, [a, b, [b[0], b[1] - WALL_H], [a[0], a[1] - WALL_H]], axis === 'x' ? '#efe6d6' : '#ddd0bb');

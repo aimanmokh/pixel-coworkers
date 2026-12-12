@@ -20,3 +20,11 @@ export function forcedWeather(search: string): 'clear' | 'cloudy' | 'rain' | 'sn
   const w = new URLSearchParams(search).get('weather');
   return w === 'clear' || w === 'cloudy' || w === 'rain' || w === 'snow' ? w : null;
 }
+
+/** `?month=10` previews a calendar month (1 = January ... 12 = December), returned 0-based like Date.getMonth(). */
+export function forcedMonth(search: string): number | null {
+  const raw = new URLSearchParams(search).get('month');
+  if (raw === null || !/^\d{1,2}$/.test(raw)) return null;
+  const m = Number(raw);
+  return m >= 1 && m <= 12 ? m - 1 : null;
+}

@@ -1,5 +1,5 @@
 import { SPRITES } from './sprites/index';
-import { TRANSPARENT } from './sprites/format';
+import { snowCapCells } from './snow-cap';
 
 /**
  * Derived pixel layers of a sprite frame, built once from its text and cached: the pixels that give
@@ -40,19 +40,23 @@ export function drawKeys(ctx: CanvasRenderingContext2D, name: string, x: number,
   blit(ctx, name, layer, x, y);
 }
 
-/** Snow on top of a sprite: the top pixel of every column white, the one under it on broad tops too. */
-export function drawSnowCap(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, frame: number, night: boolean): void {
-  const colour = night ? '#9aa4c0' : '#f4f8fc';
-  const layer = build(`snow|${name}|${frame}|${colour}`, name, frame, (rows, g) => {
-    g.fillStyle = colour;
-    const w = rows[0]!.length;
-    for (let cx = 0; cx < w; cx++) {
-      const top = rows.findIndex((row) => row[cx] !== TRANSPARENT && row[cx] !== '*');
-      if (top < 0) continue;
-      g.fillRect(cx, top, 1, 1);
-      const left = rows[top]![cx - 1] ?? TRANSPARENT;
-      const right = rows[top]![cx + 1] ?? TRANSPARENT;
-      if (left !== TRANSPARENT && right !== TRANSPARENT) g.fillRect(cx, top + 1, 1, 1);
+/** Snow and its cool underside: one colour by day and night (street items take the night grade after they are drawn). */
+export const SNOW_CAP = { lit: '#f4f8fc', shade: '#b9c5d8' } as const;
+
+/** How deep snow lies on a sprite: on broad tops (`depth` px) and as a blanket over each column's top (hedges, roofs). */
+const CAP_DEPTH: Readonly<Record<string, readonly [depth: number, blanket: number]>> = {
+  'iso-hedge': [1, 5],
+  'iso-bus-stop-roof': [3, 3],
+  'iso-pergola': [2, 0],
+};
+
+/** Snow on a sprite: on every upward-facing pixel (each branch, roof edge, hedge top), deeper on broad tops (snow-cap.ts). */
+export function drawSnowCap(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, frame: number, _night = false, colours: { lit: string; shade: string } = SNOW_CAP): void {
+  const layer = build(`snow|${name}|${frame}|${colours.lit}`, name, frame, (rows, g) => {
+    const [depth, blanket] = CAP_DEPTH[name] ?? [2, 0];
+    for (const c of snowCapCells(rows, depth, blanket)) {
+      g.fillStyle = c.shade ? colours.shade : colours.lit;
+      g.fillRect(c.x, c.y, 1, 1);
     }
   });
   blit(ctx, name, layer, x, y);

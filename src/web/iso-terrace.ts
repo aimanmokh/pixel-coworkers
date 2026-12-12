@@ -2,11 +2,12 @@ import type { FloorPlan } from '../core/floorplan';
 import { drawSprite, hasSprite } from './atlas';
 import { isoPoint, type Item } from './iso-proj';
 import { softPool } from './pixel-draw';
+import { drawSnowCap } from './sprite-fx';
 
 /**
  * The terrace's pergola: drawn as its four posts (each sorted at its own corner, so a chair in
  * front of a post hides it, not the other way round) and its slatted roof (drawn over everyone
- * under it, as a roof is).
+ * under it, as a roof is), with snow along its slats when it snows.
  */
 
 const PERGOLA = 'iso-pergola';
@@ -36,7 +37,7 @@ function drawClipped(ctx: CanvasRenderingContext2D, ax: number, ay: number, clip
 }
 
 /** The pergola over a w x h footprint at (x, y): four post items and one roof item. */
-export function pergolaItems(x: number, y: number, w: number, h: number): Item[] {
+export function pergolaItems(x: number, y: number, w: number, h: number, snow = false): Item[] {
   if (!hasSprite(PERGOLA)) return [];
   const [ax, ay] = isoPoint(x, y);
   const posts: Item[] = POSTS.map(({ rect: [rx, ry, rw, rh], corner: [cx, cy] }) => {
@@ -57,6 +58,8 @@ export function pergolaItems(x: number, y: number, w: number, h: number): Item[]
         ctx.rect(l - 1, t - 1, 116, 114);
         for (const { rect: [rx, ry, rw, rh] } of POSTS) ctx.rect(l + rx, t + ry, rw, rh);
       });
+      // Snow along every slat and beam of the roof.
+      if (snow) drawSnowCap(ctx, PERGOLA, ax, ay, 0);
     },
   };
   return [...posts, roof];
