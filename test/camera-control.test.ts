@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   clampCentre,
+  easeTo,
+  followScale,
   DRAG_PX,
   fitScale,
   MAX_SCALE,
@@ -104,5 +106,16 @@ describe('auto and manual', () => {
   it('returns to auto at the fit framing', () => {
     const back = toAuto(cam({ mode: 'manual', scale: 4, cx: 10, cy: 10 }), { scale: 1.2, cx: 650, cy: 380 });
     expect(back).toEqual({ mode: 'auto', scale: 1.2, cx: 650, cy: 380 });
+  });
+});
+
+describe('following a clicked person', () => {
+  it('zooms in about 2.2x from the fit, within the zoom limits', () => {
+    expect(followScale(1)).toBeCloseTo(2.2);
+    expect(followScale(4)).toBe(MAX_SCALE);
+  });
+  it('eases toward a target instead of jumping', () => {
+    expect(easeTo(1, 3, 0.25)).toBeCloseTo(1.5);
+    expect(easeTo(1, 3, 1)).toBe(3);
   });
 });

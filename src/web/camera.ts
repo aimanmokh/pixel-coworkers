@@ -124,3 +124,14 @@ export function stepZoom(current: number, dir: 1 | -1): number {
   const at = i === -1 ? ZOOMS.length - 1 : i;
   return ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, at + dir))]!;
 }
+
+/** How close the camera comes when it follows someone you clicked: about 2.2x the fit, within limits. */
+export const FOLLOW_ZOOM = 2.2;
+export function followScale(fit: number): number {
+  return clampScale(fit * FOLLOW_ZOOM);
+}
+
+/** One easing step from `from` toward `to`; `k` is the share of the gap covered this frame (0..1). */
+export function easeTo(from: number, to: number, k: number): number {
+  return k >= 1 ? to : from + (to - from) * k;
+}

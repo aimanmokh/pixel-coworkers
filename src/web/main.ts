@@ -541,10 +541,26 @@ const FOLLOW_MS = 10_000;
 const FIGURE_MID = 16;
 const FIGURE_TOP = 30;
 
-/** The person being followed after N, as a scene point, while the follow lasts. */
+/** Click someone: open their record and follow them, zoomed in, until the drawer closes or you move the camera. */
+function startFollowing(ch: Character): void {
+  drawer.open(ch);
+  drawer.refresh(safe, true);
+  follow.sid = ch.sid;
+  follow.until = Infinity;
+  camera.track();
+}
+
+/** The person being followed (after N, or a click), as a scene point, while the follow lasts. */
 function followPoint(now: number): [number, number] | null {
+  if (camera.isTracking() && !drawer.isOpenFor(follow.sid)) {
+    camera.untrack();
+    follow.until = 0;
+  }
   const who = now < follow.until ? chars.get(follow.sid) : undefined;
-  if (!who || !onScreen(who, now)) return null;
+  if (!who || !onScreen(who, now)) {
+    camera.untrack();
+    return null;
+  }
   const [fx, fy] = projectWorld(who.x, who.y);
   return [fx, fy - FIGURE_MID];
 }
@@ -665,18 +681,12 @@ stage.addEventListener('mousemove', (e) => {
 
 stage.addEventListener('click', () => {
   if (camera.consumeClick()) return;
-  if (hovered && !layoutEditor.isOpen()) {
-    drawer.open(hovered);
-    drawer.refresh(safe, true);
-  }
+  if (hovered && !layoutEditor.isOpen()) startFollowing(hovered);
 });
 ui.roster.addEventListener('click', (e) => {
   const sid = (e.target as HTMLElement).closest<HTMLElement>('[data-sid]')?.dataset.sid;
   const ch = sid ? chars.get(sid) : undefined;
-  if (ch) {
-    drawer.open(ch);
-    drawer.refresh(safe, true);
-  }
+  if (ch) startFollowing(ch);
 });
 
 window.addEventListener('resize', resize);

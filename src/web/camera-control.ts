@@ -1,4 +1,4 @@
-import { clampCentre, fitScale, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
+import { clampCentre, easeTo, fitScale, followScale, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
 
 /**
  * User control of the iso camera: wheel and pinch zoom toward the cursor, middle-drag to move the
@@ -38,6 +38,8 @@ export class CameraControl {
   private pinchGap = 0;
   private space = false;
   private dragged = false;
+  /** Following someone the user clicked: zoomed in, in Auto, until they take the camera back. */
+  private tracking = false;
 
   constructor(private readonly host: CameraHost) {
     this.cam = this.load();
@@ -56,16 +58,34 @@ export class CameraControl {
     return { scale: this.cam.scale, ox, oy };
   }
 
-  /** Auto mode eases to the fit framing, or to `follow` (a scene point) while following someone. */
+  /** Auto mode eases to the fit framing, or to `follow` (a scene point) while following someone; zoomed in while tracking. */
   tick(dt: number, follow: readonly [number, number] | null): void {
     if (this.cam.mode !== 'auto') return;
     const { stage } = this.host;
     const { fit } = this.host.frames();
-    const scale = fitScale(stage.width, stage.height, fit);
+    const base = fitScale(stage.width, stage.height, fit);
+    const target = this.tracking && follow ? followScale(base) : base;
     const [tx, ty] = follow ?? centreOf(fit);
     const k = Math.min(1, dt * FOLLOW_EASE);
-    const eased = { ...this.cam, scale, cx: this.cam.cx + (tx - this.cam.cx) * k, cy: this.cam.cy + (ty - this.cam.cy) * k };
+    const eased = { ...this.cam, scale: easeTo(this.cam.scale, target, k), cx: easeTo(this.cam.cx, tx, k), cy: easeTo(this.cam.cy, ty, k) };
     this.cam = this.clamped(eased);
+  }
+
+  /** Follow the clicked person: back to Auto, zooming in; any manual pan or zoom ends it. */
+  track(): void {
+    if (this.cam.mode === 'manual') this.set({ ...this.cam, mode: 'auto' });
+    this.tracking = true;
+    this.paintIndicator();
+  }
+
+  untrack(): void {
+    if (!this.tracking) return;
+    this.tracking = false;
+    this.paintIndicator();
+  }
+
+  isTracking(): boolean {
+    return this.tracking;
   }
 
   /** True once after a press that turned into a drag, so the click that ends it selects nothing. */
@@ -76,6 +96,7 @@ export class CameraControl {
   }
 
   auto(): void {
+    this.tracking = false;
     const { stage } = this.host;
     const { fit } = this.host.frames();
     const [cx, cy] = centreOf(fit);
@@ -111,6 +132,7 @@ export class CameraControl {
 
   private set(next: Cam): void {
     const before = this.cam.mode;
+    if (next.mode === 'manual') this.tracking = false;
     this.cam = this.clamped(next);
     localStorage.setItem(STORE, JSON.stringify(this.cam));
     localStorage.setItem('bullpen.zoom', this.cam.mode === 'auto' ? '0' : String(this.cam.scale));
@@ -139,7 +161,8 @@ export class CameraControl {
     const manual = this.cam.mode === 'manual';
     b.dataset.mode = this.cam.mode;
     b.setAttribute('aria-pressed', String(!manual));
-    b.querySelector('[data-cam-label]')!.textContent = manual ? 'Manual' : 'Auto';
+    b.dataset.tracking = String(this.tracking && !manual);
+    b.querySelector('[data-cam-label]')!.textContent = manual ? 'Manual' : this.tracking ? 'Follow' : 'Auto';
   }
 
   /* -------------------------------------------------------------- input */
