@@ -47,7 +47,7 @@ describe('a plan derived from its pieces', () => {
 
   it('lets a room\'s floor be repainted, colour fallback included', () => {
     const p = planFromPieces(TINY_SHELL, TINY_PIECES, { Work: 'iso-floor-terrazzo' });
-    expect(p.rooms.find((r) => r.name === 'Work')).toMatchObject({ floor: 'iso-floor-terrazzo', colour: '#ece5d7' });
+    expect(p.rooms.find((r) => r.name === 'Work')).toMatchObject({ floor: 'iso-floor-terrazzo', colour: '#efe6d6' });
     expect(p.rooms.find((r) => r.name === 'Lounge')!.floor).toBe('iso-floor-oak');
   });
 });

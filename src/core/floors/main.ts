@@ -46,26 +46,26 @@ const OUTLINE: readonly Rect[] = [
 
 /** First match wins when a tile is painted, so the corners inside the lobby come first. */
 const ROOMS: readonly Room[] = [
-  { name: 'Library', rect: r(1, 2, 7, 13), floor: 'iso-floor-carpet-forest', colour: '#4d6857' },
-  { name: 'Engineering', rect: r(9, 2, 14, 13), floor: 'iso-floor-carpet-sage', colour: '#95a38e' },
+  { name: 'Library', rect: r(1, 2, 7, 13), floor: 'iso-floor-carpet-forest', colour: '#5f8a7f' },
+  { name: 'Engineering', rect: r(9, 2, 14, 13), floor: 'iso-floor-carpet-sage', colour: '#bdcca5' },
   { name: 'Boss', rect: r(24, 2, 7, 7), floor: 'iso-floor-oak', colour: '#c6a475' },
-  { name: 'Server room', rect: r(24, 10, 7, 5), floor: 'iso-floor-vinyl', colour: '#d5d8d7' },
+  { name: 'Server room', rect: r(24, 10, 7, 5), floor: 'iso-floor-vinyl', colour: '#eef1f4' },
   { name: 'Studio', rect: r(32, 2, 9, 7), floor: 'iso-floor-oak', colour: '#c6a475' },
-  { name: 'Archive', rect: r(32, 10, 9, 5), floor: 'iso-floor-carpet-forest', colour: '#4d6857' },
+  { name: 'Archive', rect: r(32, 10, 9, 5), floor: 'iso-floor-carpet-forest', colour: '#5f8a7f' },
   { name: 'Corridor', rect: r(1, 16, 40, 2), floor: 'iso-floor-oak', colour: '#c6a475' },
-  { name: 'Canteen', rect: r(1, 19, 12, 6), floor: 'iso-floor-terrazzo', colour: '#ece5d7' },
-  { name: 'Game lounge', rect: r(1, 26, 12, 1), more: [r(1, 27, 10, 4)], floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
-  { name: 'Mail & print', rect: r(14, 23, 4, 6), floor: 'iso-floor-vinyl', colour: '#d5d8d7' },
-  { name: 'Kiosk corner', rect: r(24, 19, 4, 2), floor: 'iso-floor-vinyl', colour: '#d5d8d7' },
+  { name: 'Canteen', rect: r(1, 19, 12, 6), floor: 'iso-floor-terrazzo', colour: '#efe6d6' },
+  { name: 'Game lounge', rect: r(1, 26, 12, 1), more: [r(1, 27, 10, 4)], floor: 'iso-floor-carpet-warm', colour: '#ddd0bb' },
+  { name: 'Mail & print', rect: r(14, 23, 4, 6), floor: 'iso-floor-vinyl', colour: '#eef1f4' },
+  { name: 'Kiosk corner', rect: r(24, 19, 4, 2), floor: 'iso-floor-vinyl', colour: '#eef1f4' },
   {
     name: 'Lobby',
     rect: r(14, 19, 14, 3),
     more: [r(19, 22, 9, 4), r(24, 26, 4, 3)],
     floor: 'iso-floor-terrazzo',
-    colour: '#ece5d7',
+    colour: '#efe6d6',
   },
-  { name: 'Boardroom', rect: r(29, 19, 12, 7), floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
-  { name: 'Huddle', rect: r(29, 27, 7, 4), floor: 'iso-floor-carpet-warm', colour: '#a1978c' },
+  { name: 'Boardroom', rect: r(29, 19, 12, 7), floor: 'iso-floor-carpet-warm', colour: '#ddd0bb' },
+  { name: 'Huddle', rect: r(29, 27, 7, 4), floor: 'iso-floor-carpet-warm', colour: '#ddd0bb' },
   { name: 'Terrace', rect: r(37, 27, 4, 3), outdoor: true, floor: 'iso-floor-deck', colour: '#b08a5e' },
 ];
 

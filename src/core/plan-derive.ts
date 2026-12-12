@@ -15,11 +15,11 @@ export type RoomFloors = Readonly<Record<string, string>>;
 /** Floor finishes a room may be repainted with: the floor sprite and its flat colour fallback. */
 export const FLOOR_FINISHES: Readonly<Record<string, string>> = {
   'iso-floor-oak': '#c6a475',
-  'iso-floor-terrazzo': '#ece5d7',
-  'iso-floor-vinyl': '#d5d8d7',
-  'iso-floor-carpet-forest': '#4d6857',
-  'iso-floor-carpet-sage': '#95a38e',
-  'iso-floor-carpet-warm': '#a1978c',
+  'iso-floor-terrazzo': '#efe6d6',
+  'iso-floor-vinyl': '#eef1f4',
+  'iso-floor-carpet-forest': '#5f8a7f',
+  'iso-floor-carpet-sage': '#bdcca5',
+  'iso-floor-carpet-warm': '#ddd0bb',
   'iso-floor-deck': '#b08a5e',
 };
 

@@ -108,6 +108,12 @@ export const FURNI_PALETTE: Palette = {
   Y: '#ffcf73',
   Z: '#2a3a68',
 
+  // Quiet carpets (polish pass): muted base + one-step seam, so floors stay calm (ART_STYLE section 11)
+  '+': '#bdcca5', // sage office carpet
+  '=': '#afbe97', // sage carpet seam / fleck
+  '~': '#5f8a7f', // library teal carpet
+  '^': '#557d72', // library carpet seam / fleck
+
   // RESERVED status colours. Only status signals may use these (build light, needs-you marker,
   // error and success badges); never as decoration. Error red light is V (above).
   '1': '#ffa31a', // needs-you amber (lit)
