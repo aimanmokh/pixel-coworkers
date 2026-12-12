@@ -64,7 +64,8 @@ function drawChip(ctx: CanvasRenderingContext2D, t: TagSpec, b: Box, px: number)
 }
 
 function drawName(ctx: CanvasRenderingContext2D, t: TagSpec, b: Box, px: number, label: string): void {
-  ctx.globalAlpha = t.highlight ? 1 : 0.92;
+  // A tag lies under the feet, often over the desk in front: unless highlighted, the desk shows through it.
+  ctx.globalAlpha = t.highlight ? 1 : 0.78;
   ctx.fillStyle = 'rgba(28,26,38,0.88)';
   ctx.fillRect(b.x, b.y, b.w, b.h);
   ctx.globalAlpha = 1;
