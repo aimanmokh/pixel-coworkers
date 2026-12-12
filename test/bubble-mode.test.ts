@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bubbleMode, COMPACT_BELOW } from '../src/web/overlay';
+import { hasTextToShow } from '../src/web/bubble-draw';
 
 describe('bubbles when zoomed out', () => {
   it('shows every bubble in full when people are big enough to read', () => {
@@ -15,5 +16,17 @@ describe('bubbles when zoomed out', () => {
     expect(bubbleMode(0.5, 'zzz', false)).toBe('full');
     expect(bubbleMode(0.5, 'think', false)).toBe('full');
     expect(bubbleMode(0.5, 'reply', true)).toBe('full');
+  });
+});
+
+describe('typed bubbles', () => {
+  it('waits for the first letter before drawing a box', () => {
+    expect(hasTextToShow(-1, 10, false)).toBe(false);
+    expect(hasTextToShow(0, 10, false)).toBe(false);
+    expect(hasTextToShow(1, 10, false)).toBe(true);
+  });
+  it('keeps a paged reply on screen between pages, and empty-text bubbles never show', () => {
+    expect(hasTextToShow(0, 10, true)).toBe(true);
+    expect(hasTextToShow(0, 0, false)).toBe(false);
   });
 });

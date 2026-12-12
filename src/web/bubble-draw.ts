@@ -102,6 +102,15 @@ function replyPage(b: Bubble, now: number): { lines: string[]; shown: number; ti
   return { lines, shown: Math.floor(into / 22), title };
 }
 
+/**
+ * Whether a bubble has anything to draw: no box before its first letter is typed (an empty box with
+ * only a caret reads as a glitch). A paged reply stays up between pages.
+ */
+export function hasTextToShow(shown: number, total: number, paged: boolean): boolean {
+  if (total <= 0) return false;
+  return paged ? shown >= 0 : shown > 0;
+}
+
 /** Text and size of a bubble, or null when there is nothing to show yet (typing has not started). */
 export function measureBubble(ctx: CanvasRenderingContext2D, b: Bubble, now: number, safe: boolean, dpr: number): Measured | null {
   const hidden = safe && (b.kind === 'speak' || b.kind === 'note' || b.kind === 'reply' || b.kind === 'thought');
@@ -111,7 +120,7 @@ export function measureBubble(ctx: CanvasRenderingContext2D, b: Bubble, now: num
   const lines = b.kind === 'think' ? [b.text] : paged ? paged.lines : wrap(text, shape.max, shape.lines);
   const total = lines.reduce((n, l) => n + l.length, 0);
   const shown = paged ? paged.shown : revealed(b, total, now);
-  if (shown < 0 || (lines.length === 0 && b.kind !== 'think')) return null;
+  if (b.kind !== 'think' && !hasTextToShow(shown, total, paged !== null)) return null;
   const title = safe ? '' : (paged?.title ?? b.title ?? '');
   const u = unitOf(dpr);
   ctx.font = font(dpr, shape.size, b.kind === 'ask' ? 700 : 400);
