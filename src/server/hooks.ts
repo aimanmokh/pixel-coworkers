@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentEvent } from '../core/types';
@@ -105,7 +105,7 @@ const KEEP_BACKUPS = 3;
 export function staleBackups(names: readonly string[], base: string): string[] {
   const prefix = `${base}.bullpen-backup-`;
   return names
-    .filter((n) => n.startsWith(prefix))
+    .filter((n) => n.startsWith(prefix) && /^\d+$/.test(n.slice(prefix.length)))
     .sort((a, b) => Number(b.slice(prefix.length)) - Number(a.slice(prefix.length)))
     .slice(KEEP_BACKUPS);
 }
@@ -113,15 +113,26 @@ export function staleBackups(names: readonly string[], base: string): string[] {
 /** Back up, then write atomically (temp file + rename) so a crash never leaves half a settings file. */
 async function writeSettings(next: Settings): Promise<string> {
   const dir = join(homedir(), '.claude');
-  const backup = `${SETTINGS}.bullpen-backup-${Date.now()}`;
-  await copyFile(SETTINGS, backup).catch(() => undefined);
   await mkdir(dir, { recursive: true });
-  const temp = `${SETTINGS}.bullpen-tmp-${process.pid}`;
-  await writeFile(temp, `${JSON.stringify(next, null, 2)}\n`);
-  await rename(temp, SETTINGS);
+  const target = await realpath(SETTINGS).catch(() => SETTINGS);
+  const backup = `${SETTINGS}.bullpen-backup-${Date.now()}`;
+  await copyFile(target, backup).catch(() => undefined);
+  await replaceFile(target, `${JSON.stringify(next, null, 2)}\n`);
   const names = await readdir(dir).catch(() => [] as string[]);
   await Promise.all(staleBackups(names, 'settings.json').map((n) => rm(join(dir, n), { force: true })));
   return backup;
+}
+
+/** Temp file + rename; if the rename is refused (Windows locks), write in place and clean up. */
+async function replaceFile(target: string, text: string): Promise<void> {
+  const temp = `${target}.bullpen-tmp-${process.pid}`;
+  await writeFile(temp, text);
+  try {
+    await rename(temp, target);
+  } catch {
+    await rm(temp, { force: true });
+    await writeFile(target, text);
+  }
 }
 
 export async function installHooks(port: number): Promise<string> {
@@ -131,6 +142,9 @@ export async function installHooks(port: number): Promise<string> {
 }
 
 export async function uninstallHooks(): Promise<string> {
-  const backup = await writeSettings(withoutHook(await readSettings()));
+  const current = await readSettings();
+  const next = withoutHook(current);
+  if (JSON.stringify(next) === JSON.stringify(current)) return `No Bullpen hook in ${SETTINGS}; nothing changed.`;
+  const backup = await writeSettings(next);
   return `Bullpen hook removed from ${SETTINGS} (backup: ${backup}).`;
 }

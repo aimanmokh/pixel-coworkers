@@ -34,3 +34,18 @@ describe('hook endpoint', () => {
     expect((await post(server.url, '')).status).toBe(403);
   });
 });
+
+describe('websocket origin', () => {
+  it('allows the page served from the real port when started on port 0', async () => {
+    server = await startServer({ port: 0, webRoot: '.', source: idle, hookSecret: null });
+    const url = new URL(server.url);
+    const { WebSocket } = await import('ws');
+    const ws = new WebSocket(`ws://${url.host}/ws?token=${url.searchParams.get('token')}`, { origin: `http://127.0.0.1:${url.port}` });
+    const hello = await new Promise<string>((ok, fail) => {
+      ws.once('message', (m) => ok(String(m)));
+      ws.once('error', fail);
+    });
+    ws.close();
+    expect(JSON.parse(hello).type).toBe('hello');
+  });
+});

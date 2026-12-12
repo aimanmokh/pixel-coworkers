@@ -62,4 +62,9 @@ describe('settings file handling', () => {
     const names = ['settings.json', 'settings.json.bullpen-backup-100', 'settings.json.bullpen-backup-400', 'settings.json.bullpen-backup-200', 'settings.json.bullpen-backup-300', 'other.json'];
     expect(staleBackups(names, 'settings.json')).toEqual(['settings.json.bullpen-backup-100']);
   });
+
+  it('never deletes files whose suffix is not a timestamp', () => {
+    const names = ['settings.json.bullpen-backup-1', 'settings.json.bullpen-backup-2', 'settings.json.bullpen-backup-3', 'settings.json.bullpen-backup-4', 'settings.json.bullpen-backup-mine'];
+    expect(staleBackups(names, 'settings.json')).toEqual(['settings.json.bullpen-backup-1']);
+  });
 });

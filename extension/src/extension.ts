@@ -127,6 +127,13 @@ async function openInBrowser(context: vscode.ExtensionContext): Promise<void> {
   }
 }
 
+/** Closing the demo tab shuts its replay server down too. */
+function stopDemo(): void {
+  demoPanel = null;
+  void demo?.then((s) => s.close(), () => undefined);
+  demo = null;
+}
+
 /** A replay of the bundled demo in its own tab, so you can see the office without a live session. */
 async function playDemo(context: vscode.ExtensionContext): Promise<void> {
   try {
@@ -141,7 +148,7 @@ async function playDemo(context: vscode.ExtensionContext): Promise<void> {
     demoPanel = vscode.window.createWebviewPanel('bullpenDemo', 'Bullpen demo', vscode.ViewColumn.Active, { ...webviewOptions(context), retainContextWhenHidden: true });
     demoPanel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'icon.png');
     demoPanel.webview.html = html(context, demoPanel.webview, server.url);
-    demoPanel.onDidDispose(() => (demoPanel = null), null, context.subscriptions);
+    demoPanel.onDidDispose(() => stopDemo(), null, context.subscriptions);
   } catch (e: unknown) {
     demo = null;
     void vscode.window.showErrorMessage(`Bullpen demo could not start: ${e instanceof Error ? e.message : String(e)}`);
@@ -183,4 +190,5 @@ export function activate(context: vscode.ExtensionContext): void {
 export function deactivate(): void {
   void running?.then((s) => s.close());
   running = null;
+  stopDemo();
 }

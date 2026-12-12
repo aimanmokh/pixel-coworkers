@@ -57,12 +57,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     handled.catch(() => reply(res, 500, 'Server error'));
   });
   http.on('clientError', (_err, socket) => socket.destroy());
-  const allowedOrigins = new Set([
-    `http://127.0.0.1:${opts.port}`,
-    `http://localhost:${opts.port}`,
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-  ]);
+  const allowedOrigins = new Set(['http://localhost:5173', 'http://127.0.0.1:5173']);
 
   http.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -83,6 +78,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     opts.source.start(broadcast);
     const address = http.address();
     const port = typeof address === 'object' && address ? address.port : opts.port;
+    allowedOrigins.add(`http://127.0.0.1:${port}`).add(`http://localhost:${port}`);
     return {
       url: `http://127.0.0.1:${port}/?token=${token}`,
       close: () => {
