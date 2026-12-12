@@ -63,13 +63,40 @@ export type FurnitureKind =
   | 'planter'
   | 'floorLamp'
   | 'bookstack'
+  /** A desk whose worker sits on its far (-y) side, facing +y: the back half of a back-to-back pod. */
+  | 'deskBack'
+  /** The receptionist's chair behind the reception desk (part of the desk). */
+  | 'staffChair'
+  /** A blocking tile of a glass pod's ring (part of the pod, not drawn on its own). */
+  | 'podGlass'
+  | 'lockers'
+  | 'tvStand'
+  | 'credenza'
+  | 'coolingCabinet'
+  | 'sortingCounter'
+  | 'parcels'
+  | 'recycleBins'
+  | 'bookcase'
+  | 'sofaBack'
+  | 'archiveRow'
+  | 'drawingDesk'
+  | 'materialShelf'
+  | 'logoWall'
+  | 'bistroTable'
+  | 'studyDesk'
+  | 'huddleTable'
+  | 'coffeeTable'
+  | 'rug'
   /** The planning spot under the back-wall whiteboard: a walk-through marker, the board itself hangs on the wall. */
   | 'whiteboard';
 
 /** Furniture you can walk into: a glass pod is an enclosure, the whiteboard spot is open floor. */
-export const WALK_THROUGH: ReadonlySet<FurnitureKind> = new Set(['pod', 'whiteboard']);
+export const WALK_THROUGH: ReadonlySet<FurnitureKind> = new Set(['pod', 'whiteboard', 'rug']);
 /** Walk-through furniture that other pieces may stand inside (a table in the glass pod). */
-export const ENCLOSURES: ReadonlySet<FurnitureKind> = new Set(['pod']);
+export const ENCLOSURES: ReadonlySet<FurnitureKind> = new Set(['pod', 'rug']);
+
+/** Desks that number as work desks (one per main session). */
+export const DESK_KINDS: ReadonlySet<FurnitureKind> = new Set(['desk', 'deskBack']);
 
 export interface Furniture {
   readonly kind: FurnitureKind;

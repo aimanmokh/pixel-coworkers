@@ -81,16 +81,17 @@ describe('placement checks', () => {
   });
 
   it('refuses overlapping pieces and points at the newcomer', () => {
-    const clash = check(withPiece({ kind: 'plant', x: 2, y: 5 }));
+    const clash = check(withPiece({ kind: 'plant', x: 2, y: 4 }));
     expect(clash[0]!.message).toMatch(/overlaps desk/i);
     expect(clash[0]!.piece).toBe(TINY_PIECES.length);
-    expect(clash[0]!.tiles).toEqual([{ x: 2, y: 5 }]);
+    expect(clash[0]!.tiles).toEqual([{ x: 2, y: 4 }]);
   });
 
   it('lets a table stand inside a glass pod, but not two pods overlap', () => {
-    const pod: PlacedPiece = { kind: 'pod', x: 6, y: 2 };
-    expect(messages(doc([...TINY_PIECES.filter((p) => p.kind !== 'whiteboard'), { kind: 'whiteboard', x: 1, y: 2 }, pod, { kind: 'roundTable', x: 7, y: 3 }]))).not.toMatch(/overlaps/);
-    expect(messages(doc([...TINY_PIECES, { kind: 'pod', x: 14, y: 6 }, { kind: 'pod', x: 15, y: 6 }]))).toMatch(/Glass pod .* overlaps Glass pod/);
+    const pod: PlacedPiece = { kind: 'pod', x: 6, y: 2, w: 4, h: 4 };
+    const room = TINY_PIECES.filter((p) => p.kind !== 'whiteboard' && !(p.kind === 'desk' && p.x === 6));
+    expect(messages(doc([...room, { kind: 'whiteboard', x: 1, y: 2 }, pod, { kind: 'roundTable', x: 7, y: 3 }]))).not.toMatch(/overlaps/);
+    expect(messages(doc([...TINY_PIECES, { kind: 'pod', x: 14, y: 6, w: 4, h: 4 }, { kind: 'pod', x: 15, y: 6, w: 4, h: 4 }]))).toMatch(/Glass pod .* overlaps Glass pod/);
   });
 
   it('keeps the whiteboard spot against the back wall and clear of the windows', () => {
@@ -120,13 +121,13 @@ describe('usability checks', () => {
   });
 
   it('points at a desk seat nobody can reach', () => {
-    // The desk at 6,5 seats at 7,6: shut it in left, right and below.
-    const boxed = doc([...TINY_PIECES, { kind: 'plant', x: 6, y: 6 }, { kind: 'plant', x: 8, y: 6 }, { kind: 'plant', x: 7, y: 7 }]);
-    const issues = check(boxed);
-    expect(issues).toHaveLength(1);
-    expect(issues[0]!.message).toMatch(/seat .* can't be reached/);
-    expect(issues[0]!.tiles).toEqual([{ x: 7, y: 6 }]);
-    expect(TINY_PIECES[issues[0]!.piece!]).toEqual({ kind: 'desk', x: 6, y: 5 });
+    // The desk at 6,4 seats at 7,5: shut it in left, right and below.
+    const boxed = doc([...TINY_PIECES, { kind: 'plant', x: 6, y: 5 }, { kind: 'plant', x: 8, y: 5 }, { kind: 'plant', x: 7, y: 6 }]);
+    const reach = check(boxed).filter((i) => /can't be reached/.test(i.message));
+    expect(reach).toHaveLength(1);
+    expect(reach[0]!.message).toMatch(/seat .* can't be reached/);
+    expect(reach[0]!.tiles).toEqual([{ x: 7, y: 5 }]);
+    expect(TINY_PIECES[reach[0]!.piece!]).toEqual({ kind: 'desk', x: 6, y: 4 });
   });
 
   it('finds everything cut off when the only doorway is blocked', () => {

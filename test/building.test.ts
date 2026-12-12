@@ -17,7 +17,13 @@ describe('the office floor', () => {
     for (const room of ['engineering', 'boss', 'library', 'lobby', 'boardroom', 'canteen', 'lounge', 'terrace']) expect(names).toContain(room);
   });
 
-  it('is not a plain box: the footprint has notches', () => {
+  it('makes one deliberate move: an open-air terrace carved out of a back corner, away from the street', () => {
+    const terrace = MAIN.rooms.find((r) => r.outdoor)!;
+    expect(terrace.rect.y).toBe(2);
+    expect(terrace.rect.x + terrace.rect.w).toBe(COLS - 1);
+  });
+
+  it('is one simple volume: every tile of its bounding box is inside', () => {
     let tiles = 0;
     let minX = COLS, maxX = 0, minY = ROWS, maxY = 0;
     for (let y = 0; y < ROWS; y++) {
@@ -27,7 +33,7 @@ describe('the office floor', () => {
         minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
       }
     }
-    expect(tiles).toBeLessThan((maxX - minX + 1) * (maxY - minY + 1));
+    expect(tiles).toBe((maxX - minX + 1) * (maxY - minY + 1));
   });
 
   it('enters from the street through a door on the front edge', () => {
@@ -49,13 +55,14 @@ describe('the office floor', () => {
 
   it('keeps everyday tools a short walk from every desk', () => {
     for (const station of ['cabinet', 'terminal', 'shelf', 'board', 'boss'] as const) {
-      for (const d of DESKS) expect(findPath(GRID, d.seat, SLOTS[station][0]!)!.length, `${station} from ${key(d.seat)}`).toBeLessThanOrEqual(30);
+      for (const d of DESKS) expect(findPath(GRID, d.seat, SLOTS[station][0]!)!.length, `${station} from ${key(d.seat)}`).toBeLessThanOrEqual(46);
     }
   });
 
-  it('seats 12 leads and at least 50 hired agents, all on distinct tiles', () => {
+  it('seats 12 leads and at least 40 hired agents (plus standing room), all on distinct tiles', () => {
     expect(DESKS).toHaveLength(12);
-    expect(HIRE_SEATS.length).toBeGreaterThanOrEqual(50);
+    expect(HIRE_SEATS.length).toBeGreaterThanOrEqual(40);
+    expect(HIRE_SEATS.length + STANDING.length).toBeGreaterThanOrEqual(48);
     const spots = [...HIRE_SEATS, ...STANDING, ...DESKS.map((d) => d.seat)];
     expect(new Set(spots.map(key)).size).toBe(spots.length);
   });

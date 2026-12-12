@@ -3,6 +3,7 @@ import type { Tile } from './path';
 import { expandPiece, pieceRect, PIECES, type ExpandedPiece, type PlacedPiece } from './pieces';
 import { planFromPieces, rectTiles, type FloorShell } from './plan-derive';
 import { planGrid, reachableFrom } from './plan-grid';
+import { clearanceIssues } from './clearance';
 
 /**
  * Does a layout keep the office usable? Furniture must sit inside the building, off walls and
@@ -94,6 +95,7 @@ function overlapIssues(pieces: readonly PlacedPiece[], parts: readonly ExpandedP
     const mine = pieces[i]!;
     for (const t of piecesTiles(part)) {
       const other = owner.get(key(t));
+      if (other === i) continue;
       if (other === undefined || ENCLOSURES.has(pieces[other]!.kind) !== ENCLOSURES.has(mine.kind)) {
         if (!ENCLOSURES.has(mine.kind)) owner.set(key(t), i);
         else if (other === undefined) owner.set(key(t), i);
@@ -153,5 +155,5 @@ export function checkLayout(shell: FloorShell, layout: Layoutish): LayoutIssue[]
   const pieces = layout.furniture;
   const parts = pieces.map(expandPiece);
   const placed = pieces.map((p, i) => placementIssue(shell, p, parts[i]!, i)).filter((x): x is LayoutIssue => x !== null);
-  return [...placed, ...overlapIssues(pieces, parts), ...officeIssues(shell, pieces), ...reachIssues(shell, pieces, parts), ...seatIssues(pieces, parts)];
+  return [...placed, ...overlapIssues(pieces, parts), ...officeIssues(shell, pieces), ...reachIssues(shell, pieces, parts), ...seatIssues(pieces, parts), ...clearanceIssues(shell, pieces)];
 }

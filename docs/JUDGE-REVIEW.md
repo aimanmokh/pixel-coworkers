@@ -81,3 +81,43 @@ The work runs in two parallel streams that do not touch the same files. Every ph
   - Real toggles, hires collapsed under their leads, and a collapsible sidebar.
 
 **Then:** the same six judges re-review fresh screenshots against their own lists.
+
+## Stream A progress
+
+### Plan
+The building keeps its concept: one storey on a street, cut away, seen in 2:1 isometric. Everything else in Stream A is rebuilt in this order.
+- **A1, shell.**
+  - The footprint is a plain 40 x 27 rectangle with one deliberate move: the terrace is carved out of the quiet back-right corner, off the canteen.
+  - A two-wide corridor is the spine, and every room has one door frame onto it, or onto the lobby.
+  - The cut-away front and right walls are sill height, with windows on a 4-tile bay grid.
+  - The lobby has a glazed shop front with the revolving door set into it, then a forecourt, the pavement and a zebra crossing.
+  - The server room is enclosed in Engineering's corner; the archive sits behind the library.
+- **A2, rooms.** Each room is refurnished to `report-interior.md`, using new generated pieces, with one chair family per room.
+- **A3, validator.** `src/core/clearance.ts` checks clearances, and `checkLayout` runs it.
+- **A4, street.** One scale sheet (`scale-spec.ts`): 1 tile = 1 m across, and a person 28 px = 1.75 m. `street-layout.ts` holds the plan of the street.
+- **A5, pixels.** The world sprites are fixed.
+
+```
+ x: 1              16 17 18    23 24 25   29 30 31          36 37    40
+y 2  +----------------+--------+--------+-----------------+--------+
+     | ENGINEERING     |LIBRARY |ARCHIVE | CANTEEN kitchen | TERRACE|  <- carved corner, rails,
+     | wb  pods x3     |shelves |rows +  | fridge counter  | bistro |     glass door from canteen
+     | lockers cabinet |study   |checkout|-----------------+--glass-+
+     |        +--------+desks   |--------| tables 2x1 x3, benches   |
+     |        | SERVER |nook    | BOSS   |                          |
+y 13 |  term  | racks  |        |credenza|                          |
+y 14 +==door==+========+==door==+==door==+=========door=============+
+y15-16                 CORRIDOR (spine)
+y 17 +==door==+==door==+==mouth==+=====================================+
+     | GAME    | MAIL & |                  |frosted | BOARDROOM        |
+     | LOUNGE  | PRINT  |  LOBBY  (pod)    | glass  | table 6x2, 12    |
+     | arcades +--------+  huddle pod 5x5  |  door  | exec chairs, TV  |
+     | TV sofa |  logo wall  reception kiosk|--------+------------------+
+     | pingpong|  waiting   coat racks      |  door  | STUDIO table x6  |
+y 28 +-windows-+====== shop front  [ revolving door ] =+--windows---------+
+y29-31   apron       FORECOURT (paving, sign)          lawn
+y32-33   pavement (walkers)        shelter at x 3..5
+y 34     kerb + furniture strip: lamps every 8, bins, bike racks, tree pits
+y35-40   road: two 3 m lanes, zebra crossing x 19..22
+y41-43   far pavement, hedge; tree line beyond
+```

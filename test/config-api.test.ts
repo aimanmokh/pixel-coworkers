@@ -75,7 +75,7 @@ describe('config API', () => {
   it('saves a usable office layout and refuses one that breaks the office', async () => {
     const { base, token } = await boot();
     expect((await put(base, 'layout', defaultLayout(), { 'x-bullpen-token': token })).status).toBe(204);
-    const noDesks = { ...defaultLayout(), furniture: defaultLayout().furniture.filter((p) => p.kind !== 'desk') };
+    const noDesks = { ...defaultLayout(), furniture: defaultLayout().furniture.filter((p) => p.kind !== 'desk' && p.kind !== 'deskBack') };
     expect((await put(base, 'layout', noDesks, { 'x-bullpen-token': token })).status).toBe(422);
   });
 });

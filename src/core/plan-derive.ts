@@ -1,5 +1,5 @@
 import type { FloorPlan } from './floorplan';
-import { WALK_THROUGH, type Furniture, type Rect, type Room, type Slot, type SlotStation } from './office';
+import { DESK_KINDS, WALK_THROUGH, type Furniture, type Rect, type Room, type Slot, type SlotStation } from './office';
 import { expandPiece, type ExpandedPiece, type PieceKind, type PlacedPiece } from './pieces';
 
 /**
@@ -24,7 +24,7 @@ export const FLOOR_FINISHES: Readonly<Record<string, string>> = {
 };
 
 /** Hire seats fill meeting tables first, then the canteen, then the terrace. */
-const SEAT_RANK: Partial<Record<PieceKind, number>> = { canteenTable: 1, terraceTable: 2 };
+const SEAT_RANK: Partial<Record<PieceKind, number>> = { studyDesk: 1, canteenTable: 2, terraceTable: 3, bistroTable: 3 };
 
 const key = (t: { x: number; y: number }): string => `${t.x},${t.y}`;
 
@@ -48,7 +48,7 @@ function stationSlots(parts: readonly ExpandedPiece[]): Partial<Record<SlotStati
 
 function numberDesks(parts: readonly ExpandedPiece[]): Furniture[] {
   let desk = 0;
-  return parts.flatMap((part) => part.furniture.map((f) => (f.kind === 'desk' ? { ...f, desk: desk++ } : f)));
+  return parts.flatMap((part) => part.furniture.map((f) => (DESK_KINDS.has(f.kind) ? { ...f, desk: desk++ } : f)));
 }
 
 function rankedSeats(pieces: readonly PlacedPiece[], parts: readonly ExpandedPiece[]): Slot[] {

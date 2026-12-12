@@ -17,7 +17,7 @@ describe('a plan derived from its pieces', () => {
   it('numbers desks in order and seats each at its front', () => {
     const p = plan();
     expect(p.furniture.filter((f) => f.kind === 'desk').map((f) => f.desk)).toEqual([0, 1, 2, 3]);
-    expect(p.desks.map((d) => key(d.seat))).toEqual(['3,6,up', '7,6,up', '3,9,up', '7,9,up']);
+    expect(p.desks.map((d) => key(d.seat))).toEqual(['3,5,up', '7,5,up', '3,8,up', '7,8,up']);
   });
 
   it('gives each station the slots of its pieces, favourite first', () => {
@@ -70,7 +70,8 @@ describe('pieces carry their own slots', () => {
     expect(expandPiece({ kind: 'table', x: 10, y: 10 }).seats).toHaveLength(0);
     expect(expandPiece({ kind: 'table', x: 10, y: 10, chairs: true }).seats).toHaveLength(8);
     expect(expandPiece({ kind: 'table', x: 10, y: 10, w: 3, h: 1, chairs: true }).seats).toHaveLength(6);
-    expect(expandPiece({ kind: 'canteenTable', x: 10, y: 10 }).slots.snack).toHaveLength(6);
+    expect(expandPiece({ kind: 'canteenTable', x: 10, y: 10 }).slots.snack).toHaveLength(4);
+    expect(expandPiece({ kind: 'canteenTable', x: 10, y: 10, w: 3, h: 1 }).slots.snack).toHaveLength(6);
   });
 
   it('puts the boss chair behind the boss desk and the reporting spots in front', () => {

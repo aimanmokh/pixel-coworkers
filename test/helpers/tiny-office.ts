@@ -9,8 +9,8 @@ import type { FloorShell } from '../../src/core/plan-derive';
  * (a lift landing, not a street door).
  *
  *   y 2   [wb spot]          | shelf....  term.
- *   y 5    desk   desk       | cab  boss desk
- *   y 8    desk   desk       | cab        archive
+ *   y 4    desk   desk       | cab  boss desk
+ *   y 7    desk   desk       | cab        archive
  *   y 10  coat mail prnt kiosk| easel coffee.. deck
  */
 
@@ -34,7 +34,7 @@ export const TINY_SHELL: FloorShell = {
 };
 
 export const TINY_PIECES: readonly PlacedPiece[] = [
-  p('desk', 2, 5), p('desk', 6, 5), p('desk', 2, 8), p('desk', 6, 8),
+  p('desk', 2, 4), p('desk', 6, 4), p('desk', 2, 7), p('desk', 6, 7),
   p('whiteboard', 3, 2),
   p('coatrack', 1, 10), p('mail', 3, 10), p('printer', 5, 10), p('kiosk', 7, 10),
   p('shelf', 12, 2), p('terminal', 17, 2),
