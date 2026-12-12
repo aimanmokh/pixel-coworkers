@@ -686,6 +686,23 @@ code {
   display: none;
 }
 
+/* Minimised: only the header bar stays, top right, so the followed agent is in full view. */
+.drawer.min {
+  bottom: auto;
+  width: auto;
+  max-width: min(420px, 62%);
+  border-bottom: 2px solid var(--line);
+  animation: none;
+}
+
+.drawer.min ol {
+  display: none;
+}
+
+.drawer.min header {
+  border-bottom: 0;
+}
+
 @keyframes drawer-in {
   from {
     transform: translateX(24px);

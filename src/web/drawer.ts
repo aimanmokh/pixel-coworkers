@@ -57,6 +57,9 @@ export class SessionDrawer {
   private readonly terminal: HTMLButtonElement;
   private readonly lookButton: HTMLButtonElement;
   private current: Character | null = null;
+  private readonly minButton: HTMLButtonElement;
+  /** Folded to its header: the record is out of the way but the camera keeps following. */
+  private minimised = false;
 
   constructor(
     root: HTMLElement,
@@ -78,6 +81,8 @@ export class SessionDrawer {
     this.title = root.querySelector<HTMLElement>('[data-drawer-title]')!;
     this.sub = root.querySelector<HTMLElement>('[data-drawer-sub]')!;
     this.list = root.querySelector<HTMLOListElement>('[data-drawer-list]')!;
+    this.minButton = root.querySelector<HTMLButtonElement>('[data-drawer-min]')!;
+    this.minButton.addEventListener('click', () => this.setMinimised(!this.minimised));
     root.querySelector('[data-drawer-close]')?.addEventListener('click', () => this.close());
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.close();
@@ -99,6 +104,17 @@ export class SessionDrawer {
     this.sid = null;
     this.current = null;
     this.root.hidden = true;
+    this.setMinimised(false);
+  }
+
+  /** Fold the drawer to its header bar (the follow goes on) or open it out again. */
+  setMinimised(on: boolean): void {
+    this.minimised = on;
+    this.root.classList.toggle('min', on);
+    this.minButton.textContent = on ? '▢' : '–';
+    this.minButton.setAttribute('aria-label', on ? 'Expand' : 'Minimise');
+    this.minButton.setAttribute('aria-expanded', String(!on));
+    this.minButton.title = on ? 'Show the record' : 'Minimise (keeps following)';
   }
 
   isOpenFor(sid: string): boolean {
