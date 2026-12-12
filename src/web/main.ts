@@ -11,7 +11,8 @@ import { OfficeDog } from './dog';
 import { Traffic } from './traffic';
 import { Sounds } from './sound';
 import { forgetRecolor } from './atlas';
-import { AwayLog, type AwaySummary } from '../core/away';
+import { AwayLog } from '../core/away';
+import { AwayCard } from './away-card';
 import { Character, typingMs, uniqueName, type Effect, type SimContext } from './character';
 import { canHighFive } from './character-types';
 import { SessionDrawer } from './drawer';
@@ -82,6 +83,7 @@ if (editor) {
 const effects: Effect[] = [];
 const dog = new OfficeDog();
 const away = new AwayLog();
+const awayCard = new AwayCard($('away'), away, () => safe);
 const traffic = new Traffic();
 const sounds = new Sounds();
 const soundToggle = $<HTMLInputElement>('sound');
@@ -140,7 +142,7 @@ ui.safe.addEventListener('change', () => {
   localStorage.setItem('bullpen.safe', safe ? '1' : '0');
   drawer.refresh(safe, true);
   if (safe) looks.close();
-  if (lastAway && !awayCard.hidden) showAway(lastAway);
+  awayCard.refresh();
 });
 
 function freeDesk(): number | null {
@@ -731,32 +733,6 @@ window.addEventListener('resize', resize);
 resize();
 connect(onMessage, onState);
 requestAnimationFrame(frame);
-
-/** "While you were away": a small card when you come back to the office after a while. */
-const awayCard = $('away');
-let lastAway: AwaySummary | null = null;
-function showAway(s: AwaySummary): void {
-  lastAway = s;
-  const mins = Math.round(s.awayMs / 60_000);
-  const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
-  const lines = [
-    s.questions > 0 ? `⚠ ${plural(s.questions, 'agent needs', 'agents need')} you` : '',
-    s.turns > 0 ? `${plural(s.turns, 'turn', 'turns')} finished` : '',
-    s.files.length > 0 ? `${plural(s.files.length, 'file', 'files')} edited: ${s.files.slice(0, 4).join(', ')}${s.files.length > 4 ? '…' : ''}` : '',
-    s.commands > 0 ? `${plural(s.commands, 'command', 'commands')} run${s.failures > 0 ? `, ${plural(s.failures, 'failure', 'failures')}` : ''}` : '',
-    s.hires > 0 ? `${plural(s.hires, 'agent', 'agents')} hired` : '',
-  ].filter(Boolean);
-  awayCard.querySelector<HTMLElement>('[data-away-for]')!.textContent = ` · ${mins} min`;
-  const list = awayCard.querySelector<HTMLElement>('[data-away-list]')!;
-  list.replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: safe ? line.replace(/: .*$/, '') : line })));
-  awayCard.hidden = false;
-}
-awayCard.querySelector('[data-away-close]')!.addEventListener('click', () => (awayCard.hidden = true));
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return away.leave(Date.now());
-  const summary = away.summary(Date.now());
-  if (summary) showAway(summary);
-});
 
 /** Sessions whose todo list was all done last time we looked, so each finish is celebrated once. */
 const finished = new Set<string>();

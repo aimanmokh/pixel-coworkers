@@ -9,11 +9,11 @@ import type { AgentEvent } from '../core/types';
 import { hashString, type Arms, type Palette, type Pose } from './person';
 import { lookFor, paletteOf, withChoice, type Look } from './people/look';
 import type { LookChoice } from '../core/cast';
-import { traitsFor, type Traits } from './crew';
+import { preferredName, traitsFor, type Traits } from './crew';
 import { endedAfter, pairAt, timeToLeave, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
-import { preferredName } from './crew';
 import { intentBubble } from './character-bubble';
+import { feet, key, NEIGHBOURS, type Reaction } from './character-geometry';
 export { preferredName, uniqueName } from './crew';
 import type { Activity } from './people/poses';
 
@@ -24,24 +24,8 @@ import {
   STRETCH_EVERY_MS, WALK_FRAMES, WALK_PX_PER_FRAME, WALK_TILES_PER_SEC, type IdlePhase,
 } from './character-pace';
 
-interface Reaction {
-  readonly arms: Arms;
-  readonly until: number;
-  readonly bounce: boolean;
-  readonly bow?: boolean;
-  readonly face?: ReactionFace;
-}
-
-const key = (t: Tile): string => `${t.x},${t.y}`;
 const SUBAGENT_LINGER_MS = 1_500;
 const SUBAGENT_GIVE_UP_MS = 90_000;
-const NEIGHBOURS: ReadonlyArray<readonly [number, number, Dir]> = [
-  [-1, 0, 'right'],
-  [1, 0, 'left'],
-  [0, 1, 'up'],
-  [0, -1, 'down'],
-];
-const feet = (t: Tile): { x: number; y: number } => ({ x: t.x * TILE + 8, y: t.y * TILE + 14 });
 
 export class Character {
   palette: Palette;
