@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { runsOf, THICK, type WallCell } from '../src/web/iso-walls';
+import { glassLook, paneLook, runsOf, THICK, type WallCell } from '../src/web/iso-walls';
+import { wallSegments } from '../src/core/office';
 
-const cell = (x: number, y: number, axis: 'x' | 'y', paint = '#eeeeee', kind: 'wall' | 'glass' = 'wall'): WallCell => ({ x, y, axis, kind, paint });
+const cell = (x: number, y: number, axis: 'x' | 'y', paint = '#eeeeee', kind: WallCell['kind'] = 'wall'): WallCell => ({ x, y, axis, kind, paint });
 const keys = (cells: readonly { x: number; y: number }[]): Set<string> => new Set(cells.map((c) => `${c.x},${c.y}`));
 const mid = 0.5 - THICK / 2;
 
@@ -32,5 +33,51 @@ describe('interior wall runs', () => {
     const runs = runsOf(cells, mid, keys([...cells, ...[...doors].map((k) => ({ x: Number(k.split(',')[0]), y: 6 }))]), doors);
     expect(runs.map((r) => r.jamb)).toEqual([[false, true], [true, false]]);
     expect(runs.every((r) => r.open.every(Boolean))).toBe(true);
+  });
+
+  it('keeps frosted glass a run of its own', () => {
+    expect(runsOf([cell(2, 5, 'x', '#eeeeee', 'glass'), cell(3, 5, 'x', '#eeeeee', 'frosted')], mid)).toHaveLength(2);
+  });
+});
+
+const alpha = (rgba: string): number => Number(rgba.slice(rgba.lastIndexOf(',') + 1, -1));
+
+describe('glass partitions', () => {
+  it('frosts the boardroom partition so the lobby cannot see in, but keeps a clear band at the top', () => {
+    const frosted = glassLook('frosted', false);
+    expect(alpha(frosted.face)).toBeGreaterThanOrEqual(0.8);
+    expect(alpha(frosted.band)).toBeLessThan(0.5);
+    expect(frosted.bandFrom).toBeGreaterThan(0);
+  });
+
+  it('leaves clear glass clear, with no band', () => {
+    const clear = glassLook('glass', false);
+    expect(alpha(clear.face)).toBeLessThan(0.5);
+    expect(clear.bandFrom).toBe(0);
+  });
+
+  it('glows warm while the room behind it is in use', () => {
+    expect(glassLook('frosted', true).face).not.toEqual(glassLook('frosted', false).face);
+  });
+
+  it('marks the lobby | boardroom partition as frosted in the shell', async () => {
+    const { MAIN_SHELL } = await import('../src/core/floors/main');
+    const walls = wallSegments(MAIN_SHELL.wallRuns, MAIN_SHELL.doorways);
+    expect(walls.find((w) => w.x === 28 && w.y === 19)?.kind).toBe('frosted');
+  });
+});
+
+describe('facade window panes', () => {
+  it('show the sky by day, whatever is behind them', () => {
+    expect(paneLook(false, true)).toEqual(paneLook(false, false));
+    expect(paneLook(false, false).glint).not.toBe('');
+  });
+
+  it('glow warm at night where the room behind is in use, and stay dim where it is empty', () => {
+    const lit = paneLook(true, true);
+    const dark = paneLook(true, false);
+    expect(lit.face).not.toEqual(dark.face);
+    expect(lit.face).not.toEqual(paneLook(false, true).face);
+    expect(dark.glint).toBe('');
   });
 });

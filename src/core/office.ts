@@ -121,7 +121,8 @@ export interface Room {
   readonly colour: string;
 }
 
-export type WallKind = 'wall' | 'glass';
+/** A solid wall, clear glass, or frosted glass (see-through only above head height). */
+export type WallKind = 'wall' | 'glass' | 'frosted';
 export interface WallTile extends Tile {
   readonly kind: WallKind;
   /** Which way the wall runs through this tile. */

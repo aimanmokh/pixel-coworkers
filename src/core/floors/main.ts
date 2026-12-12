@@ -58,7 +58,7 @@ const WALL_RUNS: readonly WallRun[] = [
   run(12, 18, 11, 'y', 'wall'), // game lounge | lobby
   run(13, 22, 7, 'x', 'wall'), // mail & print | lobby
   run(19, 18, 4, 'y', 'wall'), // mail & print | lobby, side
-  run(28, 18, 6, 'y', 'glass'), // lobby | boardroom: frosted glass
+  run(28, 18, 6, 'y', 'frosted'), // lobby | boardroom: frosted glass
   run(28, 24, 5, 'y', 'wall'), // lobby | studio
   run(29, 24, 12, 'x', 'wall'), // boardroom | studio
 ];

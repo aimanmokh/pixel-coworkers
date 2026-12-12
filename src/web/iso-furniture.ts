@@ -97,3 +97,12 @@ export function chairFamily(room: Room | undefined): string {
   if (/terrace|studio|lounge|canteen|café|cafe/.test(name)) return 'iso-chair-kitchen';
   return 'iso-chair';
 }
+
+/**
+ * Painter's depth of a chair at tile (x, y). Seen from behind (its sitter faces away, up the screen)
+ * the backrest stands between the camera and the sitter, so it is drawn just after them (a sitter
+ * is drawn at x + y + 1); seen from the front it is drawn before them.
+ */
+export function chairDepth(x: number, y: number, back: boolean): number {
+  return x + y + (back ? 1.15 : 0.2);
+}

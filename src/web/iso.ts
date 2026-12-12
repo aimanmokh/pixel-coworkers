@@ -5,7 +5,7 @@ import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import { VEHICLE_SIZE, type Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
-import { benchSprite, chairFamily, furnitureSprite } from './iso-furniture';
+import { benchSprite, chairDepth, chairFamily, furnitureSprite } from './iso-furniture';
 import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawWeather } from './iso-outside';
 import { streetItems } from './iso-street';
@@ -22,7 +22,7 @@ const FORCED_WEATHER = ((): Weather | null => {
   const w = new URLSearchParams(location.search).get('weather');
   return w === 'clear' || w === 'cloudy' || w === 'rain' || w === 'snow' ? w : null;
 })();
-import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, outerLowRuns, outerWallItems, sillItems } from './iso-shell';
+import { doorTiles, drawFloor, drawSlabs, drawWallDecor, interiorRuns, interiorWallItems, facadeSpill, outerLowRuns, outerWallItems, roomsInUse, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows } from './iso-shadows';
 import { streetWalkerItems } from './street-life';
 import { BOSS_PALETTE, type Pose } from './person';
@@ -253,7 +253,7 @@ function benchItems(plan: FloorPlan): Item[] {
 
 function chairItem(x: number, y: number, back: boolean): Item {
   return {
-    depth: x + y + (back ? 0.6 : 0.2),
+    depth: chairDepth(x, y, back),
     box: [x + 0.15, y + 0.15, x + 0.85, y + 0.85],
     draw: (ctx) => {
       const [ax, ay] = isoPoint(x, y);
@@ -328,8 +328,9 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
  */
 const backdrop = { canvas: null as HTMLCanvasElement | null, key: '' };
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
-  const key = `${Math.floor(hour * 60)}|${shownVersion()}`;
+function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: ReadonlySet<string>): void {
+  // At night the facade's light on the ground follows which rooms are in use
+  const key = `${Math.floor(hour * 60)}|${shownVersion()}|${isNight(hour) ? facadeSpill(used).map((c) => (c.lit ? 1 : 0)).join('') : ''}`;
   if (!backdrop.canvas) {
     backdrop.canvas = document.createElement('canvas');
     backdrop.canvas.width = ISO_W;
@@ -340,7 +341,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
     g.clearRect(0, 0, ISO_W, ISO_H);
     drawSkyB(g, hour);
     drawGround(g);
-    lightGround(g, isNight(hour));
+    lightGround(g, isNight(hour), used);
     drawFloor(g);
     drawRugs(g, shownPlan());
     drawRoomDecals(g);
@@ -354,7 +355,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
 export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
   const here = scene.people;
   const night = isNight(w.hour);
-  drawBackdrop(ctx, w.hour);
+  drawBackdrop(ctx, w.hour, roomsInUse(here.map(({ c }) => tileOf(c))));
   const byDepth = (p: { depth: number }, q: { depth: number }): number => p.depth - q.depth;
   const street = streetItems(night, w.t);
   // Street behind the building, graded for night as one layer (Stream B), lamps from the street plan (Stream A).

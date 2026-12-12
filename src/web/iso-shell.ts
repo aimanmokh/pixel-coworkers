@@ -6,8 +6,8 @@ import { drawSprite, hasSprite } from './atlas';
 import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
-import { runItem, runsOf, THICK, type Run, type WallCell } from './iso-walls';
-import { facadeCells, isBayWindow } from './iso-facade';
+import { runItem, runsOf, THICK, type Run, type RunLook, type WallCell } from './iso-walls';
+import { closeAtFacade, facadeCells, facadeRunsOf, isBayWindow, spillCells } from './iso-facade';
 import { boardLines, drawBoardText } from './whiteboard';
 
 /**
@@ -54,7 +54,7 @@ export function interiorRuns(): Run[] {
   const cells = walls.filter((w) => !w.door).map((w) => ({ x: w.x, y: w.y, axis: w.axis, kind: w.kind, paint: paintFor(w) }));
   const all = new Set(walls.map((w) => `${w.x},${w.y}`));
   const doors = new Set(walls.filter((w) => w.door).map((w) => `${w.x},${w.y}`));
-  return runsOf(cells, 0.5 - THICK / 2, all, doors);
+  return runsOf(cells, 0.5 - THICK / 2, all, doors).map((r) => closeAtFacade(r, inside));
 }
 
 /** Doorway tiles of the interior walls, with the direction of their wall. */
@@ -63,7 +63,38 @@ export function doorTiles(): readonly { x: number; y: number; axis: 'x' | 'y' }[
 }
 
 export function interiorWallItems(people: readonly (readonly [number, number])[]): Item[] {
-  return interiorRuns().map((r) => runItem(r, shownVersion(), people));
+  const used = roomsInUse(people);
+  return interiorRuns().map((r) => runItem(r, shownVersion(), people, { night: false, glassLit: r.kind === 'frosted' && frontRoomInUse(r, used) }));
+}
+
+/** Names of the rooms someone stands or sits in right now. */
+export function roomsInUse(people: readonly (readonly [number, number])[]): Set<string> {
+  const used = new Set<string>();
+  for (const [px, py] of people) {
+    const room = roomAt(Math.floor(px), Math.floor(py));
+    if (room) used.add(room.name);
+  }
+  return used;
+}
+
+/** Whether the room on a partition's camera side (the room its glass belongs to) is in use. */
+function frontRoomInUse(run: Run, used: ReadonlySet<string>): boolean {
+  const [x0, y0] = run.box;
+  const [fx, fy] = run.axis === 'x' ? [run.from, Math.floor(y0) + 1] : [Math.floor(x0) + 1, run.from];
+  const room = roomAt(fx, fy);
+  return room !== undefined && used.has(room.name);
+}
+
+/** The tile each facade run stands on, along the run. */
+function facadeTiles(run: Run): { x: number; y: number }[] {
+  const fixed = Math.round(run.axis === 'x' ? run.box[1] : run.box[0]) - 1;
+  return run.paints.map((_, i) => (run.axis === 'x' ? { x: run.from + i, y: fixed } : { x: fixed, y: run.from + i }));
+}
+
+/** Night look of a facade run: each window lit by whether its room is in use. */
+function facadeLook(run: Run, night: boolean, used: ReadonlySet<string>): RunLook {
+  if (!night) return { night };
+  return { night, lit: facadeTiles(run).map((t) => used.has(roomAt(t.x, t.y)?.name ?? '')) };
 }
 
 const ROOM_PAINT: Readonly<Record<string, string>> = {
@@ -139,13 +170,34 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
       }
     }
   }
-  return [...items, ...[...outerLowRuns(), ...facadeRuns()].map((r) => runItem(r, shownVersion(), people))];
+  const used = roomsInUse(people);
+  return [
+    ...items,
+    ...outerLowRuns().map((r) => runItem(r, shownVersion(), people)),
+    ...facadeRuns().map((r) => runItem(r, shownVersion(), people, facadeLook(r, night, used))),
+  ];
+}
+
+/**
+ * Facade tiles that let light out at night (window bays, the shop front, the open street door),
+ * each lit if its room is in use. The shop front and door always are: the lobby keeps the lights on for the street.
+ */
+export function facadeSpill(used: ReadonlySet<string>): { x: number; y: number; axis: 'x' | 'y'; lit: boolean }[] {
+  const { cells, doors } = facadeLayout();
+  const front = new Set([...cells.filter((c) => c.kind !== 'wall'), ...doors].map((c) => `${c.x},${c.y}`));
+  return spillCells(cells, doors).map((c) => ({ ...c, lit: front.has(`${c.x},${c.y}`) || used.has(roomAt(c.x, c.y)?.name ?? '') }));
 }
 
 /** The cut-away front and right walls: window bays on the bay grid, the lobby's glazed shop front. */
 export function facadeRuns(): Run[] {
+  const { cells, doors } = facadeLayout();
+  return facadeRunsOf(cells, doors, inside);
+}
+
+function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] } {
   const door = plan().entrance;
   const doorTiles = door ? [door, { x: door.x + 1, y: door.y }] : [];
+  const junctions = new Set(FLOOR_WALLS[0]!.filter((w) => !w.door && w.axis === 'x').map((w) => `${w.x},${w.y}`));
   const cells = facadeCells(
     {
       inside,
@@ -153,13 +205,12 @@ export function facadeRuns(): Run[] {
       storefront: (x, y) => roomAt(x, y)?.name === 'Lobby' && !inside(x, y + 1),
       doors: doorTiles,
       paint: (x, y) => ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6',
+      junction: (x, y) => junctions.has(`${x},${y}`),
     },
     COLS,
     ROWS,
   );
-  const doors = new Set(doorTiles.map((d) => `${d.x},${d.y}`));
-  const all = new Set([...cells.map((c) => `${c.x},${c.y}`), ...doors]);
-  return [...runsOf(cells.filter((c) => c.axis === 'x'), 1 - THICK, all, doors), ...runsOf(cells.filter((c) => c.axis === 'y'), 1 - THICK, all, doors)];
+  return { cells, doors: doorTiles };
 }
 
 function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people: readonly (readonly [number, number])[]): Item {
