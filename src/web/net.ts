@@ -21,7 +21,7 @@ function socketUrl(): string | null {
 }
 
 /** Failed attempts in a row (never opened) before we say the link no longer works. */
-const DENIED_AFTER = 3;
+const DENIED_AFTER = 6;
 
 /**
  * What to show after a socket closes. A socket that opened and dropped is a hiccup; attempts that

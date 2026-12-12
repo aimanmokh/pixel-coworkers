@@ -179,11 +179,12 @@ function onMessage(m: ServerMessage): void {
 /** A fresh hello (say after the server restarted) lists who is really here: everyone else leaves. */
 function dropUnknown(sessions: readonly AgentEvent[]): void {
   const here = new Set(sessions.map((s) => s.sid));
-  const now = performance.now();
-  for (const c of [...chars.values()]) {
-    const lead = c.isSubagent() ? c.parent : c.sid;
-    if (!lead || !here.has(lead)) leave(c, now);
+  const known = (sid: string, parent: string | null): boolean => here.has(sid) || (parent !== null && here.has(parent));
+  for (const [sid, ev] of overflow) {
+    if (!known(sid, ev.t === 'subagent_start' ? ev.parent : null)) overflow.delete(sid);
   }
+  const now = performance.now();
+  for (const c of [...chars.values()]) if (!known(c.sid, c.parent)) leave(c, now);
 }
 
 function onState(s: ConnState): void {
@@ -192,7 +193,7 @@ function onState(s: ConnState): void {
     connecting: 'connecting…',
     open: mode === 'replay' ? 'replay' : 'live',
     closed: 'reconnecting…',
-    denied: 'cannot connect: open the link Bullpen printed (it changes when Bullpen restarts)',
+    denied: 'cannot connect: is Bullpen running? If it restarted, open the new link it printed',
   };
   ui.mode.textContent = labels[s];
 }

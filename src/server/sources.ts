@@ -129,15 +129,19 @@ export class LiveSource implements EventSource {
         this.tracked.delete(path);
         this.retired.add(path);
       } else if (!isSub && quiet > SESSION_FORGET_MS) {
-        this.letGo(path, t);
+        this.letGo(path, t, 'quiet');
       }
     }
   }
 
-  /** Stop following a file for now, remembering where we were (subagents are retired instead). */
-  private letGo(path: string, t: Tracked): void {
+  /**
+   * Stop following a file for now, remembering where we were. A quiet subagent is done and retired;
+   * anything dropped because of a read error (antivirus and indexers lock files on Windows) is picked
+   * up again at the same place on the next scan.
+   */
+  private letGo(path: string, t: Tracked, why: 'quiet' | 'error'): void {
     this.tracked.delete(path);
-    if (t.intro.t === 'subagent_start') this.retired.add(path);
+    if (why === 'quiet' && t.intro.t === 'subagent_start') this.retired.add(path);
     else this.resumeAt.set(path, t.tailer.position());
   }
 
@@ -146,8 +150,10 @@ export class LiveSource implements EventSource {
     const secretIds = new Set<string>();
     const onLine = (line: string): void =>
       this.relay(f.path, f.agentId, parseLine(line, { sidechain: true, secretIds }), emit);
+    const resume = this.resumeAt.get(f.path);
+    this.resumeAt.delete(f.path);
     const fresh = !this.firstScan;
-    const tailer = fresh ? FileTailer.atStart(f.path, onLine) : null;
+    const tailer = resume !== undefined ? FileTailer.at(f.path, resume, onLine) : fresh ? FileTailer.atStart(f.path, onLine) : null;
     const register = (t: FileTailer): void => {
       this.claimed.delete(f.path);
       this.tracked.set(f.path, { tailer: t, intro, sessionDir: null, lastSeen: Date.now() });
@@ -178,7 +184,7 @@ export class LiveSource implements EventSource {
       [...this.tracked.entries()].map(([path, t]) =>
         t.tailer.poll().catch((e: unknown) => {
           log(`stopped following ${path}: ${String(e)}`);
-          this.letGo(path, t);
+          this.letGo(path, t, 'error');
         }),
       ),
     );

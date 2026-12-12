@@ -55,29 +55,45 @@ export function redactLong(text: string, max: number): string {
     parts.push(redact(capped.slice(i, end)));
     i = end;
   }
-  const body = parts.join('');
+  const body = recheckSeams(parts);
   return text.length > max ? `${body}\n… [truncated ${text.length - max} more characters]` : body;
 }
 
-/** How far back to look for a safe place to cut a chunk. */
-const SEAM_SEARCH = 2_048;
-/** Separators that never sit inside a token; a cut right after one cannot split a secret. */
-const SEPARATOR = /[\s,;{}()[\]<>|]/;
+/** Text on each side of a seam that is redacted again as one piece. */
+const SEAM_WINDOW = 256;
 
 /**
- * Where to end a chunk that would otherwise end at `end`: after the last newline, else after the
- * last separator that is not part of a `key: value` / `key = value` pair, so no secret or keyword
- * assignment is ever split between two chunks.
+ * A keyword and its value (or a token) can land on two sides of a chunk seam, where neither chunk
+ * alone matches. Redacting a window across every seam again catches them; redaction is idempotent,
+ * so text already masked stays as it is. Seams are handled last to first so positions stay valid.
+ */
+function recheckSeams(parts: readonly string[]): string {
+  let out = parts.join('');
+  const seams: number[] = [];
+  let at = 0;
+  for (const part of parts.slice(0, -1)) seams.push((at += part.length));
+  for (const seam of seams.reverse()) {
+    const from = Math.max(0, seam - SEAM_WINDOW);
+    const to = Math.min(out.length, seam + SEAM_WINDOW);
+    out = out.slice(0, from) + redact(out.slice(from, to)) + out.slice(to);
+  }
+  return out;
+}
+
+/** How far back from the size limit to look for a place to cut that is not inside a token. */
+const TOKEN_BACKOFF = 1_024;
+const TOKEN_CHAR = /[A-Za-z0-9_\-.+/=]/;
+
+/**
+ * Where to end a chunk: after the last newline if there is one, else just after the last character
+ * that cannot be part of a token, so a key is never cut in two. A keyword and its value may still be
+ * split at a space; the seam re-check catches those.
  */
 function cutPoint(text: string, start: number, end: number): number {
   if (end >= text.length) return text.length;
   const newline = text.lastIndexOf('\n', end - 1);
   if (newline > start) return newline + 1;
-  for (let i = end - 1; i > Math.max(start, end - SEAM_SEARCH); i--) {
-    if (!SEPARATOR.test(text[i]!)) continue;
-    const before = text.slice(Math.max(start, i - 3), i).trimEnd();
-    if (!before.endsWith(':') && !before.endsWith('=')) return i + 1;
-  }
+  for (let i = end - 1; i > Math.max(start, end - TOKEN_BACKOFF); i--) if (!TOKEN_CHAR.test(text[i]!)) return i + 1;
   return end;
 }
 

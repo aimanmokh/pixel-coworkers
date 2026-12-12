@@ -88,4 +88,31 @@ export const FURNI_PALETTE: Palette = {
   T: '#d8f1ff',
   U: '#a8d8ee',
   X: '#7fb6d1',
+
+  // --- Added by the style bible (docs/ART_STYLE.md). Additive only: no existing key changed. ---
+
+  // Deep leaf: extends J K L for outdoor trees, hedges and the darkest foliage
+  '0': '#2c5e3e',
+
+  // Fixed skin ramp for art that is never recoloured (posters, photos, portraits), light -> dark
+  '6': '#f7cfae',
+  '7': '#dca07c',
+  '8': '#a86a4a',
+  '9': '#6b422e',
+
+  // Street: asphalt and kerb shadow (pavement uses the cool greys g..j)
+  '%': '#565a66',
+  '&': '#3d404b',
+
+  // Night: lit window / lamp core, and night sky seen through glass
+  Y: '#ffcf73',
+  Z: '#2a3a68',
+
+  // RESERVED status colours. Only status signals may use these (build light, needs-you marker,
+  // error and success badges); never as decoration. Error red light is V (above).
+  '1': '#ffa31a', // needs-you amber (lit)
+  '2': '#c2650c', // needs-you amber (dark / unlit rim)
+  '3': '#55d68a', // success green (lit)
+  '4': '#23905a', // success green (dark)
+  '5': '#a82f3c', // error red (dark); pairs with V
 };

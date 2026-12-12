@@ -13,12 +13,16 @@ export class FileTailer {
   private decoder = new StringDecoder('utf8');
   private remainder = '';
   private busy = false;
+  /** Byte offset just after the last complete line handed out: where a resume must start. */
+  private lineStart: number;
 
   private constructor(
     readonly path: string,
     private offset: number,
     private readonly onLine: (line: string) => void,
-  ) {}
+  ) {
+    this.lineStart = offset;
+  }
 
   static async atEnd(path: string, onLine: (line: string) => void): Promise<FileTailer> {
     const { size } = await stat(path);
@@ -36,7 +40,7 @@ export class FileTailer {
 
   /** Byte offset of the first character not yet emitted (a held-back partial line counts as unread). */
   position(): number {
-    return this.offset - Buffer.byteLength(this.remainder, 'utf8');
+    return this.lineStart;
   }
 
   async poll(): Promise<void> {
@@ -70,6 +74,7 @@ export class FileTailer {
     const rest = parts.pop() ?? '';
     this.remainder = rest.length > MAX_READ ? '' : rest;
     for (const part of parts) {
+      this.lineStart += Buffer.byteLength(part, 'utf8') + 1;
       const line = part.trim();
       if (line) this.onLine(line);
     }
@@ -77,6 +82,7 @@ export class FileTailer {
 
   private reset(): void {
     this.offset = 0;
+    this.lineStart = 0;
     this.remainder = '';
     this.decoder = new StringDecoder('utf8');
   }

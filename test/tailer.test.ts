@@ -64,4 +64,13 @@ describe('FileTailer', () => {
     expect(first).toEqual(['{"a":1}']);
     expect(second).toEqual(['{"b":2}', '{"c":3}']);
   });
+
+  it('reports a position at the start of an unfinished line, even mid multi-byte character', async () => {
+    writeFileSync(file, '');
+    const t = await FileTailer.atEnd(file, () => undefined);
+    const e = Buffer.from('é', 'utf8');
+    appendFileSync(file, Buffer.concat([Buffer.from('{"a":1}\n{"b":"'), e.subarray(0, 1)]));
+    await t.poll();
+    expect(t.position()).toBe(Buffer.byteLength('{"a":1}\n'));
+  });
 });

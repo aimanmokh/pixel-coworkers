@@ -79,3 +79,18 @@ describe('redaction leaves ordinary commands alone', () => {
     expect(redact(cmd)).toBe(cmd);
   });
 });
+
+describe('keyword and value split across a chunk seam', () => {
+  const secret = 'Zq8vLm3Nw7Rk2Xp9Tb5Hy1Jc4Df6Gs0A';
+  it.each([
+    ['Authorization: Bearer ', ''],
+    ['password = ', ''],
+    ['API_KEY : ', ''],
+    ['"password":"abc,', '"'],
+  ])('never leaks %s<secret> wherever the seam falls', (before, after) => {
+    for (let pad = REDACT_LIMIT - 80; pad < REDACT_LIMIT + 10; pad++) {
+      const text = `${'word,'.repeat(Math.ceil(pad / 5)).slice(0, pad)}${before}${secret}${after} tail`;
+      expect(redactLong(text, 100_000), `pad ${pad}`).not.toContain(secret.slice(4, 20));
+    }
+  });
+});

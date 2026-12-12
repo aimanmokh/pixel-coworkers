@@ -129,10 +129,13 @@ function drawRaisedHand(ctx: CanvasRenderingContext2D, c: Figure, x: number, y: 
 
 /** A small badge on the chest in the lead's colour, so a team reads as a team. */
 function drawBadge(ctx: CanvasRenderingContext2D, colour: string, x: number, y: number, bob: number, flip: boolean): void {
+  const left = Math.round(x) + (flip ? -4 : 1);
   ctx.fillStyle = '#2a2233';
-  ctx.fillRect(Math.round(x) + (flip ? -3 : 1), Math.round(y) - 16 + bob, 3, 3);
+  ctx.fillRect(left, Math.round(y) - 17 + bob, 4, 4);
+  ctx.fillStyle = '#fbf6ee';
+  ctx.fillRect(left + 1, Math.round(y) - 16 + bob, 2, 2);
   ctx.fillStyle = colour;
-  ctx.fillRect(Math.round(x) + (flip ? -2 : 2), Math.round(y) - 15 + bob, 1, 1);
+  ctx.fillRect(left + 1, Math.round(y) - 16 + bob, 2, 1);
 }
 
 /** Draw a person at the iso position of their feet. Falls back to the top-down sprite sheet. */
@@ -154,9 +157,10 @@ export function drawIsoPerson(ctx: CanvasRenderingContext2D, c: Figure, p: Pose,
   if (hairFirst) drawHair(ctx, c, name, view, frame, x, top, flip, recolor);
   drawSprite(ctx, name, x, top, { frame, flip, recolor, recolorKey: c.sid });
   if (!hairFirst && !asleep) drawHair(ctx, c, name, view, frame, x, top, flip, recolor);
-  if (view !== 'se' || asleep) return;
-  const bob = FACE_BOB[name]?.[frame] ?? 0;
+  if (asleep) return;
+  const bob = FACE_BOB[name]?.[frame] ?? ISO_HAIR_OFFSET[name]?.[frame]?.[1] ?? 0;
+  if (p.seated && p.arms === 'raise') drawRaisedHand(ctx, c, x, top, bob, flip);
+  if (view !== 'se') return;
   drawFace(ctx, p, name, frame, x, top, flip);
   if (c.badge) drawBadge(ctx, c.badge, x, top, bob, flip);
-  if (p.seated && p.arms === 'raise') drawRaisedHand(ctx, c, x, top, bob, flip);
 }
