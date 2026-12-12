@@ -350,3 +350,33 @@ All four recommendations below were approved as written.
 - **D4 Status hues.** Amber `#ffa31a`, green `#55d68a`, red `#e05d5d`. Amber is close to mustard `y`;
   the rule above (status blinks, sits on dark) is what separates them. Approve, or ask for a
   more orange amber.
+
+---
+
+## 16. Polish pass (2026-12-12)
+
+Changes from the polish pass ([POLISH.md](POLISH.md)); genre traits only, nothing copied.
+
+- **Scale.** 1 tile = 0.5 m across, 20 px per metre up; the full table and its test are in
+  POLISH.md, "Scale". Back walls are now **54 px (2.7 m)**, not 40; doors stay 2 tiles wide.
+  Vehicles, the bus shelter and the meeting tables are generated from boxes in metres by
+  `scripts/gen-scale-sprites.ts` (true 2:1 stairs, exact footprints).
+- **Cut-away walls** are code-drawn, not sprites: thin planes (0.18 tile) 26 px high (1.3 m), an `O`
+  outlined light cap, faces in the room paint (lit / ×0.86 shade) with a 2 px darker base, one run per
+  straight wall, meeting crossing walls at T-junctions. They turn see-through where someone stands
+  just behind them. **Doorways**: the wall end thickens into a frame in the wall's own colours (steel
+  grey on glass), cap height, outlined on the doorway side, plus a faint threshold strip on the floor.
+  No posts above the cap.
+- **Contact shadows** (section 4's `*`) are drawn by code for everything that stands on the floor:
+  footprint pushed toward +x/+y, round under pots and poles, a strip on the +x/+y side of walls, a
+  shaded band at the foot of the back walls, an ellipse under people and the dog. One layer, one
+  opacity (overlaps never darken twice). Sprites need not paint their own `*` any more.
+- **Floors** (section 11, tightened): one base value, a one-step seam on the two back edges, at most
+  three one-step flecks, never a second hue. New additive keys for calm carpets: `+ =` sage
+  (`#bdcca5 #afbe97`), `~ ^` library teal (`#5f8a7f #557d72`).
+- **Night** (section 9): the city outside takes the full tint (0.52), the office only a light one
+  (0.12), so the building reads lit.
+- **Scene edge**: ground tiles run past every canvas edge, a haze band blends the ground into the sky,
+  a light veil sits the lawn back, and a vignette with feathered edges melts the picture into the page.
+- **Crisp code-drawn shapes**: anything drawn in code on the iso canvas (walls, shadows, masks) is
+  filled in whole pixels column by column (`iso-pixel.ts`), never with anti-aliased paths.

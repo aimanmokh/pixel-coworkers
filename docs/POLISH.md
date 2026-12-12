@@ -35,7 +35,30 @@ Priority: **P1** breaks the read of the scene, **P2** clearly looks wrong or che
 
 ## Fix log
 
-Filled in as each step lands (see the commit list in the final section).
+| # | Status | Commit |
+|---|---|---|
+| 1, 2 | fixed: thin capped walls, joined runs, door frames in the wall colours + threshold (first jambs were dark posts; redone) | `f9d7945`, `556308a` |
+| 3 | fixed: contact shadows | `d07f4c4` |
+| 4 | fixed: quiet floors, engineering carpet calmed | `9a971d3` |
+| 5, 6 | fixed: night lighting, scene edge | `2e43f4a` |
+| 7 | fixed: desk finishes, owner touches, aisle-end decor | `5caa9f6` |
+| 8, 9, 10 | fixed: dog bed, console desk, tables with chairs, fridge moved | `3563cf3` |
+| sort | fixed: walls drawn over the desk and racks in the server room (painter sort) | `31b3737` |
+| 11 | fixed: name tags stack | `a35069c` |
+| 12 | fixed: passers-by | `8ae2615` |
+| scale | fixed: one true scale (walls, furniture, street, vehicles), tested | `9a952bd` |
+| 13 | open: people at fit zoom (camera choice, see Decisions) | |
+| 14 | fixed with 1, 2: glass runs have a frame cap, mullions and a tint | `f9d7945` |
+
+## Decisions for the maintainer
+
+- **People height.** The approved chibi people are 28 px; on the 20 px per metre scale that is about
+  1.4 m. A 1.7 m adult would be 34 px. Options: keep the chibi look (current), or grow the people to
+  34 px (redraw of the people sheets).
+- **Tile size.** The scale keeps 1 tile = 0.5 m because the whole floor and every footprint are built on
+  it. A 0.9 m tile would mean redrawing all furniture and the layout.
+- **Street width.** True-scale lanes make the road 13 rows wide; the picture is framed on the near lane
+  so the office stays as large as before at fit zoom. The far lane fades out at the edge.
 
 ## Scale
 
