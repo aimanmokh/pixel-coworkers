@@ -1,3 +1,4 @@
+import type { UseStation } from './affordances';
 import type { StationId } from './director';
 import type { WallRun } from './floorplan';
 import type { Tile } from './path';
@@ -147,4 +148,5 @@ export function wallSegments(runs: readonly WallRun[], doorways: readonly Tile[]
 export type BreakSpot = 'pingpong' | 'arcade' | 'snack' | 'terrace';
 export const BREAK_SPOTS: readonly BreakSpot[] = ['pingpong', 'arcade', 'snack', 'terrace'];
 
-export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee' | 'coatrack' | BreakSpot;
+/** Everywhere people stand to do something: tool stations, coffee, the coat rack, break spots and furniture uses. */
+export type SlotStation = Exclude<StationId, 'desk' | 'here' | 'peer'> | 'coffee' | 'coatrack' | BreakSpot | UseStation;

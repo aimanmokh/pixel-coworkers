@@ -65,6 +65,11 @@ export class Reservations {
     }
   }
 
+  /** Is there a working slot free at this station right now (nobody would have to queue)? */
+  hasFree(station: string): boolean {
+    return this.freeSlot(station) !== undefined && (this.lines.get(station)?.length ?? 0) === 0;
+  }
+
   isTaken(tile: Tile, by: string): boolean {
     const k = key(tile);
     const owner = this.working.get(k) ?? this.waiting.get(k);

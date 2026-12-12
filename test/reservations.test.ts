@@ -65,3 +65,16 @@ describe('Reservations', () => {
     expect(r.isTaken(a.slot, 'a')).toBe(false);
   });
 });
+
+describe('Reservations.hasFree', () => {
+  it('says a station is full once every slot is taken or someone is queueing', () => {
+    const r = new Reservations(slots, open);
+    expect(r.hasFree('terminal')).toBe(true);
+    r.claim('terminal', 'a');
+    r.claim('terminal', 'b');
+    expect(r.hasFree('terminal')).toBe(false);
+    r.release('b');
+    expect(r.hasFree('terminal')).toBe(true);
+    expect(r.hasFree('nowhere')).toBe(false);
+  });
+});
