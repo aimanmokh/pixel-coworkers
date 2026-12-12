@@ -1,0 +1,272 @@
+import { isoPoint, type Item } from './iso-proj';
+import { pixelColumn, pixelEdge, pixelPoly, type Pt } from './iso-pixel';
+
+/**
+ * Cut-away interior walls: thin planes with a clean outlined cap, so they read as walls and not as
+ * counters. Runs join across room-paint changes and meet at T-junctions; a doorway gets a wooden
+ * jamb post on each side and a threshold line on the floor. Each run is drawn once into its own
+ * small canvas (crisp whole pixels) and reused every frame.
+ */
+
+/** Height of the cut-away walls: above desks and chair backs, below a standing person's head. */
+export const LOW_WALL_H = 21;
+/** Wall thickness in tiles (about 3 px of cap on screen). */
+export const THICK = 0.18;
+const JAMB_RISE = 4;
+
+const INK = '#2a2233';
+const CAP = '#fbf6ee';
+const GLASS_FRAME = '#6f7b89';
+const GLASS_CAP = '#cfd6de';
+interface JambPaint {
+  readonly cap: string;
+  readonly lit: string;
+  readonly dark: string;
+}
+const WOOD_JAMB: JambPaint = { cap: '#b97c56', lit: '#8c5638', dark: '#5e3824' };
+const STEEL_JAMB: JambPaint = { cap: '#a3aebb', lit: '#6f7b89', dark: '#444d59' };
+
+export interface WallCell {
+  readonly x: number;
+  readonly y: number;
+  readonly axis: 'x' | 'y';
+  readonly kind: 'wall' | 'glass';
+  readonly paint: string;
+}
+
+export interface Run {
+  readonly axis: 'x' | 'y';
+  readonly kind: 'wall' | 'glass';
+  /** Footprint in tiles: [x0, y0, x1, y1). */
+  readonly box: readonly [number, number, number, number];
+  /** Paint per tile along the run, from the start. */
+  readonly paints: readonly string[];
+  /** First wall tile along the run (x for x runs, y for y runs), before any corner extension. */
+  readonly from: number;
+  /** Whether each end stops free (drawn with an outlined end) or runs into another wall. */
+  readonly open: readonly [boolean, boolean];
+  /** Whether each end stands beside a doorway (gets a jamb post). */
+  readonly jamb: readonly [boolean, boolean];
+}
+
+const key = (x: number, y: number): string => `${x},${y}`;
+
+/** Where a run starts along its axis, walking back over joinable neighbours. */
+function runStart(t: WallCell, byKey: ReadonlyMap<string, WallCell>, used: ReadonlySet<string>): WallCell {
+  const [dx, dy] = t.axis === 'x' ? [1, 0] : [0, 1];
+  let start = t;
+  for (;;) {
+    const prev = byKey.get(key(start.x - dx, start.y - dy));
+    if (!prev || prev.axis !== t.axis || prev.kind !== t.kind || used.has(key(prev.x, prev.y))) return start;
+    start = prev;
+  }
+}
+
+/**
+ * Join wall cells of the same kind and direction into straight runs. `offset` places the wall
+ * across its tile (0.5 - THICK/2 for the middle). `others` are all wall tiles (to meet them at
+ * corners) and `doors` the doorway tiles (to put jambs beside them).
+ */
+export function runsOf(cells: readonly WallCell[], offset: number, others: ReadonlySet<string> = new Set(), doors: ReadonlySet<string> = new Set()): Run[] {
+  const byKey = new Map(cells.map((c) => [key(c.x, c.y), c] as const));
+  const used = new Set<string>();
+  const runs: Run[] = [];
+  for (const t of cells) {
+    if (used.has(key(t.x, t.y))) continue;
+    const start = runStart(t, byKey, used);
+    const [dx, dy] = t.axis === 'x' ? [1, 0] : [0, 1];
+    const paints: string[] = [];
+    for (let cur: WallCell | undefined = start; cur && cur.axis === t.axis && cur.kind === t.kind && !used.has(key(cur.x, cur.y)); cur = byKey.get(key(cur.x + dx, cur.y + dy))) {
+      used.add(key(cur.x, cur.y));
+      paints.push(cur.paint);
+    }
+    runs.push(makeRun(t, start, paints, offset, others, doors));
+  }
+  return runs;
+}
+
+function makeRun(t: WallCell, start: WallCell, paints: string[], offset: number, others: ReadonlySet<string>, doors: ReadonlySet<string>): Run {
+  const len = paints.length;
+  const [dx, dy] = t.axis === 'x' ? [1, 0] : [0, 1];
+  const before = key(start.x - dx, start.y - dy);
+  const after = key(start.x + dx * len, start.y + dy * len);
+  const meets = (k: string): boolean => others.has(k) && !doors.has(k);
+  const ext0 = meets(before) ? 0.5 + THICK / 2 : 0;
+  const ext1 = meets(after) ? 0.5 + THICK / 2 : 0;
+  const box: Run['box'] =
+    t.axis === 'x'
+      ? [start.x - ext0, start.y + offset, start.x + len + ext1, start.y + offset + THICK]
+      : [start.x + offset, start.y - ext0, start.x + offset + THICK, start.y + len + ext1];
+  return {
+    axis: t.axis,
+    kind: t.kind,
+    box,
+    paints,
+    from: t.axis === 'x' ? start.x : start.y,
+    open: [ext0 === 0, ext1 === 0],
+    jamb: [doors.has(before), doors.has(after)],
+  };
+}
+
+/** The shaded side of a paint colour. */
+export function shade(hex: string, k = 0.89): string {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v: number): string => Math.round(v * k).toString(16).padStart(2, '0');
+  return `#${c((n >> 16) & 255)}${c((n >> 8) & 255)}${c(n & 255)}`;
+}
+
+const cache = new Map<string, { canvas: HTMLCanvasElement; x: number; y: number }>();
+let cacheVersion = '';
+
+/** A sortable item for a run; `version` changes when the building does (drops cached drawings). */
+export function runItem(run: Run, version: string): Item {
+  const [, , x1, y1] = run.box;
+  return { depth: x1 + y1 - 1, box: run.box, draw: (ctx) => drawRunCached(ctx, run, version) };
+}
+
+function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string): void {
+  if (cacheVersion !== version) {
+    cache.clear();
+    cacheVersion = version;
+  }
+  const k = `${run.kind}:${run.axis}:${run.box.join(',')}:${run.paints.join('')}`;
+  let hit = cache.get(k);
+  if (!hit) {
+    hit = renderRun(run);
+    cache.set(k, hit);
+  }
+  ctx.drawImage(hit.canvas, hit.x, hit.y);
+}
+
+function renderRun(run: Run): { canvas: HTMLCanvasElement; x: number; y: number } {
+  const [x0, y0, x1, y1] = run.box;
+  const pts = [isoPoint(x0, y0), isoPoint(x1, y0), isoPoint(x1, y1), isoPoint(x0, y1)];
+  const left = Math.floor(Math.min(...pts.map((p) => p[0]))) - 3;
+  const right = Math.ceil(Math.max(...pts.map((p) => p[0]))) + 3;
+  const top = Math.floor(Math.min(...pts.map((p) => p[1]))) - LOW_WALL_H - JAMB_RISE - 3;
+  const bottom = Math.ceil(Math.max(...pts.map((p) => p[1]))) + 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = right - left;
+  canvas.height = bottom - top;
+  const g = canvas.getContext('2d')!;
+  g.translate(-left, -top);
+  if (run.kind === 'glass') drawGlass(g, run);
+  else drawWall(g, run);
+  drawJambs(g, run);
+  return { canvas, x: left, y: top };
+}
+
+const up = (p: Pt, h: number): Pt => [p[0], p[1] - h];
+
+/** Corners of a run's footprint between two points along it (tile units). */
+function slice(run: Run, s0: number, s1: number): { a: Pt; b: Pt; c: Pt; d: Pt } {
+  const [x0, y0, x1, y1] = run.box;
+  const [ax, ay, bx, by] = run.axis === 'x' ? [s0, y0, s1, y1] : [x0, s0, x1, s1];
+  return { a: isoPoint(ax, ay), b: isoPoint(bx, ay), c: isoPoint(bx, by), d: isoPoint(ax, by) };
+}
+
+/** The tile-unit stretch of a run, cut per tile so each piece takes its room's paint. */
+function pieces(run: Run): { s0: number; s1: number; paint: string }[] {
+  const [x0, y0, x1, y1] = run.box;
+  const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
+  const out: { s0: number; s1: number; paint: string }[] = [];
+  for (let s = lo; s < hi - 1e-6; ) {
+    const e = Math.min(hi, Math.floor(s + 1e-6) + 1);
+    const i = Math.min(run.paints.length - 1, Math.max(0, Math.floor((s + e) / 2 - run.from)));
+    out.push({ s0: s, s1: e, paint: run.paints[i]! });
+    s = e;
+  }
+  return out;
+}
+
+function drawWall(g: CanvasRenderingContext2D, run: Run): void {
+  const h = LOW_WALL_H;
+  for (const p of pieces(run)) {
+    const { b, c, d } = slice(run, p.s0, p.s1);
+    const lit = p.paint;
+    const dark = shade(p.paint, 0.86);
+    pixelPoly(g, [d, c, up(c, h), up(d, h)], lit);
+    pixelPoly(g, [b, c, up(c, h), up(b, h)], dark);
+    pixelPoly(g, [d, c, up(c, 2), up(d, 2)], shade(lit, 0.8));
+    pixelPoly(g, [b, c, up(c, 2), up(b, 2)], shade(dark, 0.8));
+  }
+  capAndEnds(g, run, h, CAP, INK);
+}
+
+/** The top cap with its outline, and outlined vertical edges where the run stops free. */
+function capAndEnds(g: CanvasRenderingContext2D, run: Run, h: number, cap: string, ink: string): void {
+  const [x0, y0, x1, y1] = run.box;
+  const { a, b, c, d } = slice(run, run.axis === 'x' ? x0 : y0, run.axis === 'x' ? x1 : y1);
+  const [ua, ub, uc, ud] = [up(a, h), up(b, h), up(c, h), up(d, h)];
+  pixelPoly(g, [ua, ub, uc, ud], cap);
+  pixelEdge(g, ua, ub, ink);
+  pixelEdge(g, ua, ud, ink);
+  pixelEdge(g, ud, uc, ink);
+  pixelEdge(g, ub, uc, ink);
+  const start = run.axis === 'x' ? d : b;
+  if (run.open[0]) pixelColumn(g, start[0] - (run.axis === 'x' ? 0 : 1), start[1] - h, start[1], ink);
+  if (run.open[1]) pixelColumn(g, c[0] - (run.axis === 'x' ? 1 : 0), c[1] - h, c[1], ink);
+}
+
+function drawGlass(g: CanvasRenderingContext2D, run: Run): void {
+  const h = LOW_WALL_H;
+  const [x0, y0, x1, y1] = run.box;
+  const { b, c, d } = slice(run, run.axis === 'x' ? x0 : y0, run.axis === 'x' ? x1 : y1);
+  pixelPoly(g, [d, c, up(c, h), up(d, h)], 'rgba(200,232,246,0.38)');
+  pixelPoly(g, [b, c, up(c, h), up(b, h)], 'rgba(150,196,220,0.42)');
+  const face: [Pt, Pt] = run.axis === 'x' ? [d, c] : [b, c];
+  pixelPoly(g, [face[0], face[1], up(face[1], 2), up(face[0], 2)], GLASS_FRAME);
+  const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
+  for (let t = Math.ceil(lo); t <= hi + 1e-6; t += 1) {
+    const p = run.axis === 'x' ? isoPoint(t, y1) : isoPoint(x1, t);
+    pixelColumn(g, p[0] - 1, p[1] - h, p[1], GLASS_FRAME);
+  }
+  capAndEnds(g, run, h, GLASS_CAP, GLASS_FRAME);
+}
+
+/** Wooden jamb posts at the ends that open onto a doorway: a little taller than the wall. */
+function drawJambs(g: CanvasRenderingContext2D, run: Run): void {
+  const [x0, y0, x1, y1] = run.box;
+  const [lo, hi] = run.axis === 'x' ? [x0, x1] : [y0, y1];
+  const w = 0.16;
+  const ends: number[] = [];
+  if (run.jamb[0]) ends.push(lo);
+  if (run.jamb[1]) ends.push(hi - w);
+  for (const s of ends) {
+    const box: [number, number, number, number] =
+      run.axis === 'x' ? [s, y0 - 0.03, s + w, y1 + 0.03] : [x0 - 0.03, s, x1 + 0.03, s + w];
+    post(g, box, LOW_WALL_H + JAMB_RISE, run.kind === 'glass' ? STEEL_JAMB : WOOD_JAMB);
+  }
+}
+
+function post(g: CanvasRenderingContext2D, [x0, y0, x1, y1]: readonly number[], h: number, paint: JambPaint): void {
+  const a = isoPoint(x0!, y0!);
+  const b = isoPoint(x1!, y0!);
+  const c = isoPoint(x1!, y1!);
+  const d = isoPoint(x0!, y1!);
+  pixelPoly(g, [d, c, up(c, h), up(d, h)], paint.lit);
+  pixelPoly(g, [b, c, up(c, h), up(b, h)], paint.dark);
+  pixelPoly(g, [up(a, h), up(b, h), up(c, h), up(d, h)], paint.cap);
+  pixelColumn(g, d[0], d[1] - h, d[1], INK);
+  pixelColumn(g, b[0] - 1, b[1] - h, b[1], INK);
+  pixelColumn(g, c[0], c[1] - h, c[1], paint.dark);
+  pixelEdge(g, up(a, h), up(b, h), INK);
+  pixelEdge(g, up(a, h), up(d, h), INK);
+  pixelEdge(g, up(d, h), up(c, h), INK);
+  pixelEdge(g, up(b, h), up(c, h), INK);
+}
+
+/** Floor polygons (tile units) for a run's contact shadow: a strip on the +x / +y side, light from the top-left. */
+export function runShadow(run: Run): readonly (readonly [number, number])[] {
+  const [x0, y0, x1, y1] = run.box;
+  return run.axis === 'y'
+    ? [[x1, y0 + 0.08], [x1 + 0.32, y0 + 0.22], [x1 + 0.32, y1], [x1, y1]]
+    : [[x0 + 0.1, y1], [x1, y1], [x1 + 0.12, y1 + 0.14], [x0 + 0.22, y1 + 0.14]];
+}
+
+/** A threshold line across a doorway tile, along the wall's line. */
+export function thresholdOf(x: number, y: number, axis: 'x' | 'y'): readonly (readonly [number, number])[] {
+  const m0 = 0.5 - THICK / 2;
+  const m1 = 0.5 + THICK / 2;
+  return axis === 'x' ? [[x, y + m0], [x + 1, y + m0], [x + 1, y + m1], [x, y + m1]] : [[x + m0, y], [x + m1, y], [x + m1, y + 1], [x + m0, y + 1]];
+}
