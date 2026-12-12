@@ -32,10 +32,10 @@ function hides(b: Box, height: number, p: FadeTarget): boolean {
   const left = (b[0] - b[3]) * HALF_W;
   const right = (b[2] - b[1]) * HALF_W;
   if (col + PERSON_HALF_W <= left || col - PERSON_HALF_W >= right) return false;
+  // Standing on the +x or +y side of the footprint puts a person in front of every part of it.
+  if (p.x >= b[2] || p.y >= b[3]) return false;
   const feet = (p.x + p.y) * HALF_H;
   const front = (b[2] + b[3]) * HALF_H;
-  // Behind the piece: the piece's near edge is lower on screen than the person's feet.
-  if (feet >= front - HALF_H) return false;
   const top = (b[0] + b[1]) * HALF_H - height;
   return feet - top >= MIN_COVER_PX && feet - PERSON_PX < front;
 }
