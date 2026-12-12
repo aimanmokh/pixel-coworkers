@@ -290,15 +290,37 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
 }
 
 /** Render the office and the street into `ctx` (an ISO_W x ISO_H canvas). */
+/**
+ * The parts of the scene that never move (sky, ground, floor, the floor's edge) are drawn once into
+ * an offscreen canvas and reused; they are redrawn only when the minute (sky colour) changes.
+ */
+const backdrop = { canvas: null as HTMLCanvasElement | null, key: '' };
+
+function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
+  const key = String(Math.floor(hour * 60));
+  if (!backdrop.canvas) {
+    backdrop.canvas = document.createElement('canvas');
+    backdrop.canvas.width = ISO_W;
+    backdrop.canvas.height = ISO_H;
+  }
+  if (backdrop.key !== key) {
+    const g = backdrop.canvas.getContext('2d')!;
+    g.clearRect(0, 0, ISO_W, ISO_H);
+    drawSky(g, hour);
+    drawGround(g);
+    drawFloor(g);
+    drawSlabs(g);
+    backdrop.key = key;
+  }
+  ctx.drawImage(backdrop.canvas, 0, 0);
+}
+
 export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
   const here = scene.people;
   const night = isNight(w.hour);
-  drawSky(ctx, w.hour);
-  drawGround(ctx);
+  drawBackdrop(ctx, w.hour);
   outsideItems(night, w.t).sort((a, b) => a.depth - b.depth).forEach((i) => i.draw(ctx));
   const plan = FLOORS[0]!;
-  drawFloor(ctx);
-  drawSlabs(ctx);
   const decor: Item[] =
     [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w, scene.people.some(({ c }) => inMeeting(c))) }];
   sortItems([...officeItems(plan, w, here, scene, night), ...decor]).forEach((i) => i.draw(ctx));
