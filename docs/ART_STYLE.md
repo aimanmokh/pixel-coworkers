@@ -380,3 +380,38 @@ Changes from the polish pass ([POLISH.md](POLISH.md)); genre traits only, nothin
   a light veil sits the lawn back, and a vignette with feathered edges melts the picture into the page.
 - **Crisp code-drawn shapes**: anything drawn in code on the iso canvas (walls, shadows, masks) is
   filled in whole pixels column by column (`iso-pixel.ts`), never with anti-aliased paths.
+
+## 17. Judge fixes, Stream A (2026-12-12)
+
+These rules replace the scale and wall-cap notes in section 16 wherever they conflict.
+
+- **One scale sheet** (`src/web/scale-spec.ts`, tested in `test/scale.test.ts`):
+  - **Across:** 1 tile reads as 1 m.
+  - **Height, interiors:** 20 px per metre.
+  - **Height, street:** calibrated to the person on screen, 28 px = 1.75 m (16 px per metre).
+  - **Street objects in person heights:**
+    - bus 12 x 2.5 x 3.2 m (about 7.7 persons long);
+    - car 4.5 x 1.8 x 1.5 m;
+    - van 5.5 x 2 x 2.4 m;
+    - bus shelter 1.35 persons;
+    - street lamp 4.6 persons;
+    - bin 0.5 persons;
+    - street trees about 3.9 persons.
+- **Generated art.** `scripts/iso-model.ts` is the shared modeller.
+  - It draws boxes in tile units on exact 2:1 stairs, with one `O` outline and three-tone faces.
+  - The generators are:
+    - `gen-street-sprites.ts`: vehicles, shelter, lamps, trees, bins, tree pits;
+    - `gen-interior-sprites.ts`: the refurnished rooms' pieces;
+    - `gen-entrance-sprites.ts`: the sign and forecourt paving;
+    - `gen-scale-sprites.ts`: meeting tables.
+  - Wheels are circles in the wheel's own plane, so they project as leaning 2:1 ellipses.
+- **Wall caps.** The cap is solid `#fffaf2`. Its camera-facing edge is a `#8c7a66` under-edge. Ink (`#3a2f2a`) goes only on the back silhouette edge. No ink-and-white zipper.
+- **Facade.** The cut-away outer walls (the front, +y, and the right, +x) have the same 26 px sill as the partitions.
+  - They run on a 4-tile bay grid: the middle two tiles of each bay are windows (a 9 px sill, glass above with a mullion and a 1 px glint).
+  - The lobby is a full-height glazed shop front, with the revolving door set into it.
+  - A bay of the tall back walls is left solid only when a tall piece stands against it.
+- **Red is reserved for errors.**
+  - The old coral ramp (`u v w`) is terracotta: `#f2a37a`, `#d8693c`, `#a84a2a`.
+  - Honey wood, teal and the library floor follow the colour judge's ramps.
+- **Street sort.** Street items sort by foot y, then x. Items in front of the building are drawn after it. Lamp pools are stepped 2:1 ellipses on the ground.
+- **One chair family per room** (`src/web/iso-furniture.ts`): executive chairs in the boardroom, meeting chairs in the lobby pod, wooden chairs in the studio and outdoors, task chairs elsewhere.

@@ -340,7 +340,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number): void {
     drawHaze(g, skyLowAt(hour), isNight(hour));
     drawFloor(g);
     drawRugs(g, shownPlan());
-    drawStaticShadows(g, shownPlan(), [...interiorRuns(), ...outerLowRuns()], doorTiles());
+    drawStaticShadows(g, castsShadow(shownPlan()), [...interiorRuns(), ...outerLowRuns()], doorTiles());
     drawSlabs(g);
     backdrop.key = key;
   }
@@ -368,6 +368,10 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   }
   drawVignette(ctx);
 }
+
+/** Parts that are not solid things on the floor (a pod's glass ring, rugs) cast no block shadow. */
+const NO_SHADOW: ReadonlySet<FurnitureKind> = new Set(['podGlass', 'rug']);
+const castsShadow = (plan: FloorPlan): FloorPlan => ({ ...plan, furniture: plan.furniture.filter((f) => !NO_SHADOW.has(f.kind)) });
 
 /** Rugs lie flat on the floor, under everything that stands on them. */
 function drawRugs(ctx: CanvasRenderingContext2D, plan: FloorPlan): void {
