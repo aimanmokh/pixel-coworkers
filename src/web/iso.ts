@@ -9,6 +9,7 @@ import { drawBox, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, t
 import { drawGround, drawNightGlow, drawSky, outsideItems } from './iso-outside';
 import { drawFloor, drawSlabs, drawWallDecor, interiorWallItems, outerWallItems, sillItems } from './iso-shell';
 import { BOSS_PALETTE, type Pose } from './person';
+import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 
@@ -237,7 +238,7 @@ function bossItems(plan: FloorPlan, w: WorldState, now: number): Item[] {
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   if (!chair) return [];
   const { x: bx, y: by } = chair.rect;
-  const boss = { sid: 'boss', palette: BOSS_PALETTE, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
+  const boss = { sid: 'boss', look: BOSS_LOOK, palette: BOSS_PALETTE, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
   const pose: Pose = {
     dir: w.bossLook === 'right' ? 'right' : 'down',
     step: 0,

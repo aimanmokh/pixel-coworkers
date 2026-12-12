@@ -6,7 +6,9 @@ import type { Reservations } from '../core/reservations';
 import type { Crowd } from '../core/crowd';
 import { blinking, faceFor, type Face, type ReactionFace } from '../core/mood';
 import type { AgentEvent } from '../core/types';
-import { hashString, paletteFor, teamPalette, type Arms, type Palette, type Pose } from './person';
+import { hashString, type Arms, type Palette, type Pose } from './person';
+import { lookFor, paletteOf, type Look } from './people/look';
+import type { Activity } from './people/poses';
 
 /** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 
@@ -141,6 +143,8 @@ const feet = (t: Tile): { x: number; y: number } => ({ x: t.x * TILE + 8, y: t.y
 
 export class Character {
   readonly palette: Palette;
+  /** Who this person looks like (docs/CHARACTERS.md): stable for the session, from the id, role and team. */
+  readonly look: Look;
   readonly director = new Director();
   readonly effects: Effect[] = [];
   x: number;
@@ -166,7 +170,7 @@ export class Character {
   private phaseAt: number;
   private lastCoffeeAt = -Infinity;
   private readonly traits: Traits;
-  private look: { dir: Dir; until: number } | null = null;
+  private glance: { dir: Dir; until: number } | null = null;
   private faceTarget: Character | null = null;
   private lastSweatAt = 0;
   private reaction: Reaction | null = null;
@@ -186,7 +190,8 @@ export class Character {
   ) {
     this.bornAt = now;
     this.traits = traitsFor(sid);
-    this.palette = badge ? teamPalette(sid, badge) : paletteFor(sid);
+    this.look = lookFor(sid, parent ? { kind: 'hire', type: role, team: badge ?? '' } : { kind: 'lead' });
+    this.palette = paletteOf(this.look, parent ? badge : null);
     this.lastEventAt = now;
     this.idleSince = asleep ? now - traitsFor(sid).sleepAfterMs : now;
     this.phaseAt = now;
@@ -265,7 +270,7 @@ export class Character {
     const dy = y - this.y;
     if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
     const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
-    this.look = { dir, until: now + ms };
+    this.glance = { dir, until: now + ms };
   }
 
   /** Reports handed over to the boss (leads) or the lead (hires): they pile up on the desk. */
@@ -415,6 +420,23 @@ export class Character {
     this.idlePhase = 'break';
     this.phaseAt = now;
     this.claimAndGo(spot, spot === 'snack' || spot === 'terrace', now, sim);
+  }
+
+  /** What the person is doing beyond the pose, for the body animation (ping-pong, hanging a coat, small talk...). */
+  activity(now: number): Activity | null {
+    const r = this.reaction && now < this.reaction.until ? this.reaction : null;
+    if (r?.arms === 'cheer' && !r.bounce && !r.face) return 'stretch';
+    if (this.isOnBreak() && this.breakAt) return this.breakAt;
+    if (!this.intent && this.idlePhase === 'hang' && this.hangAt > 0) return 'coat';
+    if (this.chat && now < this.chat.until) return 'chat';
+    return null;
+  }
+
+  /** Mouth moves: small talk, or speaking a reply where it is delivered. */
+  isTalking(now: number): boolean {
+    if (this.chat && now < this.chat.until) return true;
+    const i = this.intent;
+    return !!i && (i.act === 'speak' || i.act === 'message') && i.arrivedAt !== null;
   }
 
   isOnBreak(): boolean {
@@ -691,7 +713,7 @@ export class Character {
 
   private faceDir(walking: boolean, thinkingSeated: boolean, swivel: readonly Dir[], now: number): Dir {
     if (walking) return this.dir;
-    if (this.look && now < this.look.until) return this.look.dir;
+    if (this.glance && now < this.glance.until) return this.glance.dir;
     return thinkingSeated ? swivel[Math.floor(now / 1300) % 4]! : this.dir;
   }
 
@@ -731,7 +753,7 @@ export class Character {
     const thinkingSeated = this.act() === 'think' && this.seated;
     const swivel: Dir[] = ['up', 'left', 'up', 'right'];
     return {
-      dir: idle.dir && !(this.look && now < this.look.until) ? idle.dir : this.faceDir(walking, thinkingSeated, swivel, now),
+      dir: idle.dir && !(this.glance && now < this.glance.until) ? idle.dir : this.faceDir(walking, thinkingSeated, swivel, now),
       step: walking ? Math.floor(this.walked / 4) % 4 : 0,
       moving: walking,
       seated: this.seated && !walking,

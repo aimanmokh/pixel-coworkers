@@ -4,10 +4,14 @@ import type { Palette as PersonPalette } from './person';
 import { frontFace } from './face';
 import { projectWorld } from './iso-proj';
 import { hashString, type Palette, type Pose } from './person';
-import { SPRITES } from './sprites/index';
+import { drawLayered, layeredEnabled, timedFrame, type LayeredFigure } from './people/draw';
 import { ISO_EXTRA_FACE_BOB, ISO_HAIR_OFFSET } from './sprites/iso-people-extra';
 
-/** Isometric people: body sprite by pose, a hair style per person, and the code-drawn face. */
+/**
+ * Isometric people. The layered characters (src/web/people, docs/CHARACTERS.md) draw everyone once
+ * their core body set is registered (or with ?people=layered); until then, and as a last resort,
+ * the legacy path below draws a body sprite by pose, a hair style per person and the code face.
+ */
 
 export type IsoView = 'se' | 'ne';
 
@@ -29,28 +33,11 @@ const FACE_BOB: Readonly<Record<string, readonly number[]>> = {
 const HAIR_STYLES = ['short', 'long', 'bun', 'curly', 'spiky'] as const;
 
 /** Anyone drawn as a person: a session, a hire, or the boss. */
-export interface Figure {
-  readonly sid: string;
+export interface Figure extends LayeredFigure {
   readonly palette: PersonPalette;
   readonly x: number;
   readonly y: number;
   readonly badge?: string | null;
-}
-
-/** When each person's current animation started, so loops begin at frame 0 and people never move in lockstep. */
-const started = new Map<string, { name: string; since: number }>();
-
-function timedFrame(sid: string, name: string, now: number): number {
-  const s = SPRITES.get(name);
-  const n = s?.frames.length ?? 1;
-  if (!s?.fps) return 0;
-  let at = started.get(sid);
-  if (!at || at.name !== name) {
-    if (started.size > 500) started.clear();
-    at = { name, since: now - (hashString(`${sid}:phase`) % 700) };
-    started.set(sid, at);
-  }
-  return Math.floor(((now - at.since) / 1000) * s.fps) % n;
 }
 
 function isoFacing(p: Pose): { view: IsoView; flip: boolean } {
@@ -141,6 +128,7 @@ function drawBadge(ctx: CanvasRenderingContext2D, colour: string, x: number, y: 
 /** Draw a person at the iso position of their feet. Falls back to the top-down sprite sheet. */
 export function drawIsoPerson(ctx: CanvasRenderingContext2D, c: Figure, p: Pose, now: number, drawFallback: (x: number, y: number) => void): void {
   const [x, y] = projectWorld(c.x, c.y);
+  if (layeredEnabled() && drawLayered(ctx, c, p, now, x, y)) return;
   ctx.fillStyle = 'rgba(20,14,30,0.28)';
   ctx.fillRect(Math.round(x) - 6, Math.round(y) - 1, 12, 3);
   const { view, flip } = isoFacing(p);
