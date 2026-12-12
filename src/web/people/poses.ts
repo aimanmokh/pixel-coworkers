@@ -13,14 +13,17 @@ import type { Naming, View } from './names';
  * variants the game can ask for before they are drawn; those simply fall back.
  */
 
-export type WishAnim = 'sit-read' | 'sit-phone' | 'sit-drink' | 'sit-think' | 'sit-facepalm' | 'sit-point' | 'hang-coat';
+export type WishAnim = 'sit-think' | 'sit-facepalm' | 'sit-point' | 'hang-coat';
 export type Anim = AnimId | WishAnim;
 
 /** Posture classes: tall stretching, skirts and default head anchors depend on them. */
 export type Posture = 'upright' | 'seated' | 'asleep';
 
 /** What a person is doing beyond the pose (Character.activity), for poses the arms alone cannot tell apart. */
-export type Activity = 'pingpong' | 'arcade' | 'snack' | 'terrace' | 'coat' | 'chat' | 'stretch' | 'give' | 'receive' | 'highfive' | 'wave';
+export type Activity =
+  | 'pingpong' | 'arcade' | 'snack' | 'terrace' | 'coat' | 'chat' | 'stretch' | 'give' | 'receive' | 'highfive'
+  /** Leafing through a book at the shelves; watching the lounge TV from the sofa. */
+  | 'read-book' | 'watch-tv' | 'wave';
 
 const isArtAnim = (a: Anim): a is AnimId => a in ART_ANIMS;
 
@@ -73,6 +76,7 @@ function seatedAnim(p: Pose, activity: Activity | null): Anim {
   if (p.headDown) return 'sit-sleep';
   if (activity === 'snack' && p.arms === 'hold') return 'eat';
   if (activity === 'chat' && p.arms === 'down') return 'sit-talk';
+  if (activity === 'watch-tv' && p.arms === 'cheer') return 'sit-talk';
   return SEATED[p.arms] ?? 'sit';
 }
 
@@ -86,6 +90,7 @@ function standingAnim(p: Pose, activity: Activity | null): Anim {
   if (activity === 'stretch' && p.arms === 'cheer') return 'stretch';
   if (activity === 'coat' && p.arms === 'reach') return 'hang-coat';
   if (activity === 'chat' && p.arms === 'down') return 'talk';
+  if (activity === 'read-book' && p.arms === 'folder') return 'read-book';
   return STANDING[p.arms] ?? 'idle';
 }
 
@@ -112,6 +117,7 @@ const NEXT: Partial<Record<Anim, Anim>> = {
   eat: 'sit',
   sit: 'idle',
   read: 'hold-paper',
+  'read-book': 'read',
   'write-board': 'point',
   facepalm: 'think',
   pingpong: 'wave',

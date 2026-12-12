@@ -31,6 +31,8 @@ export class Reservations {
   constructor(
     private readonly slots: Readonly<Record<string, readonly Slot[]>>,
     private readonly blocked: (x: number, y: number) => boolean,
+    /** Tiles nobody waits on, though they can be walked: doorways and the street door. */
+    private readonly noLine: (x: number, y: number) => boolean = () => false,
   ) {}
 
   claim(station: string, who: string): Claim {
@@ -65,6 +67,11 @@ export class Reservations {
     }
   }
 
+  /** Is there a working slot free at this station right now (nobody would have to queue)? */
+  hasFree(station: string): boolean {
+    return this.freeSlot(station) !== undefined && (this.lines.get(station)?.length ?? 0) === 0;
+  }
+
   isTaken(tile: Tile, by: string): boolean {
     const k = key(tile);
     const owner = this.working.get(k) ?? this.waiting.get(k);
@@ -90,7 +97,7 @@ export class Reservations {
           if (seen.has(k) || this.blocked(n.x, n.y)) continue;
           seen.add(k);
           next.push(n);
-          if (!this.working.has(k) && !this.waiting.has(k)) return { ...n, face: faceToward(n, first) };
+          if (!this.working.has(k) && !this.waiting.has(k) && !this.noLine(n.x, n.y)) return { ...n, face: faceToward(n, first) };
         }
       }
       frontier = next;

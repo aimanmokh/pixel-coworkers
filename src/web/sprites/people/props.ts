@@ -19,6 +19,8 @@ export const PROPS = {
   paperUp: { rows: ['OOOOO', 'OaaaO', 'OcccO', 'OaaaO', 'OcccO', 'OOOOO'], at: [-1, -4] },
   folder: { rows: ['OOOOOOO', 'OaaxaaO', 'OccxccO', 'OaaxaaO', 'OOOOOOO'], at: [-3, -2] },
   folderTurn: { rows: ['...OOO.', 'OOOxaaO', 'OaaxccO', 'OccxaaO', 'OOOOOOO'], at: [-3, -2] },
+  book: { rows: ['OOOOOOO', 'OaaOaaO', 'OccOccO', 'OaaOaaO', 'OvvOvvO', 'OOOOOOO'], at: [-3, -3] },
+  bookTurn: { rows: ['....OO.', 'OOOOaaO', 'OaaOccO', 'OccOaaO', 'OvvOvvO', 'OOOOOOO'], at: [-3, -3] },
   box: { rows: ['OOOOOOOOOOO', 'OmmmmmmmmmO', 'OnnnnqnnnnO', 'OnnnnnnnnnO', 'OqqqqqqqqqO', 'OOOOOOOOOOO'], at: [-4, -2] },
   card: { rows: ['OOO', 'OaO', 'OEO', 'OOO'], at: [-1, -1] },
   marker: { rows: ['O', 'k', 'O'], at: [0, -2] },

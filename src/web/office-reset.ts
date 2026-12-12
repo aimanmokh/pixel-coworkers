@@ -1,4 +1,4 @@
-import { applyPlan, DESKS, GRID, HIRE_SEATS, SLOTS, STANDING } from '../core/building';
+import { applyPlan, DESKS, GRID, HIRE_SEATS, isDoorway, SLOTS, STANDING } from '../core/building';
 import { MAIN } from '../core/floors/main';
 import { layoutPlan, validateLayout } from '../core/layout-file';
 import type { Slot } from '../core/office';
@@ -31,7 +31,7 @@ export function hireSpots(): Slot[] {
 export function applyLayoutDoc(doc: unknown, office: LiveOffice, now: number): void {
   const layout = doc === null ? null : validateLayout(doc);
   applyPlan(layout ? layoutPlan(layout) : MAIN);
-  office.sim.res = new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y));
+  office.sim.res = new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), isDoorway);
   reseatEveryone(office);
   office.dog.reset(now);
 }

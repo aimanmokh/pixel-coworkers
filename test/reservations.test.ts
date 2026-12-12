@@ -65,3 +65,26 @@ describe('Reservations', () => {
     expect(r.isTaken(a.slot, 'a')).toBe(false);
   });
 });
+
+describe('Reservations.hasFree', () => {
+  it('says a station is full once every slot is taken or someone is queueing', () => {
+    const r = new Reservations(slots, open);
+    expect(r.hasFree('terminal')).toBe(true);
+    r.claim('terminal', 'a');
+    r.claim('terminal', 'b');
+    expect(r.hasFree('terminal')).toBe(false);
+    r.release('b');
+    expect(r.hasFree('terminal')).toBe(true);
+    expect(r.hasFree('nowhere')).toBe(false);
+  });
+});
+
+describe('Reservations line spots', () => {
+  it('never queues anyone in a doorway', () => {
+    const one: Record<string, readonly Slot[]> = { kiosk: [{ x: 5, y: 5, face: 'up' }] };
+    const door = (x: number, y: number): boolean => x === 6 && y === 5;
+    const r = new Reservations(one, open, door);
+    r.claim('kiosk', 'a');
+    for (const who of ['b', 'c', 'd', 'e']) expect(key(r.claim('kiosk', who).slot)).not.toBe('6,5');
+  });
+});

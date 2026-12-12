@@ -1,6 +1,6 @@
 import type { Intent } from '../core/director';
 import { THINK_TIMER_AFTER_MS, THINK_VISIBLE_AFTER_MS } from './character-pace';
-import { typingMs, type Bubble } from './character-types';
+import { typingMs, type Bubble, type Card } from './character-types';
 
 /** What a person's speech bubble says about the errand they have arrived at. */
 export function intentBubble(i: Intent, now: number, hire: boolean, name: string): Bubble | null {
@@ -40,4 +40,35 @@ export function intentBubble(i: Intent, now: number, hire: boolean, name: string
     default:
       return i.label ? { kind: 'tag', text: counted } : null;
   }
+}
+
+/** What a person's bubble shows: needing you first, then waiting in line, idle states, the errand. */
+export function personBubble(p: {
+  readonly intent: Intent | null;
+  readonly waiting: boolean;
+  /** The station they are queueing for, once standing in the line. */
+  readonly queuedFor: string | null;
+  readonly asleep: boolean;
+  readonly chat: string | null;
+  readonly hire: boolean;
+  readonly name: string;
+  readonly now: number;
+}): Bubble | null {
+  const i = p.intent;
+  if (p.waiting) return { kind: 'ask', text: i?.act === 'ask' ? i.label : `Needs you: ${i?.label ?? ''}` };
+  if (p.queuedFor) return { kind: 'tag', text: p.queuedFor === 'boss' ? 'waiting to see the boss' : `in line for the ${p.queuedFor}` };
+  if (!i) {
+    if (p.asleep) return { kind: 'zzz', text: 'z z z' };
+    return p.chat ? { kind: 'speak', text: p.chat } : null;
+  }
+  if (i.arrivedAt === null && i.station !== 'here') return null;
+  return intentBubble(i, p.now, p.hire, p.name);
+}
+
+/** The code or terminal card shown while typing or running a command. */
+export function personCard(i: Intent | null): Card | null {
+  if (!i || i.arrivedAt === null) return null;
+  if (i.act === 'type') return { kind: 'code', title: i.label, lines: i.lines, output: [], failed: i.failed };
+  if (i.act === 'bash') return { kind: 'term', title: i.label, lines: [], output: i.output, failed: i.failed };
+  return null;
 }

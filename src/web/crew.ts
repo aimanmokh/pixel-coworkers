@@ -1,3 +1,4 @@
+import { FAVOURITES } from '../core/routes';
 import { hashString } from './person';
 
 /** Who a coworker is: their name and their habits, fixed per session id so they are the same every time. */
@@ -8,6 +9,10 @@ export interface Traits {
   readonly coffeeCooldownMs: number;
   readonly sleepAfterMs: number;
   readonly pace: number;
+  /** The break they go for most (core/routes.ts FAVOURITES). */
+  readonly favourite: string;
+  /** Up for small talk: chats more often and longer. */
+  readonly sociable: boolean;
 }
 
 export function traitsFor(sid: string): Traits {
@@ -17,6 +22,8 @@ export function traitsFor(sid: string): Traits {
     coffeeCooldownMs: 180_000 + ((h >>> 5) % 181) * 1000,
     sleepAfterMs: 120_000 + ((h >>> 11) % 121) * 1000,
     pace: 0.92 + ((h >>> 17) % 17) / 100,
+    favourite: FAVOURITES[hashString(`${sid}:favourite`) % FAVOURITES.length]!,
+    sociable: (h >>> 23) % 3 !== 0,
   };
 }
 

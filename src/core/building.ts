@@ -1,5 +1,6 @@
 import { ROWS, type Desk, type Rect, type Slot, type SlotStation, type WallTile } from './office';
 import type { FloorPlan } from './floorplan';
+import { useSlots } from './affordances';
 import { MAIN } from './floors/main';
 import { findPath, type Grid, type Tile } from './path';
 import { planGrid, reachableFrom, type PlanGrid } from './plan-grid';
@@ -98,17 +99,34 @@ function placeWallDecor(slots: readonly Slot[]): void {
   FILE_WALL = { x: to + 2, y: 0, w: 3, h: 2 };
 }
 
+/**
+ * Tiles a furniture use may put someone on: reachable open floor that is not a chair, a desk seat,
+ * a tool station's slot, standing room or a doorway (nobody loiters in a door frame).
+ */
+function standable(plan: FloorPlan, reachable: ReadonlySet<string>): (t: Tile) => boolean {
+  const k = (t: Tile): string => `${t.x},${t.y}`;
+  const kept = new Set([
+    ...plan.seats, ...plan.standing, ...plan.desks.map((d) => d.seat), ...Object.values(plan.slots).flat(), ...plan.doorways,
+  ].map(k));
+  return (t) => reachable.has(k(t)) && !kept.has(k(t));
+}
+
+/** A doorway or the street door: open floor nobody should stand around on. */
+export function isDoorway(x: number, y: number): boolean {
+  return (x === DOOR.x && y === DOOR.y) || FLOORS[0]!.doorways.some((d) => d.x === x && d.y === y);
+}
+
 /** Swap in a (rearranged) office and recompute everything derived from it. */
 export function applyPlan(plan: FloorPlan): void {
   current = planGrid(plan);
   FLOORS = [plan];
   FLOOR_WALLS = [current.walls];
   DOOR = plan.entrance ?? { x: 20, y: ROWS - 2 };
-  SLOTS = plan.slots as Record<SlotStation, readonly Slot[]>;
   DESKS = plan.desks;
   seatTiles = new Set([...plan.seats, ...plan.desks.map((d) => d.seat)].map((s) => `${s.x},${s.y}`));
   HIRE_SEATS = farFirstByRoom(plan, plan.seats);
   const reachable = reachableFrom(GRID, DOOR);
+  SLOTS = { ...useSlots(plan.furniture, standable(plan, reachable)), ...plan.slots } as Record<SlotStation, readonly Slot[]>;
   STANDING = plan.standing.filter((s) => reachable.has(`${s.x},${s.y}`));
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   BOSS_SEAT = chair ? { x: chair.rect.x, y: chair.rect.y } : { x: 1, y: 2 };
