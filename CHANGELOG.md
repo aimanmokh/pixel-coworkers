@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.1 - 2026-12-14
+
+### Fixed
+
+- **The "+N" badge no longer hides the end of a chat bubble.** It now sits on top of the bubble's corner, so the last words (and a count like "×14") stay readable.
+- **The talk box no longer covers other bubbles.** While you talk to an agent in Walk as Boss, nearby agents' bubbles move out from under the box.
+- **Snapshots are named with your local time.** The saved PNG used to carry the UTC time in its name.
+- **Esc asks before it closes the office editor.** With nothing left to cancel or deselect, the first `Esc` shows "Press Esc again to close the editor"; a second `Esc` within 1.5 seconds closes it. Every other `Esc` step works as before.
+- **The dog is easier to pet.** In Walk as Boss, `E: pet dog` now shows up whenever you stand within about a tile and a half of the dog, diagonals included, as long as no wall is in the way. Agents next to you still come first.
+
+### Changed
+
+- The extension listing no longer uses the "anthropic" keyword.
+
 ## 1.0.0 - 2026-12-14
 
 The first stable release, under a new name: **Pixel Coworkers** (formerly Bullpen). Every Claude Code session on your computer becomes a pixel-art coworker in an isometric office you can walk around as the boss, talk to and rebuild with the office editor. Everything runs locally.
