@@ -65,6 +65,24 @@ describe('office occupancy', () => {
     expect(r.inTheWay.slice(0, 5)).toEqual([]);
   });
 
+  it('spreads helpers who all go to browse at once over the kiosks and the shelf, not a crowd at the kiosks', () => {
+    const o = officeSim();
+    o.lead('lead0', 0);
+    for (let i = 0; i < 8; i++) o.hire(`hire${i}`, 'lead0', 0);
+    o.run(0, 12_000);
+    for (const sid of o.chars.keys()) if (sid.startsWith('hire')) tool(sid, 'web', 12_000, 'docs', 20_000).forEach((ev) => o.push(sid, ev, 12_000));
+    const kiosks = FLOORS[0]!.furniture.filter((f) => f.kind === 'kiosk');
+    let most = 0;
+    o.run(12_000, 30_000, (now) => {
+      const round = [...o.chars.values()].filter((c) => {
+        const t = c.currentTile();
+        return !c.isHidden(now) && kiosks.some((k) => Math.abs(t.x - k.rect.x) <= 2 && Math.abs(t.y - k.rect.y) <= 2);
+      });
+      if (now > 22_000) most = Math.max(most, round.length);
+    });
+    expect(most).toBeLessThanOrEqual((SLOTS.kiosk?.length ?? 0) + 1);
+  });
+
   it('keeps the tiles round the lobby kiosks and the pod door clear for walking', () => {
     // Read from the shipped plan, so the rule follows the kiosks and the pod wherever the layout puts them.
     const plan = FLOORS[0]!;

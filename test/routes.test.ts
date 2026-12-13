@@ -18,6 +18,17 @@ describe('work routes', () => {
     expect(routeFor(intent('read', 'cabinet'), 1, all)).toBe('books');
   });
 
+  it('goes where a place is free, or the line is shortest, rather than queueing at its turn', () => {
+    const kioskBusy = (st: SlotStation): number => (st === 'kiosk' ? 1 : 0);
+    expect(routeFor(intent('browse', 'shelf'), 0, all, kioskBusy)).toBe('shelf');
+    expect(routeFor(intent('browse', 'shelf'), 1, all, kioskBusy)).toBe('shelf');
+    const lines = (st: SlotStation): number => (st === 'kiosk' ? 3 : 2);
+    expect(routeFor(intent('browse', 'shelf'), 0, all, lines)).toBe('shelf');
+    const even = (): number => 2;
+    expect(routeFor(intent('browse', 'shelf'), 0, all, even)).toBe('kiosk');
+    expect(routeFor(intent('browse', 'shelf'), 1, all, even)).toBe('shelf');
+  });
+
   it('carries compaction to the filing rows and design between the studio pieces', () => {
     expect(routeFor(intent('archive', 'archive'), 0, all)).toBe('filing');
     expect(new Set([0, 1, 2].map((n) => routeFor(intent('design', 'studio'), n, all)))).toEqual(new Set(['studio', 'drawing', 'swatches']));

@@ -139,11 +139,12 @@ interface BusStop {
 ```
 
 `src/web/bus-stop.ts` builds it from today's `traffic.ts` (doors open 0.3 to 2.4 s into the bus's
-2.6 s stop). New hires ride in hidden, step off a few at a time (all within 2.4 s), walk the
-pavement and the forecourt and come in through the revolving door (waiting outside while someone
-holds it). A finished hire walks out along the middle of the pavement and steps out to their own
-place in a line along the kerb, from the bus's front door back past its middle door, 0.9 m apart
-and clear of the lamp posts and bins; the next bus takes them one at a time through the nearest
+2.6 s stop). New hires ride in hidden, step off a few at a time (all within 2.4 s), cross the
+pavement just past the shelter's standing line and walk the forecourt to the revolving door
+(waiting outside while someone holds it), so they share the pavement with passers-by for a few
+steps only. A finished hire walks back the same way and steps out to their own place in a line
+along the kerb, from the bus's front door back past its middle door, 0.9 m apart and clear of
+the lamp posts, bins and tree pits; the next bus takes them one at a time through the nearest
 door, half a second apart, holding its doors meanwhile. If no bus has come for 20 s, the stop
 calls one. Passers-by wait under and beside the shelter (`npc/bus-queue.ts`), each keeping the
 place they took; nobody is seated behind someone already standing. To switch to the street's own
@@ -160,11 +161,17 @@ bus API, only `bus-stop.ts` changes.
   kiosk posts (all but the user's spot) and each pod's door. Lines, walk-ups and step-asides
   never end there.
 - Street: people waiting to cross take their own place at the kerb (the edge, then a step back);
-  nobody stops on the zebra once crossing; a vehicle that could not clear the zebra behind the
+  nobody stops on the zebra once crossing, but at the far kerb they wait to step up onto the
+  pavement until whoever is walking past along it has gone by; a vehicle that could not clear the zebra behind the
   one ahead waits at the give-way line.
 - Tests: `test/office-occupancy.test.ts` (a headless office, `test/helpers/office-sim.ts`) and
   `test/street-occupancy.test.ts` assert nobody stands within half a metre of anyone, on
   furniture, on a keep-clear tile or in the road.
+- Work sent to one of several places (`core/routes.ts`) goes, from the person's turn on, to the
+  one with the fewest already waiting (a free place first), so a team sent to browse at once
+  spreads over the kiosks and the library shelf instead of queueing round the kiosks.
+- Street events send one vehicle of a kind at a time: a burst of web fetches is one van, not a
+  convoy queueing at the zebra.
 
 ## 4c. Where the work is, and what the roster says
 

@@ -371,7 +371,7 @@ export class Character implements Rider {
   private retarget(intent: Intent | null, now: number, sim: SimContext): void {
     const presented = this.intent?.act === 'report' && this.intent.arrivedAt !== null;
     if (presented) this.handIn(now);
-    const routed = intent ? routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0) : null;
+    const routed = intent ? routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0, (s) => sim.res.ahead(s)) : null;
     // Work that needs no place of its own (a short thought, a word) carries on where the last task
     // was done; anywhere else (a corridor, the lobby, a break) it is done back at the desk.
     const staying = routed === 'here' && this.atWorkStation();
