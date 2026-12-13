@@ -1,6 +1,6 @@
 # Store listing: proposed manifest text
 
-Proposals for the release owner to copy into `extension/package.json`. Nothing here is applied yet.
+Proposals for the release owner to copy into `extension/package.json`. `description` and `keywords` below are applied; the rest are proposals.
 
 ## displayName
 
@@ -12,24 +12,24 @@ Pick one. The extension name stays `Bullpen`; the subtitle helps search and the 
 
 ## description
 
-Recommended (104 characters):
+Applied (140 characters):
+
+```
+Watch your Claude Code agents work as pixel coworkers in an isometric office. Walk as the boss, talk to them, build your office. Local only.
+```
+
+Shorter alternative (104 characters):
 
 ```
 Watch your Claude Code agents work as pixel coworkers in a living isometric office. Local, no telemetry.
 ```
 
-Alternative (107 characters):
-
-```
-A living pixel office for Claude Code: agents read, code, run commands and raise a hand when they need you.
-```
-
 ## keywords
 
-Ten, most important first:
+Applied, ten, most important first:
 
 ```json
-["claude", "claude code", "anthropic", "ai agents", "agents", "subagents", "pixel art", "pixel office", "isometric", "visualizer"]
+["claude", "claude code", "anthropic", "ai agents", "subagents", "pixel art", "pixel office", "isometric", "visualizer", "office editor"]
 ```
 
 ## categories
@@ -54,10 +54,10 @@ The current `#2a2233` also works; it is a step lighter than the icon.
 
 ## Social / blurb line
 
-> Bullpen turns every Claude Code session on your machine into a pixel-art coworker, so you can see who is working, who is stuck and who needs you at a glance.
+> Bullpen turns every Claude Code session on your machine into a pixel-art coworker. Watch who is working, who is stuck and who needs you, walk over as the boss to talk to them, and build the office yourself.
 
 ## Notes for release
 
-- The README references `media/hero.gif`, `media/office-day.png`, `media/office-night.png`, `media/follow.png`, `media/boss.png`, `media/scene.png`, `media/weather.png` and `media/roster.png`. They must be in `extension/media/` and not excluded by `.vscodeignore`.
-- The README sits in the `extension/` subfolder of the repository. `vsce` rewrites relative image links against the repository URL, so check that images resolve on the published page (for example by adding `"directory": "extension"` to `repository` in `package.json`, or with `vsce package --baseImagesUrl`). Verify the rendered page before publishing.
+- The README references `media/hero.gif`, `media/office-day.png`, `media/office-night.png`, `media/follow.png`, `media/boss-talk.png`, `media/dog.png`, `media/editor.png`, `media/editor-templates.png`, `media/scene.png`, `media/weather.png` and `media/roster.png`. They must be in `extension/media/` and not excluded by `.vscodeignore`; `build.mjs --stage` fails if one is missing. The old `media/boss.png` is no longer referenced.
+- `build.mjs --stage` runs the README through `readme.mjs`: relative images are inlined as data URIs (or pointed at an https `imageBase`). With eleven images inlined, check the staged README size and the rendered page before publishing.
 - The Marketplace rejects SVG images in the README from untrusted sources; the media above are GIF and PNG, which is fine.
