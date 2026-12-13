@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { tilesOf } from '../src/core/editor/polygon';
 import { streetEdge, undo, type LayoutDoc } from '../src/core/layout-doc';
 import type { Tool, ToolPointer } from '../src/web/editor/api';
-import { createBuildingTools } from '../src/web/editor/tools/building-tools';
+import { EditorController } from '../src/web/editor/editor';
+import { createBuildingTools, registerBuildingTools } from '../src/web/editor/tools/building-tools';
 import { boxDoc, rect } from './helpers/building-docs';
 import { fakeApi, key, ptr, type FakeApi } from './helpers/fake-editor-api';
 
@@ -68,13 +69,21 @@ describe('footprint tool', () => {
 
 describe('room tool', () => {
   it('draws a room of the chosen type and selects it', () => {
-    const api = fakeApi(boxDoc());
+    const api = fakeApi(boxDoc(), { walls: false, pieces: false });
     const { room } = createBuildingTools();
     room.setOptions({ type: 'meeting', walls: false });
     drag(room, api, ptr({ x: 8, y: 2 }), ptr({ x: 10, y: 4 }));
     const added = api.doc().rooms.at(-1)!;
     expect(added).toMatchObject({ type: 'meeting', rects: [rect(8, 2, 3, 3)] });
     expect([...api.selection().rooms]).toEqual([added.id]);
+  });
+
+  it('pulls a room side that stops one tile short of a wall to meet it, with wall snap on', () => {
+    const api = fakeApi(boxDoc());
+    const { room } = createBuildingTools();
+    room.setOptions({ type: 'meeting', walls: false });
+    drag(room, api, ptr({ x: 8, y: 2 }), ptr({ x: 10, y: 4 }));
+    expect(api.doc().rooms.at(-1)!.rects).toEqual([rect(8, 2, 3, 4)]);
   });
 
   it('selects rooms by click and merges them with M', () => {
@@ -112,6 +121,17 @@ describe('wall, door, window, floor and entrance tools', () => {
     expect(api.doc().walls.at(-1)).toEqual({ x: 4, y: 2, len: 4, axis: 'y', kind: 'glass' });
     drag(wall, api, ptr({ x: 4, y: 2 }, { button: 2 }), ptr({ x: 4, y: 5 }, { button: 2 }));
     expect(api.doc().walls).toHaveLength(1);
+  });
+
+  it('closes a one-tile gap at the ends of a wall with wall snap on, and not with it off', () => {
+    const on = fakeApi(boxDoc());
+    const off = fakeApi(boxDoc(), { walls: false, pieces: false });
+    for (const api of [on, off]) {
+      const { wall } = createBuildingTools();
+      drag(wall, api, ptr({ x: 4, y: 3 }), ptr({ x: 4, y: 4 }));
+    }
+    expect(on.doc().walls.at(-1)).toMatchObject({ x: 4, y: 2, len: 4, axis: 'y' });
+    expect(off.doc().walls.at(-1)).toMatchObject({ x: 4, y: 3, len: 2, axis: 'y' });
   });
 
   it('cuts a door into a wall, closes it again, and refuses one off a wall', () => {
@@ -153,5 +173,28 @@ describe('wall, door, window, floor and entrance tools', () => {
     entrance.down?.(ptr({ x: 8, y: 5 }), api);
     expect(api.doc().entrance).toEqual({ x: 8, y: 9 });
     expect(api.said.at(-1)).toMatch(/street/);
+  });
+});
+
+describe('registering with the editor', () => {
+  it('puts every building tool on the real controller, which drives them', () => {
+    const controls = new EditorController(boxDoc());
+    const tools = registerBuildingTools(controls);
+    for (const id of ['footprint', 'room', 'wall', 'door', 'window', 'floor', 'entrance'] as const) {
+      controls.setTool(id);
+      expect(controls.tool()).toBe(id);
+    }
+    controls.setTool('floor');
+    tools.floor.setFinish('iso-floor-vinyl');
+    controls.pointerDown(ptr({ x: 2, y: 8 }));
+    controls.pointerUp(ptr({ x: 2, y: 8 }));
+    expect(controls.doc().rooms.find((r) => r.id === 'lobby')!.floor).toBe('iso-floor-vinyl');
+    expect(controls.undoLabel()).toBe('Paint floor');
+    controls.setTool('footprint');
+    controls.keydown(key(']'));
+    expect(controls.doc().orientation).toBe(90);
+    expect(onStreet(controls.doc())).toBe(true);
+    controls.undo();
+    expect(controls.doc().orientation).toBe(0);
   });
 });

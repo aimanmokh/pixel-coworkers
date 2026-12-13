@@ -8,7 +8,7 @@ export interface FakeApi extends EditorApi {
   history(): History<LayoutDoc>;
 }
 
-export function fakeApi(doc: LayoutDoc): FakeApi {
+export function fakeApi(doc: LayoutDoc, snap: EditorApi['snap'] = { walls: true, pieces: false }): FakeApi {
   let h = newHistory(doc);
   let selection: Selection = { pieces: new Set(), rooms: new Set() };
   const said: string[] = [];
@@ -34,7 +34,7 @@ export function fakeApi(doc: LayoutDoc): FakeApi {
     },
     issues: () => docIssues(h.doc),
     transform: () => planTransform(h.doc.footprint, h.doc.orientation),
-    snap: { walls: true, pieces: true },
+    snap,
     say: (m) => {
       said.push(m);
     },

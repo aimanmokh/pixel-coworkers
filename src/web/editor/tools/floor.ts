@@ -1,5 +1,7 @@
-import { roomAt } from '../../../core/editor/building-ops';
-import { paintArea, paintRoom } from '../../../core/editor/building-rooms';
+import { roomDocAt } from '../../../core/editor/building-ops';
+import { paintArea } from '../../../core/editor/building-rooms';
+import { floorCommand } from '../../../core/editor/commands';
+import { FLOOR_FINISHES } from '../../../core/plan-derive';
 import type { Tool } from '../api';
 import { COLOURS, fillRects, moveDrag, rectBetween, runOp, sameTile, startDrag, type Drag } from './common';
 
@@ -49,9 +51,10 @@ export function createFloorTool(initial = 'iso-floor-oak'): FloorTool {
       drag = null;
       api.redraw();
       if (!sameTile(d.from, d.to)) return runOp(api, 'Paint floor', (doc) => paintArea(doc, rectBetween(d.from, d.to), finish)) || true;
-      const room = roomAt(api.doc(), d.from);
+      const room = roomDocAt(api.doc(), d.from);
       if (!room) api.say('There is no room there to paint.');
-      else runOp(api, `Paint ${room.name}`, (doc) => paintRoom(doc, room.id, finish));
+      else if (!Object.hasOwn(FLOOR_FINISHES, finish)) api.say('Unknown floor finish.');
+      else api.run(floorCommand(room.id, finish));
       return true;
     },
     draw(ctx, _api, poly) {

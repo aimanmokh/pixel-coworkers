@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OpResult } from '../src/core/editor/building-ops';
 import {
-  addRoom, deleteRoom, mergeRooms, paintArea, paintRoom, resizeRoom, setRoomProps, splitRoom,
+  addRoom, deleteRoom, mergeRooms, paintArea, resizeRoom, setRoomProps, splitRoom,
 } from '../src/core/editor/building-rooms';
 import { tilesOf } from '../src/core/editor/polygon';
 import { docIssues, type LayoutDoc } from '../src/core/layout-doc';
@@ -109,12 +109,6 @@ describe('merging and splitting rooms', () => {
 });
 
 describe('painting floors', () => {
-  it('paints a whole room', () => {
-    const doc = ok(paintRoom(boxDoc(), 'work', 'iso-floor-carpet-sage'));
-    expect(doc.rooms[0]!.floor).toBe('iso-floor-carpet-sage');
-    expect(paintRoom(boxDoc(), 'work', 'nope').ok).toBe(false);
-  });
-
   it('paints an area: whole rooms inside it, a carve-out where it covers part of one', () => {
     const doc = ok(paintArea(boxDoc(), rect(1, 2, 3, 2), 'iso-floor-carpet-forest'));
     expect(doc.rooms[0]).toMatchObject({ type: 'work', floor: 'iso-floor-carpet-forest', rects: [rect(1, 2, 3, 2)] });
@@ -123,5 +117,6 @@ describe('painting floors', () => {
     const whole = ok(paintArea(boxDoc(), rect(0, 6, 12, 5), 'iso-floor-vinyl'));
     expect(whole.rooms.find((r) => r.id === 'lobby')!.floor).toBe('iso-floor-vinyl');
     expect(whole.rooms).toHaveLength(2);
+    expect(paintArea(boxDoc(), rect(1, 2, 3, 2), 'nope').ok).toBe(false);
   });
 });

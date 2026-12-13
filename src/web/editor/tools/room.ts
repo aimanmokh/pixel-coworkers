@@ -1,4 +1,5 @@
-import { done, roomAt, type OpResult } from '../../../core/editor/building-ops';
+import { done, roomDocAt, type OpResult } from '../../../core/editor/building-ops';
+import { snapRoomRect } from '../../../core/editor/building-snap';
 import { addRoom, deleteRoom, mergeRooms, splitRoom, type NewRoom } from '../../../core/editor/building-rooms';
 import type { DocId, LayoutDoc, RoomType } from '../../../core/layout-doc/types';
 import type { EditorApi, Tool, ToolPointer } from '../api';
@@ -28,7 +29,7 @@ function splitLine(d: Drag): { axis: 'x' | 'y'; at: number } {
 
 function finishDrag(d: Drag, p: ToolPointer, api: EditorApi, opts: RoomOptions): void {
   const doc = api.doc();
-  const room = roomAt(doc, d.from);
+  const room = roomDocAt(doc, d.from);
   if (sameTile(d.from, d.to) && !d.erase) {
     if (room) api.select({ rooms: [room.id] }, p.shift ? 'toggle' : 'replace');
     else if (!p.shift) api.select({}, 'replace');
@@ -42,7 +43,9 @@ function finishDrag(d: Drag, p: ToolPointer, api: EditorApi, opts: RoomOptions):
   }
   const props: NewRoom = { type: opts.type, walls: opts.walls, ...(opts.name ? { name: opts.name } : {}) };
   const before = new Set(doc.rooms.map((r) => r.id));
-  if (runOp(api, 'Add room', (x) => addRoom(x, rectBetween(d.from, d.to), props))) {
+  const drawn = rectBetween(d.from, d.to);
+  const area = api.snap.walls ? snapRoomRect(doc, drawn) : drawn;
+  if (runOp(api, 'Add room', (x) => addRoom(x, area, props))) {
     const added = api.doc().rooms.find((r) => !before.has(r.id));
     if (added) api.select({ rooms: [added.id] }, 'replace');
   }
@@ -115,7 +118,10 @@ export function createRoomTool(initial: Partial<RoomOptions> = {}): RoomTool {
         const { axis, at } = splitLine(drag);
         const line = axis === 'x' ? { x: Math.min(drag.from.x, drag.to.x), y: at, w: Math.abs(drag.to.x - drag.from.x) + 1, h: 1 } : { x: at, y: Math.min(drag.from.y, drag.to.y), w: 1, h: Math.abs(drag.to.y - drag.from.y) + 1 };
         fillRects(ctx, poly, [line], COLOURS.remove, COLOURS.removeLine);
-      } else fillRects(ctx, poly, [rectBetween(drag.from, drag.to)], COLOURS.add, COLOURS.addLine);
+      } else {
+        const drawn = rectBetween(drag.from, drag.to);
+        fillRects(ctx, poly, [api.snap.walls ? snapRoomRect(doc, drawn) : drawn], COLOURS.add, COLOURS.addLine);
+      }
     },
   };
 }

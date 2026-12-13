@@ -1,6 +1,9 @@
+import { snapWallLine } from '../../../core/editor/building-snap';
 import { addWall, eraseWall, lineTiles } from '../../../core/editor/building-walls';
+import type { LayoutDoc } from '../../../core/layout-doc/types';
+import type { Tile } from '../../../core/path';
 import type { WallKind } from '../../../core/office';
-import type { Tool } from '../api';
+import type { EditorApi, Tool } from '../api';
 import { COLOURS, fillRects, moveDrag, runOp, startDrag, tileRect, type Drag } from './common';
 
 /**
@@ -11,6 +14,11 @@ import { COLOURS, fillRects, moveDrag, runOp, startDrag, tileRect, type Drag } f
 export interface WallTool extends Tool {
   kind(): WallKind;
   setKind(k: WallKind): void;
+}
+
+/** The line a new wall takes: snapped to meet walls when the editor's wall snap is on. */
+function wallLine(api: EditorApi, doc: LayoutDoc, d: Drag): [Tile, Tile] {
+  return api.snap.walls && !d.erase ? snapWallLine(doc, d.from, d.to) : [d.from, d.to];
 }
 
 export function createWallTool(initial: WallKind = 'wall'): WallTool {
@@ -49,12 +57,15 @@ export function createWallTool(initial: WallKind = 'wall'): WallTool {
       drag = null;
       api.redraw();
       if (d.erase) runOp(api, 'Erase wall', (doc) => eraseWall(doc, d.from, d.to));
-      else runOp(api, kind === 'wall' ? 'Build wall' : 'Build glass wall', (doc) => addWall(doc, d.from, d.to, kind));
+      else {
+        const [a, b] = wallLine(api, api.doc(), d);
+        runOp(api, kind === 'wall' ? 'Build wall' : 'Build glass wall', (doc) => addWall(doc, a, b, kind));
+      }
       return true;
     },
-    draw(ctx, _api, poly) {
+    draw(ctx, api, poly) {
       if (!drag) return;
-      const tiles = lineTiles(drag.from, drag.to).tiles.map(tileRect);
+      const tiles = lineTiles(...wallLine(api, api.doc(), drag)).tiles.map(tileRect);
       fillRects(ctx, poly, tiles, drag.erase ? COLOURS.remove : COLOURS.add, drag.erase ? COLOURS.removeLine : COLOURS.addLine);
     },
   };

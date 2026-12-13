@@ -5,6 +5,7 @@ import type { Tile } from '../path';
 import { FLOOR_FINISHES } from '../plan-derive';
 import { done, refuse, wallTiles, type OpResult } from './building-ops';
 import { addDoor, addWallTiles, removeWallTiles, runsForTiles } from './building-walls';
+import { setRoomFloor } from './ops';
 import { intersect, isConnected, keyTile, neighbour, rectsOf, tileKey, tilesOf, type TileSet } from './polygon';
 
 /**
@@ -126,8 +127,6 @@ export function setRoomProps(doc: LayoutDoc, id: DocId, props: RoomProps): OpRes
   return done({ ...doc, rooms: doc.rooms.map((r) => (r.id === id ? next : r)) });
 }
 
-export const paintRoom = (doc: LayoutDoc, id: DocId, floor: string): OpResult => setRoomProps(doc, id, { floor });
-
 /** Wall tiles with both neighbours across them (N and S, or E and W) inside `area`. */
 function wallsBetween(doc: LayoutDoc, area: TileSet): Tile[] {
   const across = (t: Tile, a: 'north' | 'west', b: 'south' | 'east'): boolean => area.has(tileKey(neighbour(t, a))) && area.has(tileKey(neighbour(t, b)));
@@ -195,14 +194,9 @@ export function paintArea(doc: LayoutDoc, rect: Rect, floor: string): OpResult {
     const own = tilesOf(room.rects);
     const hit = intersect(own, area);
     if (hit.size === 0) continue;
-    next = hit.size === own.size ? withFloor(next, room.id, floor) : carveOut(next, room, hit, floor);
+    next = hit.size === own.size ? setRoomFloor(next, room.id, floor) : carveOut(next, room, hit, floor);
   }
   return next === doc ? refuse('There is no room there to paint.') : done(next);
-}
-
-function withFloor(doc: LayoutDoc, id: DocId, floor: string): LayoutDoc {
-  const r = setRoomProps(doc, id, { floor });
-  return r.ok ? r.doc : doc;
 }
 
 function carveOut(doc: LayoutDoc, host: RoomDoc, tiles: TileSet, floor: string): LayoutDoc {

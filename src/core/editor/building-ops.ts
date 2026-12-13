@@ -6,6 +6,7 @@ import type { Rect } from '../office';
 import type { Tile } from '../path';
 import { pieceRect } from '../pieces';
 import { rehomeWallHung } from './building-rehome';
+import { roomAt } from './ops';
 import {
   boundsOfTiles, holesOf, intersect, isConnected, isOuterEdge, keyTile, polygonToRects, rectsOf, rectTileList, runsOf, spanOf,
   subtractRect, tileKey, tilesOf, unionRect, type TileSet,
@@ -174,9 +175,10 @@ export function resizeSide(doc: LayoutDoc, side: Side, delta: number): OpResult 
 
 const onStreetEdge = (doc: LayoutDoc, t: Tile): boolean => streetEdge(doc).some((e) => e.x === t.x && e.y === t.y);
 
-/** The room a tile is painted as (first match wins). */
-export function roomAt(doc: LayoutDoc, t: Tile): RoomDoc | null {
-  return doc.rooms.find((r) => r.rects.some((q) => t.x >= q.x && t.x < q.x + q.w && t.y >= q.y && t.y < q.y + q.h)) ?? null;
+/** The room a tile is painted as (first match wins; ops.roomAt gives its id). */
+export function roomDocAt(doc: LayoutDoc, t: Tile): RoomDoc | null {
+  const id = roomAt(doc, t);
+  return id === null ? null : doc.rooms.find((r) => r.id === id) ?? null;
 }
 
 function blockedTiles(doc: LayoutDoc): Set<string> {
@@ -191,7 +193,7 @@ export function pickEntrance(doc: LayoutDoc, near?: Tile): Tile {
   const edge = streetEdge(doc);
   const blocked = blockedTiles(doc);
   const free = edge.filter((t) => !blocked.has(tileKey(t)));
-  const lobby = free.filter((t) => roomAt(doc, t)?.type === 'lobby');
+  const lobby = free.filter((t) => roomDocAt(doc, t)?.type === 'lobby');
   const roomed = free.filter((t) => roomAt(doc, t) !== null);
   const pool = [lobby, roomed, free, edge].find((p) => p.length > 0)!;
   const target = near ?? edge[Math.floor((edge.length - 1) / 2)]!;

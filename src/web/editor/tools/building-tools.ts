@@ -5,7 +5,7 @@ import { createFootprintTool, type FootprintTool } from './footprint';
 import { createRoomTool, type RoomTool } from './room';
 import { createWallTool, type WallTool } from './wall';
 import { createWindowTool } from './window';
-import type { Tool } from '../api';
+import type { EditorControls, Tool } from '../api';
 
 /**
  * Builder 2's tools in one place, for the toolbar (builder 4) to register. Each keeps its own
@@ -32,6 +32,13 @@ export function createBuildingTools(): BuildingTools {
     floor: createFloorTool(),
     entrance: createEntranceTool(),
   };
+}
+
+/** Make the building tools and register each with the editor (its toolbar shows registered tools). */
+export function registerBuildingTools(controls: Pick<EditorControls, 'register'>): BuildingTools {
+  const tools = createBuildingTools();
+  for (const tool of Object.values(tools) as Tool[]) controls.register(tool);
+  return tools;
 }
 
 export { rotateBuildingTo, turnBuilding } from './footprint';
