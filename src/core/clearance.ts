@@ -92,7 +92,8 @@ function bodyIssue(p: PlacedPiece, body: Box, shell: readonly Obstacle[], i: num
   const need = WALL_MOUNT.has(p.kind) ? 0 : WALL_GAP;
   const hit = shell.find((o) => crosses(body, o.box) || gap(body, o.box) < need - 1e-9);
   if (!hit) return null;
-  return { message: `${where(p)} is within ${need} tile of ${hit.what} (needs ${need} clear).`, tiles: rectTiles(pieceRect(p)), piece: i };
+  const message = need === 0 || crosses(body, hit.box) ? `${where(p)} stands across ${hit.what}.` : `${where(p)} is within ${need} tile of ${hit.what} (needs ${need} clear).`;
+  return { message, tiles: rectTiles(pieceRect(p)), piece: i };
 }
 
 /** The half tile behind a chair: the side away from the way its sitter faces. */
