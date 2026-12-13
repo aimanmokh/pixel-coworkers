@@ -25,6 +25,8 @@ export interface BossFloor {
   standable(t: Tile): boolean;
   /** The boss chair. */
   seat(): Tile;
+  /** A wall stands on this tile (the boss cannot reach the dog through it); none when absent. */
+  wall?(x: number, y: number): boolean;
 }
 
 /** What the boss is using after an E: the station, the way they face, and a perch offset (a sofa). */

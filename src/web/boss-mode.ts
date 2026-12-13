@@ -1,4 +1,4 @@
-import { BOSS_SEAT, FLOORS, GRID, noWaiting, SLOTS } from '../core/building';
+import { BOSS_SEAT, FLOOR_WALLS, FLOORS, GRID, insideFloor, noWaiting, SLOTS } from '../core/building';
 import type { Crowd } from '../core/crowd';
 import type { Tile } from '../core/path';
 import { seeWorkOf, type BossAction } from './boss-interact';
@@ -59,11 +59,20 @@ const FIGURE_MID = 16;
 export function officeFloor(): BossFloor {
   const chair = (t: Tile): boolean => [...FLOORS[0]!.seats, ...FLOORS[0]!.desks.map((d) => d.seat)].some((s) => s.x === t.x && s.y === t.y);
   const passable = (t: Tile): boolean => !GRID.blocked(t.x, t.y) && !chair(t);
-  return { grid: GRID, passable, standable: (t) => passable(t) && !noWaiting(t.x, t.y), seat: () => BOSS_SEAT };
+  return { grid: GRID, passable, standable: (t) => passable(t) && !noWaiting(t.x, t.y), seat: () => BOSS_SEAT, wall: wallAt };
+}
+
+let wallCache: { walls: unknown; keys: ReadonlySet<string> } = { walls: null, keys: new Set() };
+
+/** A solid wall (not a doorway) on this tile, or the outside of the office. */
+function wallAt(x: number, y: number): boolean {
+  const walls = FLOOR_WALLS[0] ?? [];
+  if (wallCache.walls !== walls) wallCache = { walls, keys: new Set(walls.filter((w) => !w.door).map((w) => `${w.x},${w.y}`)) };
+  return !insideFloor(x, y) || wallCache.keys.has(`${x},${y}`);
 }
 
 export function wireBossMode(host: BossHost): BossMode {
-  const session = new BossSession(officeFloor(), host.crowd, () => SLOTS, () => ({ x: Math.floor(host.dog.x), y: Math.floor(host.dog.y) }));
+  const session = new BossSession(officeFloor(), host.crowd, () => SLOTS, () => ({ x: host.dog.x, y: host.dog.y }));
   const people = (): Coworker[] => [...host.chars.values()];
   const setActive = (on: boolean): void => {
     session.setActive(on);

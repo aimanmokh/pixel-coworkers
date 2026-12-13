@@ -3,7 +3,7 @@ import { blinking } from '../core/mood';
 import type { Crowd } from '../core/crowd';
 import { TILE, type Dir } from '../core/office';
 import type { Tile } from '../core/path';
-import { nearTiles, pickAction, promptText, type BossAction, type BossStation, type Surroundings } from './boss-interact';
+import { dogInReach, nearTiles, pickAction, promptText, type BossAction, type BossStation, type Surroundings } from './boss-interact';
 import { BODY_R } from './boss-motion';
 import { facingFor, heldVector, isSteerKey } from './boss-steer';
 import { BossWalker, type BossFloor } from './boss-walk';
@@ -58,8 +58,8 @@ export class BossSession {
     private readonly floor: BossFloor,
     private readonly crowd: Crowd,
     private readonly slots: () => Surroundings['slots'],
-    /** The office dog's tile, for E: pet dog. */
-    private readonly dog: () => Tile | null = () => null,
+    /** Where the office dog is (tiles, fractional), for E: pet dog. */
+    private readonly dog: () => { readonly x: number; readonly y: number } | null = () => null,
   ) {
     this.walker = new BossWalker(floor, crowd);
   }
@@ -114,7 +114,7 @@ export class BossSession {
     if (!a) return null;
     if (a.kind === 'sit') this.walker.sit();
     else if (a.kind === 'use') this.use(a.station, a.face, now, this.found(now, people)!.tile);
-    else if (a.kind === 'pet') this.turnToTile(this.dog());
+    else if (a.kind === 'pet') this.turnToPoint(this.dog());
     else this.turnTo(people.find((p) => p.sid === a.sid));
     return a;
   }
@@ -158,20 +158,24 @@ export class BossSession {
 
   /**
    * The action E would take and the tile it is taken from: the tile under the boss's feet, else
-   * one the body reaches into (free, or the boss's own), nearest first.
+   * one the body reaches into (free, or the boss's own), nearest first. An agent reached from any
+   * of those tiles comes before the dog, the chair or the furniture.
    */
   private found(now: number, people: readonly Coworker[]): { action: BossAction; tile: Tile } | null {
     const w = this.walker;
     if (!this.active || w.seated || w.isBusy()) return null;
     const near = people.filter((p) => !p.isHidden(now)).map((p) => ({ sid: p.sid, tile: p.currentTile(), waiting: p.isWaiting(now) }));
     const dog = this.dog();
-    const base = { people: near, seat: this.floor.seat(), slots: this.slots(), ...(dog ? { dog } : {}) };
+    const wall = (x: number, y: number): boolean => this.floor.wall?.(x, y) ?? false;
+    const base = { people: near, seat: this.floor.seat(), slots: this.slots(), dogInReach: dog !== null && dogInReach(w.pos(), dog, wall) };
     const free = (t: Tile): boolean => w.holds(t) || (this.floor.passable(t) && !this.crowd.isOccupied(t, BOSS_ID));
-    for (const tile of nearTiles(w.pos(), BODY_R).filter(free)) {
-      const action = pickAction({ ...base, tile });
-      if (action) return { action, tile };
-    }
-    return null;
+    const found = nearTiles(w.pos(), BODY_R)
+      .filter(free)
+      .flatMap((tile) => {
+        const action = pickAction({ ...base, tile });
+        return action ? [{ action, tile }] : [];
+      });
+    return found.find((f) => f.action.kind === 'talk' || f.action.kind === 'answer') ?? found[0] ?? null;
   }
 
   private use(station: BossStation, face: Dir, now: number, at: Tile): void {
@@ -188,10 +192,10 @@ export class BossSession {
     this.walker.face(facingFor({ x: dx, y: dy }, this.walker.dir));
   }
 
-  private turnToTile(t: Tile | null): void {
-    if (!t) return;
+  private turnToPoint(p: { readonly x: number; readonly y: number } | null): void {
+    if (!p) return;
     const at = this.walker.pos();
-    this.walker.face(facingFor({ x: t.x + 0.5 - at.x, y: t.y + 0.5 - at.y }, this.walker.dir));
+    this.walker.face(facingFor({ x: p.x - at.x, y: p.y - at.y }, this.walker.dir));
   }
 
   /** Coworkers the boss walks past look up for a moment, without leaving what they do. */

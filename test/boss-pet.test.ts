@@ -1,30 +1,60 @@
 import { describe, expect, it } from 'vitest';
 import { GRID } from '../src/core/building';
 import { findPath, type Tile } from '../src/core/path';
-import { pickAction, promptText, type Surroundings } from '../src/web/boss-interact';
+import { dogInReach, PET_REACH, pickAction, promptText, type Surroundings } from '../src/web/boss-interact';
 import { OfficeDog } from '../src/web/dog';
 import { petHearts } from '../src/web/dog-hearts';
 
 const base: Surroundings = { tile: { x: 10, y: 10 }, people: [], seat: { x: 2, y: 2 }, slots: {} };
+const noWalls = (): boolean => false;
 
 describe('E: pet dog', () => {
-  it('offers to pet the dog within reach, diagonals included, and not from two tiles away', () => {
-    expect(pickAction({ ...base, dog: { x: 11, y: 11 } })).toEqual({ kind: 'pet' });
-    expect(pickAction({ ...base, dog: { x: 10, y: 10 } })).toEqual({ kind: 'pet' });
-    expect(pickAction({ ...base, dog: { x: 12, y: 10 } })).toBeNull();
+  it('offers to pet the dog when it is in reach, and not otherwise', () => {
+    expect(pickAction({ ...base, dogInReach: true })).toEqual({ kind: 'pet' });
+    expect(pickAction({ ...base, dogInReach: false })).toBeNull();
+    expect(pickAction(base)).toBeNull();
   });
 
   it('puts people first, then the dog, then the chair, then the furniture', () => {
-    const dog = { x: 10, y: 9 };
     const person = { sid: 'ada', tile: { x: 11, y: 10 }, waiting: false };
-    expect(pickAction({ ...base, dog, people: [person] })).toEqual({ kind: 'talk', sid: 'ada' });
-    expect(pickAction({ ...base, dog, people: [{ ...person, waiting: true }] })).toEqual({ kind: 'answer', sid: 'ada' });
-    expect(pickAction({ ...base, dog, seat: { x: 10, y: 11 } })).toEqual({ kind: 'pet' });
-    expect(pickAction({ ...base, dog, slots: { coffee: [{ x: 10, y: 10, face: 'up' }] } })).toEqual({ kind: 'pet' });
+    const near = { ...base, dogInReach: true };
+    expect(pickAction({ ...near, people: [person] })).toEqual({ kind: 'talk', sid: 'ada' });
+    expect(pickAction({ ...near, people: [{ ...person, waiting: true }] })).toEqual({ kind: 'answer', sid: 'ada' });
+    expect(pickAction({ ...near, seat: { x: 10, y: 11 } })).toEqual({ kind: 'pet' });
+    expect(pickAction({ ...near, slots: { coffee: [{ x: 10, y: 10, face: 'up' }] } })).toEqual({ kind: 'pet' });
   });
 
   it('words the prompt', () => {
     expect(promptText({ kind: 'pet' })).toBe('E: pet dog');
+  });
+});
+
+describe('the dog is in reach (1.0.1)', () => {
+  const boss = { x: 10.5, y: 10.5 };
+
+  it('reaches about 1.5 tiles in straight-line distance', () => {
+    expect(PET_REACH).toBe(1.5);
+    expect(dogInReach(boss, { x: 11.9, y: 10.5 }, noWalls)).toBe(true);
+    expect(dogInReach(boss, { x: 10.5, y: 9.1 }, noWalls)).toBe(true);
+    expect(dogInReach(boss, { x: 12.1, y: 10.5 }, noWalls)).toBe(false);
+  });
+
+  it('counts the diagonal', () => {
+    expect(dogInReach(boss, { x: 11.5, y: 11.5 }, noWalls)).toBe(true);
+    expect(dogInReach(boss, { x: 9.5, y: 9.5 }, noWalls)).toBe(true);
+    expect(dogInReach(boss, { x: 11.55, y: 11.55 }, noWalls)).toBe(true);
+    expect(dogInReach(boss, { x: 11.7, y: 11.7 }, noWalls)).toBe(false);
+  });
+
+  it('works off the tile grid: a dog between tiles is still reached', () => {
+    expect(dogInReach({ x: 10.9, y: 10.2 }, { x: 12.2, y: 10.9 }, noWalls)).toBe(true);
+  });
+
+  it('never reaches through a wall', () => {
+    const wallAtX11 = (x: number): boolean => x === 11;
+    expect(dogInReach(boss, { x: 11.9, y: 10.5 }, wallAtX11)).toBe(false);
+    expect(dogInReach(boss, { x: 11.5, y: 11.5 }, wallAtX11)).toBe(false);
+    expect(dogInReach(boss, { x: 10.5, y: 11.5 }, wallAtX11)).toBe(true);
   });
 });
 

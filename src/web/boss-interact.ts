@@ -31,8 +31,29 @@ export interface Surroundings {
   /** The boss chair. */
   readonly seat: Tile;
   readonly slots: Partial<Record<BossStation, readonly Slot[]>>;
-  /** The office dog's tile, when it can be petted. */
-  readonly dog?: Tile;
+  /** The office dog is close enough to pet (dogInReach). */
+  readonly dogInReach?: boolean;
+}
+
+/** How far the boss reaches to pet the dog, in tiles, body centre to dog (diagonal neighbours count). */
+export const PET_REACH = 1.5;
+/** Step along the line to the dog when looking for a wall, in tiles. */
+const SIGHT_STEP = 0.1;
+
+/**
+ * Can the boss at `boss` pet the dog at `dog` (both in tiles, fractional)? Within PET_REACH in
+ * straight-line distance, with no wall tile anywhere along the line between them.
+ */
+export function dogInReach(boss: { readonly x: number; readonly y: number }, dog: { readonly x: number; readonly y: number }, wall: (x: number, y: number) => boolean): boolean {
+  const dx = dog.x - boss.x;
+  const dy = dog.y - boss.y;
+  const gap = Math.hypot(dx, dy);
+  if (gap > PET_REACH) return false;
+  const n = Math.max(1, Math.ceil(gap / SIGHT_STEP));
+  for (let i = 0; i <= n; i++) {
+    if (wall(Math.floor(boss.x + (dx * i) / n), Math.floor(boss.y + (dy * i) / n))) return false;
+  }
+  return true;
 }
 
 /**
@@ -52,7 +73,7 @@ const reach = (a: Tile, b: Tile): number => Math.max(Math.abs(a.x - b.x), Math.a
 const steps = (a: Tile, b: Tile): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
 export function pickAction(s: Surroundings): BossAction | null {
-  const pet: BossAction | null = s.dog && reach(s.dog, s.tile) <= 1 ? { kind: 'pet' } : null;
+  const pet: BossAction | null = s.dogInReach ? { kind: 'pet' } : null;
   return personAction(s) ?? pet ?? (steps(s.tile, s.seat) === 1 ? { kind: 'sit' } : null) ?? useAction(s);
 }
 

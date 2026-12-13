@@ -150,11 +150,19 @@ describe('Walk as Boss mode', () => {
 });
 
 describe('petting the dog in Walk as Boss', () => {
+  const blocked = (t: Tile): boolean => t.x <= 0 || t.y <= 0 || t.x >= 11 || t.y >= 11 || (t.x === 2 && t.y === 1);
+  const floorWith = (wall: (x: number, y: number) => boolean = () => false): BossFloor => ({
+    grid: { w: 12, h: 12, blocked: (x, y) => blocked({ x, y }) || wall(x, y) },
+    passable: (t) => !blocked(t) && !wall(t.x, t.y),
+    standable: (t) => !blocked(t) && !wall(t.x, t.y),
+    seat: () => ({ x: 2, y: 1 }),
+    wall,
+  });
+  const point = (x: number, y: number): { x: number; y: number } => ({ x, y });
+
   it('offers E: pet dog next to the dog and turns the boss to it', () => {
-    let dog: Tile = { x: 9, y: 8 };
-    const blocked = (t: Tile): boolean => t.x <= 0 || t.y <= 0 || t.x >= 11 || t.y >= 11 || (t.x === 2 && t.y === 1);
-    const floor: BossFloor = { grid: { w: 12, h: 12, blocked: (x, y) => blocked({ x, y }) }, passable: (t) => !blocked(t), standable: (t) => !blocked(t), seat: () => ({ x: 2, y: 1 }) };
-    const s = new BossSession(floor, new Crowd(), () => ({}), () => dog);
+    let dog = point(9.5, 8.5);
+    const s = new BossSession(floorWith(), new Crowd(), () => ({}), () => dog);
     s.toggle();
     s.click({ x: 8, y: 8 });
     const t = run(s, 4000);
@@ -162,9 +170,38 @@ describe('petting the dog in Walk as Boss', () => {
     expect(s.act(t, [])).toEqual({ kind: 'pet' });
     expect(s.walker.dir).toBe('right');
     expect(s.onFoot()).toEqual(s.walker.pos());
-    dog = { x: 3, y: 3 };
+    dog = point(3.5, 3.5);
     expect(s.prompt(t, [])).toBeNull();
     s.toggle();
     expect(s.onFoot()).toBeNull();
+  });
+
+  it('offers it from a diagonal tile and from about 1.5 tiles away (1.0.1)', () => {
+    let dog = point(9.5, 9.5);
+    const s = new BossSession(floorWith(), new Crowd(), () => ({}), () => dog);
+    s.toggle();
+    s.click({ x: 8, y: 8 });
+    const t = run(s, 4000);
+    expect(s.prompt(t, [])).toBe('E: pet dog');
+    dog = point(9.9, 8.6);
+    expect(s.prompt(t, [])).toBe('E: pet dog');
+    dog = point(10.3, 8.5);
+    expect(s.prompt(t, [])).toBeNull();
+  });
+
+  it('does not reach through a wall', () => {
+    const s = new BossSession(floorWith((x, y) => x === 9 && y >= 5), new Crowd(), () => ({}), () => point(9.9, 8.5));
+    s.toggle();
+    s.click({ x: 8, y: 8 });
+    const t = run(s, 4000);
+    expect(s.prompt(t, [])).toBeNull();
+  });
+
+  it('still puts an agent the boss can reach before the dog', () => {
+    const s = new BossSession(floorWith(), new Crowd(), () => ({}), () => point(8.5, 7.5));
+    s.toggle();
+    s.click({ x: 8, y: 8 });
+    const t = run(s, 4000);
+    expect(s.prompt(t, [coworker('ada', { x: 9, y: 9 })])).toBe('E: talk · Q: see work');
   });
 });
