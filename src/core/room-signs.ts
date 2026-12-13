@@ -116,6 +116,8 @@ function roomFloor(plan: FloorPlan, name: string, taken: ReadonlySet<string>, bl
   const own: { x: number; y: number }[] = [];
   for (const q of [room.rect, ...(room.more ?? [])])
     for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) if (roomAt(plan, x, y) === name) own.push({ x, y });
+  // A room wholly under earlier rooms owns no floor: nothing to sign (roomSigns drops it)
+  if (own.length === 0) return { name, own, clear: () => false };
   const open = new Set(own.filter((t) => !taken.has(`${t.x},${t.y}`) && !blocked(t.x, t.y)).map((t) => `${t.x},${t.y}`));
   const area: Box = [Math.min(...own.map((t) => t.x)), Math.min(...own.map((t) => t.y)), Math.max(...own.map((t) => t.x)) + 1, Math.max(...own.map((t) => t.y)) + 1];
   const local = near(all, area);

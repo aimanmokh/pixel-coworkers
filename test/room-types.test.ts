@@ -45,3 +45,14 @@ describe('floor patches', () => {
     expect(signs.some((s) => s.name === 'Lobby floor')).toBe(false);
   });
 });
+
+describe('a room wholly covered by an earlier one', () => {
+  it('gets no sign, and does not break the others', async () => {
+    const { roomSigns } = await import('../src/core/room-signs');
+    const lobby = MAIN.rooms.find((r) => r.name === 'Lobby')!;
+    const hidden = { ...lobby, name: 'Hidden', rect: { ...lobby.rect, w: 2, h: 2 }, more: undefined };
+    const signs = roomSigns({ ...MAIN, rooms: [...MAIN.rooms, hidden] }, () => false);
+    expect(signs.some((s) => s.name === 'Hidden')).toBe(false);
+    expect(signs.some((s) => s.name === 'Lobby')).toBe(true);
+  });
+});
