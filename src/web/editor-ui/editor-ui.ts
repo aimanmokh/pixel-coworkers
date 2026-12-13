@@ -3,6 +3,7 @@ import type { EditorController } from '../editor/editor';
 import { rotateBuildingTo } from '../editor/tools/building-tools';
 import { CatalogPanel } from './catalog-panel';
 import { closeDialog, isDialogOpen } from './dialog';
+import { FrameDiff } from './frame-diff';
 import { button, el, isTyping } from './dom';
 import type { PrefStore } from './drafts';
 import type { EditorHost } from './host';
@@ -43,7 +44,7 @@ const OWN = new Set<EditorAction['id']>(['tool', 'rotate', 'save', 'escape', 'he
 export class EditorUi {
   private open = false;
   private raf = 0;
-  private last: readonly unknown[] = [];
+  private readonly frame = new FrameDiff<ReturnType<EditorController['doc']>>();
   private said = { text: '', at: 0 };
   private readonly toolbar: Toolbar;
   private readonly catalog: CatalogPanel;
@@ -63,7 +64,7 @@ export class EditorUi {
       size: (size) => host.furniture.setSize(size),
       dragEnd: () => host.furniture.disarm(),
     });
-    host.furniture.onChange(() => (this.last = []));
+    host.furniture.onChange(() => this.frame.invalidate());
     this.inspector = new Inspector(host);
     this.issues = new IssuesPanel({ show: (i) => this.showIssue(i) });
     this.manager = new ManagerBar({ session, host, root: d.root, close: () => this.close(), focusIssues: () => this.issues.focusFirst() });
@@ -129,14 +130,13 @@ export class EditorUi {
     const text = api.status();
     if (text !== this.said.text) this.said = { text, at: performance.now() };
     const now = [api.doc(), api.selection(), api.issues(), api.tool(), page.armed(), s, api.undoLabel(), api.redoLabel(), this.d.host.furniture.armed()] as const;
-    const was = this.last;
-    this.last = now;
-    if (was[0] !== undefined && was[0] !== now[0]) this.docChanged();
+    const changed = this.frame.next(now[0], now.slice(1));
+    if (changed.doc) this.docChanged();
     this.d.root.classList.toggle('ed-testing', s.testing);
     this.banner.hidden = !s.testing;
     this.status.render({ tool: now[3], armed: now[4], cursor: page.cursor(), doc: now[0], message: this.said.text ? this.said : null, now: performance.now() });
     this.inspector.render();
-    if (now.every((v, i) => v === was[i])) return;
+    if (!changed.any) return;
     this.toolbar.render({ active: now[4] ? 'furniture' : now[3], undo: now[6], redo: now[7], orientation: now[0].orientation });
     this.catalog.render(now[4], now[8]?.size ?? 0);
     this.issues.render(now[2]);
