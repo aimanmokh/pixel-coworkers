@@ -36,6 +36,45 @@ export function fitScale(stageW: number, stageH: number, frame: Rect): number {
   return clampScale(Math.min(stageW / frame.w, stageH / frame.h));
 }
 
+/** Stage pixels covered by panels on each side (the layout editor's chrome). */
+export interface Insets {
+  readonly l: number;
+  readonly t: number;
+  readonly r: number;
+  readonly b: number;
+}
+
+/** Below this share of the stage left free, framing ignores the panels and uses the whole stage. */
+const MIN_FREE = 0.35;
+
+const NO_INSETS: Insets = { l: 0, t: 0, r: 0, b: 0 };
+
+/** The panels' insets, or none when they would leave too little of the stage to frame anything in. */
+export function usableInsets(stageW: number, stageH: number, insets: Insets): Insets {
+  const free = stageW - insets.l - insets.r >= stageW * MIN_FREE && stageH - insets.t - insets.b >= stageH * MIN_FREE;
+  return free ? insets : NO_INSETS;
+}
+
+/** Fit `frame` in the part of the stage the panels leave free, centred in that part. */
+export function fitWithin(stageW: number, stageH: number, insets: Insets, frame: Rect): { scale: number; cx: number; cy: number } {
+  const box = usableInsets(stageW, stageH, insets);
+  const scale = fitScale(stageW - box.l - box.r, stageH - box.t - box.b, frame);
+  return { scale, cx: frame.x + frame.w / 2 - (box.l - box.r) / 2 / scale, cy: frame.y + frame.h / 2 - (box.t - box.b) / 2 / scale };
+}
+
+/** `r` grown by the panels' insets (stage pixels at `scale`): what lies under the panels may be off the scene. */
+export function growBy(r: Rect, insets: Insets, scale: number): Rect {
+  return { x: r.x - insets.l / scale, y: r.y - insets.t / scale, w: r.w + (insets.l + insets.r) / scale, h: r.h + (insets.t + insets.b) / scale };
+}
+
+/**
+ * How far out the camera may zoom: until the scene is as wide as the stage (further shows the bare
+ * page beside it), but always far enough to take in the fit framing.
+ */
+export function lowestScale(stageW: number, scene: Rect, fit: number): number {
+  return clampScale(Math.min(stageW / scene.w, fit));
+}
+
 /** Where the scene's top-left lands on the stage, on whole pixels. */
 export function offsetOf(c: Cam, stageW: number, stageH: number): { ox: number; oy: number } {
   return { ox: Math.round(stageW / 2 - c.cx * c.scale), oy: Math.round(stageH / 2 - c.cy * c.scale) };

@@ -52,7 +52,17 @@ describe('document operations', () => {
     const turned = rotatePieces(doc, ['a', 'b'], 180);
     expect(byId(turned, 'a')).toMatchObject({ x: 7, y: 10, rot: 180 });
     expect(byId(turned, 'b')).toMatchObject({ x: 4, y: 10 });
-    expect(byId(turned, 'b').rot).toBe(180);
+    expect(byId(turned, 'b').rot).toBeUndefined();
+  });
+
+  it('leave pieces that do not turn as they are, so no undo step is made (QA-22)', () => {
+    expect(rotatePieces(doc, ['b'], 90)).toBe(doc);
+    expect(rotatePieces(doc, ['pod'], 90)).toBe(doc);
+    const board = base([{ id: 'w', kind: 'whiteboard', x: 4, y: 10 }, { id: 'a', kind: 'desk', x: 10, y: 10 }]);
+    const both = rotatePieces(board, ['w', 'a'], 90);
+    expect(byId(both, 'w')).not.toHaveProperty('rot');
+    expect([byId(both, 'w').w ?? 5, byId(both, 'w').h ?? 1]).toEqual([5, 1]);
+    expect(byId(both, 'a').rot).toBe(90);
   });
 
   it('duplicate with fresh ids next to the originals', () => {

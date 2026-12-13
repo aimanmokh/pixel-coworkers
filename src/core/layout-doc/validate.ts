@@ -19,7 +19,7 @@ export type IssueSeverity = 'error' | 'warning';
 export type IssueCode =
   | 'footprint-span' | 'footprint-split' | 'footprint-hole'
   | 'room-outside' | 'room-duplicate' | 'wall-outside' | 'doorway-off-wall'
-  | 'window-not-outer' | 'window-hidden' | 'entrance-not-street' | 'id-duplicate'
+  | 'window-not-outer' | 'window-hidden' | 'entrance-not-street' | 'id-duplicate' | 'room-sealed'
   | 'office';
 
 export interface DocIssue {
@@ -98,10 +98,25 @@ function windowIssues(doc: LayoutDoc, inside: ReadonlySet<string>, worldSides: r
     const step = STEPS[w.side];
     const tiles = Array.from({ length: w.len }, (_, j) => (w.side === 'north' || w.side === 'south' ? { x: w.x + j, y: w.y } : { x: w.x, y: w.y + j }));
     const bad = tiles.filter((t) => !inside.has(key(t)) || inside.has(key({ x: t.x + step.x, y: t.y + step.y })));
-    if (bad.length > 0) return [err('window-not-outer', 'A window is not on an outside wall.', bad)];
+    if (bad.length > 0) return [err('window-not-outer', `The window at x ${w.x}, y ${w.y} is not on an outside wall.`, bad)];
     // Only the tall back (north) and left (west) walls are drawn; front walls are cut away to see in
     const side = worldSides[i]!;
-    return side === 'north' || side === 'west' ? [] : [{ code: 'window-hidden' as const, severity: 'warning' as const, message: 'This window is on a wall the camera looks through, so it will not show.', tiles }];
+    return side === 'north' || side === 'west' ? [] : [{ code: 'window-hidden' as const, severity: 'warning' as const, message: `The window at x ${w.x}, y ${w.y} is on the ${side === 'east' ? 'right' : 'front'} wall, which the camera looks through, so it will not show.`, tiles }];
+  });
+}
+
+/** Rooms nobody can walk into from the entrance: walls all round and no doorway (a warning: an empty store room still works). */
+function sealedRoomIssues(doc: LayoutDoc, inside: ReadonlySet<string>): DocIssue[] {
+  const doors = new Set(doc.doorways.map(key));
+  const solid = new Set(doc.walls.flatMap((w) => rectTiles(w.axis === 'x' ? { x: w.x, y: w.y, w: w.len, h: 1 } : { x: w.x, y: w.y, w: 1, h: w.len })).map(key).filter((k) => !doors.has(k)));
+  const open = (t: Tile): boolean => inside.has(key(t)) && !solid.has(key(t));
+  if (!open(doc.entrance)) return [];
+  const reached = flood(doc.entrance, open);
+  return doc.rooms.flatMap((r) => {
+    const floor = r.rects.flatMap(rectTiles).filter(open);
+    if (floor.length === 0 || floor.some((t) => reached.has(key(t)))) return [];
+    const message = `Nobody can walk into ${r.name}: walls close it in. Cut a doorway with the Door tool (D).`;
+    return [{ code: 'room-sealed' as const, severity: 'warning' as const, message, tiles: floor, room: r.id }];
   });
 }
 
@@ -120,11 +135,12 @@ export function docIssues(doc: LayoutDoc): DocIssue[] {
   const structural = [
     ...idIssues(doc), ...roomIssues(doc, inside), ...wallIssues(doc, inside),
     ...windowIssues(doc, inside, world.windows.map((w) => w.side)), ...entranceIssues(doc, inside, world.transform),
+    ...sealedRoomIssues(doc, inside),
   ];
   if (structural.some((i) => i.severity === 'error')) return structural;
   const office = checkLayout(world.shell, { furniture: world.pieces }).map((i): DocIssue => ({
     code: 'office',
-    severity: 'error',
+    severity: i.warning ? 'warning' : 'error',
     message: i.message,
     tiles: i.tiles.map(world.transform.toPlan),
     ...(i.piece !== undefined ? { piece: doc.furniture[i.piece]!.id } : {}),

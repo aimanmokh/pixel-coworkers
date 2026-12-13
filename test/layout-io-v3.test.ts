@@ -22,6 +22,18 @@ describe('version 3 layout export and import', () => {
     if (r.ok) expect(r.note).toMatch(/older Bullpen/);
   });
 
+  it('converts a version 2 file that has problems, so they can be fixed in the editor (QA-33 b)', () => {
+    const noCoffee = { ...defaultLayout(), furniture: defaultLayout().furniture.filter((p) => p.kind !== 'coffee') };
+    const r = importDocText(JSON.stringify(noCoffee));
+    expect(r).toMatchObject({ ok: true, migrated: true });
+    if (r.ok) expect(r.errors).toBeGreaterThan(0);
+  });
+
+  it('says a version 1 file is for an older building, not that it is no layout (QA-33 b)', () => {
+    const r = importDocText(JSON.stringify({ version: 1, furniture: [] }));
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/older building/) });
+  });
+
   it('loads a layout that still has problems, and counts them, so it can be fixed in the editor', () => {
     const r = importDocText(docJson(fromTemplate('blank')));
     expect(r.ok).toBe(true);

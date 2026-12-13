@@ -31,7 +31,7 @@ import type { Activity } from './people/poses';
 
 import {
   COFFEE_STAY_MS, LEAVE_AFTER_MS, LUNCH_AFTER_IDLE_MS, LUNCH_LENGTH_MS,
-  STRETCH_EVERY_MS, WALK_FRAMES, WALK_PX_PER_FRAME, WALK_TILES_PER_SEC, type IdlePhase,
+  STRETCH_EVERY_MS, WALK_EASE_S, WALK_FRAMES, WALK_PX_PER_FRAME, WALK_TILES_PER_SEC, type IdlePhase,
 } from './character-pace';
 
 const SUBAGENT_LINGER_MS = 1_500;
@@ -491,10 +491,21 @@ export class Character implements Rider {
 
   private claimAndGo(station: SlotStation, seated: boolean, now: number, sim: SimContext): void {
     const claim = sim.res.claim(station, this.sid);
+    if (!claim) return this.skipMissing(now);
     this.queuedFor = claim.waiting ? station : null;
     this.job.head(station);
     this.goTo(claim.slot, seated, now);
   }
+
+  /** The station has no slots (its furniture is gone): skip it, and on the way out go straight to the door. */
+  private skipMissing(now: number): void {
+    const leaving = this.job.leaving;
+    this.queuedFor = null;
+    this.job.clear();
+    if (leaving) this.walkOut(now);
+  }
+
+  private walkOut(now: number): void { this.idlePhase = 'leave'; this.goTo({ ...DOOR, face: 'down' }, false, now); }
 
   /** Waiting in line: step up as soon as it is our turn. */
   private advanceInLine(now: number, sim: SimContext): void {
@@ -574,7 +585,8 @@ export class Character implements Rider {
     const was = this.foot.tile;
     if (!this.foot.placed && !this.foot.stepOnto(this, sim)) return;
     if (this.foot.tile !== was) this.seated = false;
-    this.foot.walk(this, WALK_TILES_PER_SEC * this.traits.pace * TILE * this.director.speed() * dt, now, sim);
+    const pxPerSec = WALK_TILES_PER_SEC * this.traits.pace * TILE;
+    this.foot.walk(this, pxPerSec * this.director.speed() * dt, now, sim, pxPerSec * WALK_EASE_S);
   }
 
   /** Not going anywhere right now: standing at a spot, or waiting for someone to move. */
@@ -605,10 +617,7 @@ export class Character implements Rider {
       this.gone = true;
       return;
     }
-    if (this.parent && this.subagentFinished(now)) {
-      this.idlePhase = 'leave';
-      return this.goTo({ ...DOOR, face: 'down' }, false, now);
-    }
+    if (this.parent && this.subagentFinished(now)) return this.walkOut(now);
     if (!this.job.leaving && timeToLeave({ live: sim.live, ended: this.ended, quietMs: now - this.lastEventAt, leaveAfterMs: LEAVE_AFTER_MS })) {
       return this.headHome(now, sim);
     }
@@ -654,8 +663,7 @@ export class Character implements Rider {
     if (!this.parent && this.coatHung && (SLOTS.coatrack?.length ?? 0) > 0) {
       return this.startErrand([{ station: 'coatrack', ms: 900 }], now, sim, true);
     }
-    this.idlePhase = 'leave';
-    this.goTo({ ...DOOR, face: 'down' }, false, now);
+    this.walkOut(now);
   }
 
   private awayForLunch(now: number): void {

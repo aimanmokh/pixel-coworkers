@@ -1,8 +1,10 @@
 import { planTransform, rotatedSize, type PlanTransform } from '../layout-doc/orient';
 import type { LayoutDoc, PieceDoc } from '../layout-doc/types';
 import { docIssues, type DocIssue } from '../layout-doc/validate';
+import { worldOf, worldPiece } from '../layout-doc/world';
+import { placementIssueOf } from '../layout-check';
 import { WALL_ROWS, type Rect } from '../office';
-import { PIECES, pieceRect, type PieceKind } from '../pieces';
+import { expandPiece, PIECES, pieceRect, type PieceKind } from '../pieces';
 import { rectTileList, tileKey, tilesOf } from './polygon';
 
 /**
@@ -14,7 +16,7 @@ import { rectTileList, tileKey, tilesOf } from './polygon';
 /** Kinds that only work against a tall wall (layout-check's whiteboard rule). */
 export const WALL_HUNG: ReadonlySet<PieceKind> = new Set<PieceKind>(['whiteboard']);
 
-/** How many candidate spots are fully validated per piece (each check is a full office check). */
+/** How many candidate spots that pass the cheap spot check are fully validated per piece (each a full office check). */
 const MAX_TRIES = 40;
 
 const errorsOf = (issues: readonly DocIssue[]): DocIssue[] => issues.filter((i) => i.severity === 'error');
@@ -54,10 +56,28 @@ function candidates(doc: LayoutDoc, p: PieceDoc): PieceDoc[] {
     .sort((a, b) => dist(a) - dist(b));
 }
 
-const withPiece = (doc: LayoutDoc, q: PieceDoc): LayoutDoc => ({ ...doc, furniture: doc.furniture.map((p) => (p.id === q.id ? q : p)) });
+/** The document with `q` in its place; standing room (overflow spots) under the piece or its own spots gives way to it. */
+function withPiece(doc: LayoutDoc, q: PieceDoc): LayoutDoc {
+  const furniture = doc.furniture.map((p) => (p.id === q.id ? q : p));
+  if (!doc.standing) return { ...doc, furniture };
+  const t = planTransform(doc.footprint, doc.orientation);
+  const part = expandPiece(worldPiece(t, q));
+  const used = [...Object.values(part.slots).flat(), ...part.furniture.flatMap((f) => rectTileList(f.rect))];
+  const taken = new Set(used.map((s) => tileKey(t.toPlan(s))));
+  return { ...doc, furniture, standing: doc.standing.filter((s) => !taken.has(tileKey(s))) };
+}
+
+/**
+ * Does the piece pass its own placement checks on this spot (the board's wall, walls, doorways, the
+ * entrance)? Cheap, so every tall-wall spot gets it before any full office check.
+ */
+function spotCheck(doc: LayoutDoc): (q: PieceDoc) => boolean {
+  const { shell, transform } = worldOf({ ...doc, furniture: [] });
+  return (q) => placementIssueOf(shell, worldPiece(transform, q)) === null;
+}
 
 function rehomeOne(doc: LayoutDoc, p: PieceDoc, before: number): LayoutDoc | null {
-  for (const q of candidates(doc, p).slice(0, MAX_TRIES)) {
+  for (const q of candidates(doc, p).filter(spotCheck(doc)).slice(0, MAX_TRIES)) {
     const next = withPiece(doc, q);
     const errors = errorsOf(docIssues(next));
     if (!errors.some((i) => i.piece === p.id) && errors.length < before) return next;
@@ -77,7 +97,7 @@ export function rehomeWallHung(doc: LayoutDoc): { doc: LayoutDoc; notes: string[
     if (moved) {
       current = moved;
       notes.push(`${PIECES[p.kind].label} moved onto a tall wall.`);
-    } else notes.push(`${PIECES[p.kind].label} has no free tall wall to hang on: move it by hand.`);
+    } else notes.push(`${PIECES[p.kind].label} has no free tall wall to hang on: clear a stretch of the back or left wall for it, or turn the building back.`);
   }
   return { doc: current, notes };
 }

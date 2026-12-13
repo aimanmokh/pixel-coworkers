@@ -32,13 +32,20 @@ export function popover(trigger: HTMLButtonElement, label: string, fill: (pop: P
     },
     close(focusButton = true) {
       if (node.hidden) return;
+      // A pick inside the menu hides the focused item: give focus back to the button, not the page
+      const inside = node.contains(document.activeElement);
       node.hidden = true;
       trigger.setAttribute('aria-expanded', 'false');
       document.removeEventListener('pointerdown', outside, true);
-      if (focusButton) trigger.focus();
+      if (focusButton || inside) trigger.focus();
     },
   };
   trigger.addEventListener('click', () => (pop.isOpen() ? pop.close() : pop.open()));
+  // Tab out of the menu closes it, so Esc afterwards does not reach past it
+  node.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget as Node | null;
+    if (to && !node.contains(to) && !trigger.contains(to)) pop.close(false);
+  });
   node.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') return e.preventDefault(), e.stopPropagation(), pop.close();
     if (roveFocus(node, '.ed-menu-item', e, 'y')) e.preventDefault();

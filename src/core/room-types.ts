@@ -29,13 +29,17 @@ const areaOf = (r: Room): number => [r.rect, ...(r.more ?? [])].reduce((n, q) =>
 
 /**
  * A floor painted over part of a room is stored as a carve-out room of the host's type named
- * "<Room> floor" (the building tools). It is part of its host, not a room of its own: no sign, and
+ * "<Room> floor" or "<Room> floor 2" (the building tools). It is part of its host, not a room of its own: no sign, and
  * never the room a type lookup finds while the real room is there.
  */
 export function isFloorPatch(room: Pick<Room, 'name'>, plan?: Pick<FloorPlan, 'rooms'>): boolean {
-  if (!room.name.endsWith(' floor')) return false;
-  const host = room.name.slice(0, -' floor'.length);
-  return plan === undefined || plan.rooms.some((r) => r.name === host);
+  const host = floorPatchHost(room.name);
+  return host !== null && (plan === undefined || plan.rooms.some((r) => r.name === host));
+}
+
+/** The host room's name a patch name ("Corridor floor", "Corridor floor 2") points at, or null. */
+export function floorPatchHost(name: string): string | null {
+  return /^(.+) floor(?: \d+)?$/.exec(name)?.[1] ?? null;
 }
 
 /** Rooms of a type, the real rooms before floor patches and the largest first. */

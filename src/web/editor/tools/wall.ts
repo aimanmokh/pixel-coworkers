@@ -1,14 +1,16 @@
+import { piecesUnderNewWalls } from '../../../core/editor/building-doors';
 import { snapWallLine } from '../../../core/editor/building-snap';
 import { addWall, eraseWall, lineTiles } from '../../../core/editor/building-walls';
 import type { LayoutDoc } from '../../../core/layout-doc/types';
 import type { Tile } from '../../../core/path';
 import type { WallKind } from '../../../core/office';
 import type { EditorApi, Tool } from '../api';
-import { COLOURS, fillRects, moveDrag, runOp, startDrag, tileRect, type Drag } from './common';
+import { COLOURS, fillRects, moveDrag, preview, runOp, startDrag, tileRect, type Drag } from './common';
 
 /**
  * The wall tool (W): drag a straight line to build a wall run of the chosen kind (wall, glass or
- * frosted glass); Alt- or right-drag erases walls (and the doorways in them) along the line.
+ * frosted glass); Alt- or right-drag erases walls (and the doorways in them) along the line. Pieces
+ * the new wall would run through show in red while dragging.
  */
 
 export interface WallTool extends Tool {
@@ -65,8 +67,11 @@ export function createWallTool(initial: WallKind = 'wall'): WallTool {
     },
     draw(ctx, api, poly) {
       if (!drag) return;
-      const tiles = lineTiles(...wallLine(api, api.doc(), drag)).tiles.map(tileRect);
+      const line = wallLine(api, api.doc(), drag);
+      const tiles = lineTiles(...line).tiles.map(tileRect);
       fillRects(ctx, poly, tiles, drag.erase ? COLOURS.remove : COLOURS.add, drag.erase ? COLOURS.removeLine : COLOURS.addLine);
+      const after = drag.erase ? null : preview(api, (doc) => addWall(doc, line[0], line[1], kind));
+      if (after) fillRects(ctx, poly, piecesUnderNewWalls(api.doc(), after), COLOURS.remove, COLOURS.removeLine);
     },
   };
 }

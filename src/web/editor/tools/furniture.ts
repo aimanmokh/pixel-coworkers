@@ -1,4 +1,5 @@
 import { armPlacement, ghostPiece, ghostVerdict, placeCommand, turnPlacement, withSize, type Placement, type Verdict } from '../../../core/editor/furniture-place';
+import { catalogEntry } from '../../../core/catalog';
 import type { PieceDoc, Rotation } from '../../../core/layout-doc/types';
 import { worldPiece } from '../../../core/layout-doc/world';
 import { expandPiece, PIECES, type PieceKind } from '../../../core/pieces';
@@ -45,8 +46,7 @@ export class FurnitureTool implements Tool {
     this.shown = null;
     if (this.ed.tool() !== this.id) this.ed.setTool(this.id);
     this.ed.deselect();
-    const sizes = PIECES[kind].sizes.length > 1 ? ', S changes its size' : '';
-    this.ed.say(`Placing ${PIECES[kind].label.toLowerCase()}: click the floor. R turns it${sizes}, Esc stops.`);
+    this.ed.say(`Placing ${PIECES[kind].label.toLowerCase()}: click the floor. ${placingKeys(kind)}`);
     this.changed();
   }
 
@@ -117,7 +117,7 @@ export class FurnitureTool implements Tool {
   }
 
   keydown(e: KeyboardEvent): boolean {
-    if (!this.placing) return false;
+    if (!this.placing || e.ctrlKey || e.metaKey || e.altKey) return false;
     const k = e.key.toLowerCase();
     if (k === 'r') this.turn(e.shiftKey ? 270 : 90);
     else if (k === 's') this.setSize(this.placing.size + (e.shiftKey ? -1 : 1));
@@ -131,12 +131,13 @@ export class FurnitureTool implements Tool {
     if (!now) return;
     const world = worldPiece(api.transform(), now.ghost);
     ctx.save();
-    drawGhostSprite(ctx, expandPiece(world).furniture[0]!);
     const c = now.verdict.ok ? FITS : BLOCKED;
     ctx.fillStyle = c.fill;
     ctx.strokeStyle = c.line;
     ctx.lineWidth = 1.5;
+    // The footprint first, as a shadow on the floor, so the piece reads as standing on it
     for (const f of expandPiece(now.ghost).furniture) outline(ctx, poly(f.rect.x, f.rect.y, f.rect.w, f.rect.h));
+    drawGhostSprite(ctx, expandPiece(world).furniture[0]!);
     ctx.restore();
   }
 
@@ -183,6 +184,12 @@ export class FurnitureTool implements Tool {
     this.ed.redraw();
     for (const fn of this.listeners) fn();
   }
+}
+
+/** The keys that do something to this kind while it is armed. */
+function placingKeys(kind: PieceKind): string {
+  const keys = [catalogEntry(kind).rotates ? 'R turns it' : '', PIECES[kind].sizes.length > 1 ? 'S changes its size' : ''].filter(Boolean);
+  return keys.length > 0 ? `${keys.join(', ')}, Esc stops.` : 'Esc stops.';
 }
 
 function outline(ctx: CanvasRenderingContext2D, pts: readonly [number, number][]): void {

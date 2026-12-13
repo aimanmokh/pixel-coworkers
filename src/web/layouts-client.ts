@@ -30,7 +30,7 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 const MESSAGES: Readonly<Record<number, string>> = {
   400: 'Bullpen could not read that layout.',
-  403: 'Bullpen refused the request from this page.',
+  403: 'Bullpen refused the request from this page. If Bullpen was restarted, reload this page.',
   404: 'There is no layout under that key.',
   409: 'You already have 200 saved layouts. Delete one first.',
   413: 'That layout is too big to save.',
@@ -50,7 +50,7 @@ export function layoutsClient(target: Target = () => apiTarget(socketUrl()), fet
     try {
       res = await fetchFn(`${t.base}/api/layouts${path}`, { ...init, headers: { 'content-type': 'application/json', 'x-bullpen-token': t.token } });
     } catch {
-      throw new Error('Could not reach Bullpen. Is it still running?');
+      throw new Error('Could not reach Bullpen. If it was restarted, reload this page.');
     }
     if (!res.ok) throw new Error(MESSAGES[res.status] ?? `Bullpen could not do that (${res.status}).`);
     return res;

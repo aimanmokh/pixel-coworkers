@@ -102,7 +102,8 @@ export class LayoutLive {
     this.ticket += 1;
     this.source = source;
     this.shownKey = key;
-    const plan = JSON.stringify([{ ...docPlan(doc), name: '' }, doc.rooms.map((r) => r.type)]);
+    // Windows are not in the plan (they reach the picture through WORLD_WINDOWS): a window-only change must still apply
+    const plan = JSON.stringify([{ ...docPlan(doc), name: '' }, doc.rooms.map((r) => r.type), doc.windows]);
     if (plan === this.shownPlan) return;
     this.shownPlan = plan;
     this.deps.apply(doc);

@@ -83,7 +83,7 @@ function edgeObstacles(shell: FloorShell): Obstacle[] {
       [{ x, y: y - 1 }, [x, y, x + 1, y], y === WALL_ROWS],
       [{ x, y: y + 1 }, [x, y + 1, x + 1, y + 1], false],
     ];
-    for (const [n, box, back] of sides) if (!inside.has(key(n))) out.push({ box, what: back ? 'the outer wall' : 'the slab edge' });
+    for (const [n, box, back] of sides) if (!inside.has(key(n))) out.push({ box, what: back ? 'the outer wall' : 'the edge of the floor' });
   }
   return out;
 }
@@ -92,7 +92,7 @@ function bodyIssue(p: PlacedPiece, body: Box, shell: readonly Obstacle[], i: num
   const need = WALL_MOUNT.has(p.kind) ? 0 : WALL_GAP;
   const hit = shell.find((o) => crosses(body, o.box) || gap(body, o.box) < need - 1e-9);
   if (!hit) return null;
-  const message = need === 0 || crosses(body, hit.box) ? `${where(p)} stands across ${hit.what}.` : `${where(p)} is within ${need} tile of ${hit.what} (needs ${need} clear).`;
+  const message = need === 0 || crosses(body, hit.box) ? `${where(p)} stands across ${hit.what}.` : `${where(p)} is too close to ${hit.what}.`;
   return { message, tiles: rectTiles(pieceRect(p)), piece: i };
 }
 
@@ -124,7 +124,7 @@ function chairIssues(p: PlacedPiece, part: ExpandedPiece, i: number, ctx: Contex
     const seat = inset(tileBox(s), SEAT_INSET);
     const tight = ctx.shell.find((o) => crosses(seat, o.box) || gap(seat, o.box) < WALL_GAP - 1e-9);
     if (!blocked && !tight) return [];
-    const why = blocked ? 'has less than half a tile behind it' : `is within ${WALL_GAP} tile of ${tight!.what}`;
+    const why = blocked ? 'has less than half a tile behind it' : `is too close to ${tight!.what}`;
     return [{ message: `${where(p)}: chair at ${s.x},${s.y} ${why}.`, tiles: [{ x: s.x, y: s.y }], piece: i }];
   });
 }
@@ -150,9 +150,9 @@ function podIssues(p: PlacedPiece, part: ExpandedPiece, body: Box | null, i: num
   const pod = pods.find((q) => crosses(body, q.box));
   if (!pod) return [];
   const out: LayoutIssue[] = [];
-  if (farthest(body, pod.cx, pod.cy) > pod.r - WALL_GAP + 1e-9) out.push({ message: `${where(p)} is within ${WALL_GAP} tile of the pod's glass.`, tiles: rectTiles(pieceRect(p)), piece: i });
+  if (farthest(body, pod.cx, pod.cy) > pod.r - WALL_GAP + 1e-9) out.push({ message: `${where(p)} is too close to the pod's glass.`, tiles: rectTiles(pieceRect(p)), piece: i });
   for (const s of part.seats) {
-    if (farthest(inset(tileBox(s), SEAT_INSET), pod.cx, pod.cy) > pod.r - POD_GAP + 1e-9) out.push({ message: `${where(p)}: chair at ${s.x},${s.y} is within ${POD_GAP} tile of the pod's glass.`, tiles: [{ x: s.x, y: s.y }], piece: i });
+    if (farthest(inset(tileBox(s), SEAT_INSET), pod.cx, pod.cy) > pod.r - POD_GAP + 1e-9) out.push({ message: `${where(p)}: chair at ${s.x},${s.y} is too close to the pod's glass.`, tiles: [{ x: s.x, y: s.y }], piece: i });
   }
   return out;
 }

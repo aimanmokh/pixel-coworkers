@@ -51,6 +51,27 @@ describe('the ghost: the piece that would be placed under the pointer', () => {
     expect(ghostVerdict(withPlant, onTop)).toMatchObject({ ok: false, message: expect.stringMatching(/overlaps/) });
   });
 
+  it('is green only where the piece really fits: its chairs, walkways and neighbours count too (QA-08)', () => {
+    const office = defaultDoc();
+    const cases = [
+      ghostPiece(office, withSize(armPlacement('table'), 1), [6.5, 26.5]),
+      ghostPiece(office, armPlacement('huddleTable'), [12.5, 41.5]),
+      ghostPiece(office, armPlacement('canteenTable'), [12.5, 41.5]),
+    ];
+    for (const g of cases) {
+      const v = ghostVerdict(office, g);
+      expect(v.ok, g.kind).toBe(false);
+      expect(v.message, g.kind).toMatch(/chair|seat|spot|walkway/);
+      expect(v.message, g.kind).not.toMatch(/\d+,\d+/);
+    }
+  });
+
+  it('does not blame the ghost for problems the layout already had', () => {
+    const broken: LayoutDoc = { ...empty, furniture: [{ id: 'x1', kind: 'desk', x: 10, y: 20 }, { id: 'x2', kind: 'desk', x: 10, y: 21 }] };
+    const far = ghostPiece(broken, armPlacement('plant'), [4.5, 40.5]);
+    expect(ghostVerdict(broken, far)).toEqual({ ok: true, message: null });
+  });
+
   it('places it as one undoable command', () => {
     const g = ghostPiece(empty, armPlacement('desk'), [10.5, 20.5]);
     const cmd = placeCommand(g);

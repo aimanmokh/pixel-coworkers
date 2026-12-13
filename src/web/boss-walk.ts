@@ -54,7 +54,7 @@ const centre = (t: Tile): Point => ({ x: t.x + 0.5, y: t.y + 0.5 });
 const tileOf = (p: Point): Tile => ({ x: Math.floor(p.x), y: Math.floor(p.y) });
 
 /** A Solid that asks each tile once (line-of-sight checks ask the same few tiles many times). */
-function memo(solid: Solid, w: number): Solid {
+export function memo(solid: Solid, w: number): Solid {
   const seen = new Map<number, boolean>();
   return (x, y) => {
     const k = (y + 2) * (w + 4) + (x + 2);

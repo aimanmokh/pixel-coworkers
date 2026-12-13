@@ -4,6 +4,8 @@ import type { Arms } from './person';
 /** How fast and how often people in the office do things: walking, breaks, lunch, stretching. */
 
 export const WALK_TILES_PER_SEC = 4.4;
+/** Seconds to ease up to walking pace from a standstill, and down again before stopping. */
+export const WALK_EASE_S = 0.2;
 /**
  * The walk cycle advances by distance, not time, so feet never slide: one of its 8 frames per
  * 6 world px, about 12 fps at the normal pace (docs/CHIBI.md section 3).

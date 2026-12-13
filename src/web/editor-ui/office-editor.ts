@@ -8,10 +8,10 @@ import { liveLayouts } from '../layout-live-wire';
 import { layoutsClient } from '../layouts-client';
 import { FURNITURE_CATALOG } from './catalog-source';
 import { browserStorage, draftStore, prefStore, type PrefStore } from './drafts';
-import { createEditorPage, type Page } from './editor-page';
+import { createEditorPage } from './editor-page';
 import { EditorUi } from './editor-ui';
 import { LayoutSession } from './layout-session';
-import { DraftShape, liveOffice, liveProjects } from './live-office';
+import { liveOffice, liveProjects } from './live-office';
 import './editor-ui.css';
 
 /**
@@ -45,11 +45,6 @@ function sharedPin(prefs: PrefStore): PrefStore {
   return { ...prefs, pin: (project) => (prefs.pin(project), void liveLayouts()?.pin(project?.key ?? null)) };
 }
 
-/** The page's preview also follows the draft's building shape live, and lets go of it on close. */
-function followShape(page: Page, shape: DraftShape): Page {
-  return { ...page, preview: (doc) => (page.preview(doc), doc ? shape.follow(doc) : shape.stop()) };
-}
-
 export function createOfficeEditor(deps: OfficeEditorDeps): OfficeEditor {
   let ui: EditorUi | null = null;
   const api = new EditorController(defaultDoc());
@@ -58,14 +53,13 @@ export function createOfficeEditor(deps: OfficeEditorDeps): OfficeEditor {
   const furniture = new FurnitureTool(api);
   api.register(furniture);
   const live = liveOffice(liveLayouts);
-  const shape = new DraftShape(live);
-  const basePage = createEditorPage(api, { stage: deps.stage, toCanvas: deps.toCanvas, projection: deps.projection, furniture, isOpen: () => ui?.isOpen() ?? false });
-  const page = followShape(basePage, shape);
-  const testLive = { ...live, tryDraft: (doc: Parameters<typeof live.tryDraft>[0]) => (shape.cancel(), live.tryDraft(doc)) };
-  const host = { api, page, building, furniture, catalog: FURNITURE_CATALOG, live: testLive, projects: liveProjects(liveLayouts), layouts: layoutsClient() };
+  const page = createEditorPage(api, { stage: deps.stage, toCanvas: deps.toCanvas, projection: deps.projection, furniture, isOpen: () => ui?.isOpen() ?? false });
+  const host = { api, page, building, furniture, catalog: FURNITURE_CATALOG, live, projects: liveProjects(liveLayouts), layouts: layoutsClient() };
   const storage = browserStorage();
   const prefs = sharedPin(prefStore(storage));
   const session = new LayoutSession(host, draftStore(storage), prefs, () => undefined);
+  // The autosave waits a moment after the last edit: a closing or reloading page writes it now.
+  window.addEventListener('pagehide', () => session.flush());
   const editor = new EditorUi({ root: deps.root, toggle: deps.toggle, host, session, prefs });
   ui = editor;
   return {

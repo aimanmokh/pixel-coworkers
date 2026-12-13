@@ -279,7 +279,8 @@ export class ReplaySource implements EventSource {
       }
       events.push(...parsed);
     }
-    this.known = [...projects].map(([sid, project]) => ({ t: 'session', sid, ts: now, project, lastActive: now }));
+    // Keyed by name only: a replayed transcript's folders are not on this machine.
+    this.known = [...projects].map(([sid, project]) => ({ t: 'session', sid, ts: now, project, lastActive: now, projectKey: sessionProjectKey(null, project) }));
     return events;
   }
 

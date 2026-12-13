@@ -71,7 +71,8 @@ export class Tour {
     this.card = card;
     this.ring = this.place(card, s.target);
     this.root.append(...(this.ring ? [this.ring] : []), card);
-    next.focus();
+    keepInside(card, this.root, this.ring);
+    next.focus({ preventScroll: true });
   }
 
   /** Put the card beside its target (or in the middle) and return the spotlight ring. */
@@ -93,4 +94,16 @@ export class Tour {
     Object.assign(card.style, { left: `${left}px`, top: `${Math.min(Math.max(12, y), box.height - 260)}px` });
     return ring;
   }
+}
+
+/**
+ * A card that runs past the bottom of the editor (its height is only known once drawn) goes above
+ * its spotlight instead, or is lifted just enough when there is no room there either.
+ */
+function keepInside(card: HTMLElement, root: HTMLElement, ring: HTMLElement | null): void {
+  if (card.classList.contains('ed-tour-centre')) return;
+  const over = card.getBoundingClientRect().bottom - root.getBoundingClientRect().bottom + 12;
+  if (over <= 0) return;
+  const above = ring ? ring.offsetTop - card.offsetHeight - 10 : -1;
+  card.style.top = `${above >= 12 ? above : Math.max(12, card.offsetTop - over)}px`;
 }

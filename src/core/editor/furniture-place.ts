@@ -3,7 +3,7 @@ import { addRotation, rotatedSize } from '../layout-doc/orient';
 import type { LayoutDoc, PieceDoc, Rotation } from '../layout-doc/types';
 import { PIECES, type PieceKind } from '../pieces';
 import { addCommand, type DocCommand } from './commands';
-import { quickIssues } from './live-check';
+import { addedErrors, quickIssues } from './live-check';
 import { addPiece, newPieceId } from './ops';
 import { centredOrigin } from './snap';
 
@@ -64,9 +64,15 @@ export function ghostPiece(doc: LayoutDoc, p: Placement, at: readonly [number, n
   };
 }
 
-/** Does the ghost fit where it is (inside, off walls and doorways, not on another piece)? Cheap: safe on every pointer move. */
+/**
+ * Does the ghost fit where it is? First the cheap footprint check (inside, off walls and doorways,
+ * not on another piece), then the full one: placing it must add no error, to itself (its chairs,
+ * its use spot, walkways) or to its neighbours. Run once per tile, turn and size, not per pixel.
+ */
 export function ghostVerdict(doc: LayoutDoc, ghost: PieceDoc): Verdict {
-  const issues = quickIssues(addPiece(doc, ghost), [ghost.id]);
+  const after = addPiece(doc, ghost);
+  const quick = quickIssues(after, [ghost.id]);
+  const issues = quick.length > 0 ? quick : addedErrors(doc, after, ghost.id);
   return issues.length === 0 ? { ok: true, message: null } : { ok: false, message: issues[0]!.message };
 }
 

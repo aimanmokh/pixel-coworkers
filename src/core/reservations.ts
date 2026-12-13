@@ -35,7 +35,8 @@ export class Reservations {
     private readonly noLine: (x: number, y: number) => boolean = () => false,
   ) {}
 
-  claim(station: string, who: string): Claim {
+  /** A working slot or a place in line; null when the station has no slots at all (its furniture is gone). */
+  claim(station: string, who: string): Claim | null {
     this.release(who);
     const free = this.freeSlot(station);
     if (free) {
@@ -43,6 +44,7 @@ export class Reservations {
       return { slot: free, waiting: false };
     }
     const spot = this.lineSpot(station);
+    if (!spot) return null;
     this.waiting.set(key(spot), who);
     this.lines.set(station, [...(this.lines.get(station) ?? []), who]);
     return { slot: spot, waiting: true };
@@ -94,9 +96,10 @@ export class Reservations {
   }
 
   /** Nearest free walkable tile around the station, facing it: a place to wait. */
-  private lineSpot(station: string): Slot {
+  private lineSpot(station: string): Slot | null {
     const own = this.slots[station] ?? [];
-    const first = own[0]!;
+    const first = own[0];
+    if (!first) return null;
     const seen = new Set(own.map(key));
     let frontier: Tile[] = [...own];
     for (let dist = 1; dist <= MAX_LINE_DISTANCE; dist++) {

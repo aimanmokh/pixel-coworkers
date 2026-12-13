@@ -3,7 +3,9 @@ import type { EditorController } from '../editor/editor';
 import { rotateBuildingTo } from '../editor/tools/building-tools';
 import { CatalogPanel } from './catalog-panel';
 import { closeDialog, isDialogOpen } from './dialog';
+import { FrameDiff } from './frame-diff';
 import { button, el, isTyping } from './dom';
+import { isSaveChord, keyOwner, type KeyContext } from './key-scope';
 import type { PrefStore } from './drafts';
 import type { EditorHost } from './host';
 import { icon } from './icons';
@@ -43,7 +45,7 @@ const OWN = new Set<EditorAction['id']>(['tool', 'rotate', 'save', 'escape', 'he
 export class EditorUi {
   private open = false;
   private raf = 0;
-  private last: readonly unknown[] = [];
+  private readonly frame = new FrameDiff<ReturnType<EditorController['doc']>>();
   private said = { text: '', at: 0 };
   private readonly toolbar: Toolbar;
   private readonly catalog: CatalogPanel;
@@ -57,13 +59,13 @@ export class EditorUi {
   constructor(private readonly d: EditorUiDeps) {
     const { host, session } = d;
     const { api, page } = host;
-    this.toolbar = new Toolbar({ tool: (id) => this.useTool(id), undo: () => api.undo(), redo: () => api.redo(), turn: (o) => rotateBuildingTo(api, o), help: () => openShortcutsSheet(d.root) });
+    this.toolbar = new Toolbar({ tool: (id) => this.useTool(id), undo: () => api.undo(), redo: () => api.redo(), turn: (o) => rotateBuildingTo(api, o), help: () => this.help(), plan: () => api.doc() });
     this.catalog = new CatalogPanel(host.catalog, {
       arm: (kind, opts) => page.arm(!opts?.drag && page.armed() === kind ? null : kind, opts),
       size: (size) => host.furniture.setSize(size),
       dragEnd: () => host.furniture.disarm(),
     });
-    host.furniture.onChange(() => (this.last = []));
+    host.furniture.onChange(() => this.frame.invalidate());
     this.inspector = new Inspector(host);
     this.issues = new IssuesPanel({ show: (i) => this.showIssue(i) });
     this.manager = new ManagerBar({ session, host, root: d.root, close: () => this.close(), focusIssues: () => this.issues.focusFirst() });
@@ -87,6 +89,7 @@ export class EditorUi {
     this.d.root.hidden = false;
     this.d.toggle.setAttribute('aria-pressed', 'true');
     this.toolbar.focus();
+    window.dispatchEvent(new Event('resize'));
     this.loop();
     await this.d.session.open();
     this.d.host.page.preview(this.d.host.api.doc());
@@ -105,16 +108,23 @@ export class EditorUi {
     this.d.root.hidden = true;
     this.d.toggle.setAttribute('aria-pressed', 'false');
     this.d.host.page.preview(null);
+    window.dispatchEvent(new Event('resize'));
     this.d.toggle.focus();
   }
 
-  /** P (or the rail's Furniture) switches to builder 3's furniture tool; the catalog arms it with a piece. */
+  /**
+   * P (or the rail's Furniture) switches to builder 3's furniture tool; the catalog arms it with a
+   * piece. Focus stays put, so the next tool key still works; F6 reaches the catalog's search.
+   */
   private useTool(id: Parameters<EditorController['setTool']>[0]): void {
     const { api, page } = this.d.host;
     if (id !== 'furniture') return page.arm(null), api.setTool(id);
     api.setTool('furniture');
-    this.catalog.focusSearch();
-    if (!page.armed()) api.say('Pick a piece in the catalog, then click the floor, or drag it onto the office.');
+    if (!page.armed()) api.say('Pick a piece in the catalog (F6 reaches its search), then click the floor, or drag it onto the office.');
+  }
+
+  private help(): void {
+    openShortcutsSheet(this.d.root, () => this.open && this.tour.start());
   }
 
   private loop(): void {
@@ -129,14 +139,13 @@ export class EditorUi {
     const text = api.status();
     if (text !== this.said.text) this.said = { text, at: performance.now() };
     const now = [api.doc(), api.selection(), api.issues(), api.tool(), page.armed(), s, api.undoLabel(), api.redoLabel(), this.d.host.furniture.armed()] as const;
-    const was = this.last;
-    this.last = now;
-    if (was[0] !== undefined && was[0] !== now[0]) this.docChanged();
+    const changed = this.frame.next(now[0], now.slice(1));
+    if (changed.doc) this.docChanged();
     this.d.root.classList.toggle('ed-testing', s.testing);
     this.banner.hidden = !s.testing;
     this.status.render({ tool: now[3], armed: now[4], cursor: page.cursor(), doc: now[0], message: this.said.text ? this.said : null, now: performance.now() });
     this.inspector.render();
-    if (now.every((v, i) => v === was[i])) return;
+    if (!changed.any) return;
     this.toolbar.render({ active: now[4] ? 'furniture' : now[3], undo: now[6], redo: now[7], orientation: now[0].orientation });
     this.catalog.render(now[4], now[8]?.size ?? 0);
     this.issues.render(now[2]);
@@ -162,17 +171,29 @@ export class EditorUi {
   }
 
   private key(e: KeyboardEvent): void {
-    if (!this.open || this.tour.isOpen() || isDialogOpen()) return;
-    if (this.d.session.state.testing) return this.testKey(e);
-    if (e.key === 'F6') return this.cycleRegion(e);
-    const save = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's';
-    if (isTyping(e.target) && !save) return;
-    // Open menus and pickers handle their own keys (Esc closes them, not the editor)
-    if (e.target instanceof HTMLElement && e.target.closest('.ed-pop')) return;
-    if (this.handled(e)) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }
+    if (!this.open) return;
+    if (this.d.session.state.testing) return void (isSaveChord(e) && e.preventDefault()), this.testKey(e);
+    const modal = this.tour.isOpen() || isDialogOpen();
+    if (e.key === 'F6' && !modal) return this.cycleRegion(e);
+    const owner = keyOwner({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, modal, ...this.focusContext(e.target) });
+    if (owner === 'pass') return;
+    if (owner === 'editor') return void (this.handled(e) && (e.preventDefault(), e.stopImmediatePropagation()));
+    e.preventDefault();
+    if (owner === 'block') return;
+    e.stopImmediatePropagation();
+    if (owner === 'save') return void this.saveKey();
+    this.toolbar.focus();
+  }
+
+  /** Where focus is, for keyOwner: a field, the furniture search, a menu, or a focus-moving widget. */
+  private focusContext(target: EventTarget | null): Pick<KeyContext, 'typing' | 'search' | 'popover' | 'widget'> {
+    const at = target instanceof HTMLElement ? target : null;
+    return {
+      typing: isTyping(target),
+      search: at?.closest('.ed-search') != null,
+      popover: at?.closest('.ed-pop') != null,
+      widget: at?.closest('.ed-issues-list, .ed-tabs, .ed-grid, .ed-rail') != null,
+    };
   }
 
   /** The active tool's own keys, then the map, then the controller's editing keys. */
@@ -198,7 +219,7 @@ export class EditorUi {
       case 'rotate': return page.armed() ? this.d.host.furniture.turn(a.by === 270 ? 270 : 90) : api.rotate(a.by === 0 ? 90 : a.by), true;
       case 'save': return void this.saveKey(), true;
       case 'escape': return this.escape();
-      case 'help': return openShortcutsSheet(this.d.root), true;
+      case 'help': return this.help(), true;
       case 'test': return this.d.session.tryIt() || this.issues.focusFirst(), true;
       case 'building': return this.toolbar.toggleSides(), true;
       default: return false;
@@ -206,6 +227,7 @@ export class EditorUi {
   }
 
   private async saveKey(): Promise<void> {
+    if (!this.manager.commitPendingName()) return;
     if (!saveState(this.d.host.api.issues()).canSave) return this.issues.focusFirst();
     await this.d.session.save();
   }

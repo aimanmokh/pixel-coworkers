@@ -15,6 +15,8 @@ export interface LocalDraft {
   readonly doc: LayoutDoc;
   /** When it was written, ms since the epoch. */
   readonly at: number;
+  /** Which page wrote it (one id per page load), so a save in one window never deletes another's draft. */
+  readonly by?: string;
 }
 
 const DRAFT = 'bullpen.editor.draft.';
@@ -42,23 +44,30 @@ function write(storage: StorageLike, key: string, value: string): boolean {
 export interface DraftStore {
   save(key: string, doc: LayoutDoc): boolean;
   load(key: string): LocalDraft | null;
+  /** Remove the draft under this key, whoever wrote it (the user discarded it). */
   clear(key: string): void;
+  /** Remove the draft only if this page wrote it (after a save or revert here). */
+  clearOwn(key: string): void;
 }
 
-export function draftStore(storage: StorageLike, now: () => number = Date.now): DraftStore {
+const pageId = (): string => Math.random().toString(36).slice(2, 10);
+
+export function draftStore(storage: StorageLike, now: () => number = Date.now, by: string = pageId()): DraftStore {
+  const load = (key: string): LocalDraft | null => {
+    const raw = readJson(storage, DRAFT + key) as { doc?: unknown; at?: unknown; by?: unknown } | null | undefined;
+    if (raw === null) return null;
+    const doc = raw ? parseDoc(raw.doc) : null;
+    if (!doc || typeof raw?.at !== 'number') {
+      storage.removeItem(DRAFT + key);
+      return null;
+    }
+    return typeof raw.by === 'string' ? { doc, at: raw.at, by: raw.by } : { doc, at: raw.at };
+  };
   return {
-    save: (key, doc) => write(storage, DRAFT + key, JSON.stringify({ doc, at: now() })),
-    load(key) {
-      const raw = readJson(storage, DRAFT + key) as { doc?: unknown; at?: unknown } | null | undefined;
-      if (raw === null) return null;
-      const doc = raw ? parseDoc(raw.doc) : null;
-      if (!doc || typeof raw?.at !== 'number') {
-        storage.removeItem(DRAFT + key);
-        return null;
-      }
-      return { doc, at: raw.at };
-    },
+    save: (key, doc) => write(storage, DRAFT + key, JSON.stringify({ doc, at: now(), by })),
+    load,
     clear: (key) => storage.removeItem(DRAFT + key),
+    clearOwn: (key) => void (load(key)?.by === by && storage.removeItem(DRAFT + key)),
   };
 }
 

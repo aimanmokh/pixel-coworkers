@@ -1,25 +1,21 @@
-import { ACTIVE_DOC } from '../../core/building';
-import type { LayoutDoc } from '../../core/layout-doc/types';
+import { FLOORS, onPlanApplied } from '../../core/building';
+import type { FloorPlan } from '../../core/floorplan';
+import type { LayoutDoc, WindowDoc } from '../../core/layout-doc/types';
+import { docPlan, worldOf } from '../../core/layout-doc/world';
+import { rectTiles } from '../../core/plan-derive';
+import { withRoomTypes } from '../../core/room-types';
 import type { LayoutLive } from '../layout-live';
+import { setPreviewPlan } from '../shown-plan';
 import type { LiveOffice, ProjectSource } from './host';
 
 /**
  * The editor's hold on builder 5's LayoutLive (layout-live.ts): saved layouts go live through it,
- * test mode shows the draft through it, and the projects it heard of (hello.project, each lead
- * session's projectKey) are the editor's project list. While editing, the picture follows the
- * draft (shown-plan's preview); when the draft's building itself changes (turned, resized, new
- * entrance or windows) the draft is put live too, throttled, so the shell, street and garden
- * follow. Closing the editor puts the saved office back.
+ * test mode (Try it) shows the draft through it, and the projects it heard of (hello.project, each
+ * lead session's projectKey) are the editor's project list. While editing, the draft is only ever a
+ * preview: the agents keep working in the saved office until Try it or Save (DraftPreview).
  */
 
-const SHAPE_MS = 200;
-
 type LiveRef = () => LayoutLive | null;
-
-/** What of a document the live frame (FRAME, shell, street, garden) is built from. */
-export function shapeOf(doc: LayoutDoc | null): string {
-  return doc ? JSON.stringify([doc.orientation, doc.footprint, doc.entrance, doc.windows]) : '';
-}
 
 export function liveOffice(live: LiveRef): LiveOffice {
   return {
@@ -33,42 +29,60 @@ export function liveProjects(live: LiveRef): ProjectSource {
   return {
     workspace: () => live()?.workspaceProject() ?? null,
     recent: () => live()?.recentProjects() ?? [],
+    shown: () => live()?.activeKey() ?? null,
   };
 }
 
-/** Keeps the live building in step with the draft's shape while editing; `stop` puts the saved office back. */
-export class DraftShape {
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private pending: LayoutDoc | null = null;
-  private shown = false;
+export const PLAN_NOTE = 'New shape, shown as a plan: the agents keep the saved office until Try it or Save.';
 
-  constructor(private readonly office: LiveOffice) {}
+const tileSet = (plan: FloorPlan): string =>
+  plan.outline.flatMap(rectTiles).map((t) => `${t.x},${t.y}`).sort().join(' ');
 
-  follow(doc: LayoutDoc): void {
-    this.pending = doc;
-    if (this.timer === null) this.timer = setTimeout(() => this.flush(), SHAPE_MS);
+/**
+ * Shows the draft while editing without putting it live. A draft with the saved building's
+ * outline is drawn in place of the office (the picture follows it, the agents do not). A draft
+ * whose building has another shape (resized, turned, a template) cannot be drawn in the saved
+ * building's frame, so it is shown as a plan over the dimmed office (`plan()`). Whenever the live
+ * office changes (Try it, Back to edit, Save) the same draft is weighed again.
+ */
+export class DraftPreview {
+  private doc: LayoutDoc | null = null;
+  private shape: FloorPlan | null = null;
+  private shapeWindows: readonly WindowDoc[] = [];
+  private readonly unsubscribe: () => void;
+
+  constructor(private readonly say: (text: string) => void = () => undefined) {
+    this.unsubscribe = onPlanApplied(() => this.show(false));
   }
 
-  stop(): void {
-    this.cancel();
-    if (!this.shown) return;
-    this.shown = false;
-    this.office.restore();
+  preview(doc: LayoutDoc | null): void {
+    this.doc = doc;
+    this.show(true);
   }
 
-  /** Test mode takes over the live office: forget the pending shape. */
-  cancel(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
-    this.pending = null;
+  /** The draft as a plan when its building differs from the saved one, else null. */
+  plan(): FloorPlan | null {
+    return this.shape;
   }
 
-  private flush(): void {
-    this.timer = null;
-    const doc = this.pending;
-    this.pending = null;
-    if (!doc || shapeOf(doc) === shapeOf(ACTIVE_DOC)) return;
-    this.shown = true;
-    this.office.tryDraft(doc);
+  /** The reshaped draft's outer windows, in the world frame. */
+  windows(): readonly WindowDoc[] {
+    return this.shapeWindows;
+  }
+
+  dispose(): void {
+    this.unsubscribe();
+  }
+
+  private show(speak: boolean): void {
+    const was = this.shape;
+    const doc = this.doc;
+    const plan = doc ? withRoomTypes(docPlan(doc), doc.rooms.map((r) => r.type)) : null;
+    const reshaped = plan !== null && tileSet(plan) !== tileSet(FLOORS[0]!);
+    const windows = doc ? worldOf(doc).windows : [];
+    this.shape = reshaped ? plan : null;
+    this.shapeWindows = reshaped ? windows : [];
+    setPreviewPlan(reshaped ? null : plan, windows);
+    if (speak && reshaped && !was) this.say(PLAN_NOTE);
   }
 }

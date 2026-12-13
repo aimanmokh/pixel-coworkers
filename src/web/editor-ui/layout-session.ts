@@ -40,6 +40,10 @@ export class LayoutSession {
   state: SessionState;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastSaved: LayoutDoc | null = null;
+  /** The key whose layout the controller holds (null until one loaded): reopening on it keeps the draft. */
+  private loadedKey: string | null = null;
+  /** The draft when the note was shown: the note goes once the draft changes after it. */
+  private noteDoc: LayoutDoc | null = null;
 
   constructor(private readonly host: EditorHost, private readonly drafts: DraftStore, private readonly prefs: PrefStore, private readonly changed: () => void) {
     const shipped = defaultDoc();
@@ -62,11 +66,23 @@ export class LayoutSession {
 
   /** Show a note under the bar (what just happened, or why something was refused). */
   notify(text: string, kind: NoteKind = 'info'): void {
+    this.noteDoc = this.host.api.doc();
     this.set({ note: { text, kind } });
   }
 
   private resolve(): ActiveProject {
-    return resolveActive({ pinned: this.prefs.pinned(), workspace: this.host.projects.workspace(), recent: this.host.projects.recent() });
+    return resolveActive({ pinned: this.prefs.pinned(), workspace: this.host.projects.workspace(), recent: this.stickyRecent() });
+  }
+
+  /**
+   * Among the latest sessions' projects, the one already being edited stays chosen while it is
+   * known, else the one whose office the page shows (so every window edits the office on screen).
+   */
+  private stickyRecent(): readonly ProjectRef[] {
+    const recent = this.host.projects.recent();
+    const held = this.state.active.reason === 'recent' ? this.state.active.project?.key : this.host.projects.shown?.();
+    const kept = held ? recent.find((p) => p.key === held) : undefined;
+    return kept ? [kept, ...recent.filter((p) => p !== kept)] : recent;
   }
 
   /** The saved layout for a project: its own, else the default, else the office as shipped. */
@@ -90,24 +106,35 @@ export class LayoutSession {
     }
   }
 
-  /** The editor opened: load the active project's layout into a fresh history. */
+  /**
+   * The editor opened: load the active project's layout into a fresh history, unless the draft
+   * already held is for that project (closing keeps the draft and its undo history).
+   */
   async open(): Promise<void> {
-    await this.load(this.resolve());
+    const active = this.resolve();
+    if (this.loadedKey !== (active.project?.key ?? DEFAULT_KEY)) return this.load(active);
+    this.set({ active, note: null });
+    this.refreshChoices();
   }
 
   private async load(active: ActiveProject): Promise<void> {
     this.set({ active, busy: true, note: null, restore: null });
-    let loaded: { doc: LayoutDoc; source: Source };
-    try {
-      loaded = await this.fetchFor(active.project);
-      this.refreshChoices();
-    } catch (err) {
-      loaded = { doc: this.lastSaved ?? defaultDoc(), source: 'shipped' };
-      this.notify(`${messageOf(err)} You can still edit; saving needs Bullpen running.`, 'error');
-    }
+    const { loaded, error } = await this.fetchSafely(active.project);
     this.host.api.reset(loaded.doc);
+    this.loadedKey = error ? null : this.key();
     const local = this.drafts.load(this.key());
     this.set({ saved: loaded.doc, source: loaded.source, busy: false, restore: shouldOfferRestore(local, loaded.doc) ? local : null, autosaved: null });
+    if (error) this.notify(error, 'error');
+  }
+
+  private async fetchSafely(project: ProjectRef | null): Promise<{ loaded: { doc: LayoutDoc; source: Source }; error: string | null }> {
+    try {
+      const loaded = await this.fetchFor(project);
+      this.refreshChoices();
+      return { loaded, error: null };
+    } catch (err) {
+      return { loaded: { doc: this.lastSaved ?? defaultDoc(), source: 'shipped' }, error: `${messageOf(err)} You can still edit; saving needs Bullpen running.` };
+    }
   }
 
   private refreshChoices(): void {
@@ -117,7 +144,7 @@ export class LayoutSession {
   }
 
   async switchTo(project: ProjectRef | null): Promise<void> {
-    if (this.dirty()) this.autosaveNow();
+    if (this.dirty()) this.flush();
     const pinned = this.prefs.pinned();
     if (pinned && project && pinned.key !== project.key) this.prefs.pin(project);
     await this.load({ project, reason: project ? (pinned ? 'pinned' : 'recent') : 'none' });
@@ -131,17 +158,30 @@ export class LayoutSession {
     this.notify(on && p ? `${p.name} is pinned: the office stays on it whatever else runs.` : 'Unpinned: the office follows the workspace project.');
   }
 
-  /** A changed draft is saved locally a moment after the last edit. */
+  /** The draft changed: a changed draft is saved locally a moment later, and an older note goes. */
   autosave(): void {
+    if (this.state.note && this.noteDoc !== this.host.api.doc()) this.set({ note: null });
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.autosaveNow(), AUTOSAVE_MS);
+    this.timer = setTimeout(() => this.flush(), AUTOSAVE_MS);
   }
 
-  private autosaveNow(): void {
+  /**
+   * Save the draft locally now (the page is going away). An offered draft is never overwritten or
+   * deleted before the user picks Restore or Discard.
+   */
+  flush(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (!this.dirty()) return this.drafts.clear(this.key());
+    if (this.state.restore) return;
+    if (!this.dirty()) return this.drafts.clearOwn(this.key());
     if (this.drafts.save(this.key(), this.host.api.doc())) this.set({ autosaved: Date.now() });
+  }
+
+  /** Drop the local draft once this layout is saved: this page's own, or one that is now the same. */
+  private clearDraftOf(doc: LayoutDoc): void {
+    const local = this.drafts.load(this.key());
+    if (local && !isDirty(doc, local.doc)) this.drafts.clear(this.key());
+    else this.drafts.clearOwn(this.key());
   }
 
   restoreDraft(): void {
@@ -180,7 +220,7 @@ export class LayoutSession {
 
   revert(): void {
     this.replace('Revert', this.state.saved);
-    this.drafts.clear(this.key());
+    this.drafts.clearOwn(this.key());
     this.notify('Back to the saved layout.');
   }
 
@@ -192,19 +232,30 @@ export class LayoutSession {
     this.set({ busy: true });
     try {
       await this.host.layouts.put(key, doc);
-      this.drafts.clear(this.key());
-      this.lastSaved = doc;
-      this.host.api.markSaved();
-      this.host.live.apply(doc);
-      this.set({ busy: false, saved: doc, source: asDefault && this.state.active.project ? this.state.source : asDefault ? 'default' : 'project', autosaved: null });
-      this.refreshChoices();
-      this.notify(asDefault ? 'Saved as the default office for every project.' : `Saved for ${this.state.active.project?.name ?? 'all projects'}.`, 'good');
-      return true;
     } catch (err) {
       this.set({ busy: false });
       this.notify(messageOf(err), 'error');
       return false;
     }
+    this.refreshChoices();
+    const project = this.state.active.project;
+    if (key !== this.key() && project && this.state.source === 'project') {
+      this.set({ busy: false });
+      this.notify(`Saved as the default office. ${project.name} still uses its own layout: Save to change it too.`, 'good');
+      return true;
+    }
+    this.markSavedAs(doc, key === DEFAULT_KEY ? 'default' : 'project');
+    this.notify(asDefault ? 'Saved as the default office for every project without its own.' : `Saved for ${project?.name ?? 'all projects'}.`, 'good');
+    return true;
+  }
+
+  /** The layout being edited is now saved (here, or the same one from another window). */
+  private markSavedAs(doc: LayoutDoc, source: Source): void {
+    this.clearDraftOf(doc);
+    this.lastSaved = doc;
+    this.host.api.markSaved();
+    this.host.live.apply(doc);
+    this.set({ busy: false, saved: doc, source, autosaved: null });
   }
 
   /** Delete the project's own layout: it falls back to the default office. */
@@ -242,13 +293,14 @@ export class LayoutSession {
     const mine = key === this.key() || (key === DEFAULT_KEY && this.state.source !== 'project');
     if (!mine) return this.refreshChoices();
     const next = doc ?? defaultDoc();
+    if (!isDirty(this.state.saved, next)) return;
     this.lastSaved = next;
     if (!this.state.testing) this.host.live.apply(next);
-    if (!editing) return this.set({ saved: next });
+    if (!isDirty(next, this.host.api.doc())) return this.set({ saved: next }), this.host.api.markSaved();
     const keep = this.dirty();
     this.set({ saved: next });
     if (!keep) this.host.api.reset(next);
-    this.notify(keep ? 'This layout was saved from another window. Your draft is kept; Revert loads theirs.' : 'Updated from another window.');
+    if (editing || keep) this.notify(keep ? 'This layout was saved from another window. Your draft is kept; Revert loads theirs.' : 'Updated from another window.');
   }
 }
 

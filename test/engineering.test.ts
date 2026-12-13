@@ -63,7 +63,7 @@ describe('Engineering', () => {
     const [a, b] = SLOTS.terminal as [Slot, Slot];
     expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBe(1);
     const r = new Reservations(SLOTS, (x, y) => GRID.blocked(x, y));
-    const claims = ['one', 'two'].map((who) => r.claim('terminal', who));
+    const claims = ['one', 'two'].map((who) => r.claim('terminal', who)!);
     expect(claims.every((c) => !c.waiting)).toBe(true);
     expect(new Set(claims.map((c) => `${c.slot.x},${c.slot.y}`)).size).toBe(2);
     for (const s of [a, b]) expect(findPath(GRID, ENG_DOOR, s), `${s.x},${s.y}`).not.toBeNull();

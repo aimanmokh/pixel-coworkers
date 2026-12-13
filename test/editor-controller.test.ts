@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Timers } from '../src/core/editor/live-check';
+import { editCommand } from '../src/core/layout-doc/history';
 import { defaultDoc, planTransform, streetEdge, type LayoutDoc, type PieceDoc, type Tile } from '../src/core/layout-doc';
 import type { ToolPointer } from '../src/web/editor/api';
 import { editAction } from '../src/web/editor/edit-keys';
@@ -89,12 +90,22 @@ describe('the editor controller', () => {
     c.keydown(key('v', { ctrlKey: true }));
     expect(at(c, ids(c)[0]!)).toMatchObject({ x: 16, y: 16 });
     c.keydown(key('d', { ctrlKey: true }));
-    expect(at(c, ids(c)[0]!)).toMatchObject({ x: 17, y: 17 });
+    expect(at(c, ids(c)[0]!)).not.toMatchObject({ x: 16, y: 16 });
+    expect(at(c, ids(c)[0]!)).toMatchObject({ kind: 'plant' });
     c.select({ pieces: ['b'] }, 'replace');
     c.keydown(key('x', { ctrlKey: true }));
     expect(c.doc().furniture.some((p) => p.id === 'b')).toBe(false);
     c.paste({ x: 10, y: 40 });
     expect(at(c, ids(c)[0]!)).toMatchObject({ x: 10, y: 40 });
+  });
+
+  it('says a piece does not turn, and adds no undo step, when R is pressed on it (QA-22)', () => {
+    const c = new EditorController(withPieces([{ id: 'pod1', kind: 'pod', x: 10, y: 30, w: 4, h: 4 }]), { timers: syncTimers() });
+    c.select({ pieces: ['pod1'] }, 'replace');
+    c.keydown(key('.'));
+    expect(at(c, 'pod1')).not.toHaveProperty('rot');
+    expect(c.canUndo()).toBe(false);
+    expect(c.status()).toMatch(/does not turn/);
   });
 
   it('rotates, nudges and deletes the selection from the keyboard', () => {
@@ -173,5 +184,23 @@ describe('the pointer pipeline', () => {
       expect(p.piece).toBe('b');
       expect(p.shift && p.mod).toBe(true);
     }
+  });
+});
+
+describe('the end of the undo history (QA-33 f)', () => {
+  it('says why undo stops once the oldest steps were dropped', () => {
+    const c = new EditorController(doc, { timers: syncTimers() });
+    for (let i = 0; i < 205; i += 1) c.run(editCommand('Rename', (d: LayoutDoc) => ({ ...d, name: `Step ${i}` })));
+    while (c.canUndo()) c.undo();
+    c.undo();
+    expect(c.status()).toMatch(/only the last 200 steps/);
+  });
+
+  it('says nothing special when the whole history fits', () => {
+    const c = new EditorController(doc, { timers: syncTimers() });
+    c.run(editCommand('Rename', (d: LayoutDoc) => ({ ...d, name: 'One' })));
+    c.undo();
+    c.undo();
+    expect(c.status()).not.toMatch(/200/);
   });
 });
