@@ -33,8 +33,10 @@ body {
 
 header.bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  gap: 6px 20px;
+  min-width: 0;
   padding: 10px 18px;
   border-bottom: 2px solid var(--line);
   background: linear-gradient(#1a1624, #16131f);
@@ -492,6 +494,13 @@ code {
 @keyframes pulse {
   50% {
     opacity: 0.35;
+  }
+}
+
+/* Narrow views (a VS Code tab or side panel): drop the tagline so the controls fit on fewer rows. */
+@media (max-width: 1180px) {
+  header.bar .tagline {
+    display: none;
   }
 }
 
