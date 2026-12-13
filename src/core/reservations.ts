@@ -77,6 +77,12 @@ export class Reservations {
     return this.hasFree(station) ? 0 : 1 + (this.lines.get(station)?.length ?? 0);
   }
 
+  /** How many are working (not waiting) at this station, leaving out `except`. */
+  inUse(station: string, except?: string): number {
+    const own = new Set((this.slots[station] ?? []).map(key));
+    return [...this.working].filter(([k, who]) => own.has(k) && who !== except).length;
+  }
+
   isTaken(tile: Tile, by: string): boolean {
     const k = key(tile);
     const owner = this.working.get(k) ?? this.waiting.get(k);

@@ -1,3 +1,4 @@
+import { isBuildCheck } from './build-check';
 import type { Act, Intent, StationId } from './director';
 import type { SlotStation } from './office';
 
@@ -15,20 +16,31 @@ export interface WorkRoute {
   /** Only intents the director sent to this station (a peer's message stays at the desk). */
   readonly from?: StationId;
   /** Only when the tool label matches. */
-  readonly label?: RegExp;
+  readonly label?: RegExp | ((label: string) => boolean);
   /** Only thoughts at least this long (seconds, from "thought for Ns"). */
   readonly minThinkSecs?: number;
   /** Candidates; consecutive intents take turns among those that exist on the floor. */
   readonly to: readonly SlotStation[];
 }
 
-const TEST_CMD = /\b(test|tests|vitest|jest|pytest|phpunit|mocha|cargo test|go test|spec)\b/i;
-/** Long-running or infrastructure commands: builds, servers, containers, deploys. */
-const INFRA_CMD = /\b(build|serve|server|dev|start|docker|compose|deploy|make|kubectl|ssh|terraform|migrate|watch)\b/i;
+/** Long-running or infrastructure commands: servers, containers, deploys (tests and builds are build checks). */
+const INFRA_CMD = /\b(serve|server|dev|start|docker|compose|deploy|kubectl|ssh|terraform|migrate|watch)\b/i;
+
+/**
+ * The most people at once at the whiteboard or the build terminal beside the build light. When a
+ * station is at its cap, work sent there is done at the person's own desk instead (monitor lit).
+ */
+export const STATION_CROWD_CAP = 2;
+const CAPPED: ReadonlySet<SlotStation> = new Set<SlotStation>(['board', 'terminal']);
+
+/** Is this station at its crowd cap with `inUse` people working there? */
+export function atCrowdCap(s: SlotStation, inUse: number): boolean {
+  return CAPPED.has(s) && inUse >= STATION_CROWD_CAP;
+}
 
 /** First match wins. Anything unmatched goes where the director said. */
 export const WORK_ROUTES: readonly WorkRoute[] = [
-  { act: 'bash', label: TEST_CMD, to: ['board'] },
+  { act: 'bash', label: isBuildCheck, to: ['board', 'terminal'] },
   { act: 'bash', label: INFRA_CMD, to: ['racks'] },
   { act: 'read', to: ['cabinet', 'books'] },
   { act: 'browse', to: ['kiosk', 'shelf'] },
@@ -50,28 +62,37 @@ export function thinkSecs(label: string): number {
 function matches(r: WorkRoute, i: Pick<Intent, 'act' | 'station' | 'label'>): boolean {
   if (r.act !== i.act) return false;
   if (r.from !== undefined && r.from !== i.station) return false;
-  if (r.label && !r.label.test(i.label)) return false;
+  if (r.label && !(typeof r.label === 'function' ? r.label(i.label) : r.label.test(i.label))) return false;
   return r.minThinkSecs === undefined || thinkSecs(i.label) >= r.minThinkSecs;
 }
 
 /**
  * Where an intent is really carried out. `turn` varies the pick between candidates (each person
  * counts their own errands); `exists` says whether the floor has that station at all; `waiting`
- * says how many would be ahead of them there (0: a place is free). Starting from the person's turn,
- * the candidate with the fewest ahead wins, so a crowd sent off at once spreads over the candidates
- * instead of queueing at the first. Falls back to the director's own station.
+ * says how many would be ahead of them there (0: a place is free); `full` says a station is at its
+ * crowd cap. Starting from the person's turn, the candidate with the fewest ahead wins, so a crowd
+ * sent off at once spreads over the candidates instead of queueing at the first. Falls back to the
+ * director's own station, and to the desk when every place it could go is full.
  */
 export function routeFor(
   i: Pick<Intent, 'act' | 'station' | 'label'>,
   turn: number,
   exists: (s: SlotStation) => boolean,
   waiting: (s: SlotStation) => number = () => 0,
+  full: (s: SlotStation) => boolean = () => false,
 ): StationId | SlotStation {
   const route = WORK_ROUTES.find((r) => matches(r, i));
-  const open = route?.to.filter(exists) ?? [];
-  if (open.length === 0) return i.station;
+  const present = route?.to.filter(exists) ?? [];
+  const open = present.filter((s) => !full(s));
+  if (present.length > 0 && open.length === 0) return 'desk';
+  if (open.length === 0) return isSlotStation(i.station) && full(i.station) ? 'desk' : i.station;
   const inTurn = open.map((_, k) => open[(turn + k) % open.length]!);
   return inTurn.reduce((best, s) => (waiting(s) < waiting(best) ? s : best));
+}
+
+/** Director stations that are also places on the floor (not the desk, a peer or "here"). */
+function isSlotStation(s: StationId): s is StationId & SlotStation {
+  return s !== 'desk' && s !== 'peer' && s !== 'here';
 }
 
 /** One stop of an idle errand: where, how long (ms), and whether they sit down there. */

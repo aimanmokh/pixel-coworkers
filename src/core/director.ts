@@ -80,7 +80,7 @@ interface ActSpec {
 const BY_KIND: Readonly<Record<ToolKind, ActSpec>> = {
   read: { station: 'cabinet', act: 'read', hold: 900 },
   edit: { station: 'desk', act: 'type', hold: 1400 },
-  bash: { station: 'terminal', act: 'bash', hold: 1200 },
+  bash: { station: 'desk', act: 'bash', hold: 1200 },
   web: { station: 'shelf', act: 'browse', hold: 1200 },
   plan: { station: 'board', act: 'plan', hold: 1300 },
   agent: { station: 'here', act: 'delegate', hold: 1300 },

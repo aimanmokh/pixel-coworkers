@@ -44,7 +44,7 @@ describe('status and place agree', () => {
   it('a walking errand names the place, then the work once there', () => {
     const o = officeSim();
     const lead = o.lead('lead0', 0, true);
-    lead.push(tool('lead0', 'bash', 100, 'npm run build')[0], 100);
+    lead.push(tool('lead0', 'bash', 100, 'npm run dev')[0], 100);
     o.run(0, 300);
     expect(statusText(lead, false)).toBe('→ server room (running a command)');
     o.run(300, 12_000);
@@ -65,7 +65,7 @@ describe('status and place agree', () => {
   it('a short thought after a task carries on where the task was done, not back at the desk', () => {
     const o = officeSim();
     const lead = o.lead('lead0', 0, true);
-    const [start, end] = tool('lead0', 'bash', 100, 'npm run build');
+    const [start, end] = tool('lead0', 'bash', 100, 'npm run dev');
     lead.push(start, 100);
     o.run(0, 12_000);
     const there = lead.currentTile();

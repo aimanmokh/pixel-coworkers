@@ -88,3 +88,17 @@ describe('Reservations line spots', () => {
     for (const who of ['b', 'c', 'd', 'e']) expect(key(r.claim('kiosk', who).slot)).not.toBe('6,5');
   });
 });
+
+describe('Reservations.inUse', () => {
+  it('counts the workers at a station, leaving out the one asking', () => {
+    const r = new Reservations(slots, open);
+    expect(r.inUse('terminal')).toBe(0);
+    r.claim('terminal', 'a');
+    r.claim('terminal', 'b');
+    r.claim('terminal', 'c');
+    expect(r.inUse('terminal')).toBe(2);
+    expect(r.inUse('terminal', 'a')).toBe(1);
+    r.release('a');
+    expect(r.inUse('terminal')).toBe(1);
+  });
+});
