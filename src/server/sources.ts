@@ -4,6 +4,7 @@ import { parseLine } from '../core/parse';
 import type { AgentEvent } from '../core/types';
 import { listSessionFiles, listSubagentFiles, projectFromText, readSessionInfo, readSlice, type SubagentFile } from './discover';
 import { cwdFromText } from './launch';
+import { busiestAt, catchUp, CATCH_UP } from './replay-seed';
 import { FileTailer } from './tailer';
 
 export type Emit = (ev: AgentEvent) => void;
@@ -207,13 +208,15 @@ export class LiveSource implements EventSource {
   }
 }
 
-/** Plays a transcript back with its original pacing (gaps clamped), looping forever. */
+/** Plays a transcript back with its original pacing (gaps clamped), looping forever; starts at its busiest moment (PPL-14). */
 export class ReplaySource implements EventSource {
   readonly mode = 'replay';
   private timer: NodeJS.Timeout | null = null;
   private known: AgentEvent[] = [];
   /** Subagents currently "in the office", so late-joining clients meet them too. */
   private present = new Map<string, AgentEvent>();
+  /** What has played since the loop began, so a late joiner is caught up on what everyone is doing. */
+  private played: AgentEvent[] = [];
   private stopped = false;
 
   constructor(
@@ -223,7 +226,7 @@ export class ReplaySource implements EventSource {
 
   start(emit: Emit): void {
     void this.load()
-      .then((events) => this.play(events, 0, emit))
+      .then((events) => this.seed(events, emit))
       .catch((e: unknown) => log(`replay failed: ${String(e)}`));
   }
 
@@ -233,7 +236,27 @@ export class ReplaySource implements EventSource {
   }
 
   sessions(): AgentEvent[] {
-    return [...this.known, ...this.present.values()];
+    return [...this.known, ...this.present.values(), ...catchUp(this.played)];
+  }
+
+  /** Each loop fast-forwards to the busiest moment, so the office is full from the first look, then plays on. */
+  private seed(events: AgentEvent[], emit: Emit): void {
+    if (this.stopped) return;
+    const from = busiestAt(events);
+    this.present.clear();
+    this.played = [];
+    this.known.forEach(emit);
+    events.slice(0, from).forEach((ev) => this.record(ev, emit));
+    this.play(events, from, emit);
+  }
+
+  /** Emit one event now, noting who is in the office and what has played. */
+  private record(ev: AgentEvent, emit: Emit): void {
+    const stamped = { ...ev, ts: Date.now() };
+    if (stamped.t === 'subagent_start') this.present.set(stamped.sid, stamped);
+    if (stamped.t === 'turn_end') this.present.delete(stamped.sid);
+    this.played = [...this.played.slice(-2 * CATCH_UP), stamped];
+    emit(stamped);
   }
 
   private async load(): Promise<AgentEvent[]> {
@@ -260,19 +283,12 @@ export class ReplaySource implements EventSource {
 
   private play(events: AgentEvent[], i: number, emit: Emit): void {
     if (this.stopped) return;
-    if (i === 0) {
-      this.present.clear();
-      this.known.forEach(emit);
-    }
     const ev = events[i];
     if (!ev) {
-      this.timer = setTimeout(() => this.play(events, 0, emit), 6000);
+      this.timer = setTimeout(() => this.seed(events, emit), 6000);
       return;
     }
-    const stamped = { ...ev, ts: Date.now() };
-    if (stamped.t === 'subagent_start') this.present.set(stamped.sid, stamped);
-    if (stamped.t === 'turn_end') this.present.delete(stamped.sid);
-    emit(stamped);
+    this.record(ev, emit);
     const next = events[i + 1];
     const gap = next && next.ts && ev.ts ? next.ts - ev.ts : 300;
     const delay = Math.min(2500, Math.max(40, gap)) / this.speed;
