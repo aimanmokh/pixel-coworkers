@@ -184,17 +184,18 @@ function blockedTiles(doc: LayoutDoc): Set<string> {
 }
 
 /**
- * Where the entrance should go on the street edge: a free tile in a lobby if there is one, else any
- * free tile, else any; the one nearest `near`, or the middle one along the street.
+ * Where the entrance should go on the street edge: a free tile in a lobby if there is one, else a
+ * free tile in any room, else any free tile, else any; the one nearest `near`, or nearest the middle of the street side.
  */
 export function pickEntrance(doc: LayoutDoc, near?: Tile): Tile {
   const edge = streetEdge(doc);
   const blocked = blockedTiles(doc);
   const free = edge.filter((t) => !blocked.has(tileKey(t)));
   const lobby = free.filter((t) => roomAt(doc, t)?.type === 'lobby');
-  const pool = lobby.length > 0 ? lobby : free.length > 0 ? free : edge;
-  if (!near) return pool[Math.floor((pool.length - 1) / 2)]!;
-  const d = (t: Tile): number => Math.abs(t.x - near.x) + Math.abs(t.y - near.y);
+  const roomed = free.filter((t) => roomAt(doc, t) !== null);
+  const pool = [lobby, roomed, free, edge].find((p) => p.length > 0)!;
+  const target = near ?? edge[Math.floor((edge.length - 1) / 2)]!;
+  const d = (t: Tile): number => Math.abs(t.x - target.x) + Math.abs(t.y - target.y);
   return pool.reduce((best, t) => (d(t) < d(best) ? t : best));
 }
 

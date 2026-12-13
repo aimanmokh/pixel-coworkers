@@ -140,6 +140,16 @@ describe('the entrance', () => {
   it('prefers the lobby, then the middle', () => {
     expect(pickEntrance(boxDoc())).toEqual({ x: 5, y: 9 });
   });
+
+  it('prefers a tile inside a room to bare floor nobody has assigned', () => {
+    const doc = { ...boxDoc(), rooms: [{ id: 'side', name: 'Side', type: 'work' as const, rects: [rect(8, 7, 3, 3)], floor: 'iso-floor-oak' }] };
+    expect(pickEntrance(doc)).toEqual({ x: 8, y: 9 });
+  });
+
+  it('takes the free tile nearest the middle of the street side, not the middle of the free ones', () => {
+    const doc = { ...boxDoc(), rooms: [], furniture: [{ id: 'p1', kind: 'plant' as const, x: 1, y: 9 }, { id: 'p2', kind: 'plant' as const, x: 2, y: 9 }, { id: 'p3', kind: 'plant' as const, x: 3, y: 9 }] };
+    expect(pickEntrance(doc)).toEqual({ x: 5, y: 9 });
+  });
 });
 
 describe('rotating the building', () => {
