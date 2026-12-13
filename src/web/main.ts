@@ -43,7 +43,7 @@ import { freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
 import { applyLayoutDoc, showLayoutNotice } from './office-reset';
 import { freeDeskFor, freeHireSpotFor } from './seating';
-import { LayoutEditor } from './layout-editor';
+import { createOfficeEditor } from './editor-ui/office-editor';
 import { ISO_PROJECTION } from './layout-projection';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
@@ -79,7 +79,7 @@ const ctx = stage.getContext('2d')!;
 const isoCanvas = document.createElement('canvas');
 Object.assign(isoCanvas, { width: ISO_W, height: ISO_H });
 const ictx = isoCanvas.getContext('2d')!;
-const layoutEditor = new LayoutEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toCanvas: (cx, cy) => toIso(cx, cy), projection: ISO_PROJECTION });
+const layoutEditor = createOfficeEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toCanvas: (cx, cy) => toIso(cx, cy), projection: ISO_PROJECTION, office: () => ({ chars, overflow, sim, dog }), sessionProjects: () => [...chars.values()].filter((c) => !c.isSubagent()).map((c) => c.project).reverse() });
 const ui = {
   log: $('log'),
   roster: $('roster'),
@@ -295,10 +295,10 @@ function onMessage(m: ServerMessage): void {
     const before = new Set(chars.keys());
     m.sessions.forEach((s) => handleEvent(s, now, false));
     if (mode === 'replay') settleNewcomers(chars.values(), before, now, sim);
-    return;
+    return layoutEditor.connected();
   }
   if (m.type === 'config') return receiveConfig(m.name, m.doc);
-  if (m.type === 'layout') return; // per-project layouts: wired by the layout manager (docs/EDITOR.md)
+  if (m.type === 'layout') return layoutEditor.onLayout(m.key, m.doc);
   handleEvent(m.event, now, true);
 }
 

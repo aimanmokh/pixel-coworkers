@@ -60,7 +60,8 @@ export class LayoutSession {
     this.changed();
   }
 
-  private say(text: string, kind: NoteKind = 'info'): void {
+  /** Show a note under the bar (what just happened, or why something was refused). */
+  notify(text: string, kind: NoteKind = 'info'): void {
     this.set({ note: { text, kind } });
   }
 
@@ -102,7 +103,7 @@ export class LayoutSession {
       this.refreshChoices();
     } catch (err) {
       loaded = { doc: this.lastSaved ?? defaultDoc(), source: 'shipped' };
-      this.say(`${messageOf(err)} You can still edit; saving needs Bullpen running.`, 'error');
+      this.notify(`${messageOf(err)} You can still edit; saving needs Bullpen running.`, 'error');
     }
     this.host.history.reset(loaded.doc);
     const local = this.drafts.load(this.key());
@@ -120,14 +121,14 @@ export class LayoutSession {
     const pinned = this.prefs.pinned();
     if (pinned && project && pinned.key !== project.key) this.prefs.pin(project);
     await this.load({ project, reason: project ? (pinned ? 'pinned' : 'recent') : 'none' });
-    this.say(project ? `Editing ${project.name}'s office.` : 'Editing the default office for all projects.');
+    this.notify(project ? `Editing ${project.name}'s office.` : 'Editing the default office for all projects.');
   }
 
   pin(on: boolean): void {
     const p = this.state.active.project;
     this.prefs.pin(on ? p : null);
     this.set({ active: on && p ? { project: p, reason: 'pinned' } : this.resolve() });
-    this.say(on && p ? `${p.name} is pinned: the office stays on it whatever else runs.` : 'Unpinned: the office follows the workspace project.');
+    this.notify(on && p ? `${p.name} is pinned: the office stays on it whatever else runs.` : 'Unpinned: the office follows the workspace project.');
   }
 
   /** A changed draft is saved locally a moment after the last edit. */
@@ -148,7 +149,7 @@ export class LayoutSession {
     if (!r) return;
     this.replace('Restore draft', r.doc);
     this.set({ restore: null });
-    this.say('Your unsaved draft is back.', 'good');
+    this.notify('Your unsaved draft is back.', 'good');
   }
 
   discardDraft(): void {
@@ -166,7 +167,7 @@ export class LayoutSession {
     const current = this.host.api.doc();
     const doc = id === 'copy' ? { ...current, name: copyName(current.name) } : fromTemplate(id);
     this.replace(id === 'copy' ? 'Duplicate layout' : 'New layout', doc);
-    this.say(id === 'blank' ? 'A blank building. The problems list is your checklist.' : `New layout: ${doc.name}. Save to keep it.`);
+    this.notify(id === 'blank' ? 'A blank building. The problems list is your checklist.' : `New layout: ${doc.name}. Save to keep it.`);
   }
 
   rename(name: string): string | null {
@@ -180,13 +181,13 @@ export class LayoutSession {
   revert(): void {
     this.replace('Revert', this.state.saved);
     this.drafts.clear(this.key());
-    this.say('Back to the saved layout.');
+    this.notify('Back to the saved layout.');
   }
 
   async save(asDefault = false): Promise<boolean> {
     const doc = this.host.api.doc();
     const check = saveState(this.host.api.issues());
-    if (!check.canSave) return this.say(`Fix ${check.summary.replace(' to fix', '')} before saving.`, 'error'), false;
+    if (!check.canSave) return this.notify(`Fix ${check.summary.replace(' to fix', '')} before saving.`, 'error'), false;
     const key = asDefault ? DEFAULT_KEY : this.key();
     this.set({ busy: true });
     try {
@@ -196,11 +197,11 @@ export class LayoutSession {
       this.host.live.apply(doc);
       this.set({ busy: false, saved: doc, source: asDefault && this.state.active.project ? this.state.source : asDefault ? 'default' : 'project', autosaved: null });
       this.refreshChoices();
-      this.say(asDefault ? 'Saved as the default office for every project.' : `Saved for ${this.state.active.project?.name ?? 'all projects'}.`, 'good');
+      this.notify(asDefault ? 'Saved as the default office for every project.' : `Saved for ${this.state.active.project?.name ?? 'all projects'}.`, 'good');
       return true;
     } catch (err) {
       this.set({ busy: false });
-      this.say(messageOf(err), 'error');
+      this.notify(messageOf(err), 'error');
       return false;
     }
   }
@@ -214,14 +215,14 @@ export class LayoutSession {
       this.drafts.clear(project.key);
       await this.load(this.state.active);
       this.host.live.apply(this.state.saved);
-      this.say(`${project.name} now uses the default office.`, 'good');
+      this.notify(`${project.name} now uses the default office.`, 'good');
     } catch (err) {
-      this.say(messageOf(err), 'error');
+      this.notify(messageOf(err), 'error');
     }
   }
 
   tryIt(): boolean {
-    if (!saveState(this.host.api.issues()).canSave) return this.say('Fix the problems first: agents cannot work in this office yet.', 'error'), false;
+    if (!saveState(this.host.api.issues()).canSave) return this.notify('Fix the problems first: agents cannot work in this office yet.', 'error'), false;
     this.host.view.preview(null);
     this.host.live.tryDraft(this.host.api.doc());
     this.set({ testing: true, note: null });
@@ -232,7 +233,7 @@ export class LayoutSession {
     this.host.live.restore();
     this.host.view.preview(this.host.api.doc());
     this.set({ testing: false });
-    this.say('Back to editing. The office is on the saved layout again.');
+    this.notify('Back to editing. The office is on the saved layout again.');
   }
 
   /** Another view saved or deleted a layout (the server's broadcast). */
@@ -246,7 +247,7 @@ export class LayoutSession {
     const keep = this.dirty();
     this.set({ saved: next });
     if (!keep) this.host.history.reset(next);
-    this.say(keep ? 'This layout was saved from another window. Your draft is kept; Revert loads theirs.' : 'Updated from another window.');
+    this.notify(keep ? 'This layout was saved from another window. Your draft is kept; Revert loads theirs.' : 'Updated from another window.');
   }
 }
 
