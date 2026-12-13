@@ -7,6 +7,9 @@
 - People: raised hand and worried face when they need you, team colours and badges, the boss as a
   full person, idle breaks (ping-pong, arcade, snacks, terrace).
 - Keyboard camera (`+` `-` `0` `1` `N`), fit-to-screen zoom, status kept in short editor panels.
+- Walk as Boss (`B`): walk the office yourself with clicks or WASD / arrows, the camera following;
+  `E` next to an agent opens their record (or answers one waiting on you), sits you at your desk,
+  or uses the coffee, the whiteboard or a sofa. Local only.
 - Privacy: secrets split across redaction chunks no longer leak; more secret shapes are caught.
 - Reliability: quiet sessions resume where they stopped instead of replaying; a restarted server is
   reported clearly; slow clients no longer pile up messages; hook settings are written atomically.

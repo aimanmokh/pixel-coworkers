@@ -1,0 +1,142 @@
+import { BOSS_SEAT, FLOORS, GRID, noWaiting, SLOTS } from '../core/building';
+import type { Crowd } from '../core/crowd';
+import type { Tile } from '../core/path';
+import type { BossAction } from './boss-interact';
+import { BossSession, type BossView, type Coworker } from './boss-session';
+import type { BossFloor } from './boss-walk';
+import { passedThreshold } from './camera';
+import type { Character } from './character';
+import { projectWorld, tileAt } from './iso-proj';
+
+/**
+ * Walk as Boss on the page (docs: README "Walk as Boss"): the B key and the top-bar button toggle
+ * the mode; in it, a click on the floor walks the boss there, WASD and the arrows walk them a tile
+ * at a time (instead of panning), E acts on what is next to them, and the camera follows them.
+ * Everything stays in the page: nothing is sent to Claude Code or the server.
+ */
+
+export interface BossHost {
+  readonly stage: HTMLCanvasElement;
+  readonly button: HTMLButtonElement;
+  readonly camera: { track(name?: string): void; untrack(): void; isTracking(): boolean; consumeClick(): boolean };
+  readonly drawer: { open(ch: Character): void; refresh(safe: boolean, force?: boolean): void; isOpen(): boolean; focusLatest(): void };
+  readonly chars: ReadonlyMap<string, Character>;
+  readonly crowd: Crowd;
+  safe(): boolean;
+  /** The person under the pointer. */
+  hovered(): Character | null;
+  /** The iso canvas pixel under a point on the page. */
+  toIso(clientX: number, clientY: number): [number, number];
+  /** The layout editor is open (the mode steps aside). */
+  editing(): boolean;
+}
+
+/** What main.ts calls each frame. */
+export interface BossMode {
+  /** Move the boss; the scene point the camera follows while in the mode, else null. */
+  step(dt: number, now: number): [number, number] | null;
+  view(now: number): BossView | null;
+  holds(tile: Tile): boolean;
+  /** Where the boss stands while on foot (for the boss's speech bubble), else null. */
+  at(): { x: number; y: number; seated: boolean } | null;
+}
+
+/** The camera centres on the middle of a figure, this far above the feet (main.ts FIGURE_MID). */
+const FIGURE_MID = 16;
+
+/** The office as the boss walks it: no walls or furniture, no chairs, no loitering in doorways. */
+export function officeFloor(): BossFloor {
+  const chair = (t: Tile): boolean => [...FLOORS[0]!.seats, ...FLOORS[0]!.desks.map((d) => d.seat)].some((s) => s.x === t.x && s.y === t.y);
+  const passable = (t: Tile): boolean => !GRID.blocked(t.x, t.y) && !chair(t);
+  return { grid: GRID, passable, standable: (t) => passable(t) && !noWaiting(t.x, t.y), seat: () => BOSS_SEAT };
+}
+
+export function wireBossMode(host: BossHost): BossMode {
+  const session = new BossSession(officeFloor(), host.crowd, () => SLOTS);
+  const people = (): Coworker[] => [...host.chars.values()];
+  const setActive = (on: boolean): void => {
+    session.setActive(on);
+    host.button.setAttribute('aria-pressed', String(session.active));
+    if (on) host.camera.track('You');
+    else host.camera.untrack();
+  };
+  host.button.addEventListener('click', () => setActive(!session.active));
+  listenKeys(host, session, setActive);
+  listenClicks(host, session);
+  return {
+    step(dt, now) {
+      if (session.active && host.editing()) setActive(false);
+      session.tick(dt, now, people());
+      const p = session.followPoint();
+      if (!p) return null;
+      if (!host.camera.isTracking()) host.camera.track('You');
+      const [fx, fy] = projectWorld(p.x, p.y);
+      return [fx, fy - FIGURE_MID];
+    },
+    view: (now) => session.view(now, people()),
+    holds: (t) => session.holds(t),
+    at: () => (session.walker.seated ? null : { x: session.walker.x, y: session.walker.y, seated: false }),
+  };
+}
+
+const typing = (e: Event): boolean => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+
+/** Swallow a key so the camera's panning and the editor's E never see it. */
+const swallow = (e: Event): void => {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+};
+
+/** B toggles; in the mode WASD / arrows walk, E acts, Esc (with no record open) leaves. Runs before the page's own keys. */
+function listenKeys(host: BossHost, session: BossSession, setActive: (on: boolean) => void): void {
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e) || host.editing()) return;
+      const key = e.key.toLowerCase();
+      const leave = e.key === 'Escape' && session.active && !host.drawer.isOpen();
+      const used = key === 'b' || leave || (session.active && (key === 'e' || session.press(e.key)));
+      if (!used) return;
+      swallow(e);
+      if (e.repeat) return;
+      if (key === 'b' || leave) setActive(!session.active);
+      else if (key === 'e') act(host, session);
+    },
+    { capture: true },
+  );
+  window.addEventListener('keyup', (e) => session.release(e.key));
+  window.addEventListener('blur', () => session.releaseAll());
+}
+
+/** E: the boss does their part; seeing work or answering opens the agent's record. */
+function act(host: BossHost, session: BossSession): void {
+  const a: BossAction | null = session.act(performance.now(), [...host.chars.values()]);
+  if (!a || (a.kind !== 'see' && a.kind !== 'answer')) return;
+  const who = host.chars.get(a.sid);
+  if (who) openRecord(host, who, a.kind === 'answer');
+}
+
+function openRecord(host: BossHost, who: Character, focus: boolean): void {
+  host.drawer.open(who);
+  host.drawer.refresh(host.safe(), true);
+  if (focus) host.drawer.focusLatest();
+}
+
+/** In the mode a click on someone opens their record (the camera stays on the boss), a click on the floor walks there. */
+function listenClicks(host: BossHost, session: BossSession): void {
+  let down: readonly [number, number] = [0, 0];
+  host.stage.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]), { capture: true });
+  host.stage.addEventListener(
+    'click',
+    (e) => {
+      if (!session.active || host.editing() || passedThreshold(e.clientX - down[0], e.clientY - down[1])) return;
+      swallow(e);
+      host.camera.consumeClick();
+      const who = host.hovered();
+      if (who) return openRecord(host, who, false);
+      const [tx, ty] = tileAt(...host.toIso(e.clientX, e.clientY));
+      session.click({ x: Math.floor(tx), y: Math.floor(ty) });
+    },
+    { capture: true },
+  );
+}

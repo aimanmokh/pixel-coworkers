@@ -37,6 +37,7 @@
       </label>
       <button type="button" id="new-agent" class="snap" hidden title="Start a new Claude Code agent in a terminal">+ Agent</button>
       <button type="button" id="edit-office" class="snap" aria-pressed="false" aria-controls="layout-editor" title="Rearrange the furniture and floors (E)">Edit office</button>
+      <button type="button" id="boss-walk" class="snap" aria-pressed="false" title="Walk the office as the Boss (B): click the floor or use WASD / arrows to walk, E next to someone or something to interact, B or Esc to sit back down">Walk as Boss</button>
       <button type="button" id="snap" class="snap" title="Save a picture of the office (prompts, replies and code are hidden)">Snapshot</button>
       <button type="button" id="side-toggle" class="snap side-toggle" aria-controls="side" aria-expanded="true" title="Show or hide the side panel">Hide panel</button>
     </header>
@@ -44,7 +45,7 @@
       <section class="stage-wrap" aria-label="Office">
         <canvas id="stage"></canvas>
         <p id="pack-notice" class="pack-notice" role="status" aria-live="polite" hidden></p>
-        <button type="button" id="camera-mode" class="cam-mode" data-mode="auto" aria-pressed="true" title="Camera. Middle-drag: move camera · wheel or pinch: zoom · drag: pan · WASD / arrows: pan · 0: fit the building · 1 or click here: back to Auto">
+        <button type="button" id="camera-mode" class="cam-mode" data-mode="auto" aria-pressed="true" title="Camera. Middle-drag: move camera · wheel or pinch: zoom · drag: pan · WASD / arrows: pan · 0: fit the building · 1 or click here: back to Auto · B: walk as the Boss (then WASD / arrows walk, E interacts)">
           <span class="cam-icon" aria-hidden="true"></span><span data-cam-label>Auto · drag to look</span>
         </button>
         <pre id="debug" class="debug" hidden aria-label="Debug view (press D to close)"></pre>

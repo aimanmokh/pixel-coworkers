@@ -5,6 +5,7 @@ import type { LobbyState, Occupancy } from './lobby-life';
 import type { Weather } from './weather';
 import type { EngView } from './eng-world';
 import type { CanteenState } from './canteen-life';
+import type { BossView } from './boss-session';
 
 /** What the office shows besides the people: screens, stations in use, the boss, the board. */
 
@@ -61,6 +62,8 @@ export interface WorldState {
   readonly weather: Weather;
   /** The newest colours added to a stylesheet (for the studio's swatches), newest first. */
   readonly swatches: readonly string[];
+  /** The boss on foot (Walk as Boss); absent or null while seated at the desk. */
+  readonly bossWalk?: BossView | null;
 }
 
 export interface LobbyView extends LobbyState {
