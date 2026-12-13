@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { projectOfFolder } from './project-of';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -48,6 +49,8 @@ export interface ServerOptions {
   readonly configDir?: string;
   /** Re-reads the secret while it is still null, so a hook installed after startup works. */
   readonly reloadSecret?: () => Promise<string | null>;
+  /** The workspace folder this server is for (its layout is shown first): the extension's first folder, the CLI's --project. */
+  readonly project?: string;
 }
 
 const MAX_HOOK_BODY = 64 * 1024;
@@ -55,6 +58,7 @@ const MAX_HOOK_BODY = 64 * 1024;
 /** Local-only server: static UI plus a token-protected WebSocket event stream. */
 export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const token = randomBytes(12).toString('hex');
+  const project = opts.project ? projectOfFolder(opts.project) : undefined;
   let secret = opts.hookSecret;
   const currentSecret = async (): Promise<string | null> => (secret ??= (await opts.reloadSecret?.()) ?? null);
   const root = resolve(opts.webRoot);
@@ -100,7 +104,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.on('error', () => ws.terminate());
-      void store.loadAll().then((config) => send(ws, { type: 'hello', mode: opts.source.mode, sessions: opts.source.sessions(), config }));
+      void store.loadAll().then((config) => send(ws, { type: 'hello', mode: opts.source.mode, sessions: opts.source.sessions(), config, ...(project ? { project } : {}) }));
     });
   });
 

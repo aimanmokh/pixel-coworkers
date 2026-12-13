@@ -49,3 +49,24 @@ describe('websocket origin', () => {
     expect(JSON.parse(hello).type).toBe('hello');
   });
 });
+
+describe('hello names the workspace project', () => {
+  it('sends the project key and folder name, never the path', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'bp-shop-'));
+    server = await startServer({ port: 0, webRoot: '.', source: idle, hookSecret: null, configDir: mkdtempSync(join(tmpdir(), 'bp-cfg-')), project: dir });
+    const url = new URL(server.url);
+    const { WebSocket } = await import('ws');
+    const ws = new WebSocket(`ws://${url.host}/ws?token=${url.searchParams.get('token')}`, { origin: `http://127.0.0.1:${url.port}` });
+    const hello = await new Promise<string>((ok, fail) => {
+      ws.once('message', (m) => ok(String(m)));
+      ws.once('error', fail);
+    });
+    ws.close();
+    const msg = JSON.parse(hello);
+    expect(msg.project.key).toMatch(/^bp-shop-[a-z0-9]+-[0-9a-z]{11}$/);
+    expect(hello).not.toContain(tmpdir().replace(/\\/g, '\\\\'));
+  });
+});

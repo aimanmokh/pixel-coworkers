@@ -33,7 +33,8 @@ interface Base {
 }
 
 export type AgentEvent =
-  | (Base & { readonly t: 'session'; readonly project: string; readonly lastActive: number; readonly title?: string })
+  /** `projectKey`: the layout key of the session's working folder (server-computed, docs/EDITOR.md). */
+  | (Base & { readonly t: 'session'; readonly project: string; readonly lastActive: number; readonly title?: string; readonly projectKey?: string })
   /** The session's AI-generated title, as shown in the Claude Code UI. */
   | (Base & { readonly t: 'title'; readonly title: string })
   | (Base & { readonly t: 'prompt'; readonly text: string })
@@ -97,6 +98,8 @@ export type ServerMessage =
       readonly sessions: readonly AgentEvent[];
       /** Saved documents (the cast, the layout), already validated by the server. */
       readonly config?: Partial<Record<ConfigName, unknown>>;
+      /** The workspace project the server was started for (extension folder, CLI --project), if any. */
+      readonly project?: { readonly key: string; readonly name: string };
     }
   | { readonly type: 'event'; readonly event: AgentEvent }
   /** A document was saved (from any open view): apply it. */
