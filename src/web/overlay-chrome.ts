@@ -11,8 +11,8 @@ import { WALL_H } from './iso-proj';
  * pop-up, which belongs over open sky or lawn.
  */
 
-/** Page controls over the stage that bubbles must not slide under (PPL-05), with the "needs you" banner and the open header popovers. */
-const CONTROLS = [
+/** Page controls over the stage that bubbles must not slide under (PPL-05), with the "needs you" banner, the open header popovers and the boss talk box. */
+export const STAGE_CONTROLS: readonly string[] = [
   '#camera-mode',
   '#drawer:not([hidden])',
   '#away:not([hidden])',
@@ -20,12 +20,13 @@ const CONTROLS = [
   '.needs-banner:not([hidden])',
   '#scene-panel:not([hidden])',
   '#mixer:not([hidden])',
+  '.talk-box:not([hidden])',
 ];
 
 /** The page controls over the stage, as canvas boxes; none outside a browser. */
 export function pageControls(canvas: HTMLCanvasElement): Box[] {
   if (typeof document === 'undefined' || !canvas.getBoundingClientRect) return [];
-  const rects = CONTROLS.flatMap((sel) => [...document.querySelectorAll<HTMLElement>(sel)].map((e) => e.getBoundingClientRect()));
+  const rects = STAGE_CONTROLS.flatMap((sel) => [...document.querySelectorAll<HTMLElement>(sel)].map((e) => e.getBoundingClientRect()));
   return toCanvasBoxes(rects, canvas.getBoundingClientRect(), canvas.width);
 }
 
