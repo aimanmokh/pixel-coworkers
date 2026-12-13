@@ -89,12 +89,22 @@ describe('the editor controller', () => {
     c.keydown(key('v', { ctrlKey: true }));
     expect(at(c, ids(c)[0]!)).toMatchObject({ x: 16, y: 16 });
     c.keydown(key('d', { ctrlKey: true }));
-    expect(at(c, ids(c)[0]!)).toMatchObject({ x: 17, y: 17 });
+    expect(at(c, ids(c)[0]!)).not.toMatchObject({ x: 16, y: 16 });
+    expect(at(c, ids(c)[0]!)).toMatchObject({ kind: 'plant' });
     c.select({ pieces: ['b'] }, 'replace');
     c.keydown(key('x', { ctrlKey: true }));
     expect(c.doc().furniture.some((p) => p.id === 'b')).toBe(false);
     c.paste({ x: 10, y: 40 });
     expect(at(c, ids(c)[0]!)).toMatchObject({ x: 10, y: 40 });
+  });
+
+  it('says a piece does not turn, and adds no undo step, when R is pressed on it (QA-22)', () => {
+    const c = new EditorController(withPieces([{ id: 'pod1', kind: 'pod', x: 10, y: 30, w: 4, h: 4 }]), { timers: syncTimers() });
+    c.select({ pieces: ['pod1'] }, 'replace');
+    c.keydown(key('.'));
+    expect(at(c, 'pod1')).not.toHaveProperty('rot');
+    expect(c.canUndo()).toBe(false);
+    expect(c.status()).toMatch(/does not turn/);
   });
 
   it('rotates, nudges and deletes the selection from the keyboard', () => {

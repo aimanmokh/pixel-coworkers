@@ -168,7 +168,9 @@ export class EditorController implements EditorControls {
   rotate(by: Exclude<Rotation, 0>): void {
     const ids = this.selectedIds();
     if (ids.length === 0) return this.say('Select something to rotate.');
+    const before = this.h;
     this.run(rotateCommand(this.h.doc, ids, by));
+    if (this.h === before) this.say(ids.length === 1 ? 'This piece does not turn.' : 'These pieces do not turn.');
   }
 
   nudge(dx: number, dy: number): void {
