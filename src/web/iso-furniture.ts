@@ -1,112 +1,78 @@
 import type { Dir, Furniture, FurnitureKind, Room } from '../core/office';
 import type { Recolor } from './atlas';
+import { pieceLook } from '../core/catalog';
+import type { LookChoice } from '../core/catalog-looks';
+import { rotatedSize } from '../core/layout-doc/orient';
+import { isPieceKind } from '../core/pieces';
+import { SPRITES } from './sprites/index';
+import { PALETTE } from './sprites/palette';
 
 /**
- * Which sprite draws a piece of furniture. Pieces that turn (bookcases, lockers, sofas, TVs) pick
- * their facing from their footprint: long along x faces +y, long along y faces +x; tables pick the
- * drawing that matches their size.
+ * Which sprite draws a piece of furniture: the catalog's look for the side its front faces after its
+ * turn (src/core/catalog-looks.ts), so turned pieces show their back or side, and the chair family
+ * and painter's depth of the chairs that come with tables and desks.
  */
 
-const FIXED: Partial<Record<FurnitureKind, string>> = {
-  desk: 'iso-desk',
-  deskBack: 'iso-desk-back',
-  plant: 'iso-plant',
-  cabinet: 'iso-cabinet',
-  rack: 'iso-server-rack-y',
-  bossDesk: 'iso-boss-desk',
-  coffee: 'iso-coffee-counter',
-  shelf: 'iso-bookshelf',
-  archive: 'iso-checkout-desk',
-  mail: 'iso-mail',
-  terminal: 'iso-terminal-flat',
-  coatrack: 'iso-coatrack',
-  printer: 'iso-printer',
-  easel: 'iso-easel',
-  fridge: 'iso-fridge',
-  cooler: 'iso-water-cooler',
-  dogbed: 'iso-dog-bed',
-  armchair: 'iso-armchair',
-  pingpong: 'iso-pingpong',
-  arcade: 'iso-arcade',
-  beanbag: 'iso-beanbag',
-  vending: 'iso-vending',
-  roundTable: 'iso-kitchen-table',
-  terraceTable: 'iso-terrace-table',
-  lounger: 'iso-lounger',
-  planter: 'iso-planter',
-  floorLamp: 'iso-floor-lamp',
-  bookstack: 'iso-bookstack-decor',
-  sofaBack: 'iso-sofa-back',
-  rug: 'iso-rug',
-  credenza: 'iso-credenza',
-  coolingCabinet: 'iso-cooling-cabinet',
-  sortingCounter: 'iso-sorting-counter',
-  mailDesk: 'iso-checkout-desk',
-  parcels: 'iso-parcels-pile',
-  mat: 'iso-door-mat',
-  umbrellaStand: 'iso-umbrella-stand',
-  bin: 'iso-bin',
-  recycleBins: 'iso-bins-recycle',
-  archiveRow: 'iso-archive-row',
-  drawingDesk: 'iso-drawing-desk',
-  materialShelf: 'iso-material-shelf',
-  bistroTable: 'iso-bistro-table',
-  studyDesk: 'iso-study-desk',
-  huddleTable: 'iso-huddle-table',
-};
+/** Kinds drawn by their own code, not as one sprite chosen by facing (iso.ts podItems, room decals). */
+const OWN_DRAWING: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>(['pod', 'whiteboard', 'pergola']);
 
-const alongY = (f: Furniture): boolean => f.rect.h > f.rect.w;
-
-function tableSprite(f: Furniture): string {
-  const { w, h } = f.rect;
-  if (w === 6) return 'iso-boardroom-table';
-  if (w === 3 && h === 1) return 'iso-meeting-table-long';
-  if (w === 2 && h === 1) return 'iso-meeting-table-2x1';
-  return 'iso-meeting-table';
+/**
+ * How a piece looks from where the camera stands (catalog pieceLook): the sprite for the side its
+ * front faces after its turn, mirrored when that side is drawn from its partner.
+ */
+export function furnitureLook(f: Furniture): LookChoice | undefined {
+  if (!isPieceKind(f.kind) || OWN_DRAWING.has(f.kind)) return undefined;
+  const rot = f.rot ?? 0;
+  const [w, h] = rotatedSize(f.rect.w, f.rect.h, rot);
+  return pieceLook({ kind: f.kind, x: f.rect.x, y: f.rect.y, w, h, ...(rot ? { rot } : {}) });
 }
 
 /** The sprite for a piece of furniture, or undefined when it is not drawn as one sprite. */
 export function furnitureSprite(f: Furniture): string | undefined {
-  switch (f.kind) {
-    case 'table':
-      return tableSprite(f);
-    case 'canteenTable':
-      return f.rect.w === 2 ? 'iso-cafe-table-2' : 'iso-cafe-table-3';
-    case 'sofa':
-      return alongY(f) ? 'iso-sofa-side' : 'iso-sofa';
-    case 'bookcase':
-      return alongY(f) ? 'iso-bookcase-side' : 'iso-bookcase';
-    case 'lockers':
-      return alongY(f) ? 'iso-lockers-side' : 'iso-lockers';
-    case 'tvStand':
-      if (f.rect.h === 3) return 'iso-boardroom-display';
-      return alongY(f) ? 'iso-tv-stand' : 'iso-tv-stand-y';
-    case 'coffeeTable':
-      return alongY(f) ? 'iso-coffee-table-y' : 'iso-coffee-table';
-    case 'logoWall':
-      return f.rect.w === 5 ? 'iso-logo-wall-5' : f.rect.w === 4 ? 'iso-logo-wall' : 'iso-logo-wall-3';
-    case 'reception':
-      return f.rect.w === 4 ? 'iso-reception-counter' : 'iso-reception-desk';
-    case 'kiosk':
-      return f.rect.w === 3 ? 'iso-kiosk' : 'iso-checkin-kiosk';
-    case 'pod':
-      return f.rect.w === 5 ? 'iso-pod5-back' : 'iso-round-pod-back';
-    default:
-      return FIXED[f.kind];
-  }
+  if (f.kind === 'pod') return f.rect.w === 5 ? 'iso-pod5-back' : 'iso-round-pod-back';
+  return furnitureLook(f)?.sprite;
+}
+
+/** A light swap of palette keys as a recolour of one sprite: each key takes its partner's colour (after `base`). */
+function lightRecolor(sprite: string, swap: Readonly<Record<string, string>>, base: Recolor = {}): Recolor {
+  const palette = SPRITES.get(sprite)?.palette ?? PALETTE;
+  const colour = (k: string): string | undefined => base[k] ?? palette[k];
+  const swapped = Object.entries(swap).flatMap(([k, to]) => {
+    const c = colour(to);
+    return c ? [[k, c] as const] : [];
+  });
+  return { ...base, ...Object.fromEntries(swapped) };
+}
+
+export interface TurnedLook {
+  readonly flip: true;
+  readonly recolor: Recolor;
+  readonly recolorKey: string;
+  /** The mirrored anchor lands one pixel left of the north corner: shift right by one. */
+  readonly dx: number;
 }
 
 /**
- * Pieces drawn from their x-long sprite mirrored, for a footprint long along y (a filing row end-on
- * to the camera). A mirror swaps the axes but also the light, so the lit and shaded side faces swap
- * back; the mirrored anchor lands one pixel left of the north corner, so it shifts right by one.
+ * Pieces drawn from a sprite mirrored (a turned piece, a filing row end-on to the camera). A mirror
+ * swaps the axes but also the light, so the lit and shaded side faces swap back (the look's light
+ * swap, applied over any `base` recolour such as a desk's white finish).
  */
-const TURNED: Partial<Record<FurnitureKind, Recolor>> = { archiveRow: { h: '#a3aebb', i: '#cfd6de' } };
+export function turnedLook(f: Furniture, base?: Recolor): TurnedLook | undefined {
+  const look = furnitureLook(f);
+  if (!look?.flip) return undefined;
+  return { flip: true, recolor: look.light ? lightRecolor(look.sprite, look.light, base) : { ...base }, recolorKey: `turned-${look.sprite}`, dx: 1 };
+}
 
-export function turnedLook(f: Furniture): { flip: true; recolor: Recolor; recolorKey: string; dx: number } | undefined {
-  const recolor = TURNED[f.kind];
-  if (!recolor || !alongY(f)) return undefined;
-  return { flip: true, recolor, recolorKey: `turned-${f.kind}`, dx: 1 };
+/** Which way a run of segments is laid in its own sprite (before any mirror). */
+const RUN_AXIS: Readonly<Record<string, 'x' | 'y'>> = { 'iso-glass': 'y', 'iso-bench': 'x', 'iso-cabinet': 'y', 'iso-cabinet-back': 'x' };
+
+export function runAxis(sprite: string): 'x' | 'y' {
+  return RUN_AXIS[sprite] ?? 'x';
+}
+
+/** A desk's clutter follows the view drawn: the back-to-back spots when we see the monitor's back. */
+export function deskView(f: Furniture): 'desk' | 'deskBack' {
+  return furnitureSprite(f) === 'iso-desk-back' ? 'deskBack' : 'desk';
 }
 
 /** One chair family per room: executive chairs in the boardroom, wooden chairs in the studio and outdoors, task chairs elsewhere. */

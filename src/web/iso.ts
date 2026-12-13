@@ -1,12 +1,12 @@
 import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
-import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
+import { drawSprite, frameCount, hasSprite, type DrawOptions, type Recolor } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import type { Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
 import { drawDoorPost, podDoorPosts } from './pod-door';
-import { bossChairShift, chairDepth, chairFamily, chairPose, chairRecolor, furnitureSprite, turnedLook } from './iso-furniture';
+import { bossChairShift, chairDepth, chairFamily, chairPose, chairRecolor, deskView, furnitureSprite, runAxis, turnedLook } from './iso-furniture';
 import { drawTerraceLights, pergolaItems } from './iso-terrace';
 import { canteenFrame, canteenRecolor, drawPropExtras, parasolItems } from './iso-canteen';
 import { vendingFrame } from './canteen-life';
@@ -130,14 +130,32 @@ function stateFrame(f: Furniture, w: WorldState): number | undefined {
   }
 }
 
-/** Repeating segments (glass along y, bench along x): first, middle and last pieces. */
-function drawSegments(ctx: CanvasRenderingContext2D, f: Furniture, sprite: string): void {
-  const { x, y, w, h } = f.rect;
-  const n = f.kind === 'bench' ? w : h;
-  for (let i = 0; i < n; i++) {
-    const [sx, sy] = f.kind === 'bench' ? isoPoint(x + i, y) : isoPoint(x, y + i);
-    drawSprite(ctx, sprite, sx, sy, { frame: i === 0 ? 1 : i === n - 1 ? 2 : 0 });
-  }
+/** Repeating segments (glass, benches, file cabinets): first, middle and last pieces along the sprite's own axis, mirrored when turned. */
+function drawRun(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState, sprite: string): void {
+  const { x, y, w: fw, h: fh } = f.rect;
+  const turned = f.kind === 'glass' ? undefined : turnedLook(f);
+  const along = runAxis(sprite);
+  const step = f.kind === 'cabinet' ? 2 : 1;
+  const n = Math.max(fw, fh);
+  const draw = (): void => {
+    for (let i = 0; i < n; i += step) {
+      const [sx, sy] = along === 'x' ? isoPoint(x + i, y) : isoPoint(x, y + i);
+      const frame = f.kind === 'cabinet' ? (i === 0 && w.cabinetBusy ? 1 : 0) : i === 0 ? 1 : i === n - 1 ? 2 : 0;
+      drawSprite(ctx, sprite, sx, sy, { frame, ...(turned ? { recolor: turned.recolor, recolorKey: turned.recolorKey } : {}) });
+    }
+  };
+  if (turned) mirrored(ctx, isoPoint(x, y)[0] + turned.dx, draw);
+  else draw();
+}
+
+/** Draw mirrored about the screen column `axis` (a turned piece and everything on it). */
+function mirrored<T>(ctx: CanvasRenderingContext2D, axis: number, draw: () => T): T {
+  ctx.save();
+  ctx.translate(2 * axis, 0);
+  ctx.scale(-1, 1);
+  const out = draw();
+  ctx.restore();
+  return out;
 }
 
 function drawDogBed(ctx: CanvasRenderingContext2D, f: Furniture): void {
@@ -167,43 +185,49 @@ function dogItem(dog: OfficeDog, now: number): Item {
 }
 
 function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
-  const { x, y, w: fw, h: fh } = f.rect;
-  const sprite = f.kind === 'glass' ? 'iso-glass' : f.kind === 'bench' ? 'iso-bench' : furnitureSprite(f);
+  const sprite = f.kind === 'glass' ? 'iso-glass' : furnitureSprite(f);
   if (sprite && hasSprite(sprite)) {
-    if (f.kind === 'glass' || f.kind === 'bench') return drawSegments(ctx, f, sprite);
+    if (f.kind === 'glass' || f.kind === 'bench' || f.kind === 'cabinet') return drawRun(ctx, f, w, sprite);
     if (f.kind === 'dogbed') return drawDogBed(ctx, f);
-    if (f.kind === 'cabinet') {
-      for (let i = 0; i < fh; i += 2) {
-        const [cx, cy] = isoPoint(x, y + i);
-        drawSprite(ctx, sprite, cx, cy, { frame: i === 0 && w.cabinetBusy ? 1 : 0 });
-      }
-      return;
-    }
-    const [ax, ay] = isoPoint(x, y);
-    const room = roomAt(shownPlan(), x, y);
-    const ours = room !== null && LOBBY_ROOMS.has(room);
-    const frame = (ours ? lobbyFrame(f, w, room) : undefined) ?? stateFrame(f, w);
-    const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
-    if (f.kind === 'plant' && ours) return drawSwayingPlant(ctx, name, ax, ay, x, y, w.t);
-    const paint = hasDeskFinish(f.kind) ? deskFinish() : f.kind === 'terminal' ? (terminalVerdict(w) ?? {}) : {};
-    const season = canteenRecolor(f, sceneMonth());
-    const turned = turnedLook(f);
-    const look = { ...(frame === undefined ? { t: w.t } : { frame }), ...paint, ...(f.kind === 'armchair' ? armchairLook(f, shownPlan()) : {}), ...(ours ? lobbyDrawOptions(f, w) : {}), ...season, ...turned };
-    if (drawSprite(ctx, name, ax + (turned?.dx ?? 0), ay, look)) {
-      if (ours) drawLobbyOverlay(ctx, f, ax, ay, w, room);
-      if (hasDeskFinish(f.kind)) {
-        drawDeskClutter(ctx, f.desk ?? 0, f.kind === 'deskBack', ax, ay, w);
-        drawDeskExtras(ctx, f, w, ax, ay);
-      }
-      if (f.kind === 'recycleBins') drawBinPapers(ctx, f, w, ax, ay);
-      drawBackroomProps(ctx, f, ax, ay, w, shownPlan());
-      drawPropExtras(ctx, f, w, ax, ay);
-      drawLife(ctx, f, ax, ay);
-      return;
-    }
+    if (drawPiece(ctx, f, w, sprite)) return;
   }
   const block = BLOCKS[f.kind];
-  if (block) drawBox(ctx, x, y, fw, fh, block);
+  if (block) drawBox(ctx, f.rect.x, f.rect.y, f.rect.w, f.rect.h, block);
+}
+
+/** One piece as one sprite with its state, finish and overlays; a turned piece is all drawn mirrored. */
+function drawPiece(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState, sprite: string): boolean {
+  const { x, y } = f.rect;
+  const [ax, ay] = isoPoint(x, y);
+  const room = roomAt(shownPlan(), x, y);
+  const ours = room !== null && LOBBY_ROOMS.has(room);
+  const frame = (ours ? lobbyFrame(f, w, room) : undefined) ?? stateFrame(f, w);
+  const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
+  if (f.kind === 'plant' && ours) {
+    drawSwayingPlant(ctx, name, ax, ay, x, y, w.t);
+    return true;
+  }
+  const paint = hasDeskFinish(f.kind) ? deskFinish() : f.kind === 'terminal' ? (terminalVerdict(w) ?? {}) : {};
+  const base: DrawOptions = { ...(frame === undefined ? { t: w.t } : { frame }), ...paint, ...(f.kind === 'armchair' ? armchairLook(f, shownPlan()) : {}), ...(ours ? lobbyDrawOptions(f, w) : {}), ...canteenRecolor(f, sceneMonth()) };
+  const turned = turnedLook(f, base.recolor);
+  const painted = (o: DrawOptions): boolean => paintPiece(ctx, f, w, name, [ax, ay], o, ours ? room : null);
+  if (!turned) return painted(base);
+  return mirrored(ctx, ax + turned.dx, () => painted({ ...base, recolor: turned.recolor, recolorKey: `${base.recolorKey ?? ''}|${turned.recolorKey}` }));
+}
+
+function paintPiece(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState, name: string, [ax, ay]: [number, number], look: DrawOptions, lobby: string | null): boolean {
+  if (!drawSprite(ctx, name, ax, ay, look)) return false;
+  if (lobby !== null) drawLobbyOverlay(ctx, f, ax, ay, w, lobby);
+  if (hasDeskFinish(f.kind)) {
+    const desk = { ...f, kind: deskView(f) };
+    drawDeskClutter(ctx, f.desk ?? 0, desk.kind === 'deskBack', ax, ay, w);
+    drawDeskExtras(ctx, desk, w, ax, ay);
+  }
+  if (f.kind === 'recycleBins') drawBinPapers(ctx, f, w, ax, ay);
+  drawBackroomProps(ctx, f, ax, ay, w, shownPlan());
+  drawPropExtras(ctx, f, w, ax, ay);
+  drawLife(ctx, f, ax, ay);
+  return true;
 }
 
 const tileHash = (x: number, y: number): number => (Math.imul(x * 73856093 ^ y * 19349663, 2654435761) >>> 0) % 1000;
