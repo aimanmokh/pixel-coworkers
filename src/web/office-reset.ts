@@ -23,6 +23,8 @@ export interface LiveOffice {
   readonly overflow: Map<string, AgentEvent>;
   readonly sim: SimContext;
   readonly dog: OfficeDog;
+  /** Let someone waiting outside try again (the page's own arrival path); a roomier office lets them in. */
+  readonly admit?: (ev: AgentEvent) => void;
 }
 
 /** Hire seats first, then standing room. */
@@ -56,7 +58,15 @@ export function applyOfficeDoc(doc: LayoutDoc, office: LiveOffice, now: number):
 function resettle(office: LiveOffice, now: number): void {
   office.sim.res = new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), noWaiting);
   reseatEveryone(office);
+  admitWaiting(office);
   office.dog.reset(now);
+}
+
+/** Leads first, then helpers: everyone waiting outside tries the new office (those still left out wait on). */
+function admitWaiting({ overflow, admit }: LiveOffice): void {
+  if (!admit) return;
+  const waiting = [...overflow.values()].sort((a, b) => Number(a.t !== 'session') - Number(b.t !== 'session'));
+  for (const ev of waiting) admit(ev);
 }
 
 /** Show the layout notice, if there is one, in the page's status line (shared with sprite-pack notices). */

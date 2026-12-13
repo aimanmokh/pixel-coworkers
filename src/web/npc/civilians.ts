@@ -1,3 +1,4 @@
+import { onPlanApplied } from '../../core/building';
 import { CENTRE_LINE_Y } from '../street-layout';
 import { ARCHETYPES } from './archetypes';
 import { BusQueue } from './bus-queue';
@@ -37,6 +38,11 @@ export class Civilians implements SocialWorld {
 
   constructor(seed = Date.now() % 1_000_000) {
     this.rng = seeded(seed);
+    // A moved building moves the pavement: passers-by on the old one would walk through the office
+    onPlanApplied(() => {
+      this.people.splice(0);
+      this.queue.clear();
+    });
   }
 
   get r(): Rng {

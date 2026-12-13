@@ -163,7 +163,7 @@ const sim: SimContext = {
   partnerFor: (who, now) => [...chars.values()].find((c) => c !== who && c.canJoin(now)),
 };
 let mode: 'live' | 'replay' = 'live';
-const layouts = wireLayouts({ chars, overflow, sim, dog }, $('pack-notice'));
+const layouts = wireLayouts({ chars, overflow, sim, dog, admit: (ev) => handleEvent(ev, performance.now(), false) }, $('pack-notice'));
 let archived = 0;
 /** What the Library, Archive and Boss rooms show of the agents. */
 const backrooms = new BackroomsTracker();

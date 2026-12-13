@@ -154,6 +154,11 @@ export class Traffic {
   private ids = 0;
   private readonly listeners = new Set<(e: BusDoorEvent) => void>();
 
+  constructor() {
+    // A moved or resized building moves the road: vehicles on the old lanes would stand in the office
+    onPlanApplied(() => void this.vehicles.splice(0));
+  }
+
   /** Something happened in the office worth a vehicle. `sign` is the bus's destination. */
   call(kind: VehicleKind, stopAt: number | null, sign: BusSign | null = null): void {
     // One of each at a time: a burst of events sends one vehicle, never a convoy (a van per web fetch queued up at night).

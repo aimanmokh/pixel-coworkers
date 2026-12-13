@@ -54,6 +54,15 @@ export class BusQueue {
     return this.order.length;
   }
 
+  /** Nobody waiting any more (the street was moved). */
+  clear(): void {
+    this.seats.fill(null);
+    this.line.length = 0;
+    this.order.length = 0;
+    this.boarding.clear();
+    this.nextBoardAt = 0;
+  }
+
   hasRoom(): boolean {
     return this.standing() < MAX_LINE;
   }
