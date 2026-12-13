@@ -12,6 +12,8 @@ export interface FloorPlan {
   /** 0 = ground, 1 = F1, 2 = F2. */
   readonly level: number;
   readonly name: string;
+  /** Which building this is, as saved layouts name it (layout-file `buildingOf`); the name when left out. */
+  readonly building?: string;
   readonly rooms: readonly Room[];
   /**
    * The storey's footprint: the union of these rects is inside the building.
@@ -35,6 +37,11 @@ export interface FloorPlan {
   readonly windows: readonly Rect[];
   /** Where someone arriving from the street appears (ground floor only). */
   readonly entrance?: Tile;
+  /**
+   * Ways out onto the grounds besides the entrance (SITE-09): a gate in an open-air room's rail. (x, y)
+   * is the room's tile inside the gate; `face` is the side it opens to ('right': onto x + 1).
+   */
+  readonly gates?: readonly Slot[];
   /** Main walking lines (door to door, door to counter) that furniture and chairs keep clear. */
   readonly walkways?: readonly Rect[];
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stopFor, Traffic, VEHICLE_SIZE } from '../src/web/traffic';
-import { BUS_STOP_KERB, BUS_STOP_X, CROSSING, NO_STOPPING } from '../src/web/street-layout';
+import { BUS_STOP_KERB, BUS_STOP_X, CROSSING, DOOR_X, NO_STOPPING } from '../src/web/street-layout';
 import { busHeadway, DEFAULT_SIGN, doorsOpen, GIVE_WAY_X, rushHour, type BusDoorEvent } from '../src/web/traffic';
 
 const run = (t: Traffic, ms: number, from = 0): number => {
@@ -12,12 +12,14 @@ const run = (t: Traffic, ms: number, from = 0): number => {
 describe('street traffic', () => {
   it('pulls a taxi over near the door, clear of the crossing and its zig-zags, waits, then drives on and away', () => {
     const t = new Traffic();
-    t.call('taxi', 20);
-    const stop = stopFor('taxi', 20);
+    const door = DOOR_X;
+    t.call('taxi', door);
+    const stop = stopFor('taxi', door);
     const half = VEHICLE_SIZE.taxi[0] / 2;
     expect(stop + half <= NO_STOPPING.from || stop - half >= NO_STOPPING.to).toBe(true);
-    expect(Math.abs(stop - 20)).toBeLessThan(10);
-    let now = run(t, 6500);
+    expect(Math.abs(stop - door)).toBeLessThan(10);
+    // Long enough to come on past the bus stop, beyond the picture's left edge, and pull in.
+    let now = run(t, 8000);
     const taxi = t.vehicles.find((v) => v.stopAt === stop)!;
     expect(taxi.x).toBeCloseTo(stop, 1);
     now = run(t, 20_000, now);
@@ -30,9 +32,22 @@ describe('street traffic', () => {
 
   it('sends one bus at a time however many hires arrive', () => {
     const t = new Traffic();
-    t.call('bus', 20);
-    t.call('bus', 20);
+    t.call('bus', DOOR_X);
+    t.call('bus', DOOR_X);
     expect(t.vehicles.filter((v) => v.kind === 'bus')).toHaveLength(1);
+  });
+
+  it('sends one van for a burst of web fetches, not a convoy, and another once it has gone', () => {
+    const t = new Traffic();
+    let now = 0;
+    for (let i = 0; i < 6; i++) {
+      t.call('van', null);
+      for (let k = 0; k < 10; k++) t.update(50, (now += 50), 23.5);
+    }
+    expect(t.vehicles.filter((v) => v.kind === 'van')).toHaveLength(1);
+    for (let k = 0; k < 400; k++) t.update(50, (now += 50), 23.5);
+    t.call('van', null);
+    expect(t.vehicles.filter((v) => v.kind === 'van')).toHaveLength(1);
   });
 
   it('keeps a little ambient traffic going by day', () => {

@@ -31,3 +31,15 @@ describe('ground palette', () => {
     expect(GROUND_TARGETS.day['iso-grass']).toBe('#5a9a52');
   });
 });
+
+describe('the lawn through the year (SITE-07)', () => {
+  it('turns a drier, duller green in winter by day', () => {
+    const ch = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const sat = (hex: string): number => Math.max(...ch(hex)) - Math.min(...ch(hex));
+    const winter = GROUND_TARGETS.winter['iso-grass']!;
+    expect(winter).not.toBe(GROUND_TARGETS.day['iso-grass']);
+    expect(sat(winter)).toBeLessThan(sat(GROUND_TARGETS.day['iso-grass']!));
+    expect(ch(winter)[0]!).toBeGreaterThan(ch(GROUND_TARGETS.day['iso-grass']!)[0]!);
+  });
+});
+

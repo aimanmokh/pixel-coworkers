@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fadeAlpha, glassLook, paneLook, runsOf, THICK, wallCapPaint, type WallCell } from '../src/web/iso-walls';
+import { hides } from '../src/web/iso-fade';
+import { glassLook, paneLook, runsOf, THICK, wallCapPaint, type WallCell } from '../src/web/iso-walls';
 import { wallSegments } from '../src/core/office';
 
 const cell = (x: number, y: number, axis: 'x' | 'y', paint = '#eeeeee', kind: WallCell['kind'] = 'wall'): WallCell => ({ x, y, axis, kind, paint });
@@ -63,7 +64,11 @@ describe('glass partitions', () => {
   it('marks the lobby | boardroom partition as frosted in the shell', async () => {
     const { MAIN_SHELL } = await import('../src/core/floors/main');
     const walls = wallSegments(MAIN_SHELL.wallRuns, MAIN_SHELL.doorways);
-    expect(walls.find((w) => w.x === 28 && w.y === 19)?.kind).toBe('frosted');
+    const lobby = MAIN_SHELL.rooms.find((r) => r.name === 'Lobby')!.rect;
+    const board = MAIN_SHELL.rooms.find((r) => r.name === 'Boardroom')!.rect;
+    const shared = walls.filter((w) => w.y === lobby.y - 1 && w.x >= Math.max(lobby.x, board.x) && w.x < Math.min(lobby.x + lobby.w, board.x + board.w));
+    expect(shared.length).toBeGreaterThan(0);
+    for (const w of shared) expect(w.kind, `${w.x},${w.y}`).toBe('frosted');
   });
 });
 
@@ -82,18 +87,25 @@ describe('facade window panes', () => {
   });
 });
 
-describe('see-through wall edges (UI-18)', () => {
-  it('fade in over a few columns instead of cutting a hard-edged window', () => {
-    const span: [number, number][] = [[100, 122]];
-    expect(fadeAlpha(99, span)).toBe(1);
-    expect(fadeAlpha(122, span)).toBe(1);
-    expect(fadeAlpha(100, span)).toBeGreaterThan(fadeAlpha(102, span));
-    expect(fadeAlpha(102, span)).toBeGreaterThan(fadeAlpha(110, span));
-    expect(fadeAlpha(110, span)).toBeCloseTo(0.35);
-    expect(fadeAlpha(121, span)).toBe(fadeAlpha(100, span));
+describe('facade glass at night follows the room lights (FRONT-08)', () => {
+  it('glows warm, if softer, behind an empty room whose lights are on; only a dark room shows a dim pane', () => {
+    const used = paneLook(true, true, true);
+    const on = paneLook(true, false, true);
+    const off = paneLook(true, false, false);
+    expect(on.face).not.toEqual(off.face);
+    expect(on.face).not.toEqual(used.face);
+    expect(off).toEqual(paneLook(true, false));
   });
-});
 
+  it('lights the shell\'s front glazing wherever an indoor room is behind it', async () => {
+    const { facadeNightLook } = await import('../src/web/iso-shell');
+    const look = facadeNightLook(new Set());
+    expect(look.length).toBeGreaterThan(0);
+    const windows = look.flatMap((l) => l.on.filter((_, i) => l.glazed[i]));
+    expect(windows.length).toBeGreaterThan(8);
+    expect(windows.every(Boolean), 'every facade window has its room lit behind it at night').toBe(true);
+  }, 60_000);
+});
 
 describe('wall caps (round 2: no dashed black-and-white cap)', () => {
   const lum = (hex: string): number => {
@@ -112,5 +124,24 @@ describe('wall caps (round 2: no dashed black-and-white cap)', () => {
     expect(lum(p.under)).toBeLessThan(lum(p.top) - 60);
     expect(lum(p.lip)).toBeLessThan(lum(p.top));
     expect(lum(p.lip)).toBeGreaterThan(lum(p.under));
+  });
+});
+
+describe('walls show people through them only where they really cover them (BACK-03)', () => {
+  /** An x-run of low wall from x 5 to 8 at y 10, a doorway at x 8. */
+  const run = [5, 10 - THICK / 2 + 0.5, 8, 10 + THICK / 2 + 0.5] as const;
+  const wallPx = 29;
+
+  it('covers someone just behind the run', () => {
+    expect(hides(run, wallPx, null, { x: 6.5, y: 9.8, room: 'Library' })).toBe(true);
+  });
+
+  it('never covers someone standing in the doorway beside its end', () => {
+    expect(hides(run, wallPx, null, { x: 8.5, y: 10.2, room: 'Library' })).toBe(false);
+    expect(hides(run, wallPx, null, { x: 8.5, y: 9.6, room: 'Library' })).toBe(false);
+  });
+
+  it('never covers someone on its near side', () => {
+    expect(hides(run, wallPx, null, { x: 6.5, y: 11.2, room: 'Engineering' })).toBe(false);
   });
 });

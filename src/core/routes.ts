@@ -56,14 +56,22 @@ function matches(r: WorkRoute, i: Pick<Intent, 'act' | 'station' | 'label'>): bo
 
 /**
  * Where an intent is really carried out. `turn` varies the pick between candidates (each person
- * counts their own errands); `exists` says whether the floor has that station at all. Falls back
- * to the director's own station.
+ * counts their own errands); `exists` says whether the floor has that station at all; `waiting`
+ * says how many would be ahead of them there (0: a place is free). Starting from the person's turn,
+ * the candidate with the fewest ahead wins, so a crowd sent off at once spreads over the candidates
+ * instead of queueing at the first. Falls back to the director's own station.
  */
-export function routeFor(i: Pick<Intent, 'act' | 'station' | 'label'>, turn: number, exists: (s: SlotStation) => boolean): StationId | SlotStation {
+export function routeFor(
+  i: Pick<Intent, 'act' | 'station' | 'label'>,
+  turn: number,
+  exists: (s: SlotStation) => boolean,
+  waiting: (s: SlotStation) => number = () => 0,
+): StationId | SlotStation {
   const route = WORK_ROUTES.find((r) => matches(r, i));
   const open = route?.to.filter(exists) ?? [];
   if (open.length === 0) return i.station;
-  return open[turn % open.length]!;
+  const inTurn = open.map((_, k) => open[(turn + k) % open.length]!);
+  return inTurn.reduce((best, s) => (waiting(s) < waiting(best) ? s : best));
 }
 
 /** One stop of an idle errand: where, how long (ms), and whether they sit down there. */

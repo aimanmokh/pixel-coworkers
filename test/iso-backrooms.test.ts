@@ -1,28 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN } from '../src/core/floors/main';
 import type { Furniture } from '../src/core/office';
-import { archiveBoxSpots, armchairLook, bookFrame, bossReaction, quietPlaqueX, roomNameAt, rugLook } from '../src/web/iso-backrooms';
+import { archiveBoxSpots, archiveUnitTile, armchairLook, bookFrame, bossReaction, quietPlaqueSpot, roomNameAt, rugLook } from '../src/web/iso-backrooms';
 import { QUIET_BACKROOMS } from '../src/web/backrooms-state';
 import type { WorldState } from '../src/web/world';
 
-const at = (kind: Furniture['kind'], x: number, y: number): Furniture => {
-  const f = MAIN.furniture.find((o) => o.kind === kind && o.rect.x === x && o.rect.y === y);
-  if (!f) throw new Error(`no ${kind} at ${x},${y}`);
-  return f;
-};
 const all = (): boolean => true;
+const inRoom = (room: string) => (f: Furniture): boolean => roomNameAt(MAIN, f.rect.x, f.rect.y) === room;
+const first = (kind: Furniture['kind'], room: string): Furniture => MAIN.furniture.find((f) => f.kind === kind && inRoom(room)(f))!;
+const nookTable = (): Furniture['rect'] => first('coffeeTable', 'Library').rect;
+/** The nook armchairs: the one beside the coffee table (to its -x), and those behind it (-y). */
+const nook = (): { beside: Furniture; behind: Furniture[] } => {
+  const t = nookTable();
+  const chairs = MAIN.furniture.filter((f) => f.kind === 'armchair' && inRoom('Library')(f));
+  return { beside: chairs.find((c) => c.rect.x === t.x - 1 && c.rect.y === t.y)!, behind: chairs.filter((c) => c.rect.y === t.y - 1) };
+};
 
 describe('back rooms: how pieces look', () => {
   it('finds the room a tile is in', () => {
-    expect(roomNameAt(MAIN, 20, 10)).toBe('Library');
-    expect(roomNameAt(MAIN, 27, 11)).toBe('Boss');
-    expect(roomNameAt(MAIN, 26, 3)).toBe('Archive');
+    for (const name of ['Library', 'Boss', 'Archive']) {
+      const room = MAIN.rooms.find((r) => r.name === name)!.rect;
+      expect(roomNameAt(MAIN, room.x + 1, room.y + 1)).toBe(name);
+    }
+    expect(roomNameAt(MAIN, first('bossDesk', 'Boss').rect.x, first('bossDesk', 'Boss').rect.y)).toBe('Boss');
   });
 
   it('turns the nook armchair beside the coffee table to face it, and leaves the others facing +y', () => {
-    expect(armchairLook(at('armchair', 19, 11), MAIN).flip).toBe(true);
-    expect(armchairLook(at('armchair', 20, 10), MAIN).flip).toBeUndefined();
-    expect(armchairLook(at('armchair', 21, 10), MAIN).flip).toBeUndefined();
+    const { beside, behind } = nook();
+    expect(armchairLook(beside, MAIN).flip).toBe(true);
+    expect(behind).toHaveLength(2);
+    for (const c of behind) expect(armchairLook(c, MAIN).flip).toBeUndefined();
   });
 
   it('every nook armchair faces the coffee table', () => {
@@ -35,7 +42,7 @@ describe('back rooms: how pieces look', () => {
   });
 
   it('dresses library armchairs in leather', () => {
-    expect(armchairLook(at('armchair', 20, 10), MAIN).recolorKey).toBe('leather-armchair');
+    expect(armchairLook(nook().behind[0]!, MAIN).recolorKey).toBe('leather-armchair');
   });
 
   it('gives no two rooms the same rug', () => {
@@ -45,7 +52,7 @@ describe('back rooms: how pieces look', () => {
   });
 
   it('falls back to the first rug when a drawing is missing', () => {
-    expect(rugLook(at('rug', 19, 10), MAIN, () => false).name).toBe('iso-rug');
+    expect(rugLook(first('rug', 'Library'), MAIN, () => false).name).toBe('iso-rug');
   });
 });
 
@@ -64,13 +71,24 @@ describe('back rooms: touches that follow the agents', () => {
     expect(archiveBoxSpots(50, 2)).toHaveLength(8);
   });
 
-  it('hangs the quiet plaque over the middle of the library bookshelf', () => {
-    expect(quietPlaqueX(MAIN)).toBe(20);
+  it('hangs the quiet plaque above the books on a tall wall: over the left-wall bookcase when the shelf is not on the back wall', () => {
+    const left = MAIN.furniture.find((f) => f.kind === 'bookcase' && f.rect.x === 1 && inRoom('Library')(f))!.rect;
+    expect(quietPlaqueSpot(MAIN)).toEqual({ side: 'left', t: left.y + left.h / 2 });
+    const shelf = { kind: 'shelf' as const, rect: { x: 5, y: 2, w: 4, h: 1 } };
+    const backShelf = { ...MAIN, rooms: [{ ...MAIN.rooms.find((r) => r.name === 'Library')!, rect: { x: 1, y: 2, w: 12, h: 15 } }], furniture: [shelf] };
+    expect(quietPlaqueSpot(backShelf)).toEqual({ side: 'back', t: 7 });
   });
 
   it('lets the boss react: a face after a report, a raised hand at an interrupt, nothing otherwise', () => {
     const w = (b: Partial<typeof QUIET_BACKROOMS>): WorldState => ({ backrooms: { ...QUIET_BACKROOMS, ...b } }) as unknown as WorldState;
     expect(bossReaction(w({}))).toEqual({});
     expect(bossReaction(w({ bossMood: 'worried', bossHand: true }))).toEqual({ face: 'worried', arms: 'raise' });
+  });
+});
+
+describe('archive boxes on a row turned end-on (BACK-01)', () => {
+  it('stack along the row, never out over the aisle', () => {
+    expect(archiveUnitTile({ x: 2, y: 2, w: 1, h: 4 }, 3)).toEqual([2.15, 5.15]);
+    expect(archiveUnitTile({ x: 2, y: 2, w: 4, h: 1 }, 3)).toEqual([5.15, 2.15]);
   });
 });

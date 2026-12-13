@@ -50,10 +50,10 @@ const CORK_SPECK = '#b38652';
 const CARD = '#fbf6ee';
 const CARD_EDGE = '#ddd0bb';
 
-/** Draw the board with its top-left corner at screen (ox, oy) on the back wall. */
-export function drawPinboard(ctx: CanvasRenderingContext2D, ox: number, oy: number, files: readonly FileCard[], build: BuildState): void {
+/** Draw the board with its top-left corner at screen (ox, oy) on the back wall (`slope` 1) or the left wall (-1). */
+export function drawPinboard(ctx: CanvasRenderingContext2D, ox: number, oy: number, files: readonly FileCard[], build: BuildState, slope: 1 | -1 = 1): void {
   const px = (x: number, y: number, fill: string): void => {
-    const [sx, sy] = onWallSlope(x, y);
+    const [sx, sy] = onWallSlope(x, y, slope);
     ctx.fillStyle = fill;
     ctx.fillRect(ox + sx, oy + sy, 1, 1);
   };

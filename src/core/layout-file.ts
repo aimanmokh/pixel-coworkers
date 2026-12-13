@@ -7,16 +7,38 @@ import { FLOOR_FINISHES, planFromPieces, type FloorShell, type RoomFloors } from
 export { checkLayout, MIN_DESKS, REQUIRED_STATIONS, type LayoutIssue } from './layout-check';
 
 /**
- * The office layout document (~/.bullpen/layout.json), version 1: the furniture and each room's
- * floor. The building itself (outline, walls, doorways, windows, street) is fixed and not in it.
- * `validateLayout` is strict: unknown keys, kinds, sizes or rooms, or an office that would not
- * work (see layout-check), and the whole document is refused.
+ * The office layout document (~/.bullpen/layout.json), version 2: the building it was made for,
+ * the furniture and each room's floor. The building itself (outline, walls, doorways, windows,
+ * street) is fixed and not in it. `validateLayout` is strict: unknown keys, kinds, sizes or rooms,
+ * another building, or an office that would not work (see layout-check), and the whole document
+ * is refused.
+ *
+ * Version 1 documents were made for the building before it was turned to face the street with its
+ * short side: their coordinates mean nothing on today's grid. `readLayout` (used when a saved file
+ * is loaded) turns one, or any layout made for another building, into an `OutdatedLayout` marker,
+ * so the page shows the office as shipped and says why instead of placing furniture at random.
  */
 
+export const LAYOUT_VERSION = 2;
+
 export interface LayoutFile {
-  readonly version: 1;
+  readonly version: typeof LAYOUT_VERSION;
+  /** The building the layout was made for (`buildingOf(shell)`). */
+  readonly building: string;
   readonly furniture: readonly PlacedPiece[];
   readonly floors: RoomFloors;
+}
+
+/** A saved layout that belongs to another (older) building: shown as the default office, with a notice. */
+export interface OutdatedLayout {
+  readonly outdated: true;
+  /** What it was made for: the old grid's documents carry no name. */
+  readonly building: string;
+}
+
+/** The name a layout document uses for a building shell. */
+export function buildingOf(shell: FloorShell): string {
+  return shell.building ?? shell.name;
 }
 
 export const MAX_PIECES = 300;
@@ -53,12 +75,39 @@ function parseFloors(v: unknown, shell: FloorShell): RoomFloors | null {
 
 /** The document's shape only (no usability checks), against a building shell (the shipped one by default). */
 export function parseLayout(doc: unknown, shell: FloorShell = MAIN_SHELL): LayoutFile | null {
-  if (!isObject(doc) || !onlyKeys(doc, ['version', 'furniture', 'floors']) || doc.version !== 1) return null;
+  if (!isObject(doc) || !onlyKeys(doc, ['version', 'building', 'furniture', 'floors']) || doc.version !== LAYOUT_VERSION) return null;
+  if (doc.building !== buildingOf(shell)) return null;
   if (!Array.isArray(doc.furniture) || doc.furniture.length > MAX_PIECES) return null;
   const furniture = doc.furniture.map(parsePiece);
   const floors = parseFloors(doc.floors, shell);
   if (furniture.some((p) => p === null) || floors === null) return null;
-  return { version: 1, furniture: furniture as PlacedPiece[], floors };
+  return { version: LAYOUT_VERSION, building: buildingOf(shell), furniture: furniture as PlacedPiece[], floors };
+}
+
+/** Old building label for version 1 documents (made before the building had a name in the file). */
+const FIRST_BUILDING = 'main-40x27';
+
+/** A layout document made for another building: version 1, or version 2 naming another building. */
+function outdatedOf(doc: unknown, shell: FloorShell): OutdatedLayout | null {
+  if (!isObject(doc) || !Array.isArray(doc.furniture)) return null;
+  if (doc.version === 1) return { outdated: true, building: FIRST_BUILDING };
+  const other = doc.version === LAYOUT_VERSION && typeof doc.building === 'string' && doc.building !== buildingOf(shell);
+  return other ? { outdated: true, building: (doc.building as string).slice(0, 64) } : null;
+}
+
+export function isOutdatedLayout(doc: unknown): doc is OutdatedLayout {
+  return isObject(doc) && doc.outdated === true && typeof doc.building === 'string' && onlyKeys(doc, ['outdated', 'building']);
+}
+
+/** A saved layout as loaded: usable, made for another building (outdated), or nothing worth reading. */
+export function readLayout(doc: unknown, shell: FloorShell = MAIN_SHELL): LayoutFile | OutdatedLayout | null {
+  return outdatedOf(doc, shell) ?? validateLayout(doc, shell);
+}
+
+/** What the page tells the user when a saved layout could not be used, or null. */
+export function layoutNotice(doc: unknown): string | null {
+  if (!isOutdatedLayout(doc)) return null;
+  return 'Your saved office layout was made for an older building, so the new office is shown as shipped. Open Edit office to arrange it again.';
 }
 
 /** A layout document that is well formed and keeps the office usable, or null. */
@@ -76,7 +125,7 @@ export function validateLayout(doc: unknown, shell: FloorShell = MAIN_SHELL): La
 
 /** The office as shipped (the furniture of floors/main.ts), as a layout document. */
 export function defaultLayout(): LayoutFile {
-  return { version: 1, furniture: DEFAULT_PIECES, floors: {} };
+  return { version: LAYOUT_VERSION, building: buildingOf(MAIN_SHELL), furniture: DEFAULT_PIECES, floors: {} };
 }
 
 /** The floor plan a layout describes. */

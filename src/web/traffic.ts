@@ -83,7 +83,10 @@ export function stopFor(kind: VehicleKind, x: number): number {
   return blocked ? NO_STOPPING.to + 0.5 + half : x;
 }
 
-const START_X = -18;
+/** Vehicles come on well before the bus stop (past the picture's left edge, which reaches just past the stop) and leave past the right. */
+const START_X = BUS_STOP_X - 23.5;
+/** Where the street comes into view at the picture's left edge. */
+const VIEW_FROM = START_X + 14;
 const END_X = COLS + 18;
 const SPEED: Readonly<Record<VehicleKind, number>> = { taxi: 9, van: 10, bus: 6, sweeper: 3.5, bike: 5.5 };
 /** Tiles over which a vehicle slows to its stop. */
@@ -145,7 +148,8 @@ export class Traffic {
 
   /** Something happened in the office worth a vehicle. `sign` is the bus's destination. */
   call(kind: VehicleKind, stopAt: number | null, sign: BusSign | null = null): void {
-    if (this.vehicles.some((v) => v.kind === kind && (v.stopAt !== null || kind === 'sweeper' || kind === 'bike'))) return;
+    // One of each at a time: a burst of events sends one vehicle, never a convoy (a van per web fetch queued up at night).
+    if (this.vehicles.some((v) => v.kind === kind && (v.stopAt !== null || stopAt === null))) return;
     if (this.vehicles.length >= MAX_VEHICLES) return;
     const stop = stopAt === null ? null : stopFor(kind, stopAt);
     const lane = stop !== null || kind === 'sweeper' || kind === 'bike' ? NEAR_LANE_Y : FAR_LANE_Y;
@@ -179,7 +183,7 @@ export class Traffic {
 
   /** Flash a vehicle's hazards for `ms`: one standing at a stop first, else the one nearest the door. */
   hazard(now: number, ms = 3000): Vehicle | null {
-    const onScreen = this.vehicles.filter((v) => v.x > -4 && v.x < COLS);
+    const onScreen = this.vehicles.filter((v) => v.x > VIEW_FROM && v.x < COLS);
     const pick = onScreen.find(isStopped) ?? [...onScreen].sort((a, b) => Math.abs(a.x - CROSSING.from) - Math.abs(b.x - CROSSING.from))[0];
     if (!pick) return null;
     pick.hazardUntil = now + ms;

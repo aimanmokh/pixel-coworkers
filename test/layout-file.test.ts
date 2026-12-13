@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { validateConfig } from '../src/core/configs';
 import { MAIN_SHELL } from '../src/core/floors/main';
-import { checkLayout, defaultLayout, layoutPlan, MAX_PIECES, MIN_DESKS, parseLayout, validateLayout, type LayoutFile } from '../src/core/layout-file';
+import { buildingOf, checkLayout, defaultLayout, layoutPlan, MAX_PIECES, MIN_DESKS, parseLayout, validateLayout, type LayoutFile } from '../src/core/layout-file';
 import '../src/core/layout-register';
 import type { PlacedPiece } from '../src/core/pieces';
 import { TINY_PIECES, TINY_SHELL } from './helpers/tiny-office';
 
-const doc = (furniture: readonly PlacedPiece[], floors: Record<string, string> = {}): LayoutFile => ({ version: 1, furniture, floors });
+const doc = (furniture: readonly PlacedPiece[], floors: Record<string, string> = {}): LayoutFile => ({ version: 2, building: buildingOf(TINY_SHELL), furniture, floors });
 const tiny = doc(TINY_PIECES);
 const withPiece = (p: PlacedPiece): LayoutFile => doc([...TINY_PIECES, p]);
 const without = (kind: PlacedPiece['kind']): LayoutFile => doc(TINY_PIECES.filter((p) => p.kind !== kind));
@@ -22,7 +22,7 @@ describe('the shipped office', () => {
 
   it('is what the config store accepts as a layout', () => {
     expect(validateConfig('layout', defaultLayout())).toEqual(defaultLayout());
-    expect(validateConfig('layout', { version: 1, furniture: [] })).toBeNull();
+    expect(validateConfig('layout', { version: 2, building: buildingOf(MAIN_SHELL), furniture: [] })).toBeNull();
   });
 });
 
@@ -32,8 +32,8 @@ describe('the layout file schema', () => {
     expect(validateLayout(tiny, TINY_SHELL)).toEqual(tiny);
   });
 
-  it('refuses anything that is not a v1 layout', () => {
-    for (const bad of [null, 3, 'x', [], {}, { version: 2, furniture: [] }, { version: 1 }, { version: 1, furniture: {} }]) {
+  it('refuses anything that is not a v2 layout for this building', () => {
+    for (const bad of [null, 3, 'x', [], {}, { version: 2, furniture: [] }, { version: 1, furniture: [] }, { version: 2, building: 'Elsewhere', furniture: [] }, { version: 2, building: buildingOf(TINY_SHELL), furniture: {} }]) {
       expect(parseLayout(bad, TINY_SHELL), JSON.stringify(bad)).toBeNull();
     }
   });
@@ -61,11 +61,11 @@ describe('the layout file schema', () => {
 
   it('caps the number of pieces', () => {
     const many = Array.from({ length: MAX_PIECES + 1 }, () => ({ kind: 'plant', x: 3, y: 3 }));
-    expect(parseLayout({ version: 1, furniture: many }, TINY_SHELL)).toBeNull();
+    expect(parseLayout({ version: 2, building: buildingOf(TINY_SHELL), furniture: many }, TINY_SHELL)).toBeNull();
   });
 
   it('fills in an empty floors map and keeps repainted rooms', () => {
-    expect(parseLayout({ version: 1, furniture: TINY_PIECES }, TINY_SHELL)?.floors).toEqual({});
+    expect(parseLayout({ version: 2, building: buildingOf(TINY_SHELL), furniture: TINY_PIECES }, TINY_SHELL)?.floors).toEqual({});
     const repainted = validateLayout(doc(TINY_PIECES, { Work: 'iso-floor-oak' }), TINY_SHELL);
     expect(repainted?.floors).toEqual({ Work: 'iso-floor-oak' });
     expect(layoutPlan(repainted!, TINY_SHELL).rooms.find((r) => r.name === 'Work')!.floor).toBe('iso-floor-oak');

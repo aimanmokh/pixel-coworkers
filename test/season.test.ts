@@ -53,3 +53,25 @@ describe('street trees follow one rule per season', () => {
     expect(looks(6).map((l) => l.sprite)).toEqual(looks(9).map((l) => l.sprite));
   });
 });
+
+describe('garden planting follows the season (SITE-03, SITE-07)', () => {
+  it('flowers only in spring and summer', async () => {
+    const { gardenPlantLook } = await import('../src/web/season');
+    for (const m of [3, 4, 5, 6, 7]) expect(gardenPlantLook(m, false), `month ${m}`).toBeNull();
+    for (const m of [8, 9, 10, 11, 0, 1]) {
+      const look = gardenPlantLook(m, false)!;
+      for (const bloom of ['u', 'v', 'M', 'N', 'G', 'H']) expect(look.recolor[bloom], `month ${m} ${bloom}`).toBeDefined();
+    }
+  });
+
+  it('dulls the greens in winter and frosts them white under snow', async () => {
+    const { gardenPlantLook } = await import('../src/web/season');
+    const winter = gardenPlantLook(0, false)!;
+    const snow = gardenPlantLook(0, true)!;
+    expect(winter.recolor.K).toBeDefined();
+    expect(snow.recolor.K).toBeDefined();
+    const light = (hex: string): number => [1, 3, 5].reduce((a, i) => a + parseInt(hex.slice(i, i + 2), 16), 0);
+    expect(light(snow.recolor.K!)).toBeGreaterThan(light(winter.recolor.K!) + 150);
+    expect(snow.key).not.toBe(winter.key);
+  });
+});

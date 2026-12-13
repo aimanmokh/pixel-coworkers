@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_SEAT, DESKS, ROOM_SIGNS, DOOR, FLOOR_WALLS, FLOORS, GRID, HIRE_SEATS, insideFloor, SLOTS, STANDING, WHITEBOARD } from '../src/core/building';
+import { BOSS_SEAT, DESKS, ROOM_SIGNS, DOOR, FLOOR_WALLS, FLOORS, GRID, HIRE_SEATS, insideFloor, SLOTS, STANDING, PLANNING } from '../src/core/building';
 import { BREAK_SPOTS, COLS, ROWS, type BreakSpot, type SlotStation } from '../src/core/office';
 import { findPath } from '../src/core/path';
 
@@ -62,8 +62,15 @@ describe('the office floor', () => {
   it('fills the boardroom from the screen end, alternating sides, so a small meeting sits round the screen', () => {
     const board = MAIN.rooms.find((r) => r.name === 'Boardroom')!.rect;
     const seats = HIRE_SEATS.filter((s) => s.x >= board.x && s.x < board.x + board.w && s.y >= board.y && s.y < board.y + board.h);
-    expect(seats).toHaveLength(14);
-    expect(seats.slice(0, 4).map(key)).toEqual(['32,19', '32,22', '33,19', '33,22']);
+    expect(seats).toHaveLength(12);
+    const table = MAIN.furniture.find((f) => f.kind === 'table' && f.rect.w >= 6)!.rect;
+    const screen = MAIN.furniture.find((f) => f.kind === 'tvStand' && f.rect.x >= board.x && f.rect.x < board.x + board.w)!.rect;
+    // The screen is on the short wall at the table's low-x end: the first four chairs are that end's, both sides.
+    expect(screen.x).toBeLessThan(table.x);
+    const x0 = table.x;
+    const pair = (x: number): string[] => [`${x},${table.y - 1}`, `${x},${table.y + table.h}`];
+    expect(seats.slice(0, 2).map(key).sort()).toEqual(pair(x0).sort());
+    expect(seats.slice(2, 4).map(key).sort()).toEqual(pair(x0 + 1).sort());
   });
 
   it('spreads standing room out: no two spots side by side, none next to a station or the front door (UI-20)', () => {
@@ -97,11 +104,14 @@ describe('the office floor', () => {
 
   it('blocks the boss chair, and hangs the whiteboard over the planning spot', () => {
     expect(GRID.blocked(BOSS_SEAT.x, BOSS_SEAT.y)).toBe(true);
-    for (const s of SLOTS.board) expect(s.x >= WHITEBOARD.x && s.x < WHITEBOARD.x + WHITEBOARD.w).toBe(true);
+    const board = PLANNING!.board;
+    const along = (s: { x: number; y: number }): number => (PLANNING!.side === 'left' ? s.y : s.x);
+    for (const s of SLOTS.board) expect(along(s) >= board.from && along(s) < board.from + board.len).toBe(true);
+    if (PLANNING!.side === 'left') for (const s of SLOTS.board) expect([s.x, s.face]).toEqual([1, 'left']);
   });
 
-  it('puts each room sign on open floor inside the room', () => {
-    for (const sign of ROOM_SIGNS) {
+  it('puts each room sign on open floor inside the room (a wall plate hangs on its wall instead)', () => {
+    for (const sign of ROOM_SIGNS.filter((s) => s.kind !== 'plate')) {
       const [x, y] = [Math.floor(sign.x), Math.floor(sign.y)];
       expect(GRID.blocked(x, y), sign.name).toBe(false);
       const room = MAIN.rooms.find((r) => r.name === sign.name)!;

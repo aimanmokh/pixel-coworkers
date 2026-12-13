@@ -81,6 +81,108 @@ function logoWall(c: Canvas): void {
   mark(c, 1.5, 0.6, 22);
 }
 
+/* ---------------------------------------------------------------- reception feature wall, 5 tiles */
+
+const FW_TOP = 48;
+/** The slate name band under the mark, and where BULLPEN starts on it (tile x along the wall). */
+const FW_BAND: readonly [x0: number, x1: number, z0: number, z1: number] = [1.05, 3.95, 7, 16];
+
+/** A big brass ring with a teal heart (the mark, no letters), `r` px across its radius. */
+function bigMark(c: Canvas, cx: number, y: number, cz: number, r: number): void {
+  for (let du = -r; du <= r; du++) {
+    for (let dz = -r; dz <= r; dz++) {
+      const d = Math.hypot(du, dz);
+      if (d > r + 0.2) continue;
+      const key = d > r - 1.3 ? 'z' : d > r - 3 ? 'y' : d > r - 4.4 ? 'x' : d > r - 6 ? 'B' : du < 0 && dz > 0 ? 'A' : 'C';
+      const [sx, sy] = c.at(cx + du * PX, y, cz + dz);
+      c.set(Math.round(sx), Math.round(sy), key);
+    }
+  }
+}
+
+/** The word in sign lettering on the +y face at y, from tile x0 along, its top at z. */
+function signWord(c: Canvas, word: string, x0: number, y: number, z: number, key: Key): void {
+  const [left, top] = c.at(x0, y, z);
+  for (const [x, dy] of tinySign(word, 1)) c.set(Math.round(left) + x, Math.round(top) + dy, key);
+}
+
+/**
+ * The reception feature wall (client request): 5 tiles wide, 2.4 m, nearly the wall's height. A
+ * slate plinth, vertical honey timber slats, a walnut cap with a warm accent strip under it, the
+ * mark large in the middle and BULLPEN in sign lettering on a slate band below it.
+ */
+function featureWall(c: Canvas): void {
+  c.box(0.04, 0.3, 4.96, 0.7, 0, 6, FACES.dark);
+  c.box(0.1, 0.36, 4.9, 0.64, 6, FW_TOP - 3, FACES.oak);
+  for (let x = 0.26; x < 4.86; x += 0.16) c.line(c.at(x, 0.64, 7), c.at(x, 0.64, FW_TOP - 5), Math.round(x / 0.16) % 3 === 0 ? 'p' : 'n');
+  c.box(0.04, 0.32, 4.96, 0.68, FW_TOP - 3, FW_TOP, FACES.walnut);
+  c.sideBand(0.64, 0.14, 4.86, FW_TOP - 6, FW_TOP - 4, 'y');
+  const [x0, x1, z0, z1] = FW_BAND;
+  c.sideBand(0.64, x0, x1, z0, z1, 'l');
+  bigMark(c, 2.5, 0.64, 32, 12);
+}
+
+/** What the wall shows by day: the name in brass. */
+function featureWallDay(c: Canvas): void {
+  signWord(c, 'BULLPEN', FW_BAND[0] + 0.32, 0.64, FW_BAND[3] - 2, 'y');
+}
+
+/** The lit parts only, drawn over the night tint: the warm strip under the cap and the name. */
+function featureWallGlow(c: Canvas): void {
+  c.sideBand(0.64, 0.14, 4.86, FW_TOP - 6, FW_TOP - 4, 'S');
+  c.sideBand(0.64, 0.3, 4.7, FW_TOP - 7, FW_TOP - 6, 'Y');
+  signWord(c, 'BULLPEN', FW_BAND[0] + 0.32, 0.64, FW_BAND[3] - 2, 'x');
+}
+
+/* ---------------------------------------------------------------- reception counter, 4 tiles */
+
+/**
+ * The front-of-house counter (client request), faces +y; the receptionist sits on the -y side. A
+ * walnut front with a slim brass strip and a small brass name plate, a raised cream stone
+ * transaction ledge on the visitor side, the lower work surface behind it with the monitor (its
+ * back to the lobby), an L return at the +x end, a desk bell on the ledge and a small plant.
+ */
+function counter(c: Canvas): void {
+  c.box(0.08, 0.06, 3.4, 0.5, 0, 15, FACES.cream);
+  c.box(1.45, 0.18, 1.55, 0.28, 15, 19, FACES.dark);
+  c.box(1.1, 0.2, 1.9, 0.3, 19, 30, FACES.ink);
+  c.box(0.05, 0.5, 3.95, 0.96, 0, 21, FACES.walnut);
+  c.box(3.4, 0.04, 3.96, 0.96, 0, 21, FACES.walnut);
+  c.sideBand(0.96, 0.12, 3.88, 3, 4, 'y');
+  c.frontBand(3.96, 0.1, 0.9, 3, 4, 'z');
+  c.sideBand(0.96, 1.72, 2.28, 10, 15, 'z');
+  c.sideBand(0.96, 1.78, 2.22, 11, 14, 'x');
+  c.box(0, 0.66, 4, 1, 21, 23, FACES.cream);
+  c.box(3.36, 0, 4, 0.66, 21, 23, FACES.cream);
+  c.box(2.86, 0.76, 3.04, 0.9, 23, 25, FACES.mustard);
+  c.box(0.14, 0.72, 0.4, 0.94, 23, 27, { top: 'v', left: 'v', right: 'w' });
+  c.box(0.1, 0.68, 0.44, 0.98, 27, 31, FACES.leaf);
+}
+
+/* ---------------------------------------------------------------- boardroom display, 1 x 3 */
+
+/**
+ * The boardroom's display (SITE-13): a large screen, about 2 m across, mounted on a timber wall panel
+ * over a low walnut media unit, against the short wall and facing +x down the table. Frame 0 off,
+ * frame 1 on with a slide (a title bar and three bullet lines on blue).
+ */
+function display(on: boolean): (c: Canvas) => void {
+  return (c) => {
+    c.box(0.02, 0.15, 0.5, 2.85, 0, 11, FACES.walnut);
+    c.frontBand(0.5, 0.3, 2.7, 4, 7, 't');
+    c.box(0.02, 0.05, 0.12, 2.95, 11, 42, FACES.oak);
+    for (let y = 0.2; y < 2.9; y += 0.25) c.line(c.at(0.12, y, 12), c.at(0.12, y, 41), 'p');
+    c.frontBand(0.12, 0.25, 2.75, 16, 38, 'l');
+    c.frontBand(0.12, 0.3, 2.7, 17, 37, on ? 'F' : 'Q');
+    if (!on) return void c.frontBand(0.12, 2.1, 2.5, 32, 36, 'k');
+    c.frontBand(0.12, 0.45, 2.55, 32, 35, 'a');
+    for (const [z, end] of [[28, 2.2], [24, 1.9], [20, 2.35]] as const) {
+      c.frontBand(0.12, 0.5, 0.6, z, z + 2, 'x');
+      c.frontBand(0.12, 0.75, end, z, z + 2, 'D');
+    }
+  };
+}
+
 /* ---------------------------------------------------------------- revolving door */
 
 const DRUM_R = 0.6;
@@ -248,6 +350,21 @@ function plateText(word: string): (c: Canvas) => void {
   };
 }
 
+/** The same blade off a jamb in a wall along y: the plate runs along x, out from the wall at the low-x end, its face +y. */
+function plateX(c: Canvas): void {
+  const [x0, x1, z0, z1] = PLATE;
+  c.box(x0, 0, x1, 0.06, z0, z1, FACES.cream);
+  c.box(x0, 0, x0 + 0.15, 0.06, z1, z1 + 2, FACES.steel);
+}
+
+/** The word on the +y face, stepped down the face as the plate runs out along x. */
+function plateTextX(word: string): (c: Canvas) => void {
+  return (c) => {
+    const [left, top] = c.at(PLATE[0] + 0.1, 0.06, PLATE[3] - 1);
+    for (const [x, y] of tinySign(word, 1)) c.set(Math.round(left) + x, Math.round(top) + y, 'k');
+  };
+}
+
 /* ---------------------------------------------------------------- the set */
 
 const TURNS = [0, 30, 60] as const;
@@ -255,15 +372,24 @@ const TURNS = [0, 30, 60] as const;
 const SOLID: readonly Model[] = [
   { name: 'iso-checkin-kiosk', w: 1, h: 1, zMax: 32, frames: [kiosk('idle'), kiosk('active'), kiosk('night'), kiosk('pulse')], note: 'Check-in totem 1.55 m: weighted foot, steel neck, cream head, touchscreen facing +y. Frames: 0 idle, 1 in use, 2 night screensaver, 3 idle pulse (alternate with 0). Footprint 1x1.' },
   { name: 'iso-logo-wall-3', w: 3, h: 1, zMax: 34, frames: [logoWall], note: 'Freestanding feature wall 1.7 m (34 px, the lobby height limit), faces +y: slate plinth with a dark ticker strip, honey slats, walnut cap, an abstract brass-and-teal mark (no letters). Footprint 3x1.' },
+  { name: 'iso-logo-wall-5', w: 5, h: 1, zMax: FW_TOP, frames: [featureWall], overlay: [featureWallDay], note: 'Reception feature wall 2.4 m (48 px), faces +y: slate plinth, vertical honey timber slats, walnut cap with a warm accent strip under it, the brass-and-teal mark large in the middle and BULLPEN in sign lettering on a slate band (pixel font). Footprint 5x1.' },
+  { name: 'iso-reception-counter', w: 4, h: 1, zMax: 30, frames: [counter], note: 'Front-of-house reception counter, faces +y (receptionist on the -y side): walnut front with a slim brass strip and a small brass name plate, a raised cream stone transaction ledge, the lower work surface behind with the monitor (back to the lobby), an L return at the +x end, a desk bell and a small plant. Footprint 4x1.' },
+  { name: 'iso-boardroom-display', w: 1, h: 3, zMax: 42, frames: [display(false), display(true)], note: 'Boardroom display along y against the low-x wall, facing +x: a 2 m screen on a timber slat wall panel over a low walnut media unit. Frame 0 off, 1 on with a slide. Footprint 1x3.' },
   { name: 'iso-coffee-table-y', w: 1, h: 3, zMax: 16, frames: [coffeeTableY], note: 'Long low honey coffee table turned along y to serve a three-seat sofa: two magazines and a mug. Footprint 1x3.' },
   { name: 'iso-umbrella-stand', w: 1, h: 1, zMax: 25, frames: [umbrellaStand(0), umbrellaStand(1), umbrellaStand(1)], overlay: [() => undefined, () => undefined, puddle], note: 'Steel umbrella stand by the door. Frame 0 empty, 1 two closed umbrellas, 2 dripping into a puddle (rain). Footprint 1x1.' },
   { name: 'iso-parcels-pile', w: 1, h: 1, zMax: 16, frames: [1, 2, 3, 4].map(parcels), note: 'Taped parcels in the mail room. Frame n holds n + 1 boxes (1..4). Footprint 1x1.' },
   { name: 'iso-sign-mail', w: 1, h: 1, zMax: 50, pad: 8, frames: [plate], overlay: [plateText('MAIL')], note: 'Blade sign off the mail-room door jamb: a cream plate on its +x face reading MAIL in sign lettering (a wide M, two clear columns between letters). Hung 1.8 to 2.35 m up, over head height and above the cut-away walls, so no wall hides its first letter. Footprint 1x1; the plate is 0.06 thick at the low-x edge and runs y -0.4..1.05.' },
+  { name: 'iso-sign-mail-x', w: 1, h: 1, zMax: 50, pad: 8, frames: [plateX], overlay: [plateTextX('MAIL')], note: 'The MAIL blade sign for a door in a wall along y: the same cream plate turned to run along x out from the jamb, MAIL on its +y face, the steel bracket at the wall (low-x) end. Footprint 1x1; the plate is 0.06 thick at the low-y edge and runs x -0.4..1.05.' },
 ];
 
 const GLASS: readonly Model[] = [
   { name: 'iso-revolving-door-back', w: 2, h: 1, zMax: 52, pad: 8, frames: TURNS.map(doorBack), note: 'Revolving door, BACK layer: floor disc, the two side pillars, the far half of the tinted drum and the wings behind the centre post. Draw before people in the door (depth x + y - 0.6), then iso-revolving-door-front after them, same anchor. The footprint is centred on the facade line. Frames turn the wings 0/30/60 deg.' },
   { name: 'iso-revolving-door-front', w: 2, h: 1, zMax: 52, pad: 8, frames: TURNS.map(doorFront), overlay: TURNS.map(() => doorGlints), note: 'Revolving door, FRONT layer: rails and posts of the near half of the drum (panes left clear), the near wings as frames, and the canopy with its brass strip. Same anchor and frames as the back layer.' },
+];
+
+/** Lit parts drawn over the night tint (no outline). */
+const GLOWS: readonly Model[] = [
+  { name: 'iso-logo-wall-5-glow', w: 5, h: 1, zMax: FW_TOP, frames: [featureWallGlow], note: 'Night layer of iso-logo-wall-5: the warm accent strip under the cap and the lit name, drawn over the night tint. Same anchor.' },
 ];
 
 const FLAT: readonly Model[] = [
@@ -272,7 +398,7 @@ const FLAT: readonly Model[] = [
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const sprites = [...SOLID.map((m) => renderWith(m, 'O')), ...GLASS.map((m) => renderWith(m, 'j')), ...FLAT.map((m) => renderWith(m, ''))];
+const sprites = [...SOLID.map((m) => renderWith(m, 'O')), ...GLASS.map((m) => renderWith(m, 'j')), ...FLAT.map((m) => renderWith(m, '')), ...GLOWS.map((m) => renderWith(m, ''))];
 writeFileSync(
   join(root, 'src', 'web', 'sprites', 'furni-lobby.ts'),
   spriteSetFile('FURNI_LOBBY', 'Furni: lobby (totem, logo wall, revolving door, mat, waiting area, mail plate)', 'The lobby, mail room and lounge pieces of the lobby detail pass.', 'scripts/gen-lobby-sprites.ts', sprites),

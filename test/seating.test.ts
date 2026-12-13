@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DESKS } from '../src/core/building';
+import { MAIN } from '../src/core/floors/main';
 import { DESKS_KEPT_FOR_LEADS, freeDeskFor, freeHireSpotFor, inRoom, type Seated } from '../src/web/seating';
 
 /** Hand out places one after another, the way the office does as people come in. */
@@ -49,5 +50,6 @@ describe('seating', () => {
 
 /** The glass pod stands in the lobby: a meeting room of its own. */
 function inPod(t: { x: number; y: number }): boolean {
-  return t.x >= 22 && t.x <= 26 && t.y >= 18 && t.y <= 22;
+  const pod = MAIN.furniture.find((f) => f.kind === 'pod')!.rect;
+  return t.x >= pod.x && t.x < pod.x + pod.w && t.y >= pod.y && t.y < pod.y + pod.h;
 }

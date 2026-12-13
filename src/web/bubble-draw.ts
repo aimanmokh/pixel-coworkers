@@ -1,6 +1,7 @@
 import { pageAt, paginate, REPLY_LINES, REPLY_WIDTH } from '../core/text';
 import type { Bubble } from './character';
 import { NEEDS_YOU, STATUS_COLOURS } from './status-tone';
+import { typedExtent } from './overlay-place';
 
 /**
  * One bubble family (docs/JUDGE-REVIEW.md B3): every bubble is the same pixel frame (a 2 px ink
@@ -136,6 +137,9 @@ function replyPage(b: Bubble, now: number): { lines: string[]; shown: number; ti
   return { lines, shown: Math.floor(into / 22), title, index };
 }
 
+/** A typing bubble widens in steps of this many letters. */
+const GROW_STEP = 6;
+
 /** Letters typed before a bubble appears: about a word, so it never opens as an empty box. */
 const FIRST_WORD = 4;
 
@@ -164,13 +168,15 @@ export function measureBubble(ctx: CanvasRenderingContext2D, b: Bubble, now: num
   const u = unitOf(dpr);
   ctx.font = font(dpr, shape.size, b.kind === 'ask' ? 700 : 400);
   const lineH = Math.round(shape.size * 1.35 * dpr);
-  const textW = b.kind === 'think' ? 9 * u + thinkWidth(ctx, b.text, dpr) : Math.max(0, ...lines.map((l) => ctx.measureText(l).width));
+  // A typed bubble grows with its text (PPL-06); a paged reply keeps its page size so pages don't jump.
+  const extent = paged ? { rows: lines.length, chars: lines.map((l) => l.length) } : typedExtent(lines, shown, GROW_STEP);
+  const textW = b.kind === 'think' ? 9 * u + thinkWidth(ctx, b.text, dpr) : Math.max(0, ...extent.chars.map((n, i) => ctx.measureText(lines[i]!.slice(0, n)).width));
   ctx.font = font(dpr, 9, 700);
   const titleW = title ? ctx.measureText(title).width : 0;
   const icon = 7 * Math.max(1, Math.round(dpr * 1.5));
   const pad = 3 * u;
   const w = Math.ceil(pad + icon + pad + Math.max(textW, titleW) + pad);
-  const rows = b.kind === 'think' ? 1 : lines.length + (title ? 1 : 0);
+  const rows = b.kind === 'think' ? 1 : extent.rows + (title ? 1 : 0);
   const h = Math.ceil(Math.max(icon + 2 * pad, rows * lineH + 2 * pad));
   return { kind: b.kind, title, lines, shown: b.kind === 'think' ? 0 : shown, w, h, unit: u, lineH, size: shape.size };
 }

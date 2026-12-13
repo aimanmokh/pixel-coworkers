@@ -21,6 +21,11 @@ export interface FacadeOptions {
   paint(x: number, y: number): string;
   /** Where an interior wall runs into the side facade (its x-axis wall tiles): the facade stays solid there. */
   junction?(x: number, y: number): boolean;
+  /**
+   * Where an interior wall runs into the front facade (its y-axis wall tiles). When given, the front
+   * is glazed like the side, one window centred in each room's stretch; without it, on the bay grid.
+   */
+  frontJunction?(x: number, y: number): boolean;
 }
 
 /** Bays are 4 tiles from the building's first tile: the middle two are windows. */
@@ -28,19 +33,61 @@ export const isBayWindow = (n: number): boolean => n % 4 === 2 || n % 4 === 3;
 
 function edgeCell(o: FacadeOptions, x: number, y: number, axis: 'x' | 'y'): WallCell {
   if (o.storefront(x, y)) return { x, y, axis, kind: 'glass', paint: o.paint(x, y) };
-  return { x, y, axis, kind: 'wall', paint: o.paint(x, y), glazed: axis === 'x' ? isBayWindow(x) : sideGlazed(o, x, y) };
+  return { x, y, axis, kind: 'wall', paint: o.paint(x, y), glazed: axis === 'x' ? frontGlazed(o, x, y) : sideGlazed(o, x, y) };
+}
+
+function frontGlazed(o: FacadeOptions, x: number, y: number): boolean {
+  if (!o.frontJunction) return isBayWindow(x);
+  const junction = (xx: number): boolean => o.frontJunction?.(xx, y) ?? false;
+  const edge = (xx: number): boolean => !o.inside(xx, y) || o.outdoor(xx, y) || o.storefront(xx, y) || o.doors.some((d) => d.x === xx && d.y === y);
+  const pane = (xx: number): boolean => !edge(xx) && !edge(xx - 1) && !edge(xx + 1) && !junction(xx) && !junction(xx - 1) && !junction(xx + 1);
+  return pane(x) && (pane(x - 1) || pane(x + 1));
 }
 
 /**
- * The side facade's rooms are short, so each gets one window centred between its walls: a pier at
- * each corner and either side of every junction with an interior wall, glass on the rest, and never
- * a lone pane (a window is at least two tiles).
+ * One rhythm for the side facade (SITE-15): a room's glazing, `span` tiles between its corner
+ * piers, as two-pane windows between solid piers, centred and symmetric. Spare tiles widen the
+ * piers between windows from the middle out; when they cannot split evenly the middle window takes
+ * a third pane. A lone pane is never glazed.
+ */
+export function bayLayout(span: number): boolean[] {
+  const n = Math.floor((span + 1) / 3);
+  if (n === 0) return Array.from({ length: span }, () => false);
+  if (n === 1) return centred(span, span % 2 === 0 ? 2 : 3);
+  const gaps = n - 1;
+  const spare = span - 2 * n - gaps;
+  const extra = spare % gaps;
+  const widen = extra % 2 === 1 && gaps % 2 === 0;
+  const piers = Array.from({ length: gaps }, (_, i) => 1 + Math.floor(spare / gaps) + (extraAt(i, gaps, widen ? extra - 1 : extra) ? 1 : 0));
+  return Array.from({ length: n }, (_, i) => [...Array<boolean>(widen && i === gaps / 2 ? 3 : 2).fill(true), ...Array<boolean>(piers[i] ?? 0).fill(false)]).flat();
+}
+
+/** Whether gap i of `gaps` takes one of `extra` spare tiles: the middle gap first, then pairs out from it. */
+function extraAt(i: number, gaps: number, extra: number): boolean {
+  const fromMiddle = Math.abs(i - (gaps - 1) / 2);
+  const order = Array.from({ length: gaps }, (_, j) => j).sort((a, b) => Math.abs(a - (gaps - 1) / 2) - Math.abs(b - (gaps - 1) / 2));
+  return order.slice(0, extra).some((j) => Math.abs(j - (gaps - 1) / 2) === fromMiddle && (j === i || extra % 2 === 0));
+}
+
+/** One window `w` tiles wide centred in `span` tiles. */
+function centred(span: number, w: number): boolean[] {
+  const pad = Math.floor((span - Math.min(w, span)) / 2);
+  return Array.from({ length: span }, (_, i) => i >= pad && i < pad + Math.min(w, span));
+}
+
+/**
+ * The side facade's rooms each get their glazing between a pier at each corner and either side of
+ * every junction with an interior wall, laid out as centred two-pane windows (bayLayout).
  */
 function sideGlazed(o: FacadeOptions, x: number, y: number): boolean {
   const junction = (yy: number): boolean => o.junction?.(x, yy) ?? false;
   const edge = (yy: number): boolean => !o.inside(x, yy) || o.outdoor(x, yy);
   const pane = (yy: number): boolean => !edge(yy) && !edge(yy - 1) && !edge(yy + 1) && !junction(yy) && !junction(yy - 1) && !junction(yy + 1);
-  return pane(y) && (pane(y - 1) || pane(y + 1));
+  if (!pane(y)) return false;
+  let [a, b] = [y, y];
+  while (pane(a - 1)) a -= 1;
+  while (pane(b + 1)) b += 1;
+  return bayLayout(b - a + 1)[y - a] === true;
 }
 
 /** Edge tiles that let light out at night: window bays, glazed shop front and the open street door. */
@@ -58,7 +105,8 @@ export function facadeCells(o: FacadeOptions, cols = 64, rows = 64): WallCell[] 
       if (!o.inside(x, y) || o.outdoor(x, y)) continue;
       const isDoor = o.doors.some((d) => d.x === x && d.y === y);
       if (!o.inside(x, y + 1) && !isDoor) cells.push(edgeCell(o, x, y, 'x'));
-      if (!o.inside(x + 1, y)) cells.push(edgeCell(o, x, y, 'y'));
+      // A door in the side facade (the garden door, SITE-09) leaves it open; a front-row door is the street door.
+      if (!o.inside(x + 1, y) && !(isDoor && o.inside(x, y + 1))) cells.push(edgeCell(o, x, y, 'y'));
     }
   }
   return cells;

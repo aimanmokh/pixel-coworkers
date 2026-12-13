@@ -1,7 +1,7 @@
-import { BUILD_LIGHT, FILE_WALL, FLOOR_WALLS, insideFloor, WHITEBOARD } from '../core/building';
+import { FLOOR_WALLS, insideFloor, PLANNING } from '../core/building';
+import { planningStretch, type PlanningWall } from '../core/planning-wall';
 import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, WALL_ROWS, type Rect, type WallTile } from '../core/office';
-import type { TodoItem } from '../core/types';
 import { drawSprite, hasSprite } from './atlas';
 import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
@@ -10,15 +10,17 @@ import { paneTintItem, runItem, runsOf, stickyNotesItem, THICK, type Run, type R
 import { briefsPinned } from './room-life';
 import { closeAtFacade, facadeCells, facadeRunsOf, isBayWindow, spillCells } from './iso-facade';
 import { artColumns, artHidden } from './wall-art';
-import { quietPlaqueFrame, quietPlaqueX } from './iso-backrooms';
+import { quietPlaqueFrame, quietPlaqueSpot } from './iso-backrooms';
 import { wallTileFloors } from '../core/floor-halves';
-import { boardSpan, boardSummary, drawBoardSummary } from './whiteboard';
-import { drawPinboard, PIN_H, PIN_W } from './eng-wall';
-import { statusAlarm } from './eng-room';
-import { railFrame } from './iso-terrace';
+import { drawPlanningWall } from './planning-wall-draw';
+import { BACK_FACE, clockFrame, hangSprite, LEFT_FACE, type WallFace } from './wall-face';
+import { gateItem, railFrame } from './iso-terrace';
 import { isLunch } from './canteen-life';
 import { withRunSnow } from './wall-snow';
+import { weatherNow, wetness } from './weather';
+import { deckWeatherLook, drawDeckWeather } from './ground-weather';
 import { drawSnowCap } from './sprite-fx';
+import { cornerPiers, junctionPier, pierItem, PIER_PAINT, trimToPiers, withPiers, type Pier, type PierPaint } from './iso-pier';
 
 /**
  * The office floor's own shell: floor finishes, the back and left walls with
@@ -63,6 +65,16 @@ export function drawFloor(ctx: CanvasRenderingContext2D): void {
       else paintTile(ctx, x, y, floorAt(x, y));
     }
   }
+  drawOpenAirWeather(ctx);
+}
+
+/** Snow or the wet on the open-air floors (the terrace deck), BACK-15. */
+function drawOpenAirWeather(ctx: CanvasRenderingContext2D): void {
+  const look = deckWeatherLook(weatherNow() === 'snow', wetness(new Date()));
+  if (!look) return;
+  const tiles: [number, number][] = [];
+  for (let y = WALL_ROWS; y < FRONT_Y; y++) for (let x = 1; x < EDGE_X; x++) if (inside(x, y) && outdoorAt(x, y)) tiles.push([x, y]);
+  drawDeckWeather(ctx, tiles, look);
 }
 
 function paintTile(ctx: CanvasRenderingContext2D, x: number, y: number, { sprite, colour }: Finish): void {
@@ -141,10 +153,23 @@ function facadeTiles(run: Run): { x: number; y: number }[] {
   return run.paints.map((_, i) => (run.axis === 'x' ? { x: run.from + i, y: fixed } : { x: fixed, y: run.from + i }));
 }
 
-/** Night look of a facade run: each window lit by whether its room is in use. */
+/**
+ * Night look of a facade run: each window warm where its room is in use, and softly lit where the
+ * room is empty but its ceiling lights are on (every indoor room keeps them on at night, iso-light
+ * ceilingSpots), so the glass never reads dull over a lit floor (FRONT-08).
+ */
 function facadeLook(run: Run, night: boolean, used: ReadonlySet<string>): RunLook {
   if (!night) return { night };
-  return { night, lit: facadeTiles(run).map((t) => used.has(roomAt(t.x, t.y)?.name ?? '')) };
+  const rooms = facadeTiles(run).map((t) => roomAt(t.x, t.y));
+  return { night, lit: rooms.map((r) => used.has(r?.name ?? '')), on: rooms.map(lightsOn) };
+}
+
+/** Whether a room's ceiling lights are on at night: every indoor room's are (iso-light ceilingSpots). */
+const lightsOn = (room: FloorPlan['rooms'][number] | undefined): boolean => room !== undefined && room.outdoor !== true;
+
+/** Every facade run's night look (for the tests: which windows glow). */
+export function facadeNightLook(used: ReadonlySet<string>): { glazed: readonly boolean[]; lit: readonly boolean[]; on: readonly boolean[] }[] {
+  return facadeRuns().map((r) => ({ r, l: facadeLook(r, true, used) })).map(({ r, l }) => ({ glazed: r.glazed ?? [], lit: l.lit ?? [], on: l.on ?? [] }));
 }
 
 const ROOM_PAINT: Readonly<Record<string, string>> = {
@@ -208,8 +233,14 @@ const tallAgainstWall = (x: number, y: number): boolean =>
 
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
-/** A window bay in the tall left wall at (x, y): on the bay grid and not walled off by tall furniture. */
-export const leftWindowAt = (x: number, y: number): boolean => isBayWindow(y - 1) && !tallAgainstWall(x, y);
+/** One pane of a left-wall bay: on the bay grid, inside, and not walled off by tall furniture or the planning wall. */
+const leftPane = (x: number, y: number): boolean => isBayWindow(y - 1) && inside(x, y) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);
+
+/** A window bay in the tall left wall at (x, y): both panes of its bay open, in one room (never a lone pane at a corner or by a bookcase). */
+export const leftWindowAt = (x: number, y: number): boolean => {
+  const partner = isBayWindow(y - 2) ? y - 1 : y + 1;
+  return leftPane(x, y) && leftPane(x, partner) && roomAt(x, y) === roomAt(x, partner);
+};
 
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
 export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[], alerts: readonly (readonly [number, number])[] = [], t = 0, snow = false): Item[] {
@@ -221,17 +252,42 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
         const open = axis === 'x' ? !inside(x, y - 1) : !inside(x - 1, y);
         if (!open) continue;
         const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
-        if (backmost || outdoorAt(x, y)) items.push(edgeItem(x, y, axis, night, people, snow));
+        if (backmost || outdoorAt(x, y)) items.push(edgeItem(x, y, axis, night, snow));
       }
     }
   }
   const used = roomsInUse(people);
+  const piers = shellPiers();
   return [
     ...items,
     ...outerLowRuns().map((r) => withRunSnow(runItem(r, shownVersion(), people), r, snow)),
-    ...facadeRuns().map((r) => withRunSnow(runItem(r, shownVersion(), people, facadeLook(r, night, used)), r, snow)),
+    ...facadeRuns().map((r) => withPiers(withRunSnow(runItem(r, shownVersion(), people, facadeLook(r, night, used)), r, snow), runPiers(r, piers), pierPaint, snow)),
+    ...piers.filter((p) => p.side === 'back' && inside(Math.ceil(p.box[2]), WALL_ROWS)).map((p) => pierItem(p, pierPaint(p), snow)),
     ...beaconItems(alerts, t),
   ];
+}
+
+/** Piers where a tall wall ends over a low edge, and where an interior wall meets the front facade (FRONT-02, FRONT-09). */
+function shellPiers(): Pier[] {
+  const corners = cornerPiers({ inside, outdoor: outdoorAt, backRow: WALL_ROWS, cols: COLS, rows: ROWS });
+  const junctions = (FLOOR_WALLS[0] ?? []).filter((w) => !w.door && w.axis === 'y' && inside(w.x, w.y) && !inside(w.x, w.y + 1)).map((w) => junctionPier(w.x + 0.5, w.y));
+  return [...corners, ...junctions];
+}
+
+/** The piers a facade run carries: a corner pier it starts or ends at, a junction pier on one of its own tiles. */
+function runPiers(run: Run, piers: readonly Pier[]): Pier[] {
+  const [x0, y0, x1, y1] = run.box;
+  const touches = (p: Pier): boolean => p.box[0] < x1 + 0.05 && x0 - 0.05 < p.box[2] && p.box[1] < y1 + 0.05 && y0 - 0.05 < p.box[3];
+  const own = (p: Pier): boolean => run.axis === 'x' && Math.floor(p.box[0] + 0.25) >= run.from && Math.floor(p.box[0] + 0.25) < run.from + run.paints.length;
+  return piers.filter((p) => touches(p) && (p.side !== 'junction' || own(p)));
+}
+
+/** A pier in the paint of the room behind it (the terrace's warmer render outdoors). */
+function pierPaint(p: Pier): PierPaint {
+  const tx = Math.floor(p.side === 'back' ? p.box[2] - 0.5 : p.box[0] + 0.3);
+  const ty = Math.floor(p.side === 'back' ? p.box[1] + 0.2 : p.box[3] - 0.5);
+  const face = p.side === 'back' && outdoorAt(tx + 1, ty) ? ROOM_PAINT.Terrace! : ROOM_PAINT[roomAt(tx, ty)?.name ?? ''] ?? PIER_PAINT.face;
+  return { ...PIER_PAINT, face };
 }
 
 /** Amber pulse steps for the "needs you" beacon: three flat steps, not a smooth fade. */
@@ -252,22 +308,28 @@ function beaconItems(alerts: readonly (readonly [number, number])[], t: number):
  * Facade tiles that let light out at night (window bays, the shop front, the open street door),
  * each lit if its room is in use. The shop front and door always are: the lobby keeps the lights on for the street.
  */
-export function facadeSpill(used: ReadonlySet<string>): { x: number; y: number; axis: 'x' | 'y'; lit: boolean }[] {
-  const { cells, doors } = facadeLayout();
+export function facadeSpill(used: ReadonlySet<string>): { x: number; y: number; axis: 'x' | 'y'; lit: boolean; on: boolean }[] {
+  const { cells, doors: all } = facadeLayout();
+  const doors = all.filter((d) => !inside(d.x, d.y + 1));
   const front = new Set([...cells.filter((c) => c.kind !== 'wall'), ...doors].map((c) => `${c.x},${c.y}`));
-  return spillCells(cells, doors).map((c) => ({ ...c, lit: front.has(`${c.x},${c.y}`) || used.has(roomAt(c.x, c.y)?.name ?? '') }));
+  return spillCells(cells, doors).map((c) => ({ ...c, lit: front.has(`${c.x},${c.y}`) || used.has(roomAt(c.x, c.y)?.name ?? ''), on: lightsOn(roomAt(c.x, c.y)) }));
 }
 
 /** The cut-away front and right walls: window bays on the bay grid, the lobby's glazed shop front. */
 export function facadeRuns(): Run[] {
   const { cells, doors } = facadeLayout();
-  return facadeRunsOf(cells, doors, inside);
+  const piers = shellPiers();
+  return facadeRunsOf(cells, doors, inside).map((r) => trimToPiers(r, piers));
 }
 
 function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] } {
   const door = plan().entrance;
-  const doorTiles = door ? [door, { x: door.x + 1, y: door.y }] : [];
-  const junctions = new Set(FLOOR_WALLS[0]!.filter((w) => !w.door && w.axis === 'x').map((w) => `${w.x},${w.y}`));
+  // The street door, and any door the plan cuts in the side facade (to the garden, SITE-09).
+  const sideDoors = plan().doorways.filter((d) => inside(d.x, d.y) && !inside(d.x + 1, d.y) && inside(d.x, d.y + 1));
+  const doorTiles = [...(door ? [door, { x: door.x + 1, y: door.y }] : []), ...sideDoors];
+  const solid = FLOOR_WALLS[0]!.filter((w) => !w.door);
+  const junctions = new Set(solid.filter((w) => w.axis === 'x').map((w) => `${w.x},${w.y}`));
+  const frontJunctions = new Set(solid.filter((w) => w.axis === 'y').map((w) => `${w.x},${w.y}`));
   const cells = facadeCells(
     {
       inside,
@@ -276,6 +338,7 @@ function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] 
       doors: doorTiles,
       paint: (x, y) => ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6',
       junction: (x, y) => junctions.has(`${x},${y}`),
+      frontJunction: (x, y) => frontJunctions.has(`${x},${y}`),
     },
     COLS,
     ROWS,
@@ -283,11 +346,9 @@ function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] 
   return { cells, doors: doorTiles };
 }
 
-function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people: readonly (readonly [number, number])[], snow: boolean): Item {
+/** A back wall tile (backmost edge) or a terrace railing: always drawn solid, nobody stands behind them. */
+function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, snow: boolean): Item {
   const outdoor = outdoorAt(x, y);
-  const near = people.some(([px, py]) => (axis === 'x' ? Math.abs(px - x - 0.5) < 2 && py > y - 0.2 && py < y + 2.4 : Math.abs(py - y - 0.5) < 2 && px > x - 0.2 && px < x + 2.4));
-  const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
-  const alpha = near && !backmost && !outdoor ? 0.35 : 1;
   const box = axis === 'x' ? ([x, y - 0.1, x + 1, y] as const) : ([x - 0.1, y, x, y + 1] as const);
   return {
     depth: x + y - 0.6,
@@ -302,8 +363,6 @@ function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people:
       }
       const windowed = axis === 'x' ? (y === WALL_ROWS ? isWindow(x) : isBayWindow(x)) : leftWindowAt(x, y);
       const sprite = axis === 'x' ? (windowed ? 'iso-window-x' : 'iso-wall-x') : windowed && hasSprite('iso-window-y') ? 'iso-window-y' : 'iso-wall-y';
-      ctx.save();
-      ctx.globalAlpha = alpha;
       const drawn = hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: night ? 1 : 0 });
       if (drawn && snow) drawSnowCap(ctx, sprite, tx, ty, night ? 1 : 0);
       if (!drawn) {
@@ -311,7 +370,6 @@ function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people:
         const b = axis === 'x' ? isoPoint(x + 1, y) : isoPoint(x, y + 1);
         poly(ctx, [a, b, [b[0], b[1] - WALL_H], [a[0], a[1] - WALL_H]], axis === 'x' ? '#efe6d6' : '#ddd0bb');
       }
-      ctx.restore();
     },
   };
 }
@@ -340,66 +398,46 @@ function slab(ctx: CanvasRenderingContext2D, x: number, y: number, axis: 'x' | '
   poly(ctx, [a, b, [b[0], b[1] + 2], [a[0], a[1] + 2]], '#efe6d6', false);
 }
 
-/** A point on the back wall's face: `tx` along the wall, `h` px above the floor. */
-function onBackWall(tx: number, h: number): [number, number] {
-  const [x, y] = isoPoint(tx, WALL_ROWS);
-  return [Math.round(x), Math.round(y - h)];
-}
-
-/** Whiteboard on the back wall, about 2.2 x 1 m, hung 0.9 to 1.9 m up, with the plan summed up on it. */
-const BOARD_LOW = 18;
-const BOARD_HIGH = 38;
-
-function drawWhiteboard(ctx: CanvasRenderingContext2D, todos: readonly TodoItem[], w: WorldState): void {
-  const [x0, x1] = boardSpan(WHITEBOARD.x, WHITEBOARD.w);
-  poly(ctx, [onBackWall(x0, BOARD_LOW), onBackWall(x1, BOARD_LOW), onBackWall(x1, BOARD_HIGH), onBackWall(x0, BOARD_HIGH)], '#5b5560');
-  poly(ctx, [onBackWall(x0 + 0.08, BOARD_LOW + 2), onBackWall(x1 - 0.08, BOARD_LOW + 2), onBackWall(x1 - 0.08, BOARD_HIGH - 2), onBackWall(x0 + 0.08, BOARD_HIGH - 2)], '#f4f1e8', false);
-  const [ox, oy] = onBackWall(x0 + 0.15, BOARD_HIGH - 4);
-  drawBoardSummary(ctx, boardSummary(todos, { doneAt: w.eng.doneAt, now: w.t }), ox, oy, w.t);
-  hangMarkerTray(ctx, x0, x1);
-}
-
-/** The marker tray along the board's bottom edge. */
-function hangMarkerTray(ctx: CanvasRenderingContext2D, x0: number, x1: number): void {
-  poly(ctx, [onBackWall(x0 + 0.2, BOARD_LOW), onBackWall(x1 - 0.2, BOARD_LOW), onBackWall(x1 - 0.2, BOARD_LOW - 2), onBackWall(x0 + 0.2, BOARD_LOW - 2)], '#8a8590', false);
-}
-
-/** Status board frames: 0 idle, 1 running, 2 pass, 3 fail; 4 and 5 are running/fail with the lamp off (blink). */
-function boardFrame(build: WorldState['build'], t: number): number {
-  const off = Math.floor(t / 500) % 2 === 1;
-  if (build === 'running') return off ? 4 : 1;
-  if (build === 'fail') return off ? 5 : 3;
-  return build === 'pass' ? 2 : 0;
-}
-
 const hashOf = (n: number): number => (Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0) % 1000;
 
-function hang(ctx: CanvasRenderingContext2D, name: string, tx: number, h: number, frame = 0, paint: { recolor: Record<string, string>; recolorKey: string } | null = null): void {
-  if (!hasSprite(name)) return;
-  const [x, y] = onBackWall(tx, h);
-  drawSprite(ctx, name, x, y, { frame, ...(paint ?? {}) });
+function hang(ctx: CanvasRenderingContext2D, name: string, tx: number, h: number, frame = 0): void {
+  hangSprite(ctx, BACK_FACE, name, tx, h, { frame });
 }
 
-/** The status screen's glass spans these heights on the wall; the pinboard beside it matches. */
-const STATUS_H = 13;
-const PINBOARD_TOP = STATUS_H + 19;
+/** The planning wall when it hangs on this side. */
+const planningOn = (side: 'back' | 'left'): PlanningWall | null => (PLANNING?.side === side ? PLANNING : null);
 
-/** Things on the back wall: whiteboard, build light, file wall, clock, pictures, meeting-room TV. */
+/** Things on the back wall: the planning wall (when it hangs there), clock, pictures, the quiet plaque, the menu. */
 export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): void {
-  drawWhiteboard(ctx, w.boardTodos, w);
-  hang(ctx, 'iso-status-board', BUILD_LIGHT.x + BUILD_LIGHT.w / 2, STATUS_H, boardFrame(w.build, w.t), statusAlarm(w));
-  const [px, py] = onBackWall(FILE_WALL.x + FILE_WALL.w / 2 - PIN_W / 32, PINBOARD_TOP);
-  drawPinboard(ctx, px, py, w.files, w.build);
-  const plaque = quietPlaqueX(plan());
-  if (plaque !== null) hang(ctx, 'iso-quiet-plaque', plaque, 40, quietPlaqueFrame(w));
+  const wall = planningOn('back');
+  if (wall) drawPlanningWall(ctx, wall, w);
+  const plaque = quietPlaqueSpot(plan());
+  if (plaque?.side === 'back') hang(ctx, 'iso-quiet-plaque', plaque.t, PLAQUE_H, quietPlaqueFrame(w));
   for (const spot of wallArtSpots(w.hour)) hang(ctx, spot.name, spot.x, spot.h, spot.frame);
   for (const counter of plan().furniture.filter((f) => f.kind === 'coffee' && f.rect.y === WALL_ROWS)) {
     hang(ctx, 'iso-menu-board', counter.rect.x + (counter.rect.w - 2) / 2, MENU_H, isLunch(w.hour) ? 1 : 0);
   }
 }
 
-/** The canteen's chalk menu hangs over the coffee counter, clear of the jars on its wall shelf (1.75 m) and under the wall top. */
-const MENU_H = 41;
+/** Things on the tall left wall: the planning wall (when it hangs there), a clock and pictures. */
+export function drawLeftWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): void {
+  const wall = planningOn('left');
+  if (wall) drawPlanningWall(ctx, wall, w);
+  const plaque = quietPlaqueSpot(plan());
+  if (plaque?.side === 'left') hangSprite(ctx, LEFT_FACE, 'iso-quiet-plaque', plaque.t, PLAQUE_H, { frame: quietPlaqueFrame(w) });
+  for (const spot of leftWallArtSpots(w.hour)) hangSprite(ctx, LEFT_FACE, spot.name, spot.y, spot.h, { frame: spot.frame });
+}
+
+/** The left wall's stretch that carries decor, as a sorting box on the wall's face (people and furniture stand in front of it). */
+export function leftDecorBox(): readonly [number, number, number, number] {
+  return [1, WALL_ROWS, 1, FRONT_Y];
+}
+
+/** The library's quiet plaque hangs above the books, under the wall top. */
+const PLAQUE_H = 40;
+
+/** The canteen's chalk menu hangs over the coffee counter, a few px clear of the jars on its wall shelf (BACK-12) and under the wall top. */
+const MENU_H = 44;
 
 /** Pieces that stand against the back wall tall enough to hide anything hung low behind them. */
 const HIDES_WALL = new Set([...TALL, 'coffee']);
@@ -409,30 +447,75 @@ const hiddenBehind = (x: number): boolean =>
 /** The clock hangs on the wall face at about 0.6 of the wall's height, never up on the cap. */
 const CLOCK_H = Math.round(WALL_H * 0.6) - 4;
 
+export interface ArtSpot {
+  readonly name: string;
+  /** Tile coordinate along the wall (x on the back wall, y on the left wall) of the piece's middle. */
+  readonly x: number;
+  readonly h: number;
+  readonly frame: number;
+}
+
+/** Whether back-wall column x (or left-wall row y) is under the planning wall, give or take `margin` tiles. */
+function underPlanning(side: 'back' | 'left', t: number, margin = 1): boolean {
+  const wall = planningOn(side);
+  if (!wall) return false;
+  const s = planningStretch(wall);
+  return t >= s.from - margin && t < s.from + s.len + margin;
+}
+
 /**
- * Posters, pictures and a clock along free, visible stretches of the back wall (not over windows,
- * the whiteboard wall, interior walls or tall furniture). The clock hangs right after the pinboard,
- * where the team looks, if that tile is free, and shows `hour` (the office's hour, so ?hour= previews it too).
+ * The clock first, then posters and pictures, 4 tiles apart. Where the planning wall hangs, its
+ * clock hangs over the status screen (planning-wall-draw), so this wall gets none here.
  */
-export function wallArtSpots(hour: number): { name: string; x: number; h: number; frame: number }[] {
-  const tall = (x: number): boolean => tallAgainstWall(Math.floor(x), WALL_ROWS) || tallAgainstWall(Math.floor(x) + 1, WALL_ROWS);
-  const busy = (x: number): boolean =>
-    isWindow(x) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(x, WALL_ROWS) || !roomAt(x, WALL_ROWS) || outdoorAt(x, WALL_ROWS) || artHidden(plan().furniture, x, WALL_ROWS) || tall(x) || hiddenBehind(x);
-  const spots: { name: string; x: number; h: number; frame: number }[] = [];
-  const clockFrame = Math.floor(hour) % 12;
-  const beside = FILE_WALL.x + FILE_WALL.w;
-  const besideFree = !isWindow(beside) && inside(beside, WALL_ROWS) && roomAt(beside, WALL_ROWS) && !outdoorAt(beside, WALL_ROWS) && !tall(beside) && !artHidden(plan().furniture, beside, WALL_ROWS);
-  if (FILE_WALL.w > 0 && besideFree) spots.push({ name: 'iso-wall-clock', x: beside + 0.5, h: CLOCK_H, frame: clockFrame });
-  let clock = spots.length > 0;
-  for (const x of artColumns(1, EDGE_X, (x) => !busy(x) && Math.abs(x - beside) > 1, 4)) {
-    const h = hashOf(x);
+function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, from: number, to: number): ArtSpot[] {
+  const frame = clockFrame(face, hour);
+  const spots: ArtSpot[] = [];
+  let clock = planningOn(face.side) !== null;
+  for (const t of artColumns(from, to, (t) => free(t) && !underPlanning(face.side, t), 4)) {
+    const h = hashOf(t);
     if (!clock) {
-      spots.push({ name: 'iso-wall-clock', x: x + 0.5, h: CLOCK_H, frame: clockFrame });
+      spots.push({ name: 'iso-wall-clock', x: t + 0.5, h: CLOCK_H, frame });
       clock = true;
-    } else if (h % 2 === 0) spots.push({ name: 'iso-poster', x: x + 0.5, h: 12, frame: h % 4 });
-    else spots.push({ name: 'iso-wall-frame', x: x + 0.5, h: 18, frame: h % 4 });
+    } else if (h % 2 === 0) spots.push({ name: 'iso-poster', x: t + 0.5, h: 12, frame: h % 4 });
+    else spots.push({ name: 'iso-wall-frame', x: t + 0.5, h: 18, frame: h % 4 });
   }
   return spots;
+}
+
+/**
+ * Posters, pictures and a clock along free, visible stretches of the back wall (not over windows,
+ * the planning wall, interior walls or tall furniture). The clock hangs right after the pinboard,
+ * where the team looks, if that tile is free, and shows `hour` (the office's hour, so ?hour= previews it too).
+ */
+export function wallArtSpots(hour: number): ArtSpot[] {
+  const tall = (x: number): boolean => tallAgainstWall(Math.floor(x), WALL_ROWS) || tallAgainstWall(Math.floor(x) + 1, WALL_ROWS);
+  const free = (x: number): boolean =>
+    !nearWindowOrWallEnd(x) && !byArchiveRow(x) && inside(x, WALL_ROWS) && !!roomAt(x, WALL_ROWS) && !outdoorAt(x, WALL_ROWS) && !artHidden(plan().furniture, x, WALL_ROWS) && !tall(x) && !hiddenBehind(x);
+  return artAlong(BACK_FACE, hour, free, 1, EDGE_X);
+}
+
+/** Back-wall column x is a window, or a tile from one or from an interior wall meeting the back wall (BACK-11). */
+function nearWindowOrWallEnd(x: number): boolean {
+  const meets = (wx: number): boolean => plan().wallRuns.some((r) => r.axis === 'y' && r.y === WALL_ROWS && r.x === wx);
+  return [x - 1, x, x + 1].some((t) => isWindow(t) || meets(t));
+}
+
+/** Back-wall column x is within a tile of a filing row: boxes stacked on it would hide the art (BACK-01). */
+const byArchiveRow = (x: number): boolean =>
+  plan().furniture.some((f) => f.kind === 'archiveRow' && f.rect.y === WALL_ROWS && x >= f.rect.x - 1 && x <= f.rect.x + f.rect.w);
+
+/** Whether left-wall row y is by the library's quiet plaque. */
+function nearLeftPlaque(y: number): boolean {
+  const plaque = quietPlaqueSpot(plan());
+  return plaque?.side === 'left' && Math.abs(y + 0.5 - plaque.t) < 2;
+}
+
+/** The same along the tall left wall, front to back as the wall reads on screen; `x` is the row (y) along the wall. */
+export function leftWallArtSpots(hour: number): { name: string; y: number; h: number; frame: number }[] {
+  const clear = (y: number): boolean =>
+    inside(1, y) && !!roomAt(1, y) && !outdoorAt(1, y) && !nearLeftPlaque(y) && !leftWindowAt(1, y) && !artHidden(plan().furniture, y, 1, 'left') && !tallAgainstWall(1, y);
+  const free = (y: number): boolean => clear(y) && !leftWindowAt(1, y + 1) && !leftWindowAt(1, y - 1);
+  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, FRONT_Y).map(({ x, ...rest }) => ({ ...rest, y: x }));
 }
 
 /** Front railings on terraces (the revolving door is drawn by iso-lobby, in two layers round the people in it). */
@@ -442,7 +525,7 @@ export function sillItems(snow = false): Item[] {
     for (let x = 1; x < EDGE_X; x++) {
       if (!inside(x, y) || !outdoorAt(x, y)) continue;
       if (!inside(x, y + 1)) items.push(railAt('x', x, y, railFrame(frontRail(x - 1, y), frontRail(x + 1, y)), snow));
-      if (!inside(x + 1, y)) items.push(railAt('y', x, y, railFrame(sideRail(x, y - 1), sideRail(x, y + 1)), snow));
+      if (!inside(x + 1, y)) items.push(gateAt(x, y) ? gateItem(x, y) : railAt('y', x, y, railFrame(sideRail(x, y - 1), sideRail(x, y + 1)), snow));
     }
   }
   return items;
@@ -451,7 +534,9 @@ export function sillItems(snow = false): Item[] {
 /** Terrace railings, by edge: along the back (y = WALL_ROWS side), the front (+y) and the right (+x). */
 const backRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x, y - 1);
 const frontRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x, y + 1);
-const sideRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x + 1, y);
+const sideRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x + 1, y) && !gateAt(x, y);
+/** A garden gate in the right-hand rail of tile (x, y) (SITE-09). */
+const gateAt = (x: number, y: number): boolean => (plan().gates ?? []).some((g) => g.face === 'right' && g.x === x && g.y === y);
 
 /** A front or right railing on tile (x, y)'s outer edge, sorted by a thin box along that edge (so props inside stay behind it). */
 function railAt(axis: 'x' | 'y', x: number, y: number, frame: number, snow: boolean): Item {

@@ -20,8 +20,10 @@ Bullpen is one storey: an irregular floor seen in 2:1 isometric, with the street
 - **Drawing**: `src/web/iso.ts` composes the scene; `iso-shell.ts` draws floors, the tall back walls,
   low interior walls and glass, and the floor's front edge; `iso-outside.ts` the sky, street and trees;
   `iso-person.ts` the people.
-- **Layouts**: `src/core/layout-file.ts` is the saved layout (`~/.bullpen/layout.json`, version 1:
-  `furniture` and room `floors`), validated strictly on the server and the page.
+- **Layouts**: `src/core/layout-file.ts` is the saved layout (`~/.bullpen/layout.json`, version 2, naming the building it was made for:
+  `furniture` and room `floors`), validated strictly on the server and the page. A version 1 file
+  (made for the building before it was turned to face the street with its short side) or one for
+  another building is read as outdated: the page shows the office as shipped and says so.
   `src/core/layout-check.ts` refuses furniture outside the outline, on walls, doorways or the
   entrance, overlapping pieces (a table may stand inside the glass pod, anything on a rug),
   clearance problems (`src/core/clearance.ts`: a piece's drawn body within 0.25 tile of a wall,
@@ -41,20 +43,25 @@ Bullpen is one storey: an irregular floor seen in 2:1 isometric, with the street
 
 ## Layout at a glance
 
-The footprint is one 40 x 27 rectangle, with a single deliberate move: the open-air terrace is carved out of the quiet back-right corner, off the canteen.
+The footprint is one 28 x 42 rectangle (COLS 30, ROWS 48) with its short, glazed side to the street
+and the revolving door centred on it. One deliberate move: the open-air terrace is carved out of the
+quiet back-right corner, off the canteen.
 
-- **Back half**, left to right:
-  - Engineering, with three back-to-back pods by the left-wall windows, the whiteboard wall, lockers and an enclosed server room in its corner;
-  - the library, with the archive behind it through its own door;
-  - the boss's office;
-  - the canteen, with the terrace.
-- **Spine:** a two-wide corridor runs the full width. Every room has one door frame onto it, or onto the lobby.
-- **Front half:**
-  - the game lounge;
-  - mail & print;
-  - the lobby, with a glazed shop front, the revolving door, reception facing the door, a logo wall and the round huddle pod;
-  - the boardroom and the studio.
-- **Outside:** the forecourt, pavement, kerb strip, road and crossing are laid out in `src/web/street-layout.ts`.
+- **Spine:** a two-wide corridor runs from the lobby straight to the back wall (a window ends it).
+  Every room has one door frame onto it, or onto the lobby.
+- **Left wing**, back to front:
+  - the archive (reached through the library) and the boss's office;
+  - the library, with a door through to Engineering;
+  - Engineering: three back-to-back pods, the planning wall (whiteboard, build light, file wall)
+    on the tall left wall over the planning spot, lockers, file cabinet, terminal and an enclosed
+    server room (four racks and the cooling) in its back corner by the spine.
+- **Right wing**, back to front: the canteen with the terrace, the studio, the boardroom (its screen
+  on the short wall by the spine).
+- **Front band:** mail & print; the lobby (reception on the door axis with a lane either side, the
+  waiting sofa facing it, the huddle pod and the check-in kiosks off the walk); the game lounge.
+- **Outside:** the forecourt, pavement, kerb strip, road, crossing, bus stop and lamps are laid out
+  in `src/web/street-layout.ts`, worked out from the footprint and the street door; the garden on
+  the open site beside the building is `src/web/site-garden.ts`.
 - **Clearances:** `src/core/clearance.ts` checks them on top of the tile rules (see below).
 
 ## Changing the layout

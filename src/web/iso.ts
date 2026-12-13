@@ -1,5 +1,5 @@
 import type { FloorPlan } from '../core/floorplan';
-import { ROWS, TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
+import { COLS, ROWS, TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
 import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
@@ -23,7 +23,7 @@ import { sceneGrade, type SceneGrade } from './scene-grade';
 import { drawCachedSky, finishGrade, gradeTarget } from './grade-layer';
 import { sceneMonth } from './season';
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
-import { drawRoomDecals } from './room-decals';
+import { drawRoomDecals, roomPlateItems } from './room-decals';
 import { chairShift, drawLife, lifeFrame, updateLife } from './room-life';
 import { weatherFor, type Weather } from './weather';
 import { forcedWeather } from './preview';
@@ -34,7 +34,7 @@ const FORCED_WEATHER: Weather | null = forcedWeather(location.search);
 export function sceneWeather(): Weather {
   return FORCED_WEATHER ?? weatherFor(new Date());
 }
-import { doorTiles, drawFloor, drawSlabs, drawThresholds, drawWallDecor, interiorRuns, interiorWallItems, facadeSpill, outerLowRuns, outerWallItems, roomsInUse, sillItems } from './iso-shell';
+import { doorTiles, drawFloor, drawSlabs, drawThresholds, drawLeftWallDecor, leftWindowAt, drawWallDecor, leftDecorBox, interiorRuns, interiorWallItems, facadeSpill, outerLowRuns, outerWallItems, roomsInUse, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows, drawStatusGlow } from './iso-shadows';
 import { weatherNow } from './weather';
 import { BOSS_PALETTE, type Pose } from './person';
@@ -43,8 +43,12 @@ import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
+import { spineSignItems } from './spine-signs';
 import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, LOBBY_ROOMS, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt } from './iso-lobby';
-import { fadeAlpha } from './iso-fade';
+import { canShowThrough } from './iso-fade';
+import { STAND_PX } from '../core/room-sign-cover';
+import { beginXray, drawXray, markDrawn, type XrayTarget } from './iso-xray';
+import { glowItem } from './iso-panes';
 import { riseAbove } from './atlas';
 import { deskChairBack, hasDeskFinish, terminalFrame } from './eng-detail';
 import { deskSpot, drawBinPapers, drawDeskExtras, rackFrameOf, serverDoorItems, terminalVerdict } from './eng-room';
@@ -164,7 +168,7 @@ function dogItem(dog: OfficeDog, now: number): Item {
   };
 }
 
-function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState, alpha = 1): void {
+function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {
   const { x, y, w: fw, h: fh } = f.rect;
   const sprite = f.kind === 'glass' ? 'iso-glass' : f.kind === 'bench' ? 'iso-bench' : furnitureSprite(f);
   if (sprite && hasSprite(sprite)) {
@@ -182,11 +186,11 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     const ours = room !== null && LOBBY_ROOMS.has(room);
     const frame = (ours ? lobbyFrame(f, w, room) : undefined) ?? stateFrame(f, w);
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
-    if (f.kind === 'plant' && ours && alpha === 1) return drawSwayingPlant(ctx, name, ax, ay, x, y, w.t);
+    if (f.kind === 'plant' && ours) return drawSwayingPlant(ctx, name, ax, ay, x, y, w.t);
     const paint = hasDeskFinish(f.kind) ? deskFinish() : f.kind === 'terminal' ? (terminalVerdict(w) ?? {}) : {};
     const season = canteenRecolor(f, sceneMonth());
     const turned = turnedLook(f);
-    const look = { ...(frame === undefined ? { t: w.t } : { frame }), ...paint, ...(f.kind === 'armchair' ? armchairLook(f, shownPlan()) : {}), ...(ours ? lobbyDrawOptions(f, w) : {}), ...(alpha < 1 ? { alpha } : {}), ...season, ...turned };
+    const look = { ...(frame === undefined ? { t: w.t } : { frame }), ...paint, ...(f.kind === 'armchair' ? armchairLook(f, shownPlan()) : {}), ...(ours ? lobbyDrawOptions(f, w) : {}), ...season, ...turned };
     if (drawSprite(ctx, name, ax + (turned?.dx ?? 0), ay, look)) {
       if (ours) drawLobbyOverlay(ctx, f, ax, ay, w, room);
       if (hasDeskFinish(f.kind)) {
@@ -265,10 +269,25 @@ function furnitureItems(f: Furniture, w: WorldState): Item[] {
   if (f.kind === 'mat') return [matItem(f, w)];
   if (f.kind === 'pergola') return pergolaItems(x, y, fw, fh, sceneWeather() === 'snow');
   const box = [x, y, x + fw, y + fh] as const;
+  const depth = x + fw - 1 + y + fh - 1 + 0.9;
+  const glow = nightGlow(f, w);
+  return [{ depth, box, draw: showsThrough(f, w) }, ...(glow ? [glowItem(glow, depth + 0.001, box)] : []), ...parasolItems(f, w, sceneWeather)];
+}
+
+/** Draw a piece; a tall one shows whoever who matters it hides through itself (iso-fade, iso-xray). */
+function showsThrough(f: Furniture, w: WorldState): (ctx: CanvasRenderingContext2D) => void {
   const sprite = furnitureSprite(f);
-  const rise = sprite ? riseAbove(sprite) : 0;
-  // Detail never hides the people: a tall piece goes see-through over anyone it covers (iso-fade).
-  return [{ depth: x + fw - 1 + y + fh - 1 + 0.9, box, draw: (ctx) => drawFurniture(ctx, f, w, fadeAlpha(box, rise, w.lobby.people)) }, ...parasolItems(f, w, sceneWeather)];
+  // Its standing height, not its art's reach: a desk's thin monitor never makes the desk tall.
+  const rise = STAND_PX[f.kind] ?? (sprite ? riseAbove(sprite) : 0);
+  const paint = (g: CanvasRenderingContext2D): void => drawFurniture(g, f, w);
+  if (!canShowThrough(f.kind, rise)) return paint;
+  const { x, y, w: fw, h: fh } = f.rect;
+  const box = [x, y, x + fw, y + fh] as const;
+  const room = roomAt(shownPlan(), x, y);
+  return (ctx) => {
+    paint(ctx);
+    drawXray(ctx, `f:${f.kind}:${box.join(',')}`, box, rise, room, paint);
+  };
 }
 
 /** A round glass pod: its back half goes behind the table and people inside, its front half in front of them. */
@@ -355,6 +374,19 @@ export interface IsoScene {
   drawPerson(ctx: CanvasRenderingContext2D, c: Character, pose: Pose, x: number, y: number): void;
   /** A status colour to glow on the floor under someone (zoomed out), or null (UI-F09). */
   glow?(c: Character): string | null;
+  /** Someone who matters enough to show through what hides them: a lead, someone waiting on you, the followed or hovered person. */
+  focus?(c: Character): boolean;
+}
+
+/** This frame's people who show through tall pieces and walls that hide them (iso-xray). */
+function xrayTargets(scene: IsoScene): XrayTarget[] {
+  return scene.people
+    .filter(({ c }) => scene.focus?.(c) ?? false)
+    .map(({ c, pose }) => {
+      const [x, y] = tileOf(c);
+      const draw = (g: CanvasRenderingContext2D): void => drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py));
+      return { key: c.sid, x, y, room: roomAt(shownPlan(), Math.floor(x), Math.floor(y)), colour: c.palette.shirt, feet: projectWorld(c.x, c.y), draw };
+    });
 }
 
 
@@ -375,6 +407,8 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...(plan.entrance ? [...revolvingDoorItems(plan.entrance, w), entranceMatItem(plan.entrance, w)] : []),
     ...receptionistItems(plan, w),
     ...mailSignItems(plan),
+    ...spineSignItems(plan),
+    ...roomPlateItems(),
     ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);
       const draw = (g: CanvasRenderingContext2D): void => {
@@ -382,6 +416,7 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
         if (glow) drawStatusGlow(g, ...projectWorld(c.x, c.y), glow);
         if (!pose.seated) drawFeetShadow(g, ...projectWorld(c.x, c.y));
         drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py));
+        markDrawn(c.sid);
       };
       return { depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw };
     }),
@@ -432,15 +467,18 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const sky = ctx;
   ctx = gradeTarget(sky, grade);
   drawBackdrop(ctx, w.hour, roomsInUse(here.map(({ c }) => tileOf(c))), grade, weather);
-  drawDaylight(ctx, shownPlan(), w);
+  drawDaylight(ctx, shownPlan(), w, (y) => leftWindowAt(1, y));
   const byDepth = (p: { depth: number }, q: { depth: number }): number => p.depth - q.depth;
   const ground = groundWeatherAt(w.hour);
   const street = streetItems({ night, t: w.t, now: scene.now, month: sceneMonth(), weather, wet: ground.wet, lamps: grade.lamps, life: scene.streetLife ?? QUIET_STREET, vehicles: scene.vehicles });
   // Street behind the building, graded for night as one layer (Stream B), lamps from the street plan (Stream A).
   drawOutside(ctx, street.filter((i) => !i.front).sort(byDepth), night);
   const plan = shownPlan();
-  const decor: Item[] =
-    [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w) }];
+  beginXray(xrayTargets(scene), scene.now);
+  const decor: Item[] = [
+    { depth: 60, box: [1, 1.85, COLS - 1, 2], draw: (g) => drawWallDecor(g, w) },
+    { depth: 30, box: leftDecorBox(), draw: (g) => drawLeftWallDecor(g, w) },
+  ];
   drawOfficeItems(ctx, sortItems([...officeItems(plan, w, here, scene, night), ...decor, ...paneItems(night)]), night);
   if (night) {
     drawIndoorAmbient(ctx, shownVersion());
@@ -467,18 +505,23 @@ function drawRugs(ctx: CanvasRenderingContext2D, plan: FloorPlan): void {
   }
 }
 
-/** Things that light up at night are redrawn over the night tint: lamps, the snack machine, the arcade. */
+/**
+ * Things that light up at night (lamps, the snack machine, the arcade, the racks' LEDs) shine over
+ * the night tint. Each glow is its piece's own item, sorted just after it and drawn on the lit layer
+ * (iso-panes), so whatever stands in front of the piece hides its glow too (ENG-03).
+ */
 const GLOW: Partial<Record<FurnitureKind, string>> = { floorLamp: 'iso-floor-lamp-glow', vending: 'iso-vending-glow', arcade: 'iso-arcade-glow', rack: 'iso-server-rack-y-glow' };
+
+function nightGlow(f: Furniture, w: WorldState): ((g: CanvasRenderingContext2D) => void) | null {
+  const glow = GLOW[f.kind];
+  if (!glow || !isNight(w.hour) || !hasSprite(glow)) return null;
+  // The rack's LEDs blink with its own state, the snack machine with its rare blink; the other glows animate on their own clock.
+  const frame = f.kind === 'rack' ? stateFrame(f, w) : f.kind === 'vending' ? vendingFrame(w.t) : undefined;
+  const look = frame === undefined ? { t: w.t } : { frame };
+  return (g) => void drawSprite(g, glow, ...isoPoint(f.rect.x, f.rect.y), look);
+}
 
 function drawIndoorGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState): void {
   drawBackroomGlow(ctx, plan, w);
   drawTerraceLights(ctx, plan);
-  for (const f of plan.furniture) {
-    const at = isoPoint(f.rect.x, f.rect.y);
-    const glow = GLOW[f.kind];
-    if (!glow || !hasSprite(glow)) continue;
-    // The rack's LEDs blink with its own state, the snack machine with its rare blink; the other glows animate on their own clock.
-    const frame = f.kind === 'rack' ? stateFrame(f, w) : f.kind === 'vending' ? vendingFrame(w.t) : undefined;
-    drawSprite(ctx, glow, at[0], at[1], frame === undefined ? { t: w.t } : { frame });
-  }
 }

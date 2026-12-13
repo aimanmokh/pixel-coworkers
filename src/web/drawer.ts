@@ -1,6 +1,7 @@
 import type { Entry, History } from '../core/history';
 import type { Character } from './character';
 import { hasTerminal } from './editor';
+import { drawerHeading } from './drawer-heading';
 
 /**
  * The session drawer: the full record of one agent's session (prompts,
@@ -94,8 +95,7 @@ export class SessionDrawer {
     this.current = ch;
     this.lookButton.hidden = !this.look?.allowed() || ch.isSubagent();
     this.shownVersion = -1;
-    this.title.textContent = ch.displayName();
-    this.sub.textContent = [ch.role, ch.title ? ch.project : ''].filter(Boolean).join(' · ') || ch.project;
+    this.heading(true);
     this.terminal.hidden = !this.onTerminal || !hasTerminal(ch.sid, ch.isSubagent());
     this.root.hidden = false;
   }
@@ -121,9 +121,18 @@ export class SessionDrawer {
     return this.sid === sid;
   }
 
+  /** The name and role line; the project shows only outside stream-safe mode (PPL-01). */
+  private heading(safe: boolean): void {
+    if (!this.current) return;
+    const { title, sub } = drawerHeading(this.current, safe);
+    if (this.title.textContent !== title) this.title.textContent = title;
+    if (this.sub.textContent !== sub) this.sub.textContent = sub;
+  }
+
   /** Redraw when the record changed; keeps the view pinned to the bottom if it was there. */
   refresh(safe: boolean, force = false): void {
     if (!this.sid) return;
+    this.heading(safe);
     const version = this.history.version(this.sid);
     if (!force && version === this.shownVersion) return;
     this.shownVersion = version;

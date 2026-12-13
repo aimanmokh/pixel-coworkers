@@ -128,17 +128,17 @@ header.bar {
 }
 
 .toggle input:checked + .track {
-  background: #3a2c12;
-  border-color: var(--amber);
+  background: #34302a;
+  border-color: var(--accent);
 }
 
 .toggle input:checked + .track .knob {
   transform: translateX(14px);
-  background: var(--amber);
+  background: var(--accent);
 }
 
 .toggle input:focus-visible + .track {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -194,7 +194,7 @@ main {
 
 code {
   font-family: var(--mono);
-  color: var(--amber);
+  color: var(--accent);
 }
 
 .side {
@@ -747,10 +747,16 @@ code {
   cursor: pointer;
 }
 
+.drawer header button.snap {
+  width: auto;
+  padding: 0 8px;
+  font: 700 11px/1 var(--mono);
+}
+
 .drawer header button:hover,
 .drawer header button:focus-visible {
-  border-color: var(--amber);
-  color: var(--amber);
+  border-color: var(--accent);
+  color: var(--accent);
   outline: none;
 }
 

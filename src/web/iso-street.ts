@@ -5,11 +5,12 @@ import { stepMix } from './pixel-light';
 import { drawKeys, drawSnowCap } from './sprite-fx';
 import type { StreetLife } from './street-state';
 import { drawPoster, drawStopScreen, posterFor } from './street-signs';
-import { BEACONS, BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMP_TOP_PX, LAMPS, SHELTER, SIGN, STREET_PROPS, streetDepth, STRIP_Y, TREES } from './street-layout';
+import { BEACONS, BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMP_TOP_PX, LAMPS, SHELTER, SIGN, STREET, STREET_PROPS, streetDepth, STRIP_Y, TREES } from './street-layout';
+import { GARDEN_LIGHTS, SITE_PIECES } from './site-garden';
 import { vehicleItems } from './street-vehicles';
 import type { Vehicle } from './traffic';
 import type { Weather } from './weather';
-import { streetTreeLook } from './season';
+import { gardenPlantLook, streetTreeLook } from './season';
 
 /**
  * Street furniture, trees and vehicles as sortable items, in the same outlined style as the
@@ -77,9 +78,15 @@ function hedgeFrame(x: number): number {
   return hedgeGap(x - 1) ? 1 : 0;
 }
 
+/** Planting in this month and weather: blooms only in spring and summer, duller in winter, frosted under snow. */
+function plantOpts(s: StreetScene, frame: number): Opts {
+  const look = gardenPlantLook(s.month, s.weather === 'snow');
+  return look ? { frame, recolor: look.recolor, recolorKey: look.key } : { frame };
+}
+
 function hedgeItems(s: StreetScene): StreetItem[] {
   const items: StreetItem[] = [];
-  for (let x = -24; x <= 64; x++) if (!hedgeGap(x)) items.push(place('iso-hedge', x, HEDGE_Y, 1, 1, s, { frame: hedgeFrame(x) }));
+  for (let x = STREET.from; x <= STREET.to; x++) if (!hedgeGap(x)) items.push(place('iso-hedge', x, HEDGE_Y, 1, 1, s, plantOpts(s, hedgeFrame(x))));
   return items;
 }
 
@@ -163,7 +170,71 @@ function signItem(s: StreetScene): StreetItem {
   });
 }
 
-/** Lamps, trees (with their pits), the shelter, sign, bins, bike racks, beacons, the far hedge and the traffic. */
+/** The garden beside the building: hedges, benches, beds and bushes. */
+function gardenItems(s: StreetScene): StreetItem[] {
+  return SITE_PIECES.map((g) => place(g.name, g.x, g.y, g.w, 1, s, g.name === 'iso-bench' ? { frame: g.frame } : plantOpts(s, g.frame)));
+}
+
+const GARDEN_SPRITE = { bollard: 'iso-bollard', lamp: 'iso-garden-lamp' } as const;
+
+/** The garden's bollards and plaza lamps: lit at night (and from half way through dusk), their lights redrawn over the night tint. */
+function gardenLightItems(s: StreetScene): StreetItem[] {
+  const lit = lampsLit(s);
+  return GARDEN_LIGHTS.map((l) => {
+    const name = GARDEN_SPRITE[l.kind];
+    const [gx, gy] = groundPoint(l.x, l.y);
+    return place(name, l.x, l.y, 1, 1, s, { frame: lit ? 1 : 0 }, (ctx) => void (lit && drawSprite(ctx, `${name}-lights`, gx, gy)));
+  });
+}
+
+/** The festoon's hook height on the plaza lamps (px above the ground), how far it sags, and its bulbs. */
+const FESTOON = { hook: 44, sag: 9, bulbs: 9, wire: '#2a2233', off: '#cfc6b4', on: ['#ffe39a', '#ffc46b', '#fff2c8'] } as const;
+
+/** A point along the festoon between two lamp heads: t from 0 to 1, sagging in the middle. */
+function festoonAt(a: readonly [number, number], b: readonly [number, number], t: number): [number, number] {
+  return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t + FESTOON.sag * 4 * t * (1 - t))];
+}
+
+/** Fairy lights strung between the two plaza lamps (SITE-F02): a dark wire of bulbs, glowing warm after dusk. */
+function fairyLightItem(s: StreetScene): StreetItem | null {
+  const lamps = GARDEN_LIGHTS.filter((l) => l.kind === 'lamp');
+  if (lamps.length < 2) return null;
+  const [p, q] = [lamps[0]!, lamps[lamps.length - 1]!];
+  const hook = (l: typeof p): [number, number] => {
+    const [gx, gy] = groundPoint(l.x + 0.5, l.y + 0.5);
+    return [gx, gy - FESTOON.hook];
+  };
+  const [a, b] = [hook(p), hook(q)];
+  const bulbs = Array.from({ length: FESTOON.bulbs }, (_, k) => festoonAt(a, b, (k + 0.5) / FESTOON.bulbs));
+  const lit = lampsLit(s);
+  const [x0, x1] = [Math.min(p.x, q.x), Math.max(p.x, q.x) + 1];
+  const [y0, y1] = [Math.min(p.y, q.y), Math.max(p.y, q.y) + 1];
+  return {
+    depth: streetDepth(x0, y0, x1 - x0, y1 - y0) + 0.5,
+    front: inFrontOfBuilding(x0, y0),
+    draw: (ctx) => {
+      ctx.fillStyle = FESTOON.wire;
+      for (let i = 0; i <= 48; i++) ctx.fillRect(...festoonAt(a, b, i / 48), 1, 1);
+      bulbs.forEach(([bx, by], k) => {
+        ctx.fillStyle = lit ? FESTOON.on[k % FESTOON.on.length]! : FESTOON.off;
+        ctx.fillRect(bx, by + 1, 1, 2);
+      });
+    },
+    glow: (ctx) => {
+      if (!lit) return;
+      bulbs.forEach(([bx, by], k) => {
+        ctx.fillStyle = FESTOON.on[k % FESTOON.on.length]!;
+        ctx.fillRect(bx, by + 1, 1, 2);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        softPool(ctx, bx + 0.5, by + 2, 0.18, '#ffd58a', 0.5);
+        ctx.restore();
+      });
+    },
+  };
+}
+
+/** Lamps, trees (with their pits), the shelter, sign, bins, bike racks, beacons, the far hedge, the garden and the traffic. */
 export function streetItems(s: StreetScene): StreetItem[] {
   return [
     ...lampItems(s),
@@ -174,6 +245,9 @@ export function streetItems(s: StreetScene): StreetItem[] {
     ...rackItems(s),
     ...beaconItems(s),
     ...hedgeItems(s),
+    ...gardenItems(s),
+    ...gardenLightItems(s),
+    ...[fairyLightItem(s)].filter((i): i is StreetItem => i !== null),
     ...vehicleItems(s),
   ];
 }

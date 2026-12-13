@@ -254,9 +254,10 @@ export class Director {
 
   isWaiting(now: number): boolean {
     if (this.confirmedWait) return true;
+    // An open question blocks the session at once, even while earlier work is still being shown.
+    if ([this.active, ...this.queue].some((i) => i?.act === 'ask' && i.pending.size > 0)) return true;
     const a = this.active;
     if (!a || a.pending.size === 0) return false;
-    if (a.act === 'ask') return true;
     const after = PERMISSION_AFTER[a.act];
     if (after === undefined) return false;
     return [...a.pending.values()].some((since) => now - since > after);

@@ -1,5 +1,5 @@
 import { ISO_H, ISO_W } from './iso-proj';
-import { GROUND_TARGETS, NIGHT_MAX_RATIO, rekey, ROAD_PAINT, type ColourCount } from './ground-palette';
+import { GROUND_TARGETS, NIGHT_MAX_RATIO, rekey, ROAD_PAINT, type ColourCount, type GroundWhen } from './ground-palette';
 import { SPRITES } from './sprites/index';
 import { PALETTE } from './sprites/palette';
 import { TRANSPARENT } from './sprites/format';
@@ -53,9 +53,9 @@ function coloursOf(name: string): ColourCount[] {
   return [...counts].map(([hex, count]) => ({ hex, count }));
 }
 
-const groundMaps = new Map<'day' | 'night', Map<number, number>>();
+const groundMaps = new Map<GroundWhen, Map<number, number>>();
 
-function groundMap(when: 'day' | 'night'): Map<number, number> {
+function groundMap(when: GroundWhen): Map<number, number> {
   const hit = groundMaps.get(when);
   if (hit) return hit;
   const map = new Map<number, number>();
@@ -70,9 +70,9 @@ function groundMap(when: 'day' | 'night'): Map<number, number> {
   return map;
 }
 
-/** Re-key the ground tiles already drawn below the horizon to the day or night ground colours. */
-export function regradeGround(g: CanvasRenderingContext2D, night: boolean): void {
-  const map = groundMap(night ? 'night' : 'day');
+/** Re-key the ground tiles already drawn below the horizon to the day (winter day) or night ground colours. */
+export function regradeGround(g: CanvasRenderingContext2D, night: boolean, winter = false): void {
+  const map = groundMap(night ? 'night' : winter ? 'winter' : 'day');
   if (map.size === 0) return;
   const img = g.getImageData(0, HORIZON, ISO_W, ISO_H - HORIZON);
   const d = img.data;

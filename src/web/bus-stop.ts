@@ -1,14 +1,15 @@
 import type { BusStop, Point } from './commute';
-import { BEACONS, BUS_STOP_KERB, BUS_STOP_X, KERB_Y, LAMPS, PAVEMENT, STREET_PROPS } from './street-layout';
+import { BEACONS, BUILDING, BUS_STOP_KERB, BUS_STOP_X, DOOR_X, FORECOURT, KERB_Y, LAMPS, PAVEMENT, STREET_PROPS, TREES } from './street-layout';
 import { doorsOpen, type Traffic } from './traffic';
 
 /**
  * The bus stop as the commute sees it, on the street's own API: the bus standing at the stop with
  * its doors open, and the kerb points by its doors. Helpers going home line up along the kerb in
  * front of the shelter, from the bus's front door back past its middle door, a stride apart and
- * clear of the lamp posts and bins on the kerb (the passers-by wait under and beside the shelter,
+ * clear of the lamp posts, bins and tree pits on the kerb (the passers-by wait under and beside the shelter,
  * npc/bus-queue, so the two never stand on each other, and the pavement stays free for walkers).
- * They walk to and from the office along the middle of the pavement and step out to their place.
+ * They walk the pavement as far as the forecourt's corner and the forecourt to and from the door, so
+ * they only share the pavement with passers-by for a few steps, and step out to their place.
  */
 
 const DOORS: readonly Point[] = BUS_STOP_KERB.map(([x, y]) => ({ x, y }));
@@ -20,12 +21,12 @@ const STRIDE = 0.9;
 const PLACES = 24;
 /** Nobody waits this close to a post or a bin on the kerb (tiles, centre to centre). */
 const CLEAR_OF_PROPS = 0.65;
-/** Middles of the things standing on the kerb strip. */
-const KERB_PROPS: readonly number[] = [...LAMPS, ...STREET_PROPS.map(([, x, y]) => [x, y] as const), ...BEACONS]
+/** Middles of the things standing on the kerb strip, the trees in their pits included. */
+const KERB_PROPS: readonly number[] = [...LAMPS, ...STREET_PROPS.map(([, x, y]) => [x, y] as const), ...BEACONS, ...TREES.filter((t) => t.pit).map((t) => [t.x, t.y] as const)]
   .filter(([, y]) => y === KERB_Y)
   .map(([x]) => x + 0.5);
-/** The forecourt path up to the revolving door (x 20..21) and the door tile's centre. */
-const PATH_X = 20.5;
+/** The forecourt path up to the revolving door (its first tile's centre). */
+const PATH_X = DOOR_X + 0.5;
 
 /** Places along the kerb from the front door back, skipping any too close to a post or a bin. */
 function kerbLine(): Point[] {
@@ -38,11 +39,19 @@ function kerbLine(): Point[] {
 
 const QUEUE: readonly Point[] = kerbLine();
 
+/** Where the walk steps up off the pavement onto the forecourt: just inside its corner (lawn lies between it and the shelter). */
+const UP_X = FORECOURT.from + 1.2;
+/** Along the forecourt, a stride out from the glazing. */
+const FORECOURT_Y = BUILDING.y1 + 2.5;
+
+/** Off the bus, across the pavement just past the shelter, then along the forecourt to the door. */
 const ROUTE: readonly Point[] = [
   { x: FRONT_X + 0.8, y: WALK_Y },
-  { x: PATH_X, y: WALK_Y },
-  { x: PATH_X, y: 29.2 },
-  { x: PATH_X, y: 28.5 },
+  { x: UP_X, y: WALK_Y },
+  { x: UP_X, y: FORECOURT_Y },
+  { x: PATH_X, y: FORECOURT_Y },
+  { x: PATH_X, y: BUILDING.y1 + 1.2 },
+  { x: PATH_X, y: BUILDING.y1 + 0.5 },
 ];
 
 export function trafficBusStop(traffic: Traffic): BusStop {

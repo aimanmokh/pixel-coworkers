@@ -11,11 +11,19 @@ describe('wall art spots', () => {
 
   it('counts a column hidden when anything stands against the back wall there, or something tall just in front', () => {
     const hidden = (x: number): boolean => artHidden(MAIN.furniture, x, 2);
-    for (const x of [18, 19, 20, 21]) expect(hidden(x)).toBe(true); // the library bookshelf
-    expect(hidden(23)).toBe(true); // the plant
-    expect(hidden(22)).toBe(false); // between the shelf and the plant
-    expect(hidden(29)).toBe(false); // the archive's free corner
-    expect(hidden(26)).toBe(true); // the filing row
+    const rows = MAIN.furniture.filter((f) => f.kind === 'archiveRow');
+    for (const r of rows) expect(hidden(r.rect.x), `filing row at ${r.rect.x}`).toBe(true);
+    const between = rows[0]!.rect.x + 1;
+    expect(hidden(between)).toBe(false); // the aisle between the filing rows
+    const credenza = MAIN.furniture.find((f) => f.kind === 'credenza' && f.rect.y === 2)!;
+    expect(hidden(credenza.rect.x)).toBe(false); // a low credenza under the boss's window
+  });
+
+  it('on the left wall, counts a row hidden by what stands against it, or something tall one column in', () => {
+    const bookcase = MAIN.furniture.find((f) => f.kind === 'bookcase' && f.rect.x === 1)!;
+    expect(artHidden(MAIN.furniture, bookcase.rect.y, 1, 'left')).toBe(true);
+    expect(artHidden([{ kind: 'cabinet', rect: { x: 2, y: 5, w: 1, h: 4 } }], 6, 1, 'left')).toBe(true);
+    expect(artHidden([{ kind: 'desk', rect: { x: 2, y: 5, w: 3, h: 1 } }], 5, 1, 'left')).toBe(false);
   });
 
   it('a rug or a low counter never hides wall art', () => {

@@ -92,6 +92,16 @@ describe('Director', () => {
     expect(d.isWaiting(10)).toBe(true);
   });
 
+  it('is waiting on you as soon as a question is asked, even while earlier work is still being shown', () => {
+    const d = new Director();
+    d.push(start('w', 'edit'), 0);
+    step(d, 0);
+    d.push(start('q', 'ask'), 100);
+    expect(d.isWaiting(200)).toBe(true);
+    d.push(end('q'), 300);
+    expect(d.isWaiting(400)).toBe(false);
+  });
+
   it('records pass/fail flashes', () => {
     const d = new Director();
     d.push({ ...start('a', 'bash'), label: '$ npm test' }, 0);

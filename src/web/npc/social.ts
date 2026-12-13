@@ -1,7 +1,7 @@
 import { DOOR } from '../../core/building';
 import { ARCHETYPES } from './archetypes';
 import type { Civilian } from './civilian';
-import { band, inKeepClear, inShelterZone } from './pavement';
+import { band, inKeepClear, inShelterZone, IN_VIEW } from './pavement';
 import { between, pairRoll, type Rng } from './rng';
 import type { Icon, StreetInput } from './types';
 
@@ -33,7 +33,7 @@ function canMeet(a: Civilian, b: Civilian): boolean {
   if (!ARCHETYPES[a.archetype].sociable || !ARCHETYPES[b.archetype].sociable) return false;
   const gap = (b.x - a.x) * a.heading;
   if (gap < MEET.min || gap > MEET.max) return false;
-  return ![a.x, b.x].some((x) => inKeepClear(x) || (a.side === 'near' && inShelterZone(x)) || x < -1 || x > 42);
+  return ![a.x, b.x].some((x) => inKeepClear(x) || (a.side === 'near' && inShelterZone(x)) || x < IN_VIEW.from || x > IN_VIEW.to + 1);
 }
 
 function meet(w: SocialWorld, a: Civilian, b: Civilian, now: number): void {

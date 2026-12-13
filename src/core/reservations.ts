@@ -72,6 +72,11 @@ export class Reservations {
     return this.freeSlot(station) !== undefined && (this.lines.get(station)?.length ?? 0) === 0;
   }
 
+  /** How many a newcomer would have ahead of them at this station: 0 when a place is free. */
+  ahead(station: string): number {
+    return this.hasFree(station) ? 0 : 1 + (this.lines.get(station)?.length ?? 0);
+  }
+
   isTaken(tile: Tile, by: string): boolean {
     const k = key(tile);
     const owner = this.working.get(k) ?? this.waiting.get(k);

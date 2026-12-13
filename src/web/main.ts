@@ -22,14 +22,16 @@ import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawEffect, type View } from './overlay';
 import { drawSceneOverlay, statusGlow } from './scene-overlay';
+import { drawBoardWriting } from './whiteboard-ink';
 import { bindLogLink, tells } from './tell-hub';
-import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
+import { appendLog, createNeedsBanner, focusLeads, renderProgress, renderRoster, rosterHovered, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
 import { forcedHour } from './preview';
 import { busSignFor, streetDay, streetEvent } from './street-state';
 import { forcedWeather, weatherFor } from './weather';
 import { Commute } from './commute';
+import { settleNewcomers } from './catch-up';
 import { trafficBusStop } from './bus-stop';
 import { configOf, onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
@@ -39,7 +41,7 @@ import { validateCharacters } from '../core/sprite-pack';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
 import { freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
-import { applyLayoutDoc } from './office-reset';
+import { applyLayoutDoc, showLayoutNotice } from './office-reset';
 import { freeDeskFor, freeHireSpotFor } from './seating';
 import { LayoutEditor } from './layout-editor';
 import { ISO_PROJECTION } from './layout-projection';
@@ -79,8 +81,7 @@ const $ = <T extends HTMLElement>(id: string): T => {
 const stage = $<HTMLCanvasElement>('stage');
 const ctx = stage.getContext('2d')!;
 const isoCanvas = document.createElement('canvas');
-isoCanvas.width = ISO_W;
-isoCanvas.height = ISO_H;
+Object.assign(isoCanvas, { width: ISO_W, height: ISO_H });
 const ictx = isoCanvas.getContext('2d')!;
 const layoutEditor = new LayoutEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toCanvas: (cx, cy) => toIso(cx, cy), projection: ISO_PROJECTION });
 const ui = {
@@ -98,13 +99,12 @@ const chars = new Map<string, Character>();
 const overflow = new Map<string, AgentEvent>();
 const progress = new Progress();
 bindLogLink(ui.log);
+const showNeeds = createNeedsBanner(stage.parentElement!, () => jumpToNextWaiting(performance.now()));
 const records = new History();
 const codeboard = new CodeBoard();
 const engWorld = new EngWorld();
 const editor = connectEditor();
-const looks = new LookEditor($('look-editor'), {
-  save: (project, choice) => saveConfig('cast', withProjectLook(cast, project, choice)),
-});
+const looks = new LookEditor($('look-editor'), { save: (project, choice) => saveConfig('cast', withProjectLook(cast, project, choice)) });
 const packPicker = new PackPicker(document.querySelector<HTMLElement>('[data-look-packs]')!, {
   list: packList,
   current: () => configOf('characters'),
@@ -168,7 +168,7 @@ const sim: SimContext = {
   partnerFor: (who, now) => [...chars.values()].find((c) => c !== who && c.canJoin(now)),
 };
 let mode: 'live' | 'replay' = 'live';
-onConfig('layout', (doc) => applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now()));
+onConfig('layout', (doc) => showLayoutNotice($('pack-notice'), applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now())));
 let archived = 0;
 /** What the Library, Archive and Boss rooms show of the agents. */
 const backrooms = new BackroomsTracker();
@@ -297,7 +297,9 @@ function onMessage(m: ServerMessage): void {
     mode = m.mode;
     for (const [name, doc] of Object.entries(m.config ?? {})) if (isConfigName(name)) receiveConfig(name, doc);
     dropUnknown(m.sessions);
+    const before = new Set(chars.keys());
     m.sessions.forEach((s) => handleEvent(s, now, false));
+    if (mode === 'replay') settleNewcomers(chars.values(), before, now, sim);
     return;
   }
   if (m.type === 'config') return receiveConfig(m.name, m.doc);
@@ -504,14 +506,12 @@ function onScreen(c: Character, now: number): boolean {
 function render(now: number, ws: WorldState): void {
   const people = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({ c, pose: c.pose(now) }));
   drawIsoWorld(ictx, ws, {
-    people,
-    dog,
-    vehicles: traffic.vehicles,
-    street,
+    people, dog, vehicles: traffic.vehicles, street,
     streetLife: streetDay.snapshot(ws.coats, [...chars.values()].filter((c) => c.isSubagent() && !c.isHidden(now)).length),
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
     glow: (c) => statusGlow(c, statusOf(c, now), view()),
+    focus: (c) => !c.isSubagent() || c.isWaiting(now) || c === hovered || c.sid === rosterHovered() || (camera.isTracking() && c.sid === follow.sid),
   });
   layoutEditor.draw(ictx, now);
   const v = view();
@@ -520,6 +520,7 @@ function render(now: number, ws: WorldState): void {
   ctx.fillStyle = skyTopAt(ws.hour);
   ctx.fillRect(0, 0, stage.width, Math.max(0, v.oy + 1));
   blitScene(ctx, isoCanvas, v.scale, v.ox, v.oy, stage.width, stage.height);
+  drawBoardWriting(ctx, isoCanvas, v, safe);
   if (isNight(ws.hour)) drawStageVignette(ctx, stage.width, stage.height);
   drawOverlay(now, v);
 }
@@ -533,7 +534,7 @@ function drawOverlay(now: number, v: View): void {
     view: v,
     now,
     people: [...chars.values()].filter((c) => onScreen(c, now)),
-    hovered,
+    hovered: hovered ?? chars.get(rosterHovered() ?? '') ?? null,
     safe,
     waiting: (c) => statusOf(c, now).waiting,
     contextOf: (sid) => progress.contextOf(sid),
@@ -618,9 +619,8 @@ const FIGURE_TOP = 30;
 function startFollowing(ch: Character): void {
   drawer.open(ch);
   drawer.refresh(safe, true);
-  follow.sid = ch.sid;
-  follow.until = Infinity;
-  camera.track();
+  Object.assign(follow, { sid: ch.sid, until: Infinity });
+  camera.track(ch.firstName());
 }
 
 /** The person being followed (after N, or a click), as a scene point, while the follow lasts. */
@@ -670,11 +670,12 @@ function refreshPanel(now: number): void {
   const ordered = leads.flatMap((l) => [l, ...list.filter((c) => c.parent === l.sid)]);
   const orphans = list.filter((c) => c.isSubagent() && !chars.has(c.parent!));
   renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now, safe, (sid) => progress.contextOf(sid), (lead) => progress.team(lead));
-  renderProgress(ui.progress, leads, progress, safe);
+  renderProgress(ui.progress, focusLeads(leads, list, [hovered?.sid ?? null, rosterHovered(), camera.isTracking() ? follow.sid : null]), progress, safe);
   drawer.refresh(safe);
   ui.empty.hidden = list.length > 0;
-  const waiting = list.filter((c) => statusOf(c, now).waiting).length;
-  document.title = waiting > 0 ? `(${waiting}) needs you · Bullpen` : 'Bullpen';
+  const waiting = list.filter((c) => statusOf(c, now).waiting);
+  document.title = waiting.length > 0 ? `(${waiting.length}) needs you · Bullpen` : 'Bullpen';
+  showNeeds(waiting.map((c) => c.firstName()));
 }
 
 let last = performance.now();
@@ -710,8 +711,7 @@ function jumpToNextWaiting(now: number): void {
   if (waiting.length === 0) return;
   const at = waiting.findIndex((c) => c.sid === follow.sid);
   const next = waiting[(at + 1) % waiting.length]!;
-  follow.sid = next.sid;
-  follow.until = now + FOLLOW_MS;
+  Object.assign(follow, { sid: next.sid, until: now + FOLLOW_MS });
   const [fx, fy] = projectWorld(next.x, next.y);
   camera.lookAt(fx, fy - FIGURE_MID);
 }

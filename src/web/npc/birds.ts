@@ -1,6 +1,6 @@
 import { drawSprite } from '../atlas';
 import { groundPoint, type Item } from '../iso-proj';
-import { streetDepth } from '../street-layout';
+import { DOOR_X, streetDepth } from '../street-layout';
 import { band } from './pavement';
 import { between, type Rng } from './rng';
 
@@ -12,7 +12,7 @@ import { between, type Rng } from './rng';
 
 export const DAWN = { from: 5.25, to: 8.5 } as const;
 /** Where a flock may land: clear of the shelter, the door and the crossing. */
-const LAND = { from: 26, to: 38 } as const;
+const LAND = { from: DOOR_X + 6, to: DOOR_X + 18 } as const;
 const SCARE = 1.4;
 const COOLDOWN_MS: readonly [number, number] = [35_000, 80_000];
 const LAND_MS = 900;

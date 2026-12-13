@@ -10,8 +10,8 @@ import type { Tile } from './path';
 
 export const TILE = 16;
 /** The plan's frame: interior tiles x 1..COLS-2, y WALL_ROWS..ROWS-2; row 0-1 and column 0 are the back walls. */
-export const COLS = 42;
-export const ROWS = 33;
+export const COLS = 30;
+export const ROWS = 48;
 export const WALL_ROWS = 2;
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
@@ -68,7 +68,7 @@ export type FurnitureKind =
   | 'bookstack'
   /** A desk whose worker sits on its far (-y) side, facing +y: the back half of a back-to-back pod. */
   | 'deskBack'
-  /** The receptionist's chair behind the reception desk (part of the desk). */
+  /** A staff chair behind a staffed desk (reception, archive check-out, mail service): part of the desk. */
   | 'staffChair'
   /** A blocking tile of a glass pod's ring (part of the pod, not drawn on its own). */
   | 'podGlass'
@@ -77,6 +77,8 @@ export type FurnitureKind =
   | 'credenza'
   | 'coolingCabinet'
   | 'sortingCounter'
+  /** The mail room's staffed service desk, facing the room; its clerk's chair comes with it. */
+  | 'mailDesk'
   | 'parcels'
   | 'recycleBins'
   | 'bookcase'

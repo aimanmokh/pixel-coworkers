@@ -1,6 +1,7 @@
 import { isoPoint, type Item } from './iso-proj';
 import type { WallKind } from '../core/office';
 import { pixelColumn, pixelEdge, pixelPoly, type Pt } from './iso-pixel';
+import { drawXray } from './iso-xray';
 
 /**
  * Cut-away interior walls: thin planes with a clean outlined cap, so they read as walls and not as
@@ -50,11 +51,14 @@ const DAY_PANE: PaneLook = { face: 'rgba(190,226,244,0.55)', side: 'rgba(150,196
 /** At night the panes show the room light: warm where someone is in, a dim warm grey where not. */
 const LIT_PANE: PaneLook = { face: 'rgba(255,214,150,0.82)', side: 'rgba(236,186,122,0.82)', glint: 'rgba(255,244,214,0.8)' };
 const DIM_PANE: PaneLook = { face: 'rgba(120,112,128,0.7)', side: 'rgba(96,90,108,0.72)', glint: '' };
+/** An empty room with its ceiling lights on (the office stays lit at night): a softer warm glow than a room in use. */
+const ON_PANE: PaneLook = { face: 'rgba(238,204,156,0.74)', side: 'rgba(214,178,130,0.76)', glint: '' };
 
-/** How a window pane looks: the sky by day; at night lit or dim by whether its room is in use. */
-export function paneLook(night: boolean, lit: boolean): PaneLook {
+/** How a window pane looks: the sky by day; at night warm where the room is in use, softer where only its lights are on, dim where dark. */
+export function paneLook(night: boolean, lit: boolean, on = false): PaneLook {
   if (!night) return DAY_PANE;
-  return lit ? LIT_PANE : DIM_PANE;
+  if (lit) return LIT_PANE;
+  return on ? ON_PANE : DIM_PANE;
 }
 
 /** What a run shows beyond its shape: night, which of its tiles' rooms are in use, a lit glass partition. */
@@ -62,6 +66,8 @@ export interface RunLook {
   readonly night: boolean;
   /** Per tile along the run: the room behind is in use (lights its window at night). */
   readonly lit?: readonly boolean[];
+  /** Per tile along the run: the room behind has its lights on (its window glows softly at night even when empty). */
+  readonly on?: readonly boolean[];
   /** Frosted glass glowing warm while the room behind it is in use. */
   readonly glassLit?: boolean;
 }
@@ -81,7 +87,8 @@ export interface WindowFrame {
 export function windowFrames(glazed: readonly boolean[]): WindowFrame[] {
   return glazed.map((g, i) => ({ start: g, end: g && !glazed[i + 1], glint: g && !glazed[i - 1] }));
 }
-const lookKey = (l: RunLook): string => `${l.night ? 'n' : 'd'}${l.glassLit ? 'g' : ''}${(l.lit ?? []).map((b) => (b ? 1 : 0)).join('')}`;
+const bits = (b: readonly boolean[] | undefined): string => (b ?? []).map((v) => (v ? 1 : 0)).join('');
+const lookKey = (l: RunLook): string => `${l.night ? 'n' : 'd'}${l.glassLit ? 'g' : ''}${bits(l.lit)}|${bits(l.on)}`;
 const MULLION = '#8c7a66';
 const GLASS_FRAME = '#6f7b89';
 const GLASS_CAP = '#cfd6de';
@@ -194,48 +201,26 @@ export function shade(hex: string, k = 0.89): string {
 const cache = new Map<string, { canvas: HTMLCanvasElement; x: number; y: number }>();
 let cacheVersion = '';
 
-/** A sortable item for a run; `version` changes when the building does (drops cached drawings). */
-export function runItem(run: Run, version: string, people: readonly (readonly [number, number])[] = [], look: RunLook = DAY): Item {
-  const [, , x1, y1] = run.box;
-  return { depth: x1 + y1 - 1, box: run.box, draw: (ctx) => drawRunCached(ctx, run, version, seeThrough(run, people), look) };
-}
-
-/** How far behind a wall someone may stand and still be seen through it, in tiles. */
-const BEHIND = 2.4;
-const FADED = 0.35;
-
-/** Columns over which a see-through span eases back to solid, so it never shows a hard-edged window (UI-18). */
-const FEATHER = 4;
-
-/** The wall's opacity at screen column x: FADED inside a span, easing to solid over its last FEATHER columns. */
-export function fadeAlpha(x: number, spans: readonly (readonly [number, number])[]): number {
-  let alpha = 1;
-  for (const [a, b] of spans) {
-    if (x < a || x >= b) continue;
-    const edge = Math.min(x - a, b - 1 - x);
-    const t = Math.min(1, (edge + 1) / (FEATHER + 1));
-    alpha = Math.min(alpha, Math.round((1 - (1 - FADED) * t) * 100) / 100);
-  }
-  return alpha;
-}
-
 /**
- * Screen-x spans where the wall turns see-through because someone stands just behind it, so a
- * cut-away wall never hides a person (a seated worker, someone in the corridor).
+ * A sortable item for a run; `version` changes when the building does (drops cached drawings).
+ * Walls never turn see-through: someone who matters standing behind a solid or frosted run shows
+ * through it as an outline (iso-xray), by the same rule as furniture. `_people` is kept for callers.
  */
-export function seeThrough(run: Run, people: readonly (readonly [number, number])[]): [number, number][] {
-  const [x0, y0, x1, y1] = run.box;
-  const spans: [number, number][] = [];
-  for (const [px, py] of people) {
-    const hidden = run.axis === 'x' ? py < y0 && py > y0 - BEHIND && px > x0 - 0.6 && px < x1 + 0.6 : px < x0 && px > x0 - BEHIND && py > y0 - 0.6 && py < y1 + 0.6;
-    if (!hidden) continue;
-    const [sx] = isoPoint(px, py);
-    spans.push([Math.round(sx) - 11, Math.round(sx) + 11]);
-  }
-  return spans;
+export function runItem(run: Run, version: string, _people: readonly (readonly [number, number])[] = [], look: RunLook = DAY): Item {
+  const [, , x1, y1] = run.box;
+  const paint = (g: CanvasRenderingContext2D): void => drawRunCached(g, run, version, look);
+  const solid = run.kind === 'wall' || run.kind === 'frosted';
+  const draw = (ctx: CanvasRenderingContext2D): void => {
+    paint(ctx);
+    if (solid) drawXray(ctx, `run:${run.box.join(',')}`, run.box, LOW_WALL_H + WALL_CAP_PX, null, paint);
+  };
+  return { depth: x1 + y1 - 1, box: run.box, draw };
 }
 
-function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string, faded: readonly [number, number][], look: RunLook): void {
+/** The cap's rise over the wall top, so a wall's full height counts when it hides someone. */
+const WALL_CAP_PX = 3;
+
+function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string, look: RunLook): void {
   if (cacheVersion !== version) {
     cache.clear();
     cacheVersion = version;
@@ -246,22 +231,7 @@ function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string,
     hit = renderRun(run, look);
     cache.set(k, hit);
   }
-  if (faded.length === 0) return void ctx.drawImage(hit.canvas, hit.x, hit.y);
-  drawSliced(ctx, hit, faded);
-}
-
-/** Draw a cached run in vertical slices, see-through where someone stands behind it. */
-function drawSliced(ctx: CanvasRenderingContext2D, hit: { canvas: HTMLCanvasElement; x: number; y: number }, faded: readonly [number, number][]): void {
-  const w = hit.canvas.width;
-  const alphaAt = (col: number): number => fadeAlpha(hit.x + col, faded);
-  let start = 0;
-  for (let col = 1; col <= w; col++) {
-    if (col < w && alphaAt(col) === alphaAt(start)) continue;
-    ctx.globalAlpha = alphaAt(start);
-    ctx.drawImage(hit.canvas, start, 0, col - start, hit.canvas.height, hit.x + start, hit.y, col - start, hit.canvas.height);
-    start = col;
-  }
-  ctx.globalAlpha = 1;
+  ctx.drawImage(hit.canvas, hit.x, hit.y);
 }
 
 function renderRun(run: Run, look: RunLook): { canvas: HTMLCanvasElement; x: number; y: number } {
@@ -318,7 +288,7 @@ function drawWall(g: CanvasRenderingContext2D, run: Run, look: RunLook = DAY): v
     pixelPoly(g, [b, c, up(c, top), up(b, top)], dark);
     pixelPoly(g, [d, c, up(c, 2), up(d, 2)], shade(lit, 0.8));
     pixelPoly(g, [b, c, up(c, 2), up(b, 2)], shade(dark, 0.8));
-    if (p.glazed) drawPane(g, run, p.s0, p.s1, frames[i]!, paneLook(look.night, look.lit?.[p.tile] === true));
+    if (p.glazed) drawPane(g, run, p.s0, p.s1, frames[i]!, paneLook(look.night, look.lit?.[p.tile] === true, look.on?.[p.tile] === true));
   });
   capAndEnds(g, run, h, WALL_CAP);
 }

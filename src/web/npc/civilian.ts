@@ -223,8 +223,9 @@ export class Civilian {
     const d = Math.hypot(tx - this.x, ty - this.y);
     const step = speed * (k.dt / 1000);
     const f = d <= ARRIVE ? 1 : Math.min(1, step / d);
-    // On the zebra nobody stops: they keep walking to the far kerb.
-    if (this.mode !== 'cross' && this.giveWay(k, this.x + (tx - this.x) * f, this.y + (ty - this.y) * f)) return;
+    // On the zebra nobody stops: they keep walking to the far kerb, and only wait there to step up.
+    const onStripes = this.mode === 'cross' && this.path.length > 1;
+    if (!onStripes && this.giveWay(k, this.x + (tx - this.x) * f, this.y + (ty - this.y) * f)) return;
     this.vx = ((tx - this.x) * f) / Math.max(1e-6, k.dt / 1000);
     this.x += (tx - this.x) * f;
     this.y += (ty - this.y) * f;
@@ -235,7 +236,9 @@ export class Civilian {
 
   /** Whether stepping sideways to y keeps clear of anyone right beside us. */
   private roomAt(bodies: readonly Body[], x: number, y: number): boolean {
-    return !bodies.some((b) => b.id !== this.id && Math.abs(b.x - x) < 0.4 && Math.abs(b.y - y) < 0.3 && Math.abs(b.y - y) < Math.abs(b.y - this.y));
+    // Never a sideways step that ends within half a metre of anyone and closer than before (a stopper drifting into a walker's line).
+    const near = (b: Body, yy: number): number => Math.hypot(b.x - x, b.y - yy);
+    return !bodies.some((b) => b.id !== this.id && ((Math.abs(b.x - x) < 0.4 && Math.abs(b.y - y) < 0.3) || near(b, y) < 0.5) && Math.abs(b.y - y) < Math.abs(b.y - this.y));
   }
 
   /** Off the pavement lanes, wait for anyone about to be walked into (but not forever). */
@@ -309,7 +312,9 @@ export class Civilian {
     if (!readyToCross(this.t, k.street.vehicles)) return;
     const far = this.side === 'near';
     const y = far ? band('far', this.x).min + 0.15 : band('near', this.x).max - 0.1;
-    this.walkPath('cross', [[this.x, y]], () => {
+    // Over the road to the other kerb, then a step up onto the pavement once nobody is walking past.
+    const kerb = KERB_WAIT_Y[far ? 'far' : 'near'];
+    this.walkPath('cross', [[this.x, kerb], [this.x, y]], () => {
       this.side = far ? 'far' : 'near';
       this.crossed = true;
       // Stops were planned for the pavement they left.

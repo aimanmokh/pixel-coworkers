@@ -18,7 +18,7 @@ import { endedAfter, pairAt, timeToLeave, typingMs, type Bubble, type Card, type
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
 import { personBubble, personCard } from './character-bubble';
 import { feet, key, NEIGHBOURS, type Reaction } from './character-geometry';
-import { isChair, nearSpot, spotFacing } from './near-spot';
+import { besideSomeone, isChair, nearSpot, spotFacing } from './near-spot';
 import { nearestFree } from '../core/occupancy';
 import { pointFeet, stepAlong } from './character-walk';
 import { Footing } from './character-footing';
@@ -371,7 +371,7 @@ export class Character implements Rider {
   private retarget(intent: Intent | null, now: number, sim: SimContext): void {
     const presented = this.intent?.act === 'report' && this.intent.arrivedAt !== null;
     if (presented) this.handIn(now);
-    const routed = intent ? routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0) : null;
+    const routed = intent ? routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0, (s) => sim.res.ahead(s)) : null;
     // Work that needs no place of its own (a short thought, a word) carries on where the last task
     // was done; anywhere else (a corridor, the lobby, a break) it is done back at the desk.
     const staying = routed === 'here' && this.atWorkStation();
@@ -528,7 +528,7 @@ export class Character implements Rider {
     const spots = NEIGHBOURS.map(([dx, dy, face]) => ({ x: t.x + dx, y: t.y + dy, face })).filter(
       (s) => !GRID.blocked(s.x, s.y) && !noWaiting(s.x, s.y) && !isChair(s) && !(sim?.occupied(s, this.sid) ?? false),
     );
-    const best = nearSpot(spots, this.foot.tile, GRID.blocked);
+    const best = nearSpot(spots, this.foot.tile, GRID.blocked, (s) => besideSomeone(s, (n) => sim?.occupied(n, this.sid) ?? false, t));
     if (best) this.goTo(best, false, now);
   }
 
@@ -536,7 +536,7 @@ export class Character implements Rider {
   private reportAtDesk(lead: Character | undefined, now: number, sim: SimContext): void {
     if (!lead) return;
     this.faceTarget = lead;
-    const spot = spotFacing(lead.home, (t) => GRID.blocked(t.x, t.y), (t) => isChair(t) || noWaiting(t.x, t.y) || sim.occupied(t, this.sid));
+    const spot = spotFacing(lead.home, (t) => GRID.blocked(t.x, t.y), (t) => isChair(t) || noWaiting(t.x, t.y) || sim.occupied(t, this.sid), (t) => sim.occupied(t, this.sid));
     if (spot) this.goTo(spot, false, now);
   }
 
@@ -708,6 +708,11 @@ export class Character implements Rider {
   /** Where their current work takes them, while they are not there yet. */
   headingTo(): StationId | SlotStation | null {
     return this.intent && this.intent.arrivedAt === null ? this.workAt : null;
+  }
+
+  /** On foot right now: along a path or on the forecourt. */
+  isWalking(): boolean {
+    return (this.street !== null && !this.street.done) || this.foot.path.length > 0;
   }
 
   /** The station they queue for, once standing in its line. */

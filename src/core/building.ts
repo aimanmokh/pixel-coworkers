@@ -6,6 +6,7 @@ import { findPath, type Grid, type Tile } from './path';
 import { planGrid, reachableFrom, type PlanGrid } from './plan-grid';
 import { roomSigns, type RoomSign } from './room-signs';
 import { podDoor } from './pieces';
+import { planningWall, type PlanningWall } from './planning-wall';
 
 /**
  * The office as one walkable grid: the main floor's footprint, minus its interior walls (doorways
@@ -32,10 +33,8 @@ export let STANDING: readonly Slot[] = [];
 export let DOOR: Tile = { x: 20, y: ROWS - 2 };
 /** Where the boss sits. */
 export let BOSS_SEAT: Tile = { x: 1, y: 2 };
-/** The back-wall stretch over the planning spot: whiteboard, then the build light and the file wall. */
-export let WHITEBOARD: Rect = { x: 0, y: 0, w: 0, h: 2 };
-export let BUILD_LIGHT: Rect = { x: 0, y: 0, w: 2, h: 2 };
-export let FILE_WALL: Rect = { x: 0, y: 0, w: 3, h: 2 };
+/** The tall-wall stretch over the planning spot: whiteboard, then the build light and the file wall (planning-wall). */
+export let PLANNING: PlanningWall | null = null;
 
 /** Where each room's name sign goes: the open floor tile nearest the middle of the room (never on furniture). */
 export type { RoomSign };
@@ -91,14 +90,6 @@ function screenIn(plan: FloorPlan, room: string): Tile | null {
   return tv ? { x: tv.rect.x + tv.rect.w / 2, y: tv.rect.y + tv.rect.h / 2 } : null;
 }
 
-function placeWallDecor(slots: readonly Slot[]): void {
-  const xs = slots.map((s) => s.x);
-  const from = xs.length > 0 ? Math.min(...xs) - 1 : 0;
-  const to = xs.length > 0 ? Math.max(...xs) + 2 : 0;
-  WHITEBOARD = { x: from, y: 0, w: to - from, h: 2 };
-  BUILD_LIGHT = { x: to, y: 0, w: 2, h: 2 };
-  FILE_WALL = { x: to + 2, y: 0, w: 3, h: 2 };
-}
 
 /**
  * Tiles a furniture use may put someone on: reachable open floor that is not a chair, a desk seat,
@@ -159,7 +150,7 @@ export function applyPlan(plan: FloorPlan): void {
   STANDING = plan.standing.filter((s) => reachable.has(`${s.x},${s.y}`));
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   BOSS_SEAT = chair ? { x: chair.rect.x, y: chair.rect.y } : { x: 1, y: 2 };
-  placeWallDecor(SLOTS.board ?? []);
+  PLANNING = planningWall(plan.furniture.find((f) => f.kind === 'whiteboard')?.rect ?? null);
   ROOM_SIGNS = roomSigns(plan, GRID.blocked);
   PLAN_VERSION += 1;
 }

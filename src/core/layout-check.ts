@@ -1,9 +1,10 @@
-import { BREAK_SPOTS, COLS, ENCLOSURES, ROWS, WALL_ROWS, wallSegments, type BreakSpot, type SlotStation } from './office';
+import { BREAK_SPOTS, COLS, ENCLOSURES, ROWS, WALL_ROWS, wallSegments, type BreakSpot, type Rect, type SlotStation } from './office';
 import type { Tile } from './path';
 import { expandPiece, pieceRect, PIECES, type ExpandedPiece, type PlacedPiece } from './pieces';
 import { planFromPieces, rectTiles, type FloorShell } from './plan-derive';
 import { planGrid, reachableFrom } from './plan-grid';
 import { clearanceIssues } from './clearance';
+import { planningStretch, planningWall, spanTiles, type PlanningWall } from './planning-wall';
 
 /**
  * Does a layout keep the office usable? Furniture must sit inside the building, off walls and
@@ -58,16 +59,32 @@ function placementIssue(shell: FloorShell, p: PlacedPiece, part: ExpandedPiece, 
 }
 
 /**
- * The board hangs on the back wall (the frame's rows 0-1, see FloorPlan) over its spot, with the
- * build light and file wall beside it, so the spot must be in the first row and the wall clear.
+ * The board hangs on a tall wall over its spot (see planning-wall), with the build light and file
+ * wall beside it: a row of spot tiles under the back wall (the frame's rows 0-1, see FloorPlan),
+ * clear of its windows, or a column against the left wall, clear of the walls that meet it.
  */
 function whiteboardIssue(shell: FloorShell, p: PlacedPiece, fail: (why: string, bad: readonly Tile[]) => LayoutIssue): LayoutIssue | null {
   const r = pieceRect(p);
+  const wall = planningWall(r)!;
+  return wall.side === 'left' ? leftBoardIssue(shell, r, wall, fail) : backBoardIssue(shell, r, wall, fail);
+}
+
+function backBoardIssue(shell: FloorShell, r: Rect, wall: PlanningWall, fail: (why: string, bad: readonly Tile[]) => LayoutIssue): LayoutIssue | null {
   if (r.y !== WALL_ROWS) return fail('must stand against the back wall.', rectTiles(r));
-  const xs = Array.from({ length: r.w + 7 }, (_, i) => r.x - 1 + i);
+  const xs = spanTiles(planningStretch(wall));
   const overWindow = xs.filter((x) => shell.windows.some((w) => x >= w.x && x < w.x + w.w));
   if (overWindow.length > 0) return fail('would hang the board over a window.', overWindow.map((x) => ({ x, y: WALL_ROWS })));
   if (xs[0]! < 1 || xs.at(-1)! > COLS - 2) return fail('leaves no room on the wall for the build light and file wall.', rectTiles(r));
+  return null;
+}
+
+function leftBoardIssue(shell: FloorShell, r: Rect, wall: PlanningWall, fail: (why: string, bad: readonly Tile[]) => LayoutIssue): LayoutIssue | null {
+  if (r.x !== 1) return fail('must stand against the left wall.', rectTiles(r));
+  const { inside, walls } = shellChecks(shell);
+  const ys = spanTiles(planningStretch(wall));
+  if (ys.some((y) => y < WALL_ROWS || !inside(1, y))) return fail('leaves no room on the wall for the build light and file wall.', rectTiles(r));
+  const across = ys.filter((y) => walls.solid.has(`1,${y}`) || walls.doors.has(`1,${y}`));
+  if (across.length > 0) return fail('would hang the planning wall across a wall that meets it.', across.map((y) => ({ x: 1, y })));
   return null;
 }
 

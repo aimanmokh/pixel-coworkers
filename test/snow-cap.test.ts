@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { snowCapCells } from '../src/web/snow-cap';
+import { capDepth } from '../src/web/sprite-fx';
 
 const at = (cells: ReturnType<typeof snowCapCells>, x: number, y: number) => cells.find((c) => c.x === x && c.y === y);
 
@@ -44,5 +45,16 @@ describe('snow cap placement', () => {
     expect(at(cells, 1, 0)?.shade).toBe(false);
     expect(at(cells, 1, 1)?.shade).toBe(false);
     expect(at(cells, 1, 2)?.shade).toBe(true);
+  });
+});
+
+describe('snow on the garden (SITE-03)', () => {
+  it('settles deep on hedges, bushes, beds and benches, not only a 2 px rim', () => {
+    expect(capDepth('iso-hedge-box')).toEqual([1, 5]);
+    expect(capDepth('iso-hedge-flower')).toEqual([1, 5]);
+    expect(capDepth('iso-bush-flower')).toEqual([2, 3]);
+    expect(capDepth('iso-planter-long')).toEqual([2, 4]);
+    expect(capDepth('iso-bench')).toEqual([1, 2]);
+    expect(capDepth('iso-bus')).toEqual([2, 0]);
   });
 });
