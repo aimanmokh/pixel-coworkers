@@ -22,6 +22,8 @@ import { drawIndoorAmbient, drawIndoorLight, drawIndoorMask, drawOutside, gradeO
 import { sceneGrade, type SceneGrade } from './scene-grade';
 import { drawCachedSky, finishGrade, gradeTarget } from './grade-layer';
 import { sceneMonth } from './season';
+import { timed } from './frame-probe';
+import { resetBoardOcclusion, trackBoardOcclusion } from './board-occluder';
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
 import { drawRoomDecals, roomPlateItems } from './room-decals';
 import { chairShift, drawLife, lifeFrame, updateLife } from './room-life';
@@ -458,38 +460,46 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: Readonl
 export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
   const here = scene.people;
   const night = isNight(w.hour);
-  updateLife(shownPlan(), w, here.map(({ c, pose }) => ({ x: tileOf(c)[0], y: tileOf(c)[1], seated: pose.seated })), night, scene.now);
+  timed('life', () => updateLife(shownPlan(), w, here.map(({ c, pose }) => ({ x: tileOf(c)[0], y: tileOf(c)[1], seated: pose.seated })), night, scene.now));
   const weather = weatherNow();
   const grade = sceneGrade(w.hour, weather);
-  drawCachedSky(ctx, `${Math.floor(w.hour * 60)}|${weather}`, (g) => drawSkyB(g, w.hour, grade, weather === 'snow'));
-  drawSkyLife(ctx, w.hour, scene.now, weather);
+  timed('sky', () => {
+    drawCachedSky(ctx, `${Math.floor(w.hour * 60)}|${weather}`, (g) => drawSkyB(g, w.hour, grade, weather === 'snow'));
+    drawSkyLife(ctx, w.hour, scene.now, weather);
+  });
   // Everything but the sky takes the scene grade (dusk, rain, snow): drawn on a layer when graded.
   const sky = ctx;
   ctx = gradeTarget(sky, grade);
-  drawBackdrop(ctx, w.hour, roomsInUse(here.map(({ c }) => tileOf(c))), grade, weather);
-  drawDaylight(ctx, shownPlan(), w, (y) => leftWindowAt(1, y));
+  timed('backdrop', () => {
+    drawBackdrop(ctx, w.hour, roomsInUse(here.map(({ c }) => tileOf(c))), grade, weather);
+    drawDaylight(ctx, shownPlan(), w, (y) => leftWindowAt(1, y));
+  });
   const byDepth = (p: { depth: number }, q: { depth: number }): number => p.depth - q.depth;
   const ground = groundWeatherAt(w.hour);
-  const street = streetItems({ night, t: w.t, now: scene.now, month: sceneMonth(), weather, wet: ground.wet, lamps: grade.lamps, life: scene.streetLife ?? QUIET_STREET, vehicles: scene.vehicles });
+  const street = timed('street items', () => streetItems({ night, t: w.t, now: scene.now, month: sceneMonth(), weather, wet: ground.wet, lamps: grade.lamps, life: scene.streetLife ?? QUIET_STREET, vehicles: scene.vehicles }));
   // Street behind the building, graded for night as one layer (Stream B), lamps from the street plan (Stream A).
-  drawOutside(ctx, street.filter((i) => !i.front).sort(byDepth), night);
+  timed('street back', () => drawOutside(ctx, street.filter((i) => !i.front).sort(byDepth), night));
   const plan = shownPlan();
   beginXray(xrayTargets(scene), scene.now);
   const decor: Item[] = [
     { depth: 60, box: [1, 1.85, COLS - 1, 2], draw: (g) => drawWallDecor(g, w) },
     { depth: 30, box: leftDecorBox(), draw: (g) => drawLeftWallDecor(g, w) },
   ];
-  drawOfficeItems(ctx, sortItems([...officeItems(plan, w, here, scene, night), ...decor, ...paneItems(night)]), night);
+  resetBoardOcclusion();
+  const sorted = timed('items build+sort', () => sortItems([...officeItems(plan, w, here, scene, night), ...decor, ...paneItems(night)]));
+  timed('items draw', () => drawOfficeItems(ctx, sorted, night, trackBoardOcclusion));
   if (night) {
-    drawIndoorAmbient(ctx, shownVersion());
-    drawPanes(ctx);
-    drawIndoorGlow(ctx, plan, w);
-    drawIndoorLight(ctx, plan, w, here.map(({ c }) => tileOf(c)));
+    timed('night', () => {
+      drawIndoorAmbient(ctx, shownVersion());
+      drawPanes(ctx);
+      drawIndoorGlow(ctx, plan, w);
+      drawIndoorLight(ctx, plan, w, here.map(({ c }) => tileOf(c)));
+    });
   }
   // Street in front of the building and everything that moves, after the indoor light so it is never tinted as indoors.
-  drawOutside(ctx, [...street.filter((i) => i.front), ...(scene.street?.items(scene.now) ?? [])].sort(byDepth), night);
-  finishGrade(sky, grade, shownVersion(), drawIndoorMask);
-  drawPrecipitation(sky, weather, scene.now, ground.autumn, grade);
+  timed('street front', () => drawOutside(ctx, [...street.filter((i) => i.front), ...(scene.street?.items(scene.now) ?? [])].sort(byDepth), night));
+  timed('grade', () => finishGrade(sky, grade, shownVersion(), drawIndoorMask));
+  timed('precip', () => drawPrecipitation(sky, weather, scene.now, ground.autumn, grade));
 }
 
 /** Parts that are not solid things on the floor (a pod's glass ring, rugs) cast no block shadow. */

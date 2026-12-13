@@ -3,6 +3,8 @@
  * when it last did something. No titles, prompts or project names, so it is safe on stream.
  */
 
+import { probeReport, setProbing } from './frame-probe';
+
 export interface DebugAgent {
   readonly sid: string;
   readonly name: string;
@@ -71,13 +73,14 @@ export class DebugView {
   private events = 0;
   private lastEventAt: number | null = null;
   private shownAt = 0;
-  private sections: readonly ((now: number) => string)[] = [];
+  private sections: readonly ((now: number) => string)[] = [probeReport];
   readonly rate = new FrameRate();
 
   constructor(private readonly el: HTMLElement) {}
 
   toggle(): void {
     this.el.hidden = !this.el.hidden;
+    setProbing(!this.el.hidden);
   }
 
   /** More lines under the report (the sound engine's trace), only computed while the panel is open. */
@@ -97,6 +100,6 @@ export class DebugView {
     this.shownAt = now;
     const lastEventAgoMs = this.lastEventAt === null ? null : now - this.lastEventAt;
     const report = debugReport({ ...collect(), fps: this.rate.fps(), events: this.events, lastEventAgoMs });
-    this.el.textContent = [report, ...this.sections.map((s) => s(now))].join('\n\n');
+    this.el.textContent = [report, ...this.sections.map((s) => s(now))].filter((t) => t !== '').join('\n\n');
   }
 }
