@@ -17,6 +17,12 @@ describe('clearance validator (judge item A3)', () => {
     expect(issuesWith(p('beanbag', 20, 4)).join()).toMatch(/Beanbag at 20,4 .*edge/);
   });
 
+  it('says it in plain words, without fractions of a tile or the word slab (QA-42)', () => {
+    const msg = issuesWith(p('beanbag', 20, 4)).join();
+    expect(msg).toMatch(/Beanbag at 20,4 is too close to the edge of the floor/);
+    expect(msg).not.toMatch(/0\.25|slab/);
+  });
+
   it('rejects a free-standing prop hard against an outer wall, but lets wall pieces back onto it', () => {
     expect(issuesWith(p('armchair', 1, 4)).join()).toMatch(/Armchair at 1,4 .*wall/);
     expect(issuesWith(p('vending', 9, 2))).toEqual([]);

@@ -44,7 +44,7 @@ export function addWall(doc: LayoutDoc, from: Tile, to: Tile, kind: WallKind): O
   const inside = tilesOf(doc.footprint);
   const walled = wallSet(doc);
   const fresh = tiles.filter((t) => inside.has(tileKey(t)) && !walled.has(tileKey(t)) && !sameTile(t, doc.entrance));
-  if (fresh.length === 0) return refuse('There is no room for a new wall there.');
+  if (fresh.length === 0) return refuse('A wall is already there, or that is off the floor.');
   const runs = runsOf(fresh, axis).map((r) => ({ ...r, axis, kind }));
   return done({ ...doc, walls: [...doc.walls, ...runs] });
 }
