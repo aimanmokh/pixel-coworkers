@@ -53,6 +53,17 @@ describe('diff stamp (UI-F05)', () => {
     expect(t.stamps(1000).map((s) => s.text)).toEqual(['+2 −1']);
     expect(t.stamps(500 + 10_000)).toEqual([]);
   });
+
+  it('keeps one stamp per person, the newest, so a burst of edits never piles stamps up', () => {
+    const t = new Tells();
+    const one: DiffLine[] = [{ sign: '+', text: 'a' }];
+    const two: DiffLine[] = [{ sign: '+', text: 'a' }, { sign: '+', text: 'b' }];
+    t.apply(start('e', 'edit', 'a.ts', one), 0);
+    t.apply(end('e'), 100);
+    t.apply(start('f', 'edit', 'b.ts', two), 100);
+    t.apply(end('f'), 100);
+    expect(t.stamps(200).map((s) => s.text)).toEqual(['+2 −0']);
+  });
 });
 
 describe('turn receipt (UI-F06)', () => {

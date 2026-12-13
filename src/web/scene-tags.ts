@@ -30,6 +30,10 @@ export interface TagSpec {
   readonly context: number | null;
   /** A tool has hung for a while: an hourglass beside the name (UI-F04). */
   readonly stuck?: boolean;
+  /** Screen y of the top of the head: where the tag goes when the floor under the feet is covered. */
+  readonly headY?: number;
+  /** Furniture stands on the spot under the feet (a desk in front, a cabinet): prefer above the head (PPL-10). */
+  readonly covered?: boolean;
 }
 
 /** 5x7 hourglass. */
@@ -96,11 +100,37 @@ export interface TagView {
   readonly margin: number;
 }
 
+/** A 1 px line from a tag to its person when the tag had to move away: x0, y0, x1, y1 (x0 = x1). */
+export type Leader = readonly [number, number, number, number];
+
 export interface PlacedTag {
   readonly tag: TagSpec;
   readonly kind: 'name' | 'chip';
   readonly box: Box;
   readonly label: string;
+  readonly leader: Leader | null;
+}
+
+/** Farther than this (CSS px) from the person, a tag gets a leader line. */
+export const LEADER_PX = 16;
+/** Room between the top of the head and a tag above it. */
+const OVER_HEAD = 2;
+
+/** Spots for a tag box, best first: under the feet, a row lower, or over the head; over the head first when covered. */
+function spotsFor(t: TagSpec, b: Box, px: number): Box[] {
+  const below = [b, { ...b, y: b.y + b.h + px }];
+  if (t.headY === undefined) return below;
+  const above = { ...b, y: Math.round(t.headY - OVER_HEAD * px - b.h) };
+  return t.covered ? [above, ...below] : [...below, above];
+}
+
+/** The leader from a placed tag to the feet (under) or the head (over), when it sits more than LEADER_PX away. */
+function leaderFor(t: TagSpec, b: Box, dpr: number): Leader | null {
+  const x = Math.min(Math.max(Math.round(t.x), b.x + 1), b.x + b.w - 2);
+  if (b.y >= t.y) return b.y - t.y > LEADER_PX * dpr ? [x, Math.round(t.y), x, b.y] : null;
+  const head = t.headY ?? t.y;
+  const bottom = b.y + b.h;
+  return head - bottom > LEADER_PX * dpr ? [x, bottom, x, Math.round(head)] : null;
 }
 
 /** Pixel size of the tag font for a mode. */
@@ -121,16 +151,30 @@ export function layoutTags(tags: readonly TagSpec[], mode: TagMode, dpr: number,
   for (const t of ordered) {
     const label = fitText(t.name.toUpperCase(), 10);
     const named = mode === 'name' || t.highlight ? nameBox(t, px, label) : null;
-    // Someone whose own tag spot is off the view is off the view: no tag at all, not a nudged one.
-    if (!inView(named ?? chipBox(t, px))) continue;
-    const spot = named ? [named, { ...named, y: named.y + named.h + px }].find(free) : undefined;
     const chip = chipBox(t, px);
-    const placed: PlacedTag | null = spot ? { tag: t, kind: 'name', box: spot, label } : free(chip) ? { tag: t, kind: 'chip', box: chip, label } : null;
-    if (!placed) continue;
-    taken.push(placed.box);
-    out.push(placed);
+    const names = named ? spotsFor(t, named, px) : [];
+    // A chip never takes the lower row: it would land even farther from its person.
+    const chips = spotsFor(t, chip, px).filter((b) => b.y !== chip.y + chip.h + px);
+    // Someone whose own tag spot is off the view is off the view: no tag at all, not a nudged one.
+    if (!inView(names[0] ?? chips[0]!)) continue;
+    const spot = names.find(free);
+    const chipSpot = spot ? undefined : chips.find(free);
+    const box = spot ?? chipSpot;
+    if (!box) continue;
+    taken.push(box);
+    out.push({ tag: t, kind: spot ? 'name' : 'chip', box, label, leader: leaderFor(t, box, dpr) });
   }
   return out;
+}
+
+/** The 1 px leader in the person's colour over an ink line, so it reads on any floor. */
+function drawLeader(ctx: CanvasRenderingContext2D, [x, y0, , y1]: Leader, colour: string, dpr: number): void {
+  const w = Math.max(1, Math.round(dpr));
+  const [top, bottom] = y0 < y1 ? [y0, y1] : [y1, y0];
+  ctx.fillStyle = INK;
+  ctx.fillRect(x - w, top, 3 * w, bottom - top);
+  ctx.fillStyle = colour;
+  ctx.fillRect(x, top, w, bottom - top);
 }
 
 /** Draw every tag without overlaps; returns the boxes used, for the bubble layout to avoid. */
@@ -138,6 +182,7 @@ export function drawTags(ctx: CanvasRenderingContext2D, tags: readonly TagSpec[]
   const px = tagPx(mode, dpr);
   const placed = layoutTags(tags, mode, dpr, avoid, view);
   for (const p of placed) {
+    if (p.leader) drawLeader(ctx, p.leader, p.tag.colour, dpr);
     if (p.kind === 'name') drawName(ctx, p.tag, p.box, px, p.label);
     else drawChip(ctx, p.tag, p.box, px);
   }

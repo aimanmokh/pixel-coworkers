@@ -20,7 +20,7 @@ export interface View {
 
 const MONO = '"Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace';
 const INK = '#1b1622';
-const C = {
+export const C = {
   add: '#7ee2a0',
   // Removed lines are normal work: lilac, so red stays for failures only.
   del: '#c9a8f0',
@@ -34,9 +34,9 @@ export const toScreen = (v: View, x: number, y: number, lift = 0): [number, numb
   const [px, py] = v.project ? v.project(x, y) : [x, y];
   return [v.ox + px * v.scale, v.oy + (py - lift) * v.scale];
 };
-const font = (v: View, size: number, weight = 400): string => `${weight} ${Math.round(size * v.dpr)}px ${MONO}`;
+export const font = (v: View, size: number, weight = 400): string => `${weight} ${Math.round(size * v.dpr)}px ${MONO}`;
 
-function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, border: string, b: number): void {
+export function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, border: string, b: number): void {
   ctx.fillStyle = border;
   ctx.fillRect(x - b, y, w + 2 * b, h);
   ctx.fillRect(x, y - b, w, h + 2 * b);
@@ -52,7 +52,7 @@ const HEAD_LIFT = { standing: 30, seated: 30 } as const;
 /** Effects (sweat, "!", confetti) float about this high above the feet. */
 const EFFECT_LIFT = 31;
 
-function headAnchor(v: View, ch: Anchor): [number, number] {
+export function headAnchor(v: View, ch: Anchor): [number, number] {
   return toScreen(v, ch.x, ch.y, figureHeadLift(ch.seated ? HEAD_LIFT.seated : HEAD_LIFT.standing));
 }
 
@@ -72,11 +72,8 @@ export function deskAnchor(v: View, ch: Character): [number, number] | null {
   return toScreen(v, desk.seat.x * TILE + 8, desk.rect.y * TILE, 12);
 }
 
-function cardAnchor(v: View, ch: Character, card: Card): [number, number] {
-  if (card.kind === 'term') return toScreen(v, 2 * TILE + 6, 10 * TILE);
-  if (ch.desk === null) return headAnchor(v, ch);
-  const desk = DESKS[ch.desk]!;
-  return toScreen(v, desk.seat.x * TILE + 8, desk.rect.y * TILE, 12);
+function cardAnchor(v: View, ch: Character): [number, number] {
+  return deskAnchor(v, ch) ?? headAnchor(v, ch);
 }
 
 /** A screen rectangle: x, y, width, height. */
@@ -95,7 +92,7 @@ function cardTail(ctx: CanvasRenderingContext2D, x: number, bottom: number, d: n
   ctx.fillRect(Math.round(x - u), bottom + u, 2 * u, u);
 }
 
-/** Draw someone's code or terminal card; returns its box, so tags and bubbles keep clear of it. */
+/** Draw someone's code card over their desk; returns its box, so tags and bubbles keep clear of it (the terminal pop-up is term-card.ts). */
 export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, card: Card, now: number, safe: boolean): CardBox {
   const d = v.dpr;
   const lh = Math.round(13 * d);
@@ -107,13 +104,13 @@ export function drawCard(ctx: CanvasRenderingContext2D, v: View, ch: Character, 
       : [{ text: card.title, color: '#ffffff' }, ...card.output.slice(-4).map((t) => ({ text: t, color: card.failed ? C.del : C.term }))];
   const rows = body.length > 0 ? body : [{ text: card.kind === 'code' ? '(writing…)' : '', color: C.ctx }];
   const h = pad * 2 + lh + rows.length * lh;
-  const [ax, ay] = cardAnchor(v, ch, card);
-  const x = Math.round(card.kind === 'term' ? ax : Math.min(Math.max(ax - width / 2, 4 * d), v.width - width - 4 * d));
-  const y = Math.round(card.kind === 'term' ? ay - h / 2 : ay - h - 4 * d);
+  const [ax, ay] = cardAnchor(v, ch);
+  const x = Math.round(Math.min(Math.max(ax - width / 2, 4 * d), v.width - width - 4 * d));
+  const y = Math.round(ay - h - 4 * d);
 
   const border = card.failed ? STATUS_COLOURS.error : displaySwatch(ch.palette.shirt);
   panel(ctx, x, y, width, h, C.cardBg, border, Math.round(2 * d));
-  if (card.kind !== 'term') cardTail(ctx, Math.min(Math.max(ax, x + 8 * d), x + width - 8 * d), y + h + Math.round(2 * d), d, border);
+  cardTail(ctx, Math.min(Math.max(ax, x + 8 * d), x + width - 8 * d), y + h + Math.round(2 * d), d, border);
   ctx.textBaseline = 'top';
   ctx.font = font(v, 10, 700);
   ctx.fillStyle = displaySwatch(ch.palette.shirt);

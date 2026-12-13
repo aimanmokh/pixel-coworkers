@@ -3,10 +3,13 @@ import { TILE } from '../core/office';
 import type { ContextReading } from '../core/progress';
 import { roomAt } from '../core/room-signs';
 import { drawBeaconHand, drawBeaconRing, beaconBoxes } from './beacon';
-import { drawFrame, drawIcon, drawLeader, measureBubble, paintBubble, unitOf, type Measured } from './bubble-draw';
+import { drawFrame, drawIcon, drawLeader, measureBubble, paintBubble, unitOf, type Measured, type PaintAt } from './bubble-draw';
 import { layoutBubbles, type Box, type BubbleRequest } from './bubble-layout';
 import type { Bubble, Character } from './character';
-import { bubbleMode, deskAnchor, drawCard, toScreen, type Anchor, type View } from './overlay';
+import { bubbleMode, COMPACT_BELOW, deskAnchor, drawCard, toScreen, type Anchor, type View } from './overlay';
+import { coveredBelow, placeStamp, withChipRoom } from './overlay-place';
+import { buildingTest, pageControls } from './overlay-chrome';
+import { drawTermCard } from './term-card';
 import { linked, tells, waited } from './tell-hub';
 import { clock, STAMP_MS } from './tells';
 import { drawPixelText } from './pixel-font';
@@ -36,6 +39,12 @@ const URGENT_MS = 120_000;
 /** Failures in a row before the desk monitor shows red (UI-F10). */
 const MONITOR_FAILS = 2;
 const DIMMED = 0.45;
+/** Bubbles, stamps and the terminal pop-up keep this far (CSS px) from the edge of the view (PPL-05). */
+const EDGE = 12;
+/** Height of a desk monitor's top over the floor, in scene px: diff stamps start above it (ENG-15). */
+const MONITOR_TOP = 28;
+/** How far a diff stamp rises as it fades (CSS px). */
+const STAMP_RISE = 12;
 
 /** Who gets a spot first when bubbles compete for space. */
 const PRIORITY: Readonly<Record<Bubble['kind'], number>> = { ask: 0, reply: 1, note: 2, speak: 3, thought: 4, think: 5, tag: 6, zzz: 7 };
@@ -89,7 +98,9 @@ function tagsFor(o: OverlayInput): TagSpec[] {
       const [x, y] = feet(o.view, c);
       const tone = toneOf({ waiting: o.waiting(c), act: c.act(), failStreak: c.failStreak() });
       const stuck = tells.stuck(c.sid, o.now) !== null;
-      return { x, y: y + 2 * o.view.dpr, name: c.firstName(), colour: displaySwatch(c.palette.shirt), status: STATUS_COLOURS[tone], highlight: c === o.hovered || c.sid === linked() || c.sid === o.followed, context: o.contextOf(c.sid)?.share ?? null, stuck };
+      const [, headY] = head(o.view, c);
+      const covered = coveredBelow(FLOORS[0]?.furniture ?? [], c.x / TILE, (c.y - 6) / TILE);
+      return { x, y: y + 2 * o.view.dpr, headY, covered, name: c.firstName(), colour: displaySwatch(c.palette.shirt), status: STATUS_COLOURS[tone], highlight: c === o.hovered || c.sid === linked() || c.sid === o.followed, context: o.contextOf(c.sid)?.share ?? null, stuck };
     });
 }
 
@@ -141,13 +152,19 @@ function drawDot(ctx: CanvasRenderingContext2D, x: number, y: number, s: Speaker
   drawIcon(ctx, s.bubble.kind, left + 3 * u, top + 3 * u, px);
 }
 
-/** "+N" pinned to the top-right corner of the bubble that speaks for its room. */
+/** Size of the "+N" chip, and how far it reaches past the bubble's right edge. */
+function moreSize(n: number, dpr: number): { w: number; h: number; overhang: number } {
+  const u = unitOf(dpr) / 2 || 1;
+  const px = Math.max(2, Math.round(1.5 * dpr));
+  return { w: (`+${n}`.length * 6 - 1) * px + 6 * u, h: 7 * px + 6 * u, overhang: 2 * u };
+}
+
+/** "+N" pinned to the top-right corner of the bubble that speaks for its room (inside its layout box, PPL-05). */
 function drawMore(ctx: CanvasRenderingContext2D, n: number, at: Box, dpr: number): void {
   const u = unitOf(dpr) / 2 || 1;
   const px = Math.max(2, Math.round(1.5 * dpr));
   const text = `+${n}`;
-  const w = (text.length * 6 - 1) * px + 6 * u;
-  const h = 7 * px + 6 * u;
+  const { w, h } = moreSize(n, dpr);
   const left = Math.round(at.x + at.w - w + 2 * u);
   const top = Math.round(at.y - h / 2);
   drawFrame(ctx, left, top, w, h, u, INK);
@@ -163,28 +180,55 @@ function headBoxes(o: OverlayInput): Box[] {
   });
 }
 
-function drawBubbles(o: OverlayInput, avoid: readonly Box[]): void {
+/** Rooms with more talkers than they may show: their spokesman's box makes room for the "+N" chip. */
+function crowdedRooms(requests: readonly BubbleRequest[]): Map<string, number> {
+  const count = new Map<string, number>();
+  for (const r of requests) if (r.group !== undefined) count.set(r.group, (count.get(r.group) ?? 0) + 1);
+  return new Map([...count].filter(([, n]) => n > PER_ROOM).map(([g, n]) => [g, n - PER_ROOM]));
+}
+
+function bubbleRequests(o: OverlayInput, measured: ReadonlyMap<string, { s: Speaker; m: Measured }>): { requests: BubbleRequest[]; tops: Map<string, number> } {
+  const v = o.view;
+  const base: BubbleRequest[] = [...measured.values()].map(({ s, m }) => {
+    const [ax, ay] = bubbleAnchor(v, s);
+    const group = roomOf(s.at);
+    return { id: s.id, anchorX: ax, anchorY: ay, w: m.w, h: m.h, priority: PRIORITY[s.bubble.kind] + (s.focused ? -0.5 : 0), required: s.bubble.kind === 'ask' || s.focused, ...(group ? { group } : {}) };
+  });
+  const crowded = crowdedRooms(base);
+  const tops = new Map<string, number>();
+  const requests = base.map((r) => {
+    const extra = r.group === undefined ? undefined : crowded.get(r.group);
+    const more = extra === undefined ? null : moreSize(extra, v.dpr);
+    const room = withChipRoom(r, more, more?.overhang ?? 0);
+    tops.set(r.id, room.top);
+    return { ...r, w: room.w, h: room.h };
+  });
+  return { requests, tops };
+}
+
+function measureAll(o: OverlayInput, all: readonly Speaker[]): { measured: Map<string, { s: Speaker; m: Measured }>; dots: Speaker[] } {
   const { ctx, view: v, now } = o;
-  const compact = (s: Speaker): boolean => bubbleMode(v.scale / v.dpr, s.bubble.kind, s.focused) === 'dot';
-  const all = speakers(o);
-  const zzz = all.filter((s) => s.bubble.kind === 'zzz');
-  zzz.forEach((s) => drawZzz(ctx, ...head(v, s.at), now, v.dpr));
   const measured = new Map<string, { s: Speaker; m: Measured }>();
   const dots: Speaker[] = [];
   for (const s of all) {
     if (s.bubble.kind === 'zzz') continue;
-    if (compact(s)) dots.push(s);
+    if (bubbleMode(v.scale / v.dpr, s.bubble.kind, s.focused) === 'dot') dots.push(s);
     else {
       const m = measureBubble(ctx, s.bubble, now, o.safe, v.dpr);
       if (m) measured.set(s.id, { s, m });
     }
   }
-  const requests: BubbleRequest[] = [...measured.values()].map(({ s, m }) => {
-    const [ax, ay] = bubbleAnchor(v, s);
-    const group = roomOf(s.at);
-    return { id: s.id, anchorX: ax, anchorY: ay, w: m.w, h: m.h, priority: PRIORITY[s.bubble.kind] + (s.focused ? -0.5 : 0), required: s.bubble.kind === 'ask' || s.focused, ...(group ? { group } : {}) };
-  });
-  const { placed, collapsed } = layoutBubbles(requests, { width: v.width, height: v.height, margin: 4 * v.dpr }, {
+  return { measured, dots };
+}
+
+/** Lay out and paint the bubbles; returns the boxes they took (with their "+N" chips). */
+function drawBubbles(o: OverlayInput, avoid: readonly Box[]): Box[] {
+  const { ctx, view: v, now } = o;
+  const all = speakers(o);
+  all.filter((s) => s.bubble.kind === 'zzz').forEach((s) => drawZzz(ctx, ...head(v, s.at), now, v.dpr));
+  const { measured, dots } = measureAll(o, all);
+  const { requests, tops } = bubbleRequests(o, measured);
+  const { placed, collapsed } = layoutBubbles(requests, { width: v.width, height: v.height, margin: EDGE * v.dpr }, {
     cap: BUBBLE_CAP,
     gap: 3 * v.dpr,
     tail: 4 * unitOf(v.dpr),
@@ -192,22 +236,27 @@ function drawBubbles(o: OverlayInput, avoid: readonly Box[]): void {
     soft: headBoxes(o),
     perGroup: PER_ROOM,
   });
-  const anyWaiting = all.some((s) => s.bubble.kind === 'ask');
   // A room that already has a bubble counts the rest of its talkers on it ("+N"); anyone else cut keeps a chip.
   const groupOf = new Map(requests.map((r) => [r.id, r.group]));
-  const shownRooms = new Map(placed.map((p) => [groupOf.get(p.id), p] as const).filter(([g]) => g !== undefined));
-  const roomCount = new Map<Box, number>();
+  const painted = placed.map((p) => {
+    const { s, m } = measured.get(p.id)!;
+    const [hx, hy] = bubbleAnchor(v, s);
+    return { id: p.id, s, m, at: { x: p.x, y: p.y + (tops.get(p.id) ?? 0), headX: hx, headY: hy, lifted: p.lifted } };
+  });
+  const shownRooms = new Map(painted.map((p) => [groupOf.get(p.id), p] as const).filter(([g]) => g !== undefined));
+  const roomCount = new Map<(typeof painted)[number], number>();
   for (const id of collapsed) {
     const spokesman = shownRooms.get(groupOf.get(id));
     if (spokesman) roomCount.set(spokesman, (roomCount.get(spokesman) ?? 0) + 1);
     else dots.push(measured.get(id)!.s);
   }
   for (const s of dots) drawDot(ctx, ...head(v, s.at), s, v.dpr);
-  const painted = placed.map((p) => {
-    const { s, m } = measured.get(p.id)!;
-    const [hx, hy] = bubbleAnchor(v, s);
-    return { s, m, at: { x: p.x, y: p.y, headX: hx, headY: hy, lifted: p.lifted } };
-  });
+  paintAll(ctx, painted, all.some((s) => s.bubble.kind === 'ask'), now, v.dpr);
+  roomCount.forEach((n, p) => drawMore(ctx, n, { x: p.at.x, y: p.at.y, w: p.m.w, h: p.m.h }, v.dpr));
+  return placed;
+}
+
+function paintAll(ctx: CanvasRenderingContext2D, painted: readonly { s: Speaker; m: Measured; at: PaintAt }[], anyWaiting: boolean, now: number, dpr: number): void {
   const alphaOf = (s: Speaker): number => (anyWaiting && s.bubble.kind !== 'ask' ? DIMMED : 1);
   for (const { s, m, at } of painted) {
     ctx.globalAlpha = alphaOf(s);
@@ -215,10 +264,9 @@ function drawBubbles(o: OverlayInput, avoid: readonly Box[]): void {
   }
   for (const { s, m, at } of painted) {
     ctx.globalAlpha = alphaOf(s);
-    paintBubble(ctx, m, at, now, v.dpr);
+    paintBubble(ctx, m, at, now, dpr);
   }
   ctx.globalAlpha = 1;
-  roomCount.forEach((n, at) => drawMore(ctx, n, at, v.dpr));
 }
 
 /** The floor glow under a lead when people are small on screen (UI-F09); none when idle. */
@@ -227,22 +275,36 @@ export function statusGlow(c: Character, status: { readonly tone: Tone }, v: Vie
   return STATUS_COLOURS[status.tone];
 }
 
-/** "+12 −3" rising from someone's desk (or head) when their edit lands (UI-F05). */
-function drawStamps(o: OverlayInput): void {
+/** Where a diff stamp starts: over the desk's monitors (ENG-15), or over the head without a desk. */
+function stampAnchor(v: View, c: Character): { at: [number, number]; monitor: Box | null } {
+  const desk = deskAnchor(v, c);
+  if (!desk) return { at: head(v, c), monitor: null };
+  const lift = Math.round((MONITOR_TOP - 12) * v.scale);
+  const w = Math.round(20 * v.scale);
+  return { at: [desk[0], desk[1] - lift], monitor: { x: Math.round(desk[0] - w / 2), y: Math.round(desk[1] - lift), w, h: lift } };
+}
+
+/** "+12 −3" rising from someone's desk (or head) when their edit lands (UI-F05), in a spot of its own (PPL-07). */
+function drawStamps(o: OverlayInput, taken: readonly Box[]): void {
   const { ctx, view: v, now } = o;
   const px = Math.max(1, Math.round(1.5 * v.dpr));
+  const used: Box[] = [...taken, ...headBoxes(o)];
+  const viewBox = { width: v.width, height: v.height, margin: EDGE * v.dpr };
+  const rise = Math.round(STAMP_RISE * v.dpr);
   for (const s of tells.stamps(now)) {
     const c = o.people.find((p) => p.sid === s.sid);
     if (!c) continue;
-    const [x, y] = deskAnchor(v, c) ?? head(v, c);
-    const t = (now - s.born) / STAMP_MS;
     const [add, del] = s.text.split(' ');
-    const w = ((add!.length + 1 + del!.length) * 6 - 1) * px;
-    const left = Math.round(x - w / 2);
-    const top = Math.round(y - (6 + t * 14) * v.dpr);
+    const size = { w: ((add!.length + 1 + del!.length) * 6 + 1) * px, h: 9 * px };
+    const { at, monitor } = stampAnchor(v, c);
+    const box = placeStamp(at, size, rise, used, monitor ? [monitor] : [], viewBox);
+    if (!box) continue;
+    used.push(box);
+    const t = (now - s.born) / STAMP_MS;
+    const top = Math.round(box.y + rise * (1 - t)) + px;
     ctx.globalAlpha = t < 0.7 ? 1 : (1 - t) / 0.3;
-    drawPixelText(ctx, add!, left, top, px, '#7ee2a0', INK);
-    drawPixelText(ctx, del!.replace('−', '-'), left + (add!.length + 1) * 6 * px, top, px, REMOVED, INK);
+    drawPixelText(ctx, add!, box.x + px, top, px, '#7ee2a0', INK);
+    drawPixelText(ctx, del!.replace('−', '-'), box.x + px + (add!.length + 1) * 6 * px, top, px, REMOVED, INK);
   }
   ctx.globalAlpha = 1;
 }
@@ -288,26 +350,37 @@ function drawFollowed(o: OverlayInput, waiting: readonly Character[]): Box[] {
   drawBeaconRing(o.ctx, ...feet(o.view, c), o.view.dpr, o.now, displaySwatch(c.palette.shirt));
   if (waiting.includes(c)) return [];
   const [x, y] = head(o.view, c);
-  // Grows with the zoom so it reads as well as the person it points at.
-  const unit = Math.max(2 * o.view.dpr, Math.round(o.view.scale));
+  // Grows with the zoom so it reads as well as the person it points at; never under 3 px a pixel at fit zoom (PPL-13).
+  const unit = Math.max(3 * o.view.dpr, Math.round(o.view.scale));
   return [drawFollowMarker(o.ctx, x, y, unit, o.now, displaySwatch(c.palette.shirt))];
+}
+
+/** Code cards over desks, and terminal pop-ups over open ground (BACK-04); returns their boxes. */
+function drawCards(o: OverlayInput, controls: readonly Box[]): Box[] {
+  const { ctx, view: v, now } = o;
+  const cards: Box[] = [];
+  const compact = v.scale / v.dpr < COMPACT_BELOW;
+  for (const c of o.people) {
+    const card = c.card();
+    if (!card) continue;
+    const place = { building: buildingTest(v), taken: [...controls, ...cards], compact, margin: EDGE * v.dpr };
+    cards.push(card.kind === 'term' ? drawTermCard(ctx, v, c, card, now, o.safe, place) : drawCard(ctx, v, c, card, now, o.safe));
+  }
+  return cards;
 }
 
 export function drawSceneOverlay(o: OverlayInput): void {
   const { ctx, view: v, now } = o;
-  const cards: Box[] = o.people.flatMap((c) => {
-    const card = c.card();
-    return card ? [drawCard(ctx, v, c, card, now, o.safe)] : [];
-  });
+  const controls = pageControls(ctx.canvas);
+  const cards = drawCards(o, controls);
   drawFailingMonitors(o, cards);
   drawLinked(o);
   const waiting = o.people.filter(o.waiting);
   waiting.forEach((c) => drawBeaconRing(ctx, ...feet(v, c), v.dpr, now));
   const marker = drawFollowed(o, waiting);
   const hands = [...waiting.flatMap((c) => beaconBoxes(v.dpr, ...head(v, c))), ...marker];
-  const tags = drawTags(ctx, tagsFor(o), tagMode(v.scale / v.dpr), v.dpr, [...hands, ...cards], { width: v.width, height: v.height, margin: 4 * v.dpr });
-  drawBubbles(o, [...hands, ...tags, ...cards]);
-  drawStamps(o);
+  const tags = drawTags(ctx, tagsFor(o), tagMode(v.scale / v.dpr), v.dpr, [...hands, ...cards, ...controls], { width: v.width, height: v.height, margin: 4 * v.dpr });
+  const bubbles = drawBubbles(o, [...hands, ...tags, ...cards, ...controls]);
+  drawStamps(o, [...hands, ...tags, ...cards, ...bubbles, ...controls]);
   waiting.forEach((c) => drawBeaconHand(ctx, ...head(v, c), v.dpr, now, (waited(c.sid, true, now) ?? 0) > URGENT_MS));
 }
-

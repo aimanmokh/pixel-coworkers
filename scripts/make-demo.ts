@@ -146,21 +146,22 @@ b.tool(
   25.5,
   'ok',
 );
-b.tool(26.5, 'AskUserQuestion', { questions: [{ question: 'Show prices in USD or MYR?' }] }, 31, 'MYR');
+// The question stays open a while, as a real one does, so the demo shows someone waiting on you.
+b.tool(26.5, 'AskUserQuestion', { questions: [{ question: 'Show prices in USD or MYR?' }] }, 44, 'MYR');
 b.tool(
-  32,
+  45,
   'Edit',
   {
     file_path: '/work/landing-page/src/pages/index.tsx',
     old_string: '<Features />\n<Footer />',
     new_string: '<Features />\n<Pricing currency="MYR" />\n<Footer />',
   },
-  32.3,
+  45.3,
   'ok',
 );
-b.tool(33, 'Bash', { command: 'npm run build' }, 36, '> vite build\n✓ 142 modules transformed.\n✓ built in 1.84s');
-b.compact(37);
-b.say(39, 'Pricing section is live with three tiers, shown in MYR as you chose.', true);
+b.tool(46, 'Bash', { command: 'npm run build' }, 49, '> vite build\n✓ 142 modules transformed.\n✓ built in 1.84s');
+b.compact(50);
+b.say(52, 'Pricing section is live with three tiers, shown in MYR as you chose.', true);
 
 const c = session('demo-growth', '/work/growth-plan', 4);
 c.prompt(0, 'Brainstorm ways to grow signups. Use a team of agents, one angle each, then merge the best ideas.');

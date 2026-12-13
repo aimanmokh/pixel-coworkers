@@ -1,83 +1,154 @@
 import { describe, expect, it } from 'vitest';
 import { GRID } from '../src/core/building';
+import type { FloorPlan } from '../src/core/floorplan';
 import { MAIN } from '../src/core/floors/main';
-import { MIN_SIGN_TILES, roomAt, roomSigns } from '../src/core/room-signs';
+import { PLATE_ADVANCE, PLATE_FOOT, PLATE_GLYPH, plateLines, plateSize } from '../src/core/room-plates';
+import { hides, occluders, STAND_PX, CHAIR_PX, WALL_PX } from '../src/core/room-sign-cover';
+import { GLYPH_PX, MIN_SIGN_TILES, roomAt, roomSigns, type RoomSign } from '../src/core/room-signs';
+import type { Furniture } from '../src/core/office';
+import { riseAbove } from '../src/web/atlas';
+import { chairFamily, furnitureSprite } from '../src/web/iso-furniture';
+import { tileAt } from '../src/web/iso-proj';
+import { LOW_WALL_H } from '../src/web/iso-walls';
+import { GLYPH_H } from '../src/web/pixel-font';
+import { signPixels } from '../src/web/room-decals';
+import { TINY_ADVANCE, TINY_H } from '../src/web/tiny-font';
 
 const signs = roomSigns(MAIN, GRID.blocked);
 const byName = new Map(signs.map((s) => [s.name, s]));
-const furnitureAt = (x: number, y: number): boolean =>
-  MAIN.furniture.some((f) => x >= f.rect.x && x < f.rect.x + f.rect.w && y >= f.rect.y && y < f.rect.y + f.rect.h) ||
-  MAIN.seats.some((s) => s.x === x && s.y === y) ||
-  MAIN.desks.some((d) => d.seat.x === x && d.seat.y === y);
-/** Tiles the words cover: the font is 6 px a letter, a tile 16 px along x. */
-const wordTiles = (s: (typeof signs)[number]): number[] => {
-  const half = ((s.name.length * 6 - 1) * s.scale) / 16 / 2;
-  const out: number[] = [];
-  for (let x = Math.floor(s.x - half); x <= Math.floor(s.x + half - 0.01); x++) out.push(x);
-  return out;
-};
 
-describe('room names on the floor (UI-04)', () => {
+/** Tiles under anything: furniture of any kind (rugs too) and every chair. */
+function takenAt(plan: FloorPlan, x: number, y: number): boolean {
+  const inRect = (r: { x: number; y: number; w: number; h: number }): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  return plan.furniture.some((f) => inRect(f.rect)) || [...plan.seats, ...plan.desks.map((d) => d.seat)].some((s) => s.x === x && s.y === y);
+}
+
+/** Every reason a floor pixel of a sign is not clear: off its room, on furniture, a wall, or behind something on screen. */
+function faults(plan: FloorPlan, sign: RoomSign, blocked: (x: number, y: number) => boolean): string[] {
+  const all = occluders(plan);
+  const out: string[] = [];
+  for (const [sx, sy] of signPixels(sign)) {
+    const [x, y] = tileAt(sx + 0.5, sy + 0.5);
+    const [tx, ty] = [Math.floor(x), Math.floor(y)];
+    if (roomAt(plan, tx, ty) !== sign.name) out.push(`${sx},${sy} off the room at ${tx},${ty}`);
+    else if (takenAt(plan, tx, ty) || blocked(tx, ty)) out.push(`${sx},${sy} on furniture or wall at ${tx},${ty}`);
+    else if (all.some((o) => hides(o, x, y))) out.push(`${sx},${sy} behind ${JSON.stringify(all.find((o) => hides(o, x, y)))}`);
+  }
+  return out;
+}
+
+/** Points of a wall plate (its foot line, bottom to top) that something stands in front of. */
+function plateFaults(plan: FloorPlan, sign: RoomSign): string[] {
+  const { w, h } = plateSize(sign.name);
+  const all = occluders(plan);
+  const foot = sign.foot ?? PLATE_FOOT;
+  const out: string[] = [];
+  for (let s = -w / 32; s <= w / 32 + 1e-9; s += w / 256) {
+    const [x, y] = sign.axis === 'x' ? [sign.x + s, sign.y] : [sign.x, sign.y + s];
+    for (const z of [foot, foot + h]) if (all.some((o) => hides({ ...o, px: o.px - z }, x, y))) out.push(`${x},${y} z${z}`);
+  }
+  return out;
+}
+
+describe('room names on the floor (UI-04, PPL-03)', () => {
   it('labels every room big enough, and no corridor, terrace or small room', () => {
     expect([...byName.keys()].sort()).toEqual(['Archive', 'Boardroom', 'Boss', 'Canteen', 'Engineering', 'Game lounge', 'Library', 'Lobby', 'Mail & print', 'Studio']);
     for (const small of ['Server room', 'Terrace', 'Corridor']) expect(byName.has(small), small).toBe(false);
   });
 
-  for (const room of MAIN.rooms) {
-    const sign = signs.find((s) => s.name === room.name);
-    if (!sign) continue;
-    it(`${room.name}: every tile under the words is its own open floor (no furniture, chair, rug or other room)`, () => {
-      for (const x of wordTiles(sign)) {
-        const y = Math.floor(sign.y);
-        expect(roomAt(MAIN, x, y), `${x},${y}`).toBe(room.name);
-        expect(GRID.blocked(x, y), `${x},${y} blocked`).toBe(false);
-        expect(furnitureAt(x, y), `${x},${y} furnished`).toBe(false);
-      }
+  for (const sign of signs.filter((s) => s.kind !== 'plate')) {
+    it(`${sign.name}: no letter lies off its own open floor, or under or behind furniture, a chair, a wall or the facade`, () => {
+      expect(signPixels(sign).length).toBeGreaterThan(20);
+      expect(faults(MAIN, sign, GRID.blocked)).toEqual([]);
     });
   }
 
-  it('reads big (2x) wherever a room has the floor for it', () => {
-    for (const name of ['Engineering', 'Library', 'Canteen', 'Boardroom', 'Studio', 'Lobby', 'Boss']) expect(byName.get(name)!.scale, name).toBe(2);
-    // Six tiles wide, the game lounge and the mail room have no row long enough for the big letters.
-    for (const name of ['Game lounge', 'Mail & print']) expect(byName.get(name)!.scale, name).toBe(1);
+  for (const sign of signs.filter((s) => s.kind === 'plate')) {
+    it(`${sign.name}: its wall plate hangs where nothing stands in front of it`, () => {
+      expect(plateFaults(MAIN, sign)).toEqual([]);
+    });
+  }
+
+  it('reads big where a room has the floor for it (Lobby, Canteen)', () => {
+    for (const name of ['Lobby', 'Canteen']) expect(byName.get(name)!.scale, name).toBe(2);
   });
 
-  it('keeps the Canteen name off the carved-out terrace, on the open floor between kitchen and tables (CAN-01)', () => {
-    const canteen = byName.get('Canteen')!;
-    for (const x of wordTiles(canteen)) expect(roomAt(MAIN, x, Math.floor(canteen.y))).toBe('Canteen');
-    const terrace = MAIN.rooms.find((r) => r.outdoor)!.rect;
-    expect(Math.floor(canteen.y)).toBeGreaterThanOrEqual(terrace.y + terrace.h);
+  it('matches the fonts and walls it measures against', () => {
+    expect(GLYPH_PX).toBe(GLYPH_H);
+    expect([PLATE_ADVANCE, PLATE_GLYPH]).toEqual([TINY_ADVANCE, TINY_H]);
+    expect(WALL_PX).toBeGreaterThanOrEqual(LOW_WALL_H);
   });
 
-  it('puts Engineering in the clear aisle between the middle and front pods, from the planning wall to the spine side (ENG-16)', () => {
-    const y = Math.floor(byName.get('Engineering')!.y);
-    const front = MAIN.furniture.filter((f) => f.kind === 'deskBack').map((f) => f.rect.y).sort((a, b) => b - a)[0]!;
-    expect(y).toBe(front - 2);
-  });
-
-  it('never sets a name on a row whose front wall or front furniture would hide it, where the room has a clear row (ENG-16, LIB-14)', () => {
-    const standingAt = (x: number, y: number): boolean => MAIN.furniture.some((f) => f.kind !== 'rug' && x >= f.rect.x && x < f.rect.x + f.rect.w && y >= f.rect.y && y < f.rect.y + f.rect.h);
-    for (const name of ['Engineering', 'Boss', 'Canteen', 'Game lounge', 'Lobby']) {
-      const s = byName.get(name)!;
-      const y = Math.floor(s.y);
-      for (const x of wordTiles(s)) expect(roomAt(MAIN, x, y + 1), `${name} front wall at ${x}`).toBe(name);
-      const hidden = wordTiles(s).filter((x) => standingAt(x, y + 1) || standingAt(x + 1, y + 1));
-      expect(hidden.length, `${name} letters behind furniture`).toBeLessThanOrEqual(2);
+  it('counts every piece at least as tall as its art', () => {
+    const kinds = new Map<string, Furniture>(MAIN.furniture.map((f) => [`${f.kind}:${f.rect.w}x${f.rect.h}`, f]));
+    for (const f of kinds.values()) {
+      const sprite = furnitureSprite(f);
+      if (!sprite) continue;
+      expect(STAND_PX[f.kind] ?? 42, `${f.kind} (${sprite})`).toBeGreaterThanOrEqual(riseAbove(sprite));
     }
-  });
-
-  it('labels the Boss office off its rug, and the Lobby name on the open terrazzo before the spine, clear of reception (LIB-14)', () => {
-    const boss = byName.get('Boss')!;
-    const rug = MAIN.furniture.find((f) => f.kind === 'rug' && roomAt(MAIN, f.rect.x, f.rect.y) === 'Boss')!.rect;
-    expect(Math.floor(boss.y)).toBeGreaterThanOrEqual(rug.y + rug.h);
-    for (const x of wordTiles(boss)) expect(roomAt(MAIN, x, Math.floor(boss.y))).toBe('Boss');
-    const lobby = byName.get('Lobby')!;
-    const logo = MAIN.furniture.find((f) => f.kind === 'logoWall')!.rect;
-    expect(Math.floor(lobby.y)).toBeLessThan(logo.y);
-    for (const x of wordTiles(lobby)) expect(roomAt(MAIN, x, Math.floor(lobby.y))).toBe('Lobby');
+    for (const room of MAIN.rooms) expect(CHAIR_PX, room.name).toBeGreaterThanOrEqual(riseAbove(chairFamily(room)));
   });
 
   it('skips rooms under the size limit', () => {
     expect(MIN_SIGN_TILES).toBe(25);
+  });
+});
+
+/** A bare 8 x 8 room in a 10 x 10 footprint: a wall on its left with a door, a wall along its front. */
+function bareRoom(name: string, furniture: readonly Furniture[]): FloorPlan {
+  return {
+    level: 1,
+    name: 'test',
+    rooms: [{ name, rect: { x: 1, y: 1, w: 8, h: 8 }, floor: 'iso-floor-oak', colour: '#c6a475' }],
+    outline: [{ x: 0, y: 0, w: 10, h: 10 }],
+    wallRuns: [
+      { x: 0, y: 0, len: 10, axis: 'y', kind: 'wall' },
+      { x: 1, y: 9, len: 8, axis: 'x', kind: 'wall' },
+    ],
+    doorways: [{ x: 0, y: 4 }, { x: 0, y: 5 }],
+    furniture,
+    slots: {},
+    desks: [],
+    seats: [],
+    standing: [],
+    windows: [],
+  };
+}
+const open = (): boolean => false;
+/** Single bookshelves on every tile of these columns, front to back. */
+const shelves = (xs: readonly number[]): Furniture[] => xs.flatMap((x) => [1, 2, 3, 4, 5, 6, 7, 8].map((y) => ({ kind: 'shelf' as const, rect: { x, y, w: 1, h: 1 } })));
+const only = (plan: FloorPlan): RoomSign => roomSigns(plan, open)[0]!;
+
+describe('room names fall back when the floor is full (PPL-03, FRONT-06)', () => {
+  it('uses the big letters on open floor', () => {
+    const plan = bareRoom('Den', []);
+    expect([only(plan).kind, only(plan).scale]).toEqual(['floor', 2]);
+    expect(faults(plan, only(plan), open)).toEqual([]);
+  });
+
+  it('drops to small letters when the big ones do not fit', () => {
+    const plan = bareRoom('Meeting room', []);
+    expect([only(plan).kind, only(plan).scale]).toEqual(['floor', 1]);
+    expect(faults(plan, only(plan), open)).toEqual([]);
+  });
+
+  it('drops to two tiny lines when only a corner is clear', () => {
+    const plan = bareRoom('Meeting room', [...shelves([6, 7]), { kind: 'shelf', rect: { x: 2, y: 4, w: 1, h: 1 } }]);
+    expect(only(plan).kind).toBe('tiny');
+    expect(faults(plan, only(plan), open)).toEqual([]);
+  });
+
+  it('hangs a plate on a wall by the door when no floor is clear, with nothing in front of it', () => {
+    const plan = bareRoom('Den', shelves([3, 4, 5, 6, 7, 8]));
+    const sign = only(plan);
+    expect(sign.kind).toBe('plate');
+    expect(Math.hypot(sign.x - 0.72, sign.y - 5)).toBeLessThan(3);
+    expect(plateFaults(plan, sign)).toEqual([]);
+  });
+
+  it('splits a plate or tiny name into short lines', () => {
+    expect(plateLines('Mail & print')).toEqual(['MAIL &', 'PRINT']);
+    expect(plateLines('Game lounge')).toEqual(['GAME', 'LOUNGE']);
+    expect(plateLines('Archive')).toEqual(['ARCHIVE']);
   });
 });

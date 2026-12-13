@@ -1,13 +1,17 @@
 import type { FloorPlan } from './floorplan';
 import type { Rect } from './office';
+import { PLATE_ADVANCE, PLATE_GLYPH, PLATE_HIGH, plateLines, plateSpot } from './room-plates';
+import { hides, near, occluders, type Box, type Occluder } from './room-sign-cover';
 
 /**
- * Where each room's name is painted on the floor (UI-04). The words run along the room's x axis
- * over several tiles. They go on the run of open floor that fits them and sits nearest the room's
- * middle. An open tile has no furniture, chair or rug, and belongs to this room (first match: the
- * terrace is not the canteen). Rows whose front neighbours have furniture are avoided, because in
- * the iso view that furniture stands in front of the words. Rooms too small to label get no decal:
- * they carry a wall plate instead. Pure, so every room of the default floor can be tested.
+ * Where each room's name is painted on the floor (UI-04, PPL-03). The words lie along the room's
+ * x axis, or along its y axis when no x run is clear: big where they fit, else small, else in two
+ * short lines of the tiny font. Every
+ * point under the letters must be the room's own open floor (no furniture, chair, rug or wall),
+ * and nothing may stand in front of it on screen: no piece, chair, wall or facade whose silhouette
+ * reaches over it (room-sign-cover). Of the clear spots, the one nearest the room's middle wins.
+ * A room with no clear floor at all gets a name plate on a wall by its door. Rooms too small to label
+ * (and corridors, open air) get nothing. Pure, so every room of every layout can be tested.
  */
 
 export interface RoomSign {
@@ -15,21 +19,37 @@ export interface RoomSign {
   /** Tile-space centre of the words (fractional). */
   readonly x: number;
   readonly y: number;
-  /** Screen pixels per font pixel. */
+  /** Screen pixels per font pixel (1 for tiny names and plates). */
   readonly scale: 1 | 2;
-  /** The tiles under the words, left to right. */
-  readonly from: number;
-  readonly to: number;
+  /** The floor axis the words run along ('x': down-right on screen, 'y': up-right). */
+  readonly axis: 'x' | 'y';
+  /**
+   * 'floor': the pixel font on the floor; 'tiny': two short lines of the tiny font on the floor;
+   * 'plate': no floor spot was clear, a name plate on a wall (x, y: the foot of its centre on the face).
+   */
+  readonly kind: 'floor' | 'tiny' | 'plate';
+  /** Plates only: screen px from the floor to the plate's bottom edge. */
+  readonly foot?: number;
 }
 
-/** Rooms smaller than this (in tiles) get a wall plate, not a floor name. */
+/** Rooms smaller than this (in tiles) get no floor name. */
 export const MIN_SIGN_TILES = 25;
 
-/** Screen pixels a tile advances along x (HALF_W in iso-proj). */
+/** The pixel font (web/pixel-font): glyph height and advance. */
+export const GLYPH_PX = 7;
+const ADVANCE_PX = 6;
+/** Screen px a tile advances along a floor axis. */
 const TILE_SPAN = 16;
-/** The pixel font's advance and glyph width. */
-const textPx = (text: string): number => (text.length === 0 ? 0 : text.length * 6 - 1);
+/** Px of slack round the words, for whole-pixel rounding of the art. */
+const SLACK_PX = 2;
+/** Cache resolution for clear floor points, per tile. */
+const RES = 32;
+/** Sample step under the words, in tiles (2 screen px). */
+const STEP = 1 / 8;
+/** Prefer words along x (they read left to right, down the floor) unless y is much nearer the middle. */
+const Y_AXIS_PENALTY = 1.5;
 
+const textPx = (text: string): number => (text.length === 0 ? 0 : text.length * ADVANCE_PX - 1);
 const inRect = (r: Rect, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
 /** Name of the room a tile belongs to (first match wins, as when the floor is painted). */
@@ -37,116 +57,138 @@ export function roomAt(plan: FloorPlan, x: number, y: number): string | null {
   return plan.rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => inRect(q, x, y)))?.name ?? null;
 }
 
-function coveredSet(plan: FloorPlan): Set<string> {
-  const out = new Set<string>();
-  const add = (r: Rect): void => {
-    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) out.add(`${x},${y}`);
-  };
-  plan.furniture.forEach((f) => add(f.rect));
-  plan.desks.forEach((d) => add({ x: d.seat.x, y: d.seat.y, w: 1, h: 1 }));
-  plan.seats.forEach((s) => add({ x: s.x, y: s.y, w: 1, h: 1 }));
-  return out;
+type LabelShape = Pick<RoomSign, 'name' | 'x' | 'y' | 'scale' | 'axis' | 'kind'>;
+
+/** Half the words' length along their axis and half their height across it, in tiles, with a pixel of slack (whole-pixel rounding). */
+function labelExtent(sign: Pick<RoomSign, 'name' | 'scale' | 'kind'>): { along: number; across: number } {
+  const [w, h] = sign.kind === 'tiny' ? tinyBlock(sign.name) : [textPx(sign.name.toUpperCase()) * sign.scale, GLYPH_PX * sign.scale];
+  return { along: (w + SLACK_PX) / TILE_SPAN / 2, across: (h + SLACK_PX) / TILE_SPAN / 2 };
 }
 
-/** Chairs: low, so they hide only the bottom edge of words just behind them. */
-function chairSet(plan: FloorPlan): Set<string> {
-  return new Set<string>([...plan.desks.map((d) => `${d.seat.x},${d.seat.y}`), ...plan.seats.map((s) => `${s.x},${s.y}`)]);
+/** Width and height in px of a name set as tiny lines. */
+function tinyBlock(name: string): [number, number] {
+  const lines = plateLines(name);
+  return [Math.max(...lines.map((l) => l.length * PLATE_ADVANCE - 1)), lines.length * (PLATE_GLYPH + 1) - 1];
 }
 
-/** Furniture that stands up (a rug lies flat and hides nothing behind it). */
-function standingSet(plan: FloorPlan): Set<string> {
-  const out = new Set<string>();
-  // The revolving front door stands in the facade like a piece of furniture.
-  if (plan.entrance) for (const dx of [-1, 0, 1]) out.add(`${plan.entrance.x + dx},${plan.entrance.y}`);
-  for (const f of plan.furniture) {
-    if (f.kind === 'rug') continue;
-    for (let y = f.rect.y; y < f.rect.y + f.rect.h; y++) for (let x = f.rect.x; x < f.rect.x + f.rect.w; x++) out.add(`${x},${y}`);
+/**
+ * Floor offsets from the words' centre to every sample point under them (every STEP), as x, y
+ * pairs. A pixel a/16 tiles along words running along x, u/16 up its line, lies at (a + u, u) on
+ * the floor; along y it lies at (u, u - a).
+ */
+function offsetsOf(sign: Omit<LabelShape, 'x' | 'y'>): Float64Array {
+  const { along, across } = labelExtent(sign);
+  const as = steps(along);
+  const us = steps(across);
+  const out = new Float64Array(as.length * us.length * 2);
+  let i = 0;
+  for (const u of us) {
+    for (const a of as) {
+      out[i++] = sign.axis === 'x' ? a + u : u;
+      out[i++] = sign.axis === 'x' ? u : u - a;
+    }
   }
   return out;
 }
 
-interface Run {
-  readonly y: number;
-  readonly from: number;
-  readonly to: number;
+function allAt(x: number, y: number, offsets: Float64Array, ok: (x: number, y: number) => boolean): boolean {
+  for (let i = 0; i < offsets.length; i += 2) if (!ok(x + offsets[i]!, y + offsets[i + 1]!)) return false;
+  return true;
 }
 
-function runsOf(tiles: readonly { x: number; y: number }[], open: (x: number, y: number) => boolean): Run[] {
-  const runs: Run[] = [];
-  const ys = [...new Set(tiles.map((t) => t.y))].sort((a, b) => a - b);
-  for (const y of ys) {
-    const xs = tiles.filter((t) => t.y === y && open(t.x, y)).map((t) => t.x).sort((a, b) => a - b);
-    let start: number | null = null;
-    xs.forEach((x, i) => {
-      if (start === null) start = x;
-      if (xs[i + 1] !== x + 1) {
-        runs.push({ y, from: start, to: x });
-        start = null;
-      }
-    });
-  }
-  return runs;
+/** -h .. h every STEP, both ends included. */
+function steps(h: number): number[] {
+  const out = [0, -h, h];
+  for (let v = Math.ceil(-h / STEP) * STEP; v < h; v += STEP) out.push(v);
+  return out;
 }
 
-/** Whether `text` at `scale` fits a run, with a quarter tile clear at each end. */
-const fits = (text: string, scale: number, run: Run): boolean => textPx(text) * scale <= (run.to - run.from + 1) * TILE_SPAN - TILE_SPAN / 2;
+interface RoomFloor {
+  readonly name: string;
+  readonly own: readonly { x: number; y: number }[];
+  /** A floor point is clear: the room's own open floor with nothing in front of it. */
+  clear(x: number, y: number): boolean;
+}
 
-function signFor(plan: FloorPlan, name: string, covered: Set<string>, standing: Set<string>, chairs: Set<string>, blocked: (x: number, y: number) => boolean): RoomSign | null {
-  const own: { x: number; y: number }[] = [];
+function roomFloor(plan: FloorPlan, name: string, taken: ReadonlySet<string>, blocked: (x: number, y: number) => boolean, all: readonly Occluder[]): RoomFloor {
   const room = plan.rooms.find((r) => r.name === name)!;
+  const own: { x: number; y: number }[] = [];
   for (const q of [room.rect, ...(room.more ?? [])])
     for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) if (roomAt(plan, x, y) === name) own.push({ x, y });
-  if (own.length < MIN_SIGN_TILES) return null;
-  const mine = new Set(own.map((t) => `${t.x},${t.y}`));
-  const open = (x: number, y: number): boolean => mine.has(`${x},${y}`) && !covered.has(`${x},${y}`) && !blocked(x, y);
-  const cx = own.reduce((n, t) => n + t.x, 0) / own.length + 0.5;
-  const cy = own.reduce((n, t) => n + t.y, 0) / own.length + 0.5;
-  const text = name.toUpperCase();
-  // In the iso view, whatever stands one or two rows in front of the words (y + 1, y + 2; the
-  // screen runs down-left as y grows) covers their lower half, and so does the room's front wall.
-  const FRONT: ReadonlyArray<readonly [number, number]> = [[-1, 1], [0, 1], [1, 1], [0, 2], [1, 2], [2, 2]];
-  const shadeAt = (x: number, y: number): number => {
-    // A wall stands about two rows tall on screen: one just in front (the room's edge, or a wall
-    // across the room such as a server room's) hides the words outright. Two rows in front, a low
-    // interior wall barely clips them, but the tall glazed facade hides them.
-    const wallAt = (wx: number, wy: number): boolean => !mine.has(`${wx},${wy}`) || (blocked(wx, wy) && !covered.has(`${wx},${wy}`));
-    if (FRONT.some(([dx, dy]) => dy === 1 && wallAt(x + dx, y + 1))) return 2;
-    if (!inside(x, y + 2)) return 1.5;
-    if (FRONT.some(([dx, dy]) => dy === 2 && wallAt(x + dx, y + 2))) return 0.2;
-    if (FRONT.some(([dx, dy]) => standing.has(`${x + dx},${y + dy}`))) return 1;
-    return chairs.has(`${x},${y + 1}`) || chairs.has(`${x + 1},${y + 1}`) ? 0.4 : 0;
-  };
-  const inside = (x: number, y: number): boolean => plan.outline.some((r) => inRect(r, x, y));
-  const runs = runsOf(own, open);
-  for (const scale of [2, 1] as const) {
-    const half = (textPx(text) * scale) / TILE_SPAN / 2 + 0.25;
-    let best: { x: number; run: Run; score: number } | null = null;
-    for (const run of runs.filter((r) => fits(text, scale, r))) {
-      // Every half-tile position along the run, and the one nearest the room's middle.
-      const lo = run.from + half;
-      const hi = run.to + 1 - half;
-      const xs = [Math.min(Math.max(cx, lo), hi), hi];
-      for (let x = lo; x <= hi; x += 0.5) xs.push(x);
-      for (const x of xs) {
-        const tiles = [];
-        for (let t = Math.floor(x - half + 0.25); t <= Math.floor(x + half - 0.26); t++) tiles.push(t);
-        const shade = tiles.reduce((n, t) => n + shadeAt(t, run.y), 0) / tiles.length;
-        const score = Math.hypot(x - cx, run.y + 0.5 - cy) + 20 * shade;
-        if (!best || score < best.score) best = { x, run, score };
-      }
+  const open = new Set(own.filter((t) => !taken.has(`${t.x},${t.y}`) && !blocked(t.x, t.y)).map((t) => `${t.x},${t.y}`));
+  const area: Box = [Math.min(...own.map((t) => t.x)), Math.min(...own.map((t) => t.y)), Math.max(...own.map((t) => t.x)) + 1, Math.max(...own.map((t) => t.y)) + 1];
+  const local = near(all, area);
+  const byTile = new Map<string, Occluder[]>(own.map((t) => [`${t.x},${t.y}`, near(local, [t.x, t.y, t.x + 1, t.y + 1])]));
+  // Clear or not, cached per 1/32 tile over the room's box (0: not yet known, 1: clear, 2: not).
+  const cols = (area[2] - area[0]) * RES + 1;
+  const memo = new Int8Array(cols * ((area[3] - area[1]) * RES + 1));
+  const clear = (x: number, y: number): boolean => {
+    const i = Math.round((x - area[0]) * RES), j = Math.round((y - area[1]) * RES);
+    if (i < 0 || j < 0 || i >= cols || j * cols + i >= memo.length) return false;
+    if (memo[j * cols + i] === 0) {
+      const at = `${Math.floor(x)},${Math.floor(y)}`;
+      memo[j * cols + i] = open.has(at) && !(byTile.get(at) ?? []).some((o) => hides(o, x, y)) ? 1 : 2;
     }
-    if (best) return { name, x: best.x, y: best.run.y + 0.5, scale, from: best.run.from, to: best.run.to };
-  }
-  return null;
+    return memo[j * cols + i] === 1;
+  };
+  return { name, own, clear };
 }
 
-/** A floor name for every labelled room (not corridors, not rooms below MIN_SIGN_TILES). */
+/** Tiles under anything at all: furniture of every kind (rugs too) and every chair. */
+function takenTiles(plan: FloorPlan): Set<string> {
+  const out = new Set<string>();
+  for (const f of plan.furniture) for (let y = f.rect.y; y < f.rect.y + f.rect.h; y++) for (let x = f.rect.x; x < f.rect.x + f.rect.w; x++) out.add(`${x},${y}`);
+  for (const s of [...plan.seats, ...plan.desks.map((d) => d.seat)]) out.add(`${s.x},${s.y}`);
+  return out;
+}
+
+/** Spots tried in each tile: every quarter tile. */
+const OFFSETS: readonly (readonly [number, number])[] = [0, 0.25, 0.5, 0.75].flatMap((a) => [0, 0.25, 0.5, 0.75].map((b) => [a, b] as const));
+
+/** The clear spot nearest the room's middle for words at `scale` along `axis`, with its score. */
+function bestSpot(room: RoomFloor, scale: 1 | 2, axis: 'x' | 'y', kind: 'floor' | 'tiny'): { sign: RoomSign; score: number } | null {
+  const cx = room.own.reduce((n, t) => n + t.x, 0) / room.own.length + 0.5;
+  const cy = room.own.reduce((n, t) => n + t.y, 0) / room.own.length + 0.5;
+  let best: { sign: RoomSign; score: number } | null = null;
+  const offsets = offsetsOf({ name: room.name, scale, axis, kind });
+  for (const t of room.own) {
+    for (const [dx, dy] of OFFSETS) {
+      const sign: RoomSign = { name: room.name, x: t.x + dx, y: t.y + dy, scale, axis, kind };
+      const score = Math.hypot(sign.x - cx, sign.y - cy) + (axis === 'y' ? Y_AXIS_PENALTY : 0);
+      if (best && score >= best.score) continue;
+      if (allAt(sign.x, sign.y, offsets, room.clear)) best = { sign, score };
+    }
+  }
+  return best;
+}
+
+/** Big words, then small, then tiny: the first size with a clear spot, nearer the middle winning. */
+function signFor(room: RoomFloor, plate: () => RoomSign): RoomSign {
+  for (const [scale, kind] of SIZES) {
+    const spots = [bestSpot(room, scale, 'x', kind), bestSpot(room, scale, 'y', kind)].filter((s) => s !== null);
+    spots.sort((a, b) => a.score - b.score);
+    if (spots[0]) return spots[0].sign;
+  }
+  return plate();
+}
+
+const SIZES: readonly (readonly [1 | 2, 'floor' | 'tiny'])[] = [[2, 'floor'], [1, 'floor'], [1, 'tiny']];
+
+/** The room's name plate beside one of its doors; failing that, on its back (-y) wall's middle. */
+function plateFor(plan: FloorPlan, name: string, all: readonly Occluder[]): RoomSign {
+  const room = plan.rooms.find((r) => r.name === name)!;
+  const spot = plateSpot(plan, name, (x, y) => roomAt(plan, x, y) === name, all);
+  if (spot) return { name, ...spot, scale: 1, kind: 'plate' };
+  return { name, x: room.rect.x + room.rect.w / 2, y: room.rect.y - 0.28, scale: 1, axis: 'x', kind: 'plate', foot: PLATE_HIGH };
+}
+
+/** A floor name (or, failing that, a wall plate) for every labelled room: not corridors, open air or rooms below MIN_SIGN_TILES. */
 export function roomSigns(plan: FloorPlan, blocked: (x: number, y: number) => boolean): RoomSign[] {
-  const covered = coveredSet(plan);
-  const standing = standingSet(plan);
-  const chairs = chairSet(plan);
+  const taken = takenTiles(plan);
+  const all = occluders(plan);
   return plan.rooms
     .filter((r) => !/corridor/i.test(r.name) && !r.outdoor)
-    .map((r) => signFor(plan, r.name, covered, standing, chairs, blocked))
-    .filter((s): s is RoomSign => s !== null);
+    .map((r) => roomFloor(plan, r.name, taken, blocked, all))
+    .filter((room) => room.own.length >= MIN_SIGN_TILES)
+    .map((room) => signFor(room, () => plateFor(plan, room.name, all)));
 }

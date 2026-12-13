@@ -110,8 +110,8 @@ describe('the office floor', () => {
     if (PLANNING!.side === 'left') for (const s of SLOTS.board) expect([s.x, s.face]).toEqual([1, 'left']);
   });
 
-  it('puts each room sign on open floor inside the room', () => {
-    for (const sign of ROOM_SIGNS) {
+  it('puts each room sign on open floor inside the room (a wall plate hangs on its wall instead)', () => {
+    for (const sign of ROOM_SIGNS.filter((s) => s.kind !== 'plate')) {
       const [x, y] = [Math.floor(sign.x), Math.floor(sign.y)];
       expect(GRID.blocked(x, y), sign.name).toBe(false);
       const room = MAIN.rooms.find((r) => r.name === sign.name)!;

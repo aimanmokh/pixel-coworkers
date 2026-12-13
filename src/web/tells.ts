@@ -99,7 +99,7 @@ export class Tells {
       if (turn) turn.fails += 1;
     }
     if (tool && ev.ok && tool.kind === 'edit' && tool.adds + tool.dels > 0) {
-      this.stampList = [...this.stampList.filter((s) => now - s.born < STAMP_MS), { sid: ev.sid, text: `+${tool.adds} −${tool.dels}`, born: now }];
+      this.stampList = [...this.stampList.filter((s) => now - s.born < STAMP_MS && s.sid !== ev.sid), { sid: ev.sid, text: `+${tool.adds} −${tool.dels}`, born: now }];
     }
   }
 

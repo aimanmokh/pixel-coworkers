@@ -1,4 +1,5 @@
 import { clampCentre, easeTo, fitScale, FOLLOW_ZOOM, followScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
+import { cameraLabel } from './camera-label';
 
 /**
  * User control of the iso camera: wheel and pinch zoom toward the cursor, middle-drag to move the
@@ -40,6 +41,8 @@ export class CameraControl {
   private dragged = false;
   /** Following someone the user clicked: zoomed in, in Auto, until they take the camera back. */
   private tracking = false;
+  /** Who the camera follows, for the badge. */
+  private trackName = '';
   /** How far in a follow is zoomed (a multiple of the fit); wheel, pinch and keys change it without ending the follow. */
   private followZoom = FOLLOW_ZOOM;
 
@@ -74,9 +77,10 @@ export class CameraControl {
   }
 
   /** Follow the clicked person: back to Auto, zooming in; zooming keeps the follow, a pan ends it. */
-  track(): void {
+  track(name = ''): void {
     if (this.cam.mode === 'manual') this.set({ ...this.cam, mode: 'auto' });
     this.tracking = true;
+    this.trackName = name;
     this.followZoom = FOLLOW_ZOOM;
     this.paintIndicator();
   }
@@ -166,7 +170,7 @@ export class CameraControl {
     b.dataset.mode = this.cam.mode;
     b.setAttribute('aria-pressed', String(!manual));
     b.dataset.tracking = String(this.tracking && !manual);
-    b.querySelector('[data-cam-label]')!.textContent = manual ? 'Manual' : this.tracking ? 'Follow' : 'Auto';
+    b.querySelector('[data-cam-label]')!.textContent = cameraLabel(this.cam.mode, this.tracking && !manual, this.trackName);
   }
 
   /* -------------------------------------------------------------- input */

@@ -6,6 +6,8 @@
 
 :root {
   --amber: #ffb224;
+  /* The UI accent (switches, focus, hover): a warm paper white, no status hue, so amber only ever means "needs you" (PPL-09). */
+  --accent: #f3ead8;
   --good: #3ccf7a;
   --bad: #e5484d;
   --tone-working: #3ccf7a;
@@ -58,21 +60,21 @@
 }
 
 .toggle input:checked + .track {
-  background: #3a2a0c;
-  border-color: var(--amber);
+  background: #34302a;
+  border-color: var(--accent);
 }
 
 .toggle input:checked + .track::after {
   content: 'ON';
   left: 5px;
   right: auto;
-  color: var(--amber);
+  color: var(--accent);
 }
 
 .toggle input:checked + .track .knob {
   transform: translateX(20px);
-  background: var(--amber);
-  box-shadow: inset -2px -2px 0 #b97a10;
+  background: var(--accent);
+  box-shadow: inset -2px -2px 0 #b9ad96;
 }
 
 .toggle:hover .track {
@@ -80,13 +82,13 @@
 }
 
 .toggle:hover input:checked + .track {
-  border-color: #ffd27a;
+  border-color: #fff;
 }
 
 .snap:focus-visible,
 .cam-mode:focus-visible,
 .team-toggle:focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -119,14 +121,6 @@
   border-color: #6b9ac4;
 }
 
-.cam-mode[data-mode='manual']::after {
-  content: 'press 1 for auto';
-  margin-left: 4px;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  text-transform: none;
-  color: var(--muted);
-}
 
 /* A pixel camera: body, lens and viewfinder bump. */
 .cam-icon {
@@ -391,3 +385,101 @@ body.side-hidden .side {
 .log .tone-bad b,
 .log .tone-bad .text { color: #f08a8d; }
 .log .tone-warn b { color: var(--tone-needs); }
+
+/* ---------------------------------------------------------------- people swatches: an outlined square, never a filled status dot (PPL-09) */
+
+.chip {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--shirt, #888);
+}
+
+/* Your own notes are in plain ink: amber is only for "needs you" (PPL-09). */
+.log .tone-you b {
+  color: var(--accent);
+}
+
+.log .tone-you .text {
+  color: var(--text);
+}
+
+/* Hovering a log row shows its whole text, wrapped to two lines (PPL-12). */
+.log li:hover .text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- the needs-you banner (F06): the one amber thing in the chrome */
+
+.needs-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 12px;
+  font: 700 12px/1 var(--mono);
+  letter-spacing: 0.04em;
+  color: #1a1408;
+  background: var(--tone-needs);
+  border: 2px solid #1a1408;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  animation: needs-pulse 1.6s ease-in-out infinite;
+}
+
+.needs-banner[hidden] {
+  display: none;
+}
+
+.needs-banner::before {
+  content: '!';
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--tone-needs);
+  background: #1a1408;
+}
+
+.needs-banner kbd {
+  padding: 1px 4px;
+  font: 700 10px/1 var(--mono);
+  border: 1px solid #1a1408;
+}
+
+.needs-banner:hover,
+.needs-banner:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@keyframes needs-pulse {
+  50% {
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35), 0 0 0 4px rgba(255, 178, 36, 0.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .needs-banner {
+    animation: none;
+  }
+}
+
+/* A long status ends in an ellipsis instead of being cut mid-word; the full line is in the tooltip. */
+.roster .state {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.roster .state-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

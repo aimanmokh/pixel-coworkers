@@ -70,21 +70,58 @@ export function paneItems(night: boolean): Item[] {
 /** Anything this close to the back walls may stand in front of a pane. */
 const nearBack = (i: Item): boolean => !!i.box && (i.box[1] < WALL_ROWS + 3 || i.box[0] < 4);
 
-/** Draw the office's sorted items; at night lit panes go to their own layer and are cut wherever something later covers them. */
+/**
+ * Something that gives off light inside (a lamp head, a rack's LEDs), drawn on the lit layer at its
+ * piece's place in the sort, so whatever stands in front of the piece cuts it out again.
+ */
+export function glowItem(draw: (g: CanvasRenderingContext2D) => void, depth: number, box: NonNullable<Item['box']>): Item {
+  const item: Item = { depth, box, draw };
+  panes.add(item);
+  glows.add(item);
+  return item;
+}
+
+const glows = new WeakSet<Item>();
+
+type Rect = readonly [x0: number, y0: number, x1: number, y1: number];
+/** How high above its footprint anything indoors can reach on screen, in px. */
+const REACH_PX = 72;
+
+/** The screen box a sorted item can paint into, generously. */
+function screenRect(box: NonNullable<Item['box']>): Rect {
+  const pts = [isoPoint(box[0], box[1]), isoPoint(box[2], box[1]), isoPoint(box[2], box[3]), isoPoint(box[0], box[3])];
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  return [Math.min(...xs) - 2, Math.min(...ys) - REACH_PX, Math.max(...xs) + 2, Math.max(...ys) + 2];
+}
+
+const meets = (a: Rect, b: Rect): boolean => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+/** Does this later item stand where it could cover a lit pane or glow drawn before it? */
+function covers(i: Item, seenPane: boolean, lit: readonly Rect[]): boolean {
+  if (seenPane && nearBack(i)) return true;
+  if (!i.box || lit.length === 0) return false;
+  const r = screenRect(i.box);
+  return lit.some((l) => meets(r, l));
+}
+
+/** Draw the office's sorted items; at night lit panes and glows go to their own layer and are cut wherever something later covers them. */
 export function drawOfficeItems(ctx: CanvasRenderingContext2D, items: readonly Item[], night: boolean): void {
   if (!night) return items.forEach((i) => i.draw(ctx));
   const [, g] = paneLayer();
   g.clearRect(0, 0, ISO_W, ISO_H);
-  let seen = false;
+  let seenPane = false;
+  const lit: Rect[] = [];
   for (const i of items) {
     if (panes.has(i)) {
       g.globalCompositeOperation = 'source-over';
       i.draw(g);
-      seen = true;
+      if (glows.has(i) && i.box) lit.push(screenRect(i.box));
+      else seenPane = true;
       continue;
     }
     i.draw(ctx);
-    if (!seen || !nearBack(i)) continue;
+    if (!covers(i, seenPane, lit)) continue;
     g.globalCompositeOperation = 'destination-out';
     i.draw(g);
   }

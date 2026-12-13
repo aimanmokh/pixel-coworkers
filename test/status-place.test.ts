@@ -20,7 +20,7 @@ describe('status and place agree', () => {
     expect(inRoom('Lobby', lead.currentTile())).toBe(true);
     lead.push({ t: 'prompt', sid: 'lead0', ts: 300, text: 'fix the bug' }, 300);
     o.run(300, 600);
-    expect(statusText(lead, false)).toBe('heading to the desk');
+    expect(statusText(lead, false)).toBe('→ desk (reading your note)');
     o.run(600, 20_000);
     lead.push({ t: 'thinking', sid: 'lead0', ts: 20_000 }, 20_000);
     o.run(20_000, 21_000);
@@ -46,7 +46,7 @@ describe('status and place agree', () => {
     const lead = o.lead('lead0', 0, true);
     lead.push(tool('lead0', 'bash', 100, 'npm run build')[0], 100);
     o.run(0, 300);
-    expect(statusText(lead, false)).toBe('heading to the server room');
+    expect(statusText(lead, false)).toBe('→ server room (running a command)');
     o.run(300, 12_000);
     expect(SLOTS.racks!.some((s) => atTile(s, lead.currentTile()))).toBe(true);
     expect(statusText(lead, false)).toBe('running a command');
