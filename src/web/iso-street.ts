@@ -187,6 +187,53 @@ function gardenLightItems(s: StreetScene): StreetItem[] {
   });
 }
 
+/** The festoon's hook height on the plaza lamps (px above the ground), how far it sags, and its bulbs. */
+const FESTOON = { hook: 44, sag: 9, bulbs: 9, wire: '#2a2233', off: '#cfc6b4', on: ['#ffe39a', '#ffc46b', '#fff2c8'] } as const;
+
+/** A point along the festoon between two lamp heads: t from 0 to 1, sagging in the middle. */
+function festoonAt(a: readonly [number, number], b: readonly [number, number], t: number): [number, number] {
+  return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t + FESTOON.sag * 4 * t * (1 - t))];
+}
+
+/** Fairy lights strung between the two plaza lamps (SITE-F02): a dark wire of bulbs, glowing warm after dusk. */
+function fairyLightItem(s: StreetScene): StreetItem | null {
+  const lamps = GARDEN_LIGHTS.filter((l) => l.kind === 'lamp');
+  if (lamps.length < 2) return null;
+  const [p, q] = [lamps[0]!, lamps[lamps.length - 1]!];
+  const hook = (l: typeof p): [number, number] => {
+    const [gx, gy] = groundPoint(l.x + 0.5, l.y + 0.5);
+    return [gx, gy - FESTOON.hook];
+  };
+  const [a, b] = [hook(p), hook(q)];
+  const bulbs = Array.from({ length: FESTOON.bulbs }, (_, k) => festoonAt(a, b, (k + 0.5) / FESTOON.bulbs));
+  const lit = lampsLit(s);
+  const [x0, x1] = [Math.min(p.x, q.x), Math.max(p.x, q.x) + 1];
+  const [y0, y1] = [Math.min(p.y, q.y), Math.max(p.y, q.y) + 1];
+  return {
+    depth: streetDepth(x0, y0, x1 - x0, y1 - y0) + 0.5,
+    front: inFrontOfBuilding(x0, y0),
+    draw: (ctx) => {
+      ctx.fillStyle = FESTOON.wire;
+      for (let i = 0; i <= 48; i++) ctx.fillRect(...festoonAt(a, b, i / 48), 1, 1);
+      bulbs.forEach(([bx, by], k) => {
+        ctx.fillStyle = lit ? FESTOON.on[k % FESTOON.on.length]! : FESTOON.off;
+        ctx.fillRect(bx, by + 1, 1, 2);
+      });
+    },
+    glow: (ctx) => {
+      if (!lit) return;
+      bulbs.forEach(([bx, by], k) => {
+        ctx.fillStyle = FESTOON.on[k % FESTOON.on.length]!;
+        ctx.fillRect(bx, by + 1, 1, 2);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        softPool(ctx, bx + 0.5, by + 2, 0.18, '#ffd58a', 0.5);
+        ctx.restore();
+      });
+    },
+  };
+}
+
 /** Lamps, trees (with their pits), the shelter, sign, bins, bike racks, beacons, the far hedge, the garden and the traffic. */
 export function streetItems(s: StreetScene): StreetItem[] {
   return [
@@ -200,6 +247,7 @@ export function streetItems(s: StreetScene): StreetItem[] {
     ...hedgeItems(s),
     ...gardenItems(s),
     ...gardenLightItems(s),
+    ...[fairyLightItem(s)].filter((i): i is StreetItem => i !== null),
     ...vehicleItems(s),
   ];
 }
