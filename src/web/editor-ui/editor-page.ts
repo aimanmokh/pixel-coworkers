@@ -38,7 +38,7 @@ export function createEditorPage(ctl: EditorController, deps: PageDeps): Page {
   let cursor: Tile | null = null;
   let focus: { tiles: readonly Tile[]; until: number } | null = null;
   const { furniture } = deps;
-  const draft = new DraftPreview((text) => ctl.say(text));
+  const draft = new DraftPreview((text) => ctl.say(text), () => ctl.status());
 
   const pointer = (e: PointerEvent | DragEvent): ToolPointer => {
     const [px, py] = deps.toCanvas(e.clientX, e.clientY);

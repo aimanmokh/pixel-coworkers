@@ -3,7 +3,8 @@ import { ACTIVE_DOC, applyDoc, FLOORS } from '../src/core/building';
 import { defaultDoc, setOrientation } from '../src/core/layout-doc';
 import { docPlan } from '../src/core/layout-doc/world';
 import { BLANK } from '../src/core/templates/blank';
-import { DraftPreview } from '../src/web/editor-ui/live-office';
+import { onEditorFrame } from '../src/web/editor-frame';
+import { DraftPreview, PLAN_NOTE } from '../src/web/editor-ui/live-office';
 import { setPreviewPlan, shownPlan } from '../src/web/shown-plan';
 
 const outline = (d: Parameters<typeof docPlan>[0]): string => JSON.stringify(docPlan(d).outline);
@@ -79,6 +80,44 @@ describe('the draft is a preview while editing; the agents keep the saved office
     p.preview(defaultDoc());
     p.preview(BLANK);
     expect(said).toHaveLength(2);
+    p.dispose();
+  });
+
+  it('keeps the note of the building op that reshaped the draft next to the plan note (R2)', () => {
+    applyDoc(defaultDoc());
+    let line = 'Archive and Mail & print were outside the new outline and were removed.';
+    const p = new DraftPreview((text) => (line = text), () => line);
+    p.preview(BLANK);
+    expect(line).toContain('were removed.');
+    expect(line).toContain(PLAN_NOTE);
+    p.dispose();
+  });
+
+  it('says the plan note alone when nothing else is on the status line', () => {
+    applyDoc(defaultDoc());
+    let line = '';
+    const p = new DraftPreview((text) => (line = text), () => line);
+    p.preview(BLANK);
+    expect(line).toBe(PLAN_NOTE);
+    p.dispose();
+  });
+
+  it('asks the camera to frame the building when the draft takes a new shape, not on other edits (R1)', () => {
+    applyDoc(defaultDoc());
+    let asked = 0;
+    const off = onEditorFrame(() => asked++);
+    const p = new DraftPreview();
+    p.preview(defaultDoc());
+    const first = asked;
+    p.preview({ ...defaultDoc(), furniture: defaultDoc().furniture.slice(1) });
+    expect(asked).toBe(first);
+    p.preview(BLANK);
+    expect(asked).toBe(first + 1);
+    p.preview({ ...BLANK, name: 'Renamed' });
+    expect(asked).toBe(first + 1);
+    p.preview(setOrientation(BLANK, 90));
+    expect(asked).toBe(first + 2);
+    off();
     p.dispose();
   });
 });

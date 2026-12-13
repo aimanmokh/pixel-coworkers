@@ -4,6 +4,7 @@ import type { LayoutDoc, WindowDoc } from '../../core/layout-doc/types';
 import { docPlan, worldOf } from '../../core/layout-doc/world';
 import { rectTiles } from '../../core/plan-derive';
 import { withRoomTypes } from '../../core/room-types';
+import { requestEditorFrame } from '../editor-frame';
 import type { LayoutLive } from '../layout-live';
 import { setPreviewPlan } from '../shown-plan';
 import type { LiveOffice, ProjectSource } from './host';
@@ -35,6 +36,12 @@ export function liveProjects(live: LiveRef): ProjectSource {
 
 export const PLAN_NOTE = 'New shape, shown as a plan: the agents keep the saved office until Try it or Save.';
 
+/** The plan note added to what the status line already says (a building op's own note), never over it (R2). */
+export function withNote(current: string, note: string): string {
+  if (current.includes(note)) return current;
+  return current.trim() ? `${current.trim()} ${note}` : note;
+}
+
 const tileSet = (plan: FloorPlan): string =>
   plan.outline.flatMap(rectTiles).map((t) => `${t.x},${t.y}`).sort().join(' ');
 
@@ -43,15 +50,22 @@ const tileSet = (plan: FloorPlan): string =>
  * outline is drawn in place of the office (the picture follows it, the agents do not). A draft
  * whose building has another shape (resized, turned, a template) cannot be drawn in the saved
  * building's frame, so it is shown as a plan over the dimmed office (`plan()`). Whenever the live
- * office changes (Try it, Back to edit, Save) the same draft is weighed again.
+ * office changes (Try it, Back to edit, Save) the same draft is weighed again. When the draft's
+ * own outline changes (a template, a turn, a resize) the editor's camera frames it again.
  */
 export class DraftPreview {
   private doc: LayoutDoc | null = null;
   private shape: FloorPlan | null = null;
   private shapeWindows: readonly WindowDoc[] = [];
+  /** The outline of the last draft shown, to tell a new shape from any other edit. */
+  private outline = '';
   private readonly unsubscribe: () => void;
 
-  constructor(private readonly say: (text: string) => void = () => undefined) {
+  constructor(
+    private readonly say: (text: string) => void = () => undefined,
+    /** What the status line says now: the plan note is added to it, not said over it. */
+    private readonly saying: () => string = () => '',
+  ) {
     this.unsubscribe = onPlanApplied(() => this.show(false));
   }
 
@@ -83,6 +97,15 @@ export class DraftPreview {
     this.shape = reshaped ? plan : null;
     this.shapeWindows = reshaped ? windows : [];
     setPreviewPlan(reshaped ? null : plan, windows);
-    if (speak && reshaped && !was) this.say(PLAN_NOTE);
+    if (speak && reshaped && !was) this.say(withNote(this.saying(), PLAN_NOTE));
+    if (speak && plan) this.reframeOnNewShape(plan);
+  }
+
+  private reframeOnNewShape(plan: FloorPlan): void {
+    const outline = tileSet(plan);
+    if (outline === this.outline) return;
+    const first = this.outline === '';
+    this.outline = outline;
+    if (!first) requestEditorFrame();
   }
 }
