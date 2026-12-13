@@ -23,7 +23,7 @@ import { sceneGrade, type SceneGrade } from './scene-grade';
 import { drawCachedSky, finishGrade, gradeTarget } from './grade-layer';
 import { sceneMonth } from './season';
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
-import { drawRoomDecals } from './room-decals';
+import { drawRoomDecals, roomPlateItems } from './room-decals';
 import { chairShift, drawLife, lifeFrame, updateLife } from './room-life';
 import { weatherFor, type Weather } from './weather';
 import { forcedWeather } from './preview';
@@ -375,6 +375,7 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...(plan.entrance ? [...revolvingDoorItems(plan.entrance, w), entranceMatItem(plan.entrance, w)] : []),
     ...receptionistItems(plan, w),
     ...mailSignItems(plan),
+    ...roomPlateItems(),
     ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);
       const draw = (g: CanvasRenderingContext2D): void => {
