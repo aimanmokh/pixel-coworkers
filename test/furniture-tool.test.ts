@@ -115,3 +115,12 @@ describe('the furniture tool (P)', () => {
     expect(tool.keydown(key('r'))).toBe(false);
   });
 });
+
+describe('one placing hint at a time (QA-42)', () => {
+  it('leaves "Placing an armchair" to the status line and says only how to place it', () => {
+    const { c, tool } = setup();
+    tool.arm('armchair');
+    expect(c.status()).not.toMatch(/placing/i);
+    expect(c.status()).toMatch(/^Click the floor to place it\./);
+  });
+});

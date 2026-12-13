@@ -51,6 +51,15 @@ describe('the ghost: the piece that would be placed under the pointer', () => {
     expect(ghostVerdict(withPlant, onTop)).toMatchObject({ ok: false, message: expect.stringMatching(/overlaps/) });
   });
 
+  it('calls the ghost "the new …", not a numbered piece that does not exist yet (QA-42)', () => {
+    const at = ghostPiece(empty, armPlacement('plant'), [10.5, 20.5]);
+    const withPlants = { ...empty, furniture: [{ ...at, id: 'x1' }, { ...at, id: 'x2', x: at.x + 3 }] };
+    const onTop = ghostPiece(withPlants, armPlacement('plant'), [10.5, 20.5]);
+    const { message } = ghostVerdict(withPlants, onTop);
+    expect(message).toMatch(/^The new plant\b/);
+    expect(message).not.toMatch(/Plant 3/);
+  });
+
   it('is green only where the piece really fits: its chairs, walkways and neighbours count too (QA-08)', () => {
     const office = defaultDoc();
     const cases = [

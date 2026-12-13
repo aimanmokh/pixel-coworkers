@@ -46,7 +46,8 @@ export class FurnitureTool implements Tool {
     this.shown = null;
     if (this.ed.tool() !== this.id) this.ed.setTool(this.id);
     this.ed.deselect();
-    this.ed.say(`Placing ${PIECES[kind].label.toLowerCase()}: click the floor. ${placingKeys(kind)}`);
+    // the status line already says "Placing an armchair" beside the tool
+    this.ed.say(`Click the floor to place it. ${placingKeys(kind)}`);
     this.changed();
   }
 
