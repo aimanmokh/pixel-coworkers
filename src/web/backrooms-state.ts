@@ -82,7 +82,7 @@ export class BackroomsTracker {
     }
   }
 
-  view(people: readonly Person[], now: number, roomAt: (x: number, y: number) => string): BackroomsState {
+  view(people: readonly Person[], now: number, typeAt: (x: number, y: number) => string): BackroomsState {
     const pile = contextPile(Math.max(0, ...this.shares.values()));
     return {
       waiting: people.some((p) => p.waiting),
@@ -93,7 +93,7 @@ export class BackroomsTracker {
       contextTeeter: pile.teeter,
       booksRead: [...this.books.values()].reduce((n, b) => n + b, 0),
       litSeats: new Set(people.filter((p) => p.seated).map((p) => `${p.tile.x},${p.tile.y}`)),
-      libraryCrowd: people.filter((p) => roomAt(p.tile.x, p.tile.y) === 'Library').length,
+      libraryCrowd: people.filter((p) => typeAt(p.tile.x, p.tile.y) === 'library').length,
     };
   }
 }

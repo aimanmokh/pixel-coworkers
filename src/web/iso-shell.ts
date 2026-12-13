@@ -1,4 +1,6 @@
 import { FLOOR_WALLS, FRAME, insideFloor, PLANNING } from '../core/building';
+import type { RoomType } from '../core/layout-doc/types';
+import { typeOfRoom } from '../core/room-types';
 import { planningStretch, type PlanningWall } from '../core/planning-wall';
 import type { FloorPlan } from '../core/floorplan';
 import { WALL_ROWS, type Rect, type WallTile } from '../core/office';
@@ -171,38 +173,33 @@ export function facadeNightLook(used: ReadonlySet<string>): { glazed: readonly b
   return facadeRuns().map((r) => ({ r, l: facadeLook(r, true, used) })).map(({ r, l }) => ({ glazed: r.glazed ?? [], lit: l.lit ?? [], on: l.on ?? [] }));
 }
 
-const ROOM_PAINT: Readonly<Record<string, string>> = {
-  Engineering: '#e4e7de',
-  Boss: '#e9dfd0',
-  Library: '#d5dccf',
-  Lobby: '#ede7dc',
-  Landing: '#ede7dc',
-  Hall: '#ede7dc',
-  'Lift lobby': '#ede7dc',
-  'Print room': '#dfe2e1',
-  'Server room': '#dfe2e1',
-  'Mail room': '#dfe2e1',
-  'Print & Ship': '#dfe2e1',
-  'Security & IT': '#dfe2e1',
-  Huddle: '#e3d8c6',
-  Boardroom: '#dcd9cf',
-  'Brainstorm hall': '#dcd9cf',
-  Studio: '#e9dfd0',
-  Archive: '#d5dccf',
-  Lounge: '#e4e7de',
-  Canteen: '#efe3cc',
+/**
+ * Wall paint by what the room is for (room-types), so a renamed room keeps its walls. The front
+ * band's mail room and game lounge, corridors and other rooms take the plain default.
+ */
+const PAINT_BY_TYPE: Readonly<Partial<Record<RoomType, string>>> = {
+  work: '#e4e7de',
+  boss: '#e9dfd0',
+  library: '#d5dccf',
+  lobby: '#ede7dc',
+  server: '#dfe2e1',
+  meeting: '#dcd9cf',
+  studio: '#e9dfd0',
+  archive: '#d5dccf',
+  canteen: '#efe3cc',
   /** The terrace side of a wall is outside: the warmer, darker render of the facade, not interior paint. */
-  Terrace: '#dccdb3',
-  Pantry: '#efe3cc',
-  'Café': '#efe3cc',
-  'Coat check': '#e9dfd0',
+  terrace: '#dccdb3',
 };
+const TERRACE_PAINT = PAINT_BY_TYPE.terrace!;
+
+/** The paint of a room's walls, or undefined for the default. */
+const roomPaint = (room: FloorPlan['rooms'][number] | undefined): string | undefined => (room ? PAINT_BY_TYPE[typeOfRoom(room)] : undefined);
 
 /** The paint on a wall's camera-facing side: the room in front of it (higher x or y). */
 function paintFor(w: WallTile): string {
   const [fx, fy] = w.axis === 'x' ? [w.x, w.y + 1] : [w.x + 1, w.y];
   const room = roomAt(fx, fy);
-  return (room && ROOM_PAINT[room.name]) ?? '#efe7da';
+  return roomPaint(room) ?? '#efe7da';
 }
 
 
@@ -216,8 +213,8 @@ function outerLowCells(): WallCell[] {
   for (let y = WALL_ROWS; y < (FRAME.rows - 1); y++) {
     for (let x = 1; x < (FRAME.cols - 1); x++) {
       if (!inside(x, y) || outdoorAt(x, y)) continue;
-      if (!inside(x, y - 1) && y !== WALL_ROWS) low.push({ x, y, axis: 'x', kind: 'wall', paint: ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6' });
-      if (!inside(x - 1, y) && x !== 1) low.push({ x, y, axis: 'y', kind: 'wall', paint: ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6' });
+      if (!inside(x, y - 1) && y !== WALL_ROWS) low.push({ x, y, axis: 'x', kind: 'wall', paint: roomPaint(roomAt(x, y)) ?? '#efe6d6' });
+      if (!inside(x - 1, y) && x !== 1) low.push({ x, y, axis: 'y', kind: 'wall', paint: roomPaint(roomAt(x, y)) ?? '#efe6d6' });
     }
   }
   return low;
@@ -289,7 +286,7 @@ function runPiers(run: Run, piers: readonly Pier[]): Pier[] {
 function pierPaint(p: Pier): PierPaint {
   const tx = Math.floor(p.side === 'back' ? p.box[2] - 0.5 : p.box[0] + 0.3);
   const ty = Math.floor(p.side === 'back' ? p.box[1] + 0.2 : p.box[3] - 0.5);
-  const face = p.side === 'back' && outdoorAt(tx + 1, ty) ? ROOM_PAINT.Terrace! : ROOM_PAINT[roomAt(tx, ty)?.name ?? ''] ?? PIER_PAINT.face;
+  const face = p.side === 'back' && outdoorAt(tx + 1, ty) ? TERRACE_PAINT : roomPaint(roomAt(tx, ty)) ?? PIER_PAINT.face;
   return { ...PIER_PAINT, face };
 }
 
@@ -337,9 +334,9 @@ const facadeLayout = memoByPlan((): { cells: WallCell[]; doors: { x: number; y: 
     {
       inside,
       outdoor: outdoorAt,
-      storefront: (x, y) => roomAt(x, y)?.name === 'Lobby' && !inside(x, y + 1),
+      storefront: (x, y) => roomAt(x, y) !== undefined && typeOfRoom(roomAt(x, y)!) === 'lobby' && !inside(x, y + 1),
       doors: doorTiles,
-      paint: (x, y) => ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6',
+      paint: (x, y) => roomPaint(roomAt(x, y)) ?? '#efe6d6',
       junction: (x, y) => junctions.has(`${x},${y}`),
       frontJunction: (x, y) => frontJunctions.has(`${x},${y}`),
     },

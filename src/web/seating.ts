@@ -1,4 +1,6 @@
 import { DESKS, FLOORS, HIRE_SEATS, STANDING } from '../core/building';
+import type { RoomType } from '../core/layout-doc/types';
+import { roomTypeAt } from '../core/room-types';
 import type { Slot } from '../core/office';
 import type { Tile } from '../core/path';
 
@@ -27,15 +29,13 @@ export interface HireSpot {
 const same = (a: Tile, b: Tile): boolean => a.x === b.x && a.y === b.y;
 
 /** Whether a tile lies in the room with this name. */
-export function inRoom(name: string, t: Tile): boolean {
-  const room = FLOORS[0]?.rooms.find((r) => r.name === name);
-  if (!room) return false;
-  return [room.rect, ...(room.more ?? [])].some((q) => t.x >= q.x && t.x < q.x + q.w && t.y >= q.y && t.y < q.y + q.h);
+export function inRoom(type: RoomType, t: Tile): boolean {
+  return FLOORS[0] !== undefined && roomTypeAt(FLOORS[0], t.x, t.y) === type;
 }
 
 /** Standing room helpers may work at: everywhere but the lobby. */
 export function workStanding(): Slot[] {
-  return STANDING.filter((s) => !inRoom('Lobby', s));
+  return STANDING.filter((s) => !inRoom('lobby', s));
 }
 
 /** Desks nobody uses: no lead's desk and no helper's seat. */

@@ -1,4 +1,5 @@
 import type { FloorPlan } from '../core/floorplan';
+import { roomTypeAt } from '../core/room-types';
 import { TILE } from '../core/office';
 import type { AgentEvent } from '../core/types';
 import type { Character } from './character';
@@ -45,7 +46,7 @@ const near = (spots: readonly (readonly [number, number])[], x: number, y: numbe
 export function occupancy(plan: FloorPlan, spots: readonly (readonly [number, number])[]): Occupancy {
   const pod = plan.furniture.find((f) => f.kind === 'pod');
   const inner = pod ? { x: pod.rect.x + 1, y: pod.rect.y + 1, w: pod.rect.w - 2, h: pod.rect.h - 2 } : null;
-  const sofa = plan.furniture.find((f) => f.kind === 'sofa' && roomAt(plan, f.rect.x, f.rect.y) === 'Lobby');
+  const sofa = plan.furniture.find((f) => f.kind === 'sofa' && roomTypeAt(plan, f.rect.x, f.rect.y) === 'lobby');
   return {
     pod: inner !== null && spots.some(([x, y]) => inRect(x, y, inner)),
     pingpong: (plan.slots.pingpong ?? []).length > 0 && (plan.slots.pingpong ?? []).every((s) => near(spots, s.x, s.y)),

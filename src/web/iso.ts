@@ -43,7 +43,7 @@ import { shownPlan, shownVersion } from './shown-plan';
 import { bossWalkItems } from './iso-boss';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 import { spineSignItems } from './spine-signs';
-import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, LOBBY_ROOMS, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt } from './iso-lobby';
+import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, isLobbyRoom, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt } from './iso-lobby';
 import { canShowThrough } from './iso-fade';
 import { STAND_PX } from '../core/room-sign-cover';
 import { beginXray, drawXray, markDrawn, type XrayTarget } from './iso-xray';
@@ -182,7 +182,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     }
     const [ax, ay] = isoPoint(x, y);
     const room = roomAt(shownPlan(), x, y);
-    const ours = room !== null && LOBBY_ROOMS.has(room);
+    const ours = isLobbyRoom(room);
     const frame = (ours ? lobbyFrame(f, w, room) : undefined) ?? stateFrame(f, w);
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
     if (f.kind === 'plant' && ours) return drawSwayingPlant(ctx, name, ax, ay, x, y, w.t);

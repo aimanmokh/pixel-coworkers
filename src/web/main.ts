@@ -58,7 +58,7 @@ import { skyTopAt } from './iso-sky';
 import { drawStageVignette } from './iso-light';
 import { isNight, type Screen, type WorldState } from './world';
 import { BackroomsTracker, personOf } from './backrooms-state';
-import { roomNameAt } from './iso-backrooms';
+import { roomTypeAt } from '../core/room-types';
 import { EngWorld } from './eng-world';
 import { wireBossMode } from './boss-mode';
 import './style.css';
@@ -477,7 +477,7 @@ function worldState(now: number): WorldState {
     boardTodos: boardSid ? progress.todoList(boardSid) : [],
     archived,
     bossLook: bossLook(all),
-    backrooms: backrooms.view(all.filter((c) => !c.isHidden(now)).map((c) => personOf(c, now)), now, (x, y) => roomNameAt(FLOORS[0]!, x, y)),
+    backrooms: backrooms.view(all.filter((c) => !c.isHidden(now)).map((c) => personOf(c, now)), now, (x, y) => roomTypeAt(FLOORS[0]!, x, y) ?? ''),
     coats: all.filter((c) => !c.isSubagent() && c.coatHung).map((c) => c.palette.shirt),
     deskPapers: new Map(all.filter((c) => c.desk !== null).map((c) => [c.desk!, c.failStreak()] as const)),
     busyDesks: new Set(all.filter((c) => c.desk !== null && c.act() !== null).map((c) => c.desk!)),

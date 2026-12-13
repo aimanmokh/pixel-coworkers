@@ -17,7 +17,7 @@ describe('status and place agree', () => {
     const o = officeSim();
     const lead = o.lead('lead0', 0);
     o.run(0, 300);
-    expect(inRoom('Lobby', lead.currentTile())).toBe(true);
+    expect(inRoom('lobby', lead.currentTile())).toBe(true);
     lead.push({ t: 'prompt', sid: 'lead0', ts: 300, text: 'fix the bug' }, 300);
     o.run(300, 600);
     expect(statusText(lead, false)).toBe('→ desk (reading your note)');
@@ -89,7 +89,7 @@ describe('status and place agree', () => {
     hire.push({ t: 'turn_end', sid: 'hire0', ts: 1600 }, 1600);
     let gathered = false;
     o.run(0, 35_000, (now) => {
-      if (hire.act() === 'report' && hire.arrived() && inRoom('Lobby', hire.currentTile())) gathered = true;
+      if (hire.act() === 'report' && hire.arrived() && inRoom('lobby', hire.currentTile())) gathered = true;
     });
     expect(SLOTS.kiosk!.some((k) => atTile(k, lead.currentTile()))).toBe(true);
     expect(gathered).toBe(false);

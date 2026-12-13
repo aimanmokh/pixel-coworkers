@@ -33,6 +33,12 @@ export function firstRoomOfType(plan: Pick<FloorPlan, 'rooms'>, type: RoomType):
   return plan.rooms.find((r) => typeOfRoom(r) === type);
 }
 
+/** The type of the room with this name ('other' when no room has it): for code that already holds a room's name. */
+export function roomTypeNamed(plan: Pick<FloorPlan, 'rooms'>, name: string | null): RoomType | null {
+  const room = name === null ? undefined : plan.rooms.find((r) => r.name === name);
+  return room ? typeOfRoom(room) : null;
+}
+
 /** Whether a tile lies in a room of this type. */
 export function inRoomOfType(plan: Pick<FloorPlan, 'rooms'>, type: RoomType, x: number, y: number): boolean {
   return roomTypeAt(plan, x, y) === type;

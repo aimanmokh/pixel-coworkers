@@ -1,4 +1,5 @@
 import type { FloorPlan } from '../core/floorplan';
+import { firstRoomOfType } from '../core/room-types';
 import { drawSprite, hasSprite } from './atlas';
 import { isoPoint } from './iso-proj';
 
@@ -34,9 +35,13 @@ function featureWallPools(plan: FloorPlan): Pool[] {
 
 /** One light every SPINE_STEP tiles down the middle of the spine, from a tile in from its back end. */
 export function spinePools(plan: FloorPlan): Pool[] {
-  const spine = plan.rooms.find((r) => r.name === 'Corridor')?.rect;
+  const spine = firstRoomOfType(plan, 'corridor')?.rect;
   if (!spine) return [];
   const out: Pool[] = [];
+  if (spine.w > spine.h) {
+    for (let x = spine.x + 2; x < spine.x + spine.w - 1; x += SPINE_STEP) out.push({ x, y: spine.y + spine.h / 2, r: 1.5, colour: CEILING, strength: 0.24 });
+    return out;
+  }
   for (let y = spine.y + 2; y < spine.y + spine.h - 1; y += SPINE_STEP) out.push({ x: spine.x + spine.w / 2, y, r: 1.5, colour: CEILING, strength: 0.24 });
   return out;
 }

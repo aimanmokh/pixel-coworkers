@@ -1,4 +1,6 @@
 import type { FloorPlan } from '../core/floorplan';
+import type { RoomType } from '../core/layout-doc/types';
+import { firstRoomOfType, roomTypeNamed } from '../core/room-types';
 import { TILE, WALL_ROWS, type Furniture, type FurnitureKind } from '../core/office';
 import { FRAME } from '../core/building';
 import type { Tile } from '../core/path';
@@ -23,7 +25,9 @@ import { isNight, type WorldState } from './world';
  */
 
 /** The rooms this pass looks after. */
-export const LOBBY_ROOMS: ReadonlySet<string> = new Set(['Lobby', 'Mail & print', 'Game lounge']);
+const LOBBY_TYPES: ReadonlySet<RoomType> = new Set<RoomType>(['lobby', 'mail', 'lounge']);
+/** The front band's rooms (lobby, mail room, game lounge), by type: the named room in the drawn plan. */
+export const isLobbyRoom = (name: string | null): boolean => LOBBY_TYPES.has(roomTypeNamed(shownPlan(), name) ?? 'other');
 
 const since = (at: number | null, now: number): number => (at === null ? Infinity : now - at);
 const tileHash = (x: number, y: number): number => (Math.imul(x * 73856093 ^ y * 19349663, 2654435761) >>> 0) % 1000;
@@ -90,7 +94,7 @@ export function shade(hex: string, k: number): string {
 
 /** Details drawn over a lobby piece once its sprite is down. */
 export function drawLobbyOverlay(ctx: CanvasRenderingContext2D, f: Furniture, ax: number, ay: number, w: WorldState, room: string | null): void {
-  if (!room || !LOBBY_ROOMS.has(room)) return;
+  if (!room || !isLobbyRoom(room)) return;
   switch (f.kind) {
     case 'kiosk':
       return f.rect.w === 1 ? drawKioskSite(ctx, ax, ay, w) : undefined;
@@ -115,7 +119,7 @@ export function drawLobbyOverlay(ctx: CanvasRenderingContext2D, f: Furniture, ax
     case 'pingpong':
       return drawPingpongTraces(ctx, f, w);
     case 'sofa':
-      return room === 'Lobby' ? drawSofaTraces(ctx, f, w) : undefined;
+      return roomTypeNamed(shownPlan(), room) === 'lobby' ? drawSofaTraces(ctx, f, w) : undefined;
     default:
       return;
   }
@@ -150,7 +154,7 @@ function drawKioskSite(ctx: CanvasRenderingContext2D, ax: number, ay: number, w:
 /** The lounge TV shows the last test run: a green tick or a red cross, for ten minutes, while it is on. */
 function drawTestBadge(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState, room: string): void {
   const test = w.lobby.lastTest;
-  if (room !== 'Game lounge' || !test || since(test.at, w.t) > 600_000 || !w.occupied.has(room)) return;
+  if (roomTypeNamed(shownPlan(), room) !== 'lounge' || !test || since(test.at, w.t) > 600_000 || !w.occupied.has(room)) return;
   const [cx, cy] = [ax + 8, ay - 12];
   const mark = test.ok ? ['......#', '.....#.', '#...#..', '.#.#...', '..#....'] : ['#...#', '.#.#.', '..#..', '.#.#.', '#...#'];
   ctx.fillStyle = '#1d2b3a';
@@ -374,7 +378,7 @@ export interface MailSignSpot {
  * the side wall to the lobby after it.
  */
 export function mailSignSpot(plan: FloorPlan): MailSignSpot | undefined {
-  const room = plan.rooms.find((r) => r.name === 'Mail & print')?.rect;
+  const room = firstRoomOfType(plan, 'mail')?.rect;
   if (!room) return undefined;
   const alongY = (x: number) => plan.doorways.filter((d) => d.x === x && d.y >= room.y && d.y < room.y + room.h);
   const side = [room.x + room.w, room.x - 1].map(alongY).find((ds) => ds.length > 0);

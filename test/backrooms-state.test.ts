@@ -74,7 +74,7 @@ describe('the back rooms read the agents', () => {
 
   it('knows which seats are taken and how many are in the library', () => {
     const t = new BackroomsTracker();
-    const room = (x: number): string => (x < 10 ? 'Library' : 'Lobby');
+    const room = (x: number): string => (x < 10 ? 'library' : 'lobby');
     const v = t.view(
       [person({ tile: { x: 2, y: 3 }, seated: true }), person({ tile: { x: 4, y: 3 } }), person({ tile: { x: 12, y: 3 }, seated: true })],
       0,

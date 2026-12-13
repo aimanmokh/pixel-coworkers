@@ -1,4 +1,6 @@
 import { DOOR, FLOORS } from '../../core/building';
+import type { RoomType } from '../../core/layout-doc/types';
+import { roomTypeAt } from '../../core/room-types';
 import { TILE } from '../../core/office';
 import { microwaveOn } from '../canteen-life';
 import type { Character } from '../character';
@@ -20,12 +22,6 @@ export interface WorldSource {
   followed(): string | null;
 }
 
-/** The name of the room a tile is in ('' outside). */
-export function roomAt(tx: number, ty: number): string {
-  const rooms = FLOORS[0]?.rooms ?? [];
-  return rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => tx >= q.x && tx < q.x + q.w && ty >= q.y && ty < q.y + q.h))?.name ?? '';
-}
-
 function samplePerson(c: Character, now: number): PersonSample {
   const pose = c.pose(now);
   const tile = c.currentTile();
@@ -39,7 +35,7 @@ function samplePerson(c: Character, now: number): PersonSample {
     atCoffee: c.isAtCoffee(),
     activity: c.activity(now),
     waiting: c.isWaiting(now),
-    inServerRoom: roomAt(tile.x, tile.y) === 'Server room',
+    inServerRoom: roomTypeAt(FLOORS[0]!, tile.x, tile.y) === 'server',
     atDoor: tile.x === DOOR.x && tile.y === DOOR.y,
     atKiosk: c.act() === 'surf' && arrived,
   };
@@ -64,13 +60,13 @@ export function sampleWorld(src: WorldSource, now: number, hour: number): WorldS
 
 export function bedInput(src: WorldSource, now: number, hour: number, weather: Weather, forcedRain: boolean): BedInput {
   const people = visible(src, now);
-  const inRoom = (name: string): number => people.filter((c) => roomAt(Math.floor(c.x / TILE), Math.floor((c.y - 6) / TILE)) === name).length;
+  const inRoom = (type: RoomType): number => people.filter((c) => roomTypeAt(FLOORS[0]!, Math.floor(c.x / TILE), Math.floor((c.y - 6) / TILE)) === type).length;
   return {
     hour,
     weather,
     heavyRain: forcedRain,
     atDesks: people.filter((c) => c.desk !== null && c.act() !== null && c.seated).length,
-    inCanteen: inRoom('Canteen'),
+    inCanteen: inRoom('canteen'),
     serverLoad: people.filter((c) => c.act() === 'bash').length / 3,
     rush: rushHour(hour, isSceneWorkday()),
   };
