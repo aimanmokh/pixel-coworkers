@@ -1,13 +1,16 @@
 import { extname, posix } from 'node:path';
 
 /**
- * The README that goes into the .vsix. Open VSX renders the README text as-is: it does not serve
- * other files from the package and it does not resolve relative paths, and vsce's default rewrite
- * points relative images at github.com/<repo>/raw/HEAD/<path> (no subfolder, and 404 while the
- * repository is private). So relative images are either inlined as data URIs (default: renders on
- * day one, wherever the README is shown) or pointed at `imageBase` (an https folder URL, e.g. the
- * raw files of a release tag once the repository is public). Relative links go to `linkBase`.
+ * The README that goes into the .vsix. Neither VS Code nor Open VSX serves files from the package
+ * for the README, and VS Code's extension page does not show large data-URI images (only their
+ * alt text). So relative images are pointed at `imageBase`: an https folder holding the extension
+ * folder's files, by default the raw GitHub files of the public repository (`githubUrls`).
+ * Inlining as data URIs is an explicit opt-in (`inline: true`) for tiny images only; `checkReadme`
+ * enforces the size limits. Relative links go to `linkBase`.
  */
+
+/** Packaging fails above these; the media total only warns (media/ does not ship in the VSIX). */
+export const README_LIMITS = Object.freeze({ readmeBytes: 200 * 1024, dataUriBytes: 16 * 1024, mediaWarnBytes: 2 * 1024 * 1024 });
 
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 const MD_IMAGE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;
@@ -31,11 +34,15 @@ function checkRemoteImage(src) {
 
 /**
  * @param {string} markdown
- * @param {{ readFile: (path: string) => Buffer, linkBase: string, imageBase?: string }} opts
- * @returns {{ text: string, inlined: string[] }}
+ * Every relative image must exist (read through `readFile`), whichever mode is used.
+ * @param {string} markdown
+ * @param {{ readFile: (path: string) => Buffer, linkBase: string, imageBase?: string, inline?: boolean }} opts
+ * @returns {{ text: string, inlined: string[], images: { path: string, bytes: number }[] }}
  */
 export function processReadme(markdown, opts) {
+  if (!opts.imageBase && !opts.inline) throw new Error('README: give an https imageBase, or inline: true to embed images as data URIs.');
   const inlined = [];
+  const images = [];
   const imageUrl = (link) => {
     if (isAbsolute(link)) {
       checkRemoteImage(link);
@@ -44,9 +51,11 @@ export function processReadme(markdown, opts) {
     const path = localPath(link);
     const type = IMAGE_TYPES[extname(path).toLowerCase()];
     if (!type) throw new Error(`README: image "${link}" must be PNG, JPEG, GIF or WebP.`);
+    const data = opts.readFile(path);
+    images.push({ path, bytes: data.length });
     if (opts.imageBase) return new URL(path, withSlash(opts.imageBase)).href;
     inlined.push(path);
-    return `data:${type};base64,${opts.readFile(path).toString('base64')}`;
+    return `data:${type};base64,${data.toString('base64')}`;
   };
   // HTML <img> first, so the tags made from Markdown images below are not processed twice.
   const text = markdown
@@ -58,7 +67,53 @@ export function processReadme(markdown, opts) {
     .replace(MD_LINK, (all, label, link) =>
       isAbsolute(link) || link.startsWith('#') ? all : `[${label}](${new URL(localPath(link), withSlash(opts.linkBase)).href})`,
     );
-  return { text, inlined };
+  return { text, inlined, images };
+}
+
+/**
+ * Throws if the packaged README is too big for the extension pages, or embeds a data-URI image
+ * over the small limit (VS Code shows only the alt text for those).
+ * @param {string} text
+ * @param {{ readmeBytes: number, dataUriBytes: number }} [limits]
+ */
+export function checkReadme(text, limits = README_LIMITS) {
+  const size = Buffer.byteLength(text, 'utf8');
+  if (size > limits.readmeBytes) {
+    throw new Error(`README: the packaged readme is ${kb(size)}, over the ${kb(limits.readmeBytes)} limit. Link images over https instead of inlining them.`);
+  }
+  for (const [uri] of text.matchAll(/data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi)) {
+    if (uri.length > limits.dataUriBytes) {
+      throw new Error(`README: a data-URI image is ${kb(uri.length)}, over the ${kb(limits.dataUriBytes)} limit. VS Code shows only its alt text; link it over https.`);
+    }
+  }
+}
+
+const GITHUB_REPO = /^(?:git\+)?https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/;
+const SAFE_REF = /^[\w][\w./-]*$/;
+
+/**
+ * Where the README's images and links point on GitHub, from package.json `repository`
+ * ({ url, directory }) and a branch or tag, e.g. images at
+ * https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<directory>/.
+ * @param {{ url: string, directory?: string }} repository
+ * @param {string} ref
+ * @returns {{ imageBase: string, linkBase: string }}
+ */
+export function githubUrls(repository, ref) {
+  const match = GITHUB_REPO.exec(repository?.url ?? '');
+  if (!match) throw new Error(`package.json repository.url "${repository?.url}" is not an https github.com repository.`);
+  if (!SAFE_REF.test(ref) || ref.includes('..')) throw new Error(`Image ref "${ref}" is not a valid branch or tag name.`);
+  const [, owner, repo] = match;
+  const dir = (repository.directory ?? '').replace(/^\/+|\/+$/g, '');
+  const sub = dir ? `${dir}/` : '';
+  return {
+    imageBase: `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${sub}`,
+    linkBase: `https://github.com/${owner}/${repo}/blob/${ref}/${sub}`,
+  };
+}
+
+function kb(bytes) {
+  return `${Math.round(bytes / 1024)} KB`;
 }
 
 function withSlash(base) {

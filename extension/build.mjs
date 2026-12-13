@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { processReadme } from './readme.mjs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { README_LIMITS, checkReadme, githubUrls, processReadme } from './readme.mjs';
 
 const here = (path) => new URL(path, import.meta.url);
 
@@ -26,8 +26,12 @@ await build({
 });
 
 /**
- * `.stage/` holds exactly what ships, with the README rewritten for the marketplaces (readme.mjs):
- * images inlined by default, or BULLPEN_IMAGE_BASE=https://... to link them instead.
+ * `.stage/` holds exactly what ships, with the README rewritten for the marketplaces (readme.mjs).
+ * README images are linked over https, never shipped: by default to the raw files on GitHub at
+ * package.json `repository` (url + directory) and BULLPEN_IMAGE_REF (default `main`), so
+ * media/hero.gif becomes https://raw.githubusercontent.com/<owner>/<repo>/<ref>/extension/media/hero.gif.
+ * BULLPEN_IMAGE_BASE=https://... overrides the image folder; BULLPEN_INLINE_IMAGES=1 embeds them as
+ * data URIs instead (tiny images only: checkReadme fails the build otherwise).
  * `npm run package` runs vsce inside it.
  */
 function stage() {
@@ -37,14 +41,33 @@ function stage() {
   for (const item of ['package.json', 'LICENSE', 'icon.png', '.vscodeignore', 'dist', 'web']) cpSync(here(`./${item}`), new URL(item, out), { recursive: true });
   if (existsSync(here('../CHANGELOG.md'))) cpSync(here('../CHANGELOG.md'), new URL('CHANGELOG.md', out));
   writeFileSync(new URL('ThirdPartyNotices.txt', out), thirdPartyNotices());
-  const repo = JSON.parse(readFileSync(here('./package.json'), 'utf8')).repository.url.replace(/\.git$/, '');
-  const { text, inlined } = processReadme(readFileSync(here('./README.md'), 'utf8'), {
-    readFile: (path) => readFileSync(here(`./${path}`)),
-    linkBase: `${repo}/blob/HEAD/extension/`,
-    imageBase: process.env.BULLPEN_IMAGE_BASE || undefined,
-  });
+  const opts = readmeOptions();
+  const { text, inlined, images } = processReadme(readFileSync(here('./README.md'), 'utf8'), opts);
+  checkReadme(text);
   writeFileSync(new URL('README.md', out), text);
-  console.log(`Staged the package in extension/.stage (README images inlined: ${inlined.length}).`);
+  warnOnLargeMedia();
+  const where = opts.inline ? `inlined: ${inlined.length}` : `${images.length} linked at ${opts.imageBase}`;
+  console.log(`Staged the package in extension/.stage (README ${Math.round(Buffer.byteLength(text) / 1024)} KB; images ${where}).`);
+}
+
+function readmeOptions() {
+  const { repository } = JSON.parse(readFileSync(here('./package.json'), 'utf8'));
+  const { imageBase, linkBase } = githubUrls(repository, process.env.BULLPEN_IMAGE_REF || 'main');
+  const readFile = (path) => readFileSync(here(`./${path}`));
+  if (process.env.BULLPEN_INLINE_IMAGES === '1') return { readFile, linkBase, inline: true };
+  return { readFile, linkBase, imageBase: process.env.BULLPEN_IMAGE_BASE || imageBase };
+}
+
+/** media/ is not shipped (see .vscodeignore), but every README view downloads it: keep it light. */
+function warnOnLargeMedia() {
+  const dir = here('./media/');
+  if (!existsSync(dir)) return;
+  const files = readdirSync(dir).map((name) => ({ name, bytes: statSync(new URL(name, dir)).size }));
+  const total = files.reduce((sum, f) => sum + f.bytes, 0);
+  if (total <= README_LIMITS.mediaWarnBytes) return;
+  const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+  const biggest = [...files].sort((a, b) => b.bytes - a.bytes).slice(0, 3).map((f) => `${f.name} ${mb(f.bytes)}`).join(', ');
+  console.warn(`Warning: extension/media totals ${mb(total)} (over ${mb(README_LIMITS.mediaWarnBytes)}); README readers download it. Largest: ${biggest}.`);
 }
 
 /** The only third-party code in the package is `ws`, bundled into dist/extension.js. */
