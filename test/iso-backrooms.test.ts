@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN } from '../src/core/floors/main';
 import type { Furniture } from '../src/core/office';
-import { archiveBoxSpots, armchairLook, bookFrame, bossReaction, quietPlaqueSpot, roomNameAt, rugLook } from '../src/web/iso-backrooms';
+import { archiveBoxSpots, archiveUnitTile, armchairLook, bookFrame, bossReaction, quietPlaqueSpot, roomNameAt, rugLook } from '../src/web/iso-backrooms';
 import { QUIET_BACKROOMS } from '../src/web/backrooms-state';
 import type { WorldState } from '../src/web/world';
 
@@ -83,5 +83,12 @@ describe('back rooms: touches that follow the agents', () => {
     const w = (b: Partial<typeof QUIET_BACKROOMS>): WorldState => ({ backrooms: { ...QUIET_BACKROOMS, ...b } }) as unknown as WorldState;
     expect(bossReaction(w({}))).toEqual({});
     expect(bossReaction(w({ bossMood: 'worried', bossHand: true }))).toEqual({ face: 'worried', arms: 'raise' });
+  });
+});
+
+describe('archive boxes on a row turned end-on (BACK-01)', () => {
+  it('stack along the row, never out over the aisle', () => {
+    expect(archiveUnitTile({ x: 2, y: 2, w: 1, h: 4 }, 3)).toEqual([2.15, 5.15]);
+    expect(archiveUnitTile({ x: 2, y: 2, w: 4, h: 1 }, 3)).toEqual([5.15, 2.15]);
   });
 });

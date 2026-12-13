@@ -1,3 +1,4 @@
+import { drawInteriorGlow, interiorPools } from './interior-light';
 import type { FloorPlan } from '../core/floorplan';
 import type { Face } from '../core/mood';
 import { WALL_ROWS, type Furniture } from '../core/office';
@@ -87,6 +88,14 @@ export function archiveBoxSpots(count: number, rows: number): { row: number; uni
   return out;
 }
 
+/**
+ * The tile point a box on filing unit `unit` of a row sits at: units step along the row's long side,
+ * so a row turned end-on to the camera (long along y) stacks its boxes along y, on its own top (BACK-01).
+ */
+export function archiveUnitTile(r: { x: number; y: number; w: number; h: number }, unit: number): [number, number] {
+  return r.h > r.w ? [r.x + 0.15, r.y + unit + 0.15] : [r.x + unit + 0.15, r.y + 0.15];
+}
+
 const ROW_TOP = 28;
 /** Unfiled boxes on the check-out counter's free end: back, front, then a second layer (offsets from the desk anchor). */
 const PILE: readonly (readonly [number, number])[] = [
@@ -119,8 +128,9 @@ export function drawBackroomProps(ctx: CanvasRenderingContext2D, f: Furniture, a
     case 'archiveRow': {
       const rows = plan.furniture.filter((o) => o.kind === 'archiveRow').sort((p, q) => p.rect.y - q.rect.y || p.rect.x - q.rect.x);
       const me = rows.indexOf(f);
+      drawAisleShade(ctx, f.rect);
       for (const s of archiveBoxSpots(w.archived, rows.length).filter((s) => s.row === me)) {
-        const [ux, uy] = isoPoint(f.rect.x + s.unit + 0.15, f.rect.y + 0.15);
+        const [ux, uy] = isoPoint(...archiveUnitTile(f.rect, s.unit));
         const [nx, ny] = isoPoint(f.rect.x, f.rect.y);
         put('iso-archive-box', ax + ux - nx, ay + uy - ny - ROW_TOP - s.level * BOX_H, (s.unit + me) % 2);
       }
@@ -136,8 +146,26 @@ export function drawBackroomProps(ctx: CanvasRenderingContext2D, f: Furniture, a
   }
 }
 
+/** A darker strip of floor along a filing row's +x side, so the aisle between two rows reads as a gap (BACK-02). */
+function drawAisleShade(ctx: CanvasRenderingContext2D, r: { x: number; y: number; w: number; h: number }): void {
+  const along = r.h > r.w;
+  const [x0, y0] = along ? [r.x + r.w, r.y] : [r.x, r.y + r.h];
+  const [x1, y1] = along ? [x0 + AISLE_SHADE, r.y + r.h] : [r.x + r.w, y0 + AISLE_SHADE];
+  const pts = [isoPoint(x0, y0), isoPoint(x1, y0), isoPoint(x1, y1), isoPoint(x0, y1)];
+  ctx.save();
+  ctx.fillStyle = '#2a223338';
+  ctx.beginPath();
+  pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(Math.round(px), Math.round(py)) : ctx.lineTo(Math.round(px), Math.round(py))));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+const AISLE_SHADE = 0.45;
+
 /** Lit lamps and the ringing phone again over the night tint, so they glow instead of going grey. */
 export function drawBackroomGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState): void {
+  drawInteriorGlow(ctx, plan);
   for (const f of plan.furniture) {
     const [ax, ay] = isoPoint(f.rect.x, f.rect.y);
     if (f.kind === 'studyDesk' && studyLit(f, w)) drawSprite(ctx, 'iso-study-desk-glow', ax, ay);
@@ -146,9 +174,9 @@ export function drawBackroomGlow(ctx: CanvasRenderingContext2D, plan: FloorPlan,
   }
 }
 
-/** Night pools from the back rooms' lamps: a lit study lamp, the check-out lamp, the boss's desk. */
+/** Night pools from the back rooms' lamps (a lit study lamp, the check-out lamp, the boss's desk) and the interior's fittings (interior-light). */
 export function backroomPools(plan: FloorPlan, w: WorldState): { x: number; y: number; r: number; colour: string; strength: number }[] {
-  const pools: { x: number; y: number; r: number; colour: string; strength: number }[] = [];
+  const pools: { x: number; y: number; r: number; colour: string; strength: number }[] = [...interiorPools(plan)];
   for (const f of plan.furniture) {
     const { x, y, w: fw } = f.rect;
     if (f.kind === 'studyDesk' && studyLit(f, w)) pools.push({ x: x + 0.5, y: y + 0.7, r: 1.2, colour: '#ffe2a8', strength: 0.34 });

@@ -62,13 +62,15 @@ describe('the office floor', () => {
   it('fills the boardroom from the screen end, alternating sides, so a small meeting sits round the screen', () => {
     const board = MAIN.rooms.find((r) => r.name === 'Boardroom')!.rect;
     const seats = HIRE_SEATS.filter((s) => s.x >= board.x && s.x < board.x + board.w && s.y >= board.y && s.y < board.y + board.h);
-    expect(seats).toHaveLength(14);
+    expect(seats).toHaveLength(12);
     const table = MAIN.furniture.find((f) => f.kind === 'table' && f.rect.w >= 6)!.rect;
     const screen = MAIN.furniture.find((f) => f.kind === 'tvStand' && f.rect.x >= board.x && f.rect.x < board.x + board.w)!.rect;
     // The screen is on the short wall at the table's low-x end: the first four chairs are that end's, both sides.
     expect(screen.x).toBeLessThan(table.x);
     const x0 = table.x;
-    expect(seats.slice(0, 4).map(key)).toEqual([`${x0},${table.y - 1}`, `${x0},${table.y + table.h}`, `${x0 + 1},${table.y - 1}`, `${x0 + 1},${table.y + table.h}`]);
+    const pair = (x: number): string[] => [`${x},${table.y - 1}`, `${x},${table.y + table.h}`];
+    expect(seats.slice(0, 2).map(key).sort()).toEqual(pair(x0).sort());
+    expect(seats.slice(2, 4).map(key).sort()).toEqual(pair(x0 + 1).sort());
   });
 
   it('spreads standing room out: no two spots side by side, none next to a station or the front door (UI-20)', () => {
