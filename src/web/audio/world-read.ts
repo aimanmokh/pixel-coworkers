@@ -4,6 +4,7 @@ import { microwaveOn } from '../canteen-life';
 import type { Character } from '../character';
 import { doorsOpen, isStopped, rushHour, type Traffic } from '../traffic';
 import type { Weather } from '../weather';
+import { isSceneWorkday } from '../scene-clock';
 import type { BedInput } from './bed-levels';
 import { streetPoint } from './anchors';
 import type { PersonSample, VehicleSample, WorldSample } from './world-sample';
@@ -64,7 +65,6 @@ export function sampleWorld(src: WorldSource, now: number, hour: number): WorldS
 export function bedInput(src: WorldSource, now: number, hour: number, weather: Weather, forcedRain: boolean): BedInput {
   const people = visible(src, now);
   const inRoom = (name: string): number => people.filter((c) => roomAt(Math.floor(c.x / TILE), Math.floor((c.y - 6) / TILE)) === name).length;
-  const day = new Date().getDay();
   return {
     hour,
     weather,
@@ -72,6 +72,6 @@ export function bedInput(src: WorldSource, now: number, hour: number, weather: W
     atDesks: people.filter((c) => c.desk !== null && c.act() !== null && c.seated).length,
     inCanteen: inRoom('Canteen'),
     serverLoad: people.filter((c) => c.act() === 'bash').length / 3,
-    rush: rushHour(hour, day > 0 && day < 6),
+    rush: rushHour(hour, isSceneWorkday()),
   };
 }

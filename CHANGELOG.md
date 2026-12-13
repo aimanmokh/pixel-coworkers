@@ -10,6 +10,10 @@
 - Walk as Boss (`B`): walk the office yourself with clicks or WASD / arrows, the camera following;
   `E` next to an agent opens their record (or answers one waiting on you), sits you at your desk,
   or uses the coffee, the whiteboard or a sofa. Local only.
+- Scene settings (gear button by Radio): time of day (Auto, Dawn, Day, Dusk, Night or any hour),
+  time speed (a day in 24, 12, 6 or 2 minutes), weather and season, with Reset to Auto. Remembered
+  per machine; URL previews still win. One scene clock now drives lighting, the street, the office
+  day and the sound.
 - Privacy: secrets split across redaction chunks no longer leak; more secret shapes are caught.
 - Reliability: quiet sessions resume where they stopped instead of replaying; a restarted server is
   reported clearly; slow clients no longer pile up messages; hook settings are written atomically.

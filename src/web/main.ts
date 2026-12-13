@@ -27,9 +27,9 @@ import { bindLogLink, tells } from './tell-hub';
 import { appendLog, createNeedsBanner, focusLeads, renderProgress, renderRoster, rosterHovered, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
-import { forcedHour } from './preview';
 import { busSignFor, streetDay, streetEvent } from './street-state';
-import { forcedWeather, weatherFor } from './weather';
+import { isSceneWorkday, sceneHour, sceneWeather } from './scene-clock';
+import { bindSceneSettings } from './scene-settings-ui';
 import { Commute } from './commute';
 import { settleNewcomers } from './catch-up';
 import { trafficBusStop } from './bus-stop';
@@ -48,7 +48,7 @@ import { ISO_PROJECTION } from './layout-projection';
 import { isConfigName } from '../core/configs';
 import { RadioPlayer } from './radio-player';
 import { drawBody } from './body';
-import { drawIsoWorld, ISO_H, ISO_W, projectWorld, sceneWeather } from './iso';
+import { drawIsoWorld, ISO_H, ISO_W, projectWorld } from './iso';
 import { lobbyLife, lobbyWorld, whoOf } from './lobby-world';
 import { shownPlan } from './shown-plan';
 import { CameraControl } from './camera-control';
@@ -63,13 +63,8 @@ import { EngWorld } from './eng-world';
 import { wireBossMode } from './boss-mode';
 import './style.css';
 
-/** `?hour=` previews a time of day (see preview.ts). */
-const FORCED_HOUR = forcedHour(location.search);
-const FORCED_WEATHER = forcedWeather(location.search);
-const hourNow = (): number => {
-  const d = new Date();
-  return FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60;
-};
+/** Time of day, weather and season come from the scene clock; the Scene button sets them (scene-settings-ui.ts). */
+bindSceneSettings();
 
 const ASLEEP_IF_QUIET_MS = 10 * 60_000;
 
@@ -161,10 +156,10 @@ const sim: SimContext = {
   },
   locate: (idOrName) => chars.get(idOrName) ?? [...chars.values()].find((c) => c.project === idOrName),
   get hour() {
-    return hourNow();
+    return sceneHour();
   },
   get weather() {
-    return FORCED_WEATHER ?? weatherFor(new Date());
+    return sceneWeather();
   },
   partnerFor: (who, now) => [...chars.values()].find((c) => c !== who && c.canJoin(now)),
 };
@@ -456,8 +451,7 @@ function worldState(now: number): WorldState {
   }
   for (const c of all) if (c.act() === 'type' && c.intent) swatches = swatchesFrom(swatches, c.intent.label, c.intent.lines);
   const boardSid = progress.latestTodoSession();
-  const d = new Date();
-  const hour = FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60;
+  const hour = sceneHour();
   const engPeople = all.map((c) => ({ sid: c.sid, desk: c.desk, parent: c.parent, arrived: !!c.intent && c.intent.arrivedAt !== null, act: () => c.act(), isSubagent: () => c.isSubagent(), tile: [c.x / TILE, (c.y - 6) / TILE] as const }));
   const onSnack = (c: Character): boolean => c.isUsing('snack');
   canteen.update(all.map((c) => ({ id: c.sid, atCoffee: c.isAtCoffee(), atSnack: onSnack(c) })), now, hour);
@@ -567,12 +561,11 @@ function step(dt: number, now: number): void {
   listen(now);
   smallTalk(now);
   celebrate(now);
-  const d = new Date();
-  traffic.update(dt * 1000, now, FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60, d.getDay() > 0 && d.getDay() < 6);
+  traffic.update(dt * 1000, now, sceneHour(), isSceneWorkday());
   traffic.crossingOccupied = street.crossingOccupied();
   // Hold the doors for exactly as long as someone is still stepping aboard (holdBus adds up, to 15 s).
   if (street.boarding() + commute.boarding() > 0 && traffic.busAtStop()) traffic.holdBus(dt * 1000);
-  street.update(now, { hour: FORCED_HOUR ?? d.getHours() + d.getMinutes() / 60, vehicles: traffic.vehicles, agents: outsideTiles(now), dog });
+  street.update(now, { hour: sceneHour(), vehicles: traffic.vehicles, agents: outsideTiles(now), dog });
   const company = dogCompany(now);
   dog.update(
     dt,

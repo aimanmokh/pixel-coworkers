@@ -25,8 +25,9 @@ export interface GroundWeather {
 /** Autumn: September to November (northern hemisphere, like the trees). */
 export const isAutumn = (month: number): boolean => month >= 8 && month <= 10;
 
-export function groundWeatherAt(hour: number, d = new Date()): GroundWeather {
-  return { night: isNight(hour), wet: wetness(d), snow: weatherNow(d) === 'snow', autumn: isAutumn(sceneMonth(d)) };
+/** The ground at this hour, in the scene clock's weather and season. */
+export function groundWeatherAt(hour: number): GroundWeather {
+  return { night: isNight(hour), wet: wetness(), snow: weatherNow() === 'snow', autumn: isAutumn(sceneMonth()) };
 }
 
 /** A puddle: centre tile point and half-width in px. */

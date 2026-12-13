@@ -27,15 +27,10 @@ import { resetBoardOcclusion, trackBoardOcclusion } from './board-occluder';
 import { drawOfficeItems, drawPanes, paneItems } from './iso-panes';
 import { drawRoomDecals, roomPlateItems } from './room-decals';
 import { chairShift, drawLife, lifeFrame, updateLife } from './room-life';
-import { weatherFor, type Weather } from './weather';
-import { forcedWeather } from './preview';
-
-/** `?weather=rain` (or clear, cloudy, snow) previews the weather without waiting for it. */
-const FORCED_WEATHER: Weather | null = forcedWeather(location.search);
-/** The weather the scene shows now (the forced preview, else the date's). */
-export function sceneWeather(): Weather {
-  return FORCED_WEATHER ?? weatherFor(new Date());
-}
+import type { Weather } from './weather';
+import { sceneWeather, sceneWetness } from './scene-clock';
+/** The weather the scene shows now (scene-clock.ts: the URL, the Scene settings, else the date's). */
+export { sceneWeather };
 import { doorTiles, drawFloor, drawSlabs, drawThresholds, drawLeftWallDecor, leftWindowAt, drawWallDecor, leftDecorBox, interiorRuns, interiorWallItems, facadeSpill, outerLowRuns, outerWallItems, roomsInUse, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows, drawStatusGlow } from './iso-shadows';
 import { weatherNow } from './weather';
@@ -436,7 +431,7 @@ const backdrop = { canvas: null as HTMLCanvasElement | null, key: '' };
 
 function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: ReadonlySet<string>, grade: SceneGrade, weather: Weather): void {
   // At night the facade's light on the ground follows which rooms are in use
-  const key = `${Math.floor(hour * 60)}|${weather}|${shownVersion()}|${isNight(hour) ? facadeSpill(used).map((c) => (c.lit ? 1 : 0)).join('') : ''}`;
+  const key = `${Math.floor(hour * 60)}|${weather}|${sceneMonth()}|${sceneWetness()}|${shownVersion()}|${isNight(hour) ? facadeSpill(used).map((c) => (c.lit ? 1 : 0)).join('') : ''}`;
   if (!backdrop.canvas) {
     backdrop.canvas = document.createElement('canvas');
     backdrop.canvas.width = ISO_W;

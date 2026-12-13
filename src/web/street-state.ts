@@ -1,6 +1,7 @@
 import type { AgentEvent, ToolKind } from '../core/types';
 import { launchShootingStar } from './sky-life';
 import type { BusSign, Traffic } from './traffic';
+import { sceneDate } from './scene-clock';
 
 /**
  * What the street knows about today's work, for its small touches: the tool kinds used today (the
@@ -36,17 +37,17 @@ export class StreetDay {
     this.done = 0;
   }
 
-  noteTool(kind: ToolKind, d = new Date()): void {
+  noteTool(kind: ToolKind, d = sceneDate()): void {
     this.roll(d);
     if (POSTER_KINDS.has(kind) && !this.tools.includes(kind)) this.tools = [...this.tools, kind];
   }
 
-  helperDone(d = new Date()): void {
+  helperDone(d = sceneDate()): void {
     this.roll(d);
     this.done += 1;
   }
 
-  snapshot(bikes: readonly string[], helpersAtWork: number, d = new Date()): StreetLife {
+  snapshot(bikes: readonly string[], helpersAtWork: number, d = sceneDate()): StreetLife {
     this.roll(d);
     return { bikes, helpersAtWork, helpersDone: this.done, tools: this.tools };
   }

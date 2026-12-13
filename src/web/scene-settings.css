@@ -1,0 +1,263 @@
+/*
+ * The Scene button and popover by the Radio toggle, in the sound mixer's pixel style (mixer.css):
+ * square panel with a hard shadow, mono labels, amber for what is chosen, pixel slider and chips.
+ */
+
+.scene-ctl {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.scene-open {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  background: #15121d;
+  border: 2px solid #5a5378;
+  color: var(--muted);
+  font: 12px var(--mono);
+  cursor: pointer;
+}
+
+.scene-open:hover,
+.scene-open[aria-expanded='true'] {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.scene-open:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.scene-clock {
+  padding: 1px 4px;
+  background: #0d0b13;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A pixel gear: a square hub with four teeth and four corner nubs. */
+.gear-icon {
+  position: relative;
+  width: 6px;
+  height: 6px;
+  margin: 2px;
+  border: 2px solid currentColor;
+  box-shadow:
+    0 -4px 0 -1px currentColor,
+    0 4px 0 -1px currentColor,
+    -4px 0 0 -1px currentColor,
+    4px 0 0 -1px currentColor;
+}
+
+.scene-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 20;
+  width: 300px;
+  padding: 10px 12px 12px;
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-top: 4px solid var(--amber);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+  font: 11px/1.3 var(--mono);
+  color: var(--text);
+}
+
+.scene-panel[hidden] {
+  display: none;
+}
+
+.scene-head {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.scene-now {
+  color: var(--text);
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-group {
+  margin: 0;
+  padding: 6px 0 4px;
+  border: 0;
+  border-top: 2px solid var(--line);
+}
+
+.scene-group legend {
+  padding: 0;
+  color: #c9c3d6;
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.scene-group:disabled {
+  opacity: 0.5;
+}
+
+.scene-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  clear: both;
+}
+
+.scene-chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scene-chip span {
+  display: inline-block;
+  padding: 2px 6px;
+  background: #15121d;
+  border: 2px solid #5a5378;
+  color: #a59cb8;
+  cursor: pointer;
+}
+
+.scene-chip:hover span {
+  border-color: #6f6889;
+  color: var(--text);
+}
+
+.scene-chip input:checked + span {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--ink);
+  box-shadow: inset -2px -2px 0 #b97a10;
+}
+
+.scene-chip input:focus-visible + span {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.scene-hour,
+.scene-speed {
+  display: grid;
+  grid-template-columns: 76px 1fr 42px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.scene-speed {
+  grid-template-columns: 76px 1fr;
+  padding-bottom: 6px;
+}
+
+.scene-hour label,
+.scene-speed label {
+  color: #c9c3d6;
+}
+
+.scene-hour output {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-hour input[type='range'] {
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.scene-hour input[type='range']::-webkit-slider-runnable-track {
+  height: 8px;
+  background: linear-gradient(90deg, #1b2240 0%, #e3a46b 28%, #8fc2e8 50%, #e08a5b 77%, #1b2240 92%);
+  border: 2px solid #5a5378;
+}
+
+.scene-hour input[type='range']::-moz-range-track {
+  height: 4px;
+  background: linear-gradient(90deg, #1b2240 0%, #e3a46b 28%, #8fc2e8 50%, #e08a5b 77%, #1b2240 92%);
+  border: 2px solid #5a5378;
+}
+
+.scene-hour input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 14px;
+  margin-top: -5px;
+  background: var(--amber);
+  border: 0;
+  box-shadow: inset -2px -2px 0 #b97a10;
+}
+
+.scene-hour input[type='range']::-moz-range-thumb {
+  width: 10px;
+  height: 14px;
+  background: var(--amber);
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset -2px -2px 0 #b97a10;
+}
+
+.scene-hour input[type='range']:focus-visible,
+.scene-speed select:focus-visible,
+.scene-reset:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.scene-speed select {
+  padding: 2px 4px;
+  background: #15121d;
+  border: 2px solid #5a5378;
+  border-radius: 0;
+  color: var(--text);
+  font: 11px var(--mono);
+}
+
+.scene-reset {
+  width: 100%;
+  margin-top: 8px;
+  padding: 4px 0;
+  background: #15121d;
+  border: 2px solid #5a5378;
+  color: var(--text);
+  font: 700 11px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.scene-reset:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.scene-reset:active {
+  transform: translate(1px, 1px);
+}
+
+.scene-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-reset:active {
+    transform: none;
+  }
+}
