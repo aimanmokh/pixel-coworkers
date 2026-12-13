@@ -22,6 +22,8 @@ import { STATUS_COLOURS, toneOf, type Tone } from './status-tone';
 import { displaySwatch } from './swatch';
 import { figureHeadLift } from './people/pack-draw';
 import { drawFollowMarker } from './follow-marker';
+import { drawBossPrompt } from './boss-prompt';
+import type { BossView } from './boss-session';
 import { timed } from './frame-probe';
 
 /**
@@ -69,6 +71,8 @@ export interface OverlayInput {
   readonly door: { readonly at: Anchor; readonly count: number } | null;
   /** Whoever the camera follows (a click or N): a ring and a marker over their head. */
   readonly followed: string | null;
+  /** The walking boss, for the "E: …" prompt drawn at screen size (boss-prompt.ts). */
+  readonly boss?: BossView | null;
 }
 
 interface Speaker {
@@ -415,4 +419,5 @@ function paintOverlay(o: OverlayInput): void {
   const bubbles = timed('bubbles', () => drawBubbles(o, [...hands, ...tags, ...cards, ...controls]));
   drawStamps(o, [...hands, ...tags, ...cards, ...bubbles, ...controls]);
   waiting.forEach((c) => drawBeaconHand(ctx, ...head(v, c), v.dpr, now, (waited(c.sid, true, now) ?? 0) > URGENT_MS));
+  drawBossPrompt(ctx, v, o.boss);
 }
