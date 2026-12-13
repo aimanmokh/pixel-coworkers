@@ -504,9 +504,8 @@
   .ed-save { min-width: 0; padding: 0 7px; }
   .ed-pill { max-width: 120px; }
   .ed-grid { grid-template-columns: repeat(2, 1fr); }
-  /* One row of tabs that scrolls sideways, so the cards keep the height */
-  .ed-catalog .ed-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #3a3550 transparent; }
-  .ed-catalog .ed-tab { flex: none; }
+  /* Every tab stays in view (QA-19): compact tabs that wrap, rather than a row that hides some */
+  .ed-catalog .ed-tab { padding: 3px 4px 4px; font-size: 10px; }
   .ed-status-tool > span { display: none; }
   .ed-notes { padding-left: 0; }
 }
@@ -515,6 +514,13 @@
   .ed-tool { height: 32px; }
   .ed-inspector { max-height: 40%; }
   .ed-issues-list { max-height: 96px; }
+}
+
+/* Too short for one column of tools: two, so "?" and undo stay on screen without scrolling the rail (QA-19) */
+@container ed-root (max-height: 480px) {
+  .ed-rail { display: grid; grid-template-columns: repeat(2, 40px); }
+  .ed-rail-gap { grid-column: 1 / -1; width: auto; margin: 2px 4px; }
+  .ed-bottom { left: 110px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
