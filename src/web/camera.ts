@@ -41,6 +41,13 @@ export function offsetOf(c: Cam, stageW: number, stageH: number): { ox: number; 
   return { ox: Math.round(stageW / 2 - c.cx * c.scale), oy: Math.round(stageH / 2 - c.cy * c.scale) };
 }
 
+/** The camera centre that puts scene point `p` in the middle of `visible` (stage device px), not of the whole stage. */
+export function followCentre(p: readonly [number, number], scale: number, stageW: number, stageH: number, visible: Rect): [number, number] {
+  const dx = stageW / 2 - (visible.x + visible.w / 2);
+  const dy = stageH / 2 - (visible.y + visible.h / 2);
+  return [p[0] + dx / scale, p[1] + dy / scale];
+}
+
 /** Zoom by `factor` keeping the scene point under stage pixel (px, py) where it is. */
 export function zoomAbout(c: Cam, factor: number, px: number, py: number, stageW: number, stageH: number): Cam {
   const scale = clampScale(c.scale * factor);

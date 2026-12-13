@@ -1,5 +1,6 @@
-import { clampCentre, easeTo, fitScale, FOLLOW_ZOOM, followScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
+import { clampCentre, easeTo, fitScale, FOLLOW_ZOOM, followCentre, followScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
 import { cameraLabel } from './camera-label';
+import { visibleStageRect } from './visible-stage';
 
 /**
  * User control of the iso camera: wheel and pinch zoom toward the cursor, middle-drag to move the
@@ -20,6 +21,8 @@ export interface CameraHost {
   editing(): boolean;
   /** The building plus a tile of pavement (fit framing), the building alone (pan clamp), and the whole scene. */
   frames(): { readonly fit: Rect; readonly building: Rect; readonly scene: Rect };
+  /** The part of the stage not under the drawer or the banner (device px; visible-stage.ts by default): a followed person is centred in it. */
+  visible?(): Rect;
 }
 
 interface Press {
@@ -65,12 +68,13 @@ export class CameraControl {
 
   /** Auto mode eases to the fit framing, or to `follow` (a scene point) while following someone; zoomed in while tracking. */
   tick(dt: number, follow: readonly [number, number] | null): void {
-    if (this.cam.mode !== 'auto') return;
     const { stage } = this.host;
+    const visible = this.host.visible?.() ?? visibleStageRect(stage);
+    if (this.cam.mode !== 'auto') return;
     const { fit } = this.host.frames();
     const base = fitScale(stage.width, stage.height, fit);
     const target = this.tracking && follow ? followScale(base, this.followZoom) : base;
-    const [tx, ty] = follow ?? centreOf(fit);
+    const [tx, ty] = follow ? followCentre(follow, target, stage.width, stage.height, visible) : centreOf(fit);
     const k = Math.min(1, dt * FOLLOW_EASE);
     const eased = { ...this.cam, scale: easeTo(this.cam.scale, target, k), cx: easeTo(this.cam.cx, tx, k), cy: easeTo(this.cam.cy, ty, k) };
     this.cam = this.clamped(eased);
