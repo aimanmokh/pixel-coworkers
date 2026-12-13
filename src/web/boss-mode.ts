@@ -10,8 +10,8 @@ import { projectWorld, tileAt } from './iso-proj';
 
 /**
  * Walk as Boss on the page (docs: README "Walk as Boss"): the B key and the top-bar button toggle
- * the mode; in it, a click on the floor walks the boss there, WASD and the arrows walk them a tile
- * at a time (instead of panning), E acts on what is next to them, and the camera follows them.
+ * the mode; in it, a click on the floor walks the boss there (straight where nothing is in the way),
+ * WASD and the arrows walk them smoothly in eight directions (instead of panning), E acts on what is next to them, and the camera follows them.
  * Everything stays in the page: nothing is sent to Claude Code or the server.
  */
 

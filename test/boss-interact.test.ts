@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickAction, promptText, type Surroundings } from '../src/web/boss-interact';
+import { nearTiles, pickAction, promptText, type Surroundings } from '../src/web/boss-interact';
 
 const base: Surroundings = {
   tile: { x: 10, y: 10 },
@@ -49,5 +49,18 @@ describe('what E does next to the boss', () => {
     expect(promptText({ kind: 'use', station: 'coffee', face: 'up' })).toBe('E: coffee');
     expect(promptText({ kind: 'use', station: 'board', face: 'up' })).toBe('E: whiteboard');
     expect(promptText({ kind: 'use', station: 'tv', face: 'up' })).toBe('E: sit on sofa');
+  });
+});
+
+describe('the tiles the boss counts as standing on', () => {
+  it('is just the tile under the feet in the middle of it', () => {
+    expect(nearTiles({ x: 4.5, y: 6.5 }, 0.3)).toEqual([{ x: 4, y: 6 }]);
+  });
+
+  it('adds the tiles the body reaches into near an edge or a corner, nearest first', () => {
+    expect(nearTiles({ x: 4.9, y: 6.5 }, 0.3)).toEqual([{ x: 4, y: 6 }, { x: 5, y: 6 }]);
+    const corner = nearTiles({ x: 4.85, y: 6.9 }, 0.3);
+    expect(corner[0]).toEqual({ x: 4, y: 6 });
+    expect(corner.slice(1)).toEqual([{ x: 4, y: 7 }, { x: 5, y: 6 }, { x: 5, y: 7 }]);
   });
 });

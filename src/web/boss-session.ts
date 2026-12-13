@@ -3,8 +3,9 @@ import { blinking } from '../core/mood';
 import type { Crowd } from '../core/crowd';
 import { TILE, type Dir } from '../core/office';
 import type { Tile } from '../core/path';
-import { pickAction, promptText, type BossAction, type BossStation, type Surroundings } from './boss-interact';
-import { heldDirection, isSteerKey, nextStep } from './boss-steer';
+import { nearTiles, pickAction, promptText, type BossAction, type BossStation, type Surroundings } from './boss-interact';
+import { BODY_R } from './boss-motion';
+import { facingFor, heldVector, isSteerKey } from './boss-steer';
 import { BossWalker, type BossFloor } from './boss-walk';
 import { WALK_FRAMES, WALK_PX_PER_FRAME } from './character-pace';
 import { BOSS_ID } from './character-walk';
@@ -51,7 +52,6 @@ export class BossSession {
   active = false;
   readonly walker: BossWalker;
   private readonly held = new Set<string>();
-  private parity = 0;
   private readonly glancedAt = new Map<string, number>();
 
   constructor(
@@ -96,12 +96,9 @@ export class BossSession {
     return this.active && this.walker.walkTo(tile);
   }
 
-  /** What E would do now (standing still in the mode), or null. */
+  /** What E would do now (in the mode, not on a click walk), or null. */
   action(now: number, people: readonly Coworker[]): BossAction | null {
-    const w = this.walker;
-    if (!this.active || w.seated || w.isBusy()) return null;
-    const near = people.filter((p) => !p.isHidden(now)).map((p) => ({ sid: p.sid, tile: p.currentTile(), waiting: p.isWaiting(now) }));
-    return pickAction({ tile: w.tile, people: near, seat: this.floor.seat(), slots: this.slots() });
+    return this.found(now, people)?.action ?? null;
   }
 
   prompt(now: number, people: readonly Coworker[]): string | null {
@@ -114,16 +111,18 @@ export class BossSession {
     const a = this.action(now, people);
     if (!a) return null;
     if (a.kind === 'sit') this.walker.sit();
-    else if (a.kind === 'use') this.use(a.station, a.face, now);
+    else if (a.kind === 'use') this.use(a.station, a.face, now, this.found(now, people)!.tile);
     else this.turnTo(people.find((p) => p.sid === a.sid));
     return a;
   }
 
   tick(dt: number, now: number, people: readonly Coworker[]): void {
-    if (this.active) this.steer();
-    this.walker.update(dt, now);
-    this.walker.rescue();
-    if (this.held.size === 0) this.walker.settle();
+    const w = this.walker;
+    const v = this.active ? heldVector(this.held) : null;
+    if (v && w.standUp()) w.drive(v, dt);
+    else w.update(dt, now);
+    w.rescue();
+    if (!v) w.settle();
     if (this.walker.isMoving()) this.glances(now, people);
   }
 
@@ -144,18 +143,25 @@ export class BossSession {
     return { x: w.x, y: w.y, pose: this.pose(now), goal: w.goal, prompt: this.prompt(now, people) };
   }
 
-  private steer(): void {
-    const dir = heldDirection(this.held);
+  /**
+   * The action E would take and the tile it is taken from: the tile under the boss's feet, else
+   * one the body reaches into (free, or the boss's own), nearest first.
+   */
+  private found(now: number, people: readonly Coworker[]): { action: BossAction; tile: Tile } | null {
     const w = this.walker;
-    if (!dir || w.isBusy() || (w.seated && !w.standUp())) return;
-    const open = (t: Tile): boolean => this.floor.passable(t) && !this.crowd.isOccupied(t, BOSS_ID);
-    const next = nextStep(w.tile, dir, this.parity, open);
-    if (!next) return;
-    this.parity += 1;
-    w.stepTo(next);
+    if (!this.active || w.seated || w.isBusy()) return null;
+    const near = people.filter((p) => !p.isHidden(now)).map((p) => ({ sid: p.sid, tile: p.currentTile(), waiting: p.isWaiting(now) }));
+    const base = { people: near, seat: this.floor.seat(), slots: this.slots() };
+    const free = (t: Tile): boolean => w.holds(t) || (this.floor.passable(t) && !this.crowd.isOccupied(t, BOSS_ID));
+    for (const tile of nearTiles(w.pos(), BODY_R).filter(free)) {
+      const action = pickAction({ ...base, tile });
+      if (action) return { action, tile };
+    }
+    return null;
   }
 
-  private use(station: BossStation, face: Dir, now: number): void {
+  private use(station: BossStation, face: Dir, now: number, at: Tile): void {
+    if (!this.walker.placeOn(at)) return;
     if (station !== 'lounge' && station !== 'tv') return this.walker.startUse(station, face, now);
     const p = perchOf({ ...this.walker.tile, face });
     this.walker.startUse(station, p.face, now, { dx: p.dx, dy: p.dy });
@@ -165,7 +171,7 @@ export class BossSession {
     if (!p) return;
     const dx = p.x - this.walker.x;
     const dy = p.y - this.walker.y;
-    this.walker.face(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+    this.walker.face(facingFor({ x: dx, y: dy }, this.walker.dir));
   }
 
   /** Coworkers the boss walks past look up for a moment, without leaving what they do. */
