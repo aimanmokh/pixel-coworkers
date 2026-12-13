@@ -43,7 +43,7 @@ import { shownPlan, shownVersion } from './shown-plan';
 import { bossWalkItems } from './iso-boss';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 import { spineSignItems } from './spine-signs';
-import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, isLobbyRoom, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt } from './iso-lobby';
+import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, isLobbyRoom, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt, staffChairFace } from './iso-lobby';
 import { canShowThrough } from './iso-fade';
 import { STAND_PX } from '../core/room-sign-cover';
 import { beginXray, drawXray, markDrawn, type XrayTarget } from './iso-xray';
@@ -262,7 +262,7 @@ function chairSprite(x: number, y: number): { name: string; recolor?: Recolor } 
 function furnitureItems(f: Furniture, w: WorldState): Item[] {
   if (f.kind === 'whiteboard' || f.kind === 'podGlass' || f.kind === 'rug') return [];
   const { x, y, w: fw, h: fh } = f.rect;
-  if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, 'down', f.kind === 'bossChair' ? bossChairShift(!!w.bossWalk) : undefined)];
+  if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, f.kind === 'staffChair' ? staffChairFace(shownPlan(), f.rect) : 'down', f.kind === 'bossChair' ? bossChairShift(!!w.bossWalk) : undefined)];
   if (f.kind === 'guestChair') return [chairItem(x, y, 'up')];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   if (f.kind === 'mat') return [matItem(f, w)];

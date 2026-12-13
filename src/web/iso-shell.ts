@@ -1,4 +1,4 @@
-import { FLOOR_WALLS, FRAME, insideFloor, PLANNING } from '../core/building';
+import { FLOOR_WALLS, FRAME, insideFloor, PLANNING, WORLD_WINDOWS } from '../core/building';
 import type { RoomType } from '../core/layout-doc/types';
 import { typeOfRoom } from '../core/room-types';
 import { planningStretch, type PlanningWall } from '../core/planning-wall';
@@ -227,11 +227,23 @@ const tallAgainstWall = (x: number, y: number): boolean =>
 
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
-/** One pane of a left-wall bay: on the bay grid, inside, and not walled off by tall furniture or the planning wall. */
-const leftPane = (x: number, y: number): boolean => isBayWindow(y - 1) && inside(x, y) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);
+/** The layout document's own windows in the tall left wall (world west side, column 1); none for a plain plan. */
+const docLeftWindows = (): readonly { y: number; len: number }[] => WORLD_WINDOWS.filter((w) => w.side === 'west' && w.x === 1);
 
-/** A window bay in the tall left wall at (x, y): both panes of its bay open, in one room (never a lone pane at a corner or by a bookcase). */
+/** A pane is clear of tall furniture and the planning wall. */
+const paneClear = (x: number, y: number): boolean => inside(x, y) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);
+
+/** One pane of a left-wall bay: on the bay grid, inside, and not walled off by tall furniture or the planning wall. */
+const leftPane = (x: number, y: number): boolean => isBayWindow(y - 1) && paneClear(x, y);
+
+/**
+ * A window in the tall left wall at (x, y). A layout document that puts windows on that wall gets
+ * exactly those (each pane clear of tall furniture); otherwise the wall has its bays: both panes of
+ * a bay open, in one room (never a lone pane at a corner or by a bookcase).
+ */
 export const leftWindowAt = memoByPlanAt((x: number, y: number): boolean => {
+  const own = docLeftWindows();
+  if (own.length > 0) return own.some((w) => y >= w.y && y < w.y + w.len) && paneClear(x, y);
   const partner = isBayWindow(y - 2) ? y - 1 : y + 1;
   return leftPane(x, y) && leftPane(x, partner) && roomAt(x, y) === roomAt(x, partner);
 });

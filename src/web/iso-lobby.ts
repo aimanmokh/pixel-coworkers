@@ -1,7 +1,7 @@
 import type { FloorPlan } from '../core/floorplan';
 import type { RoomType } from '../core/layout-doc/types';
 import { firstRoomOfType, roomTypeNamed } from '../core/room-types';
-import { TILE, WALL_ROWS, type Furniture, type FurnitureKind } from '../core/office';
+import { TILE, WALL_ROWS, type Dir, type Furniture, type FurnitureKind, type Rect } from '../core/office';
 import { FRAME } from '../core/building';
 import type { Tile } from '../core/path';
 import { blinking } from '../core/mood';
@@ -417,7 +417,27 @@ const LOOKS = new Map(STAFF.map((s) => [s.sid, lookFor(s.sid)] as const));
 export function staffChair(plan: FloorPlan, kind: FurnitureKind = 'reception'): FloorPlan['furniture'][number] | undefined {
   const desk = plan.furniture.find((f) => f.kind === kind);
   if (!desk) return undefined;
-  return plan.furniture.find((f) => f.kind === 'staffChair' && f.rect.y === desk.rect.y - 1 && f.rect.x >= desk.rect.x && f.rect.x < desk.rect.x + desk.rect.w);
+  return plan.furniture.find((f) => f.kind === 'staffChair' && besideDesk(desk.rect, f.rect));
+}
+
+/** A one-tile chair touching a desk's long or short side (the desk may be turned any way). */
+function besideDesk(d: Rect, c: Rect): boolean {
+  const alongX = c.x >= d.x && c.x < d.x + d.w && (c.y === d.y - 1 || c.y === d.y + d.h);
+  const alongY = c.y >= d.y && c.y < d.y + d.h && (c.x === d.x - 1 || c.x === d.x + d.w);
+  return alongX || alongY;
+}
+
+/** The way a staff chair faces: toward the staffed desk beside it ('down' when none is). */
+export function staffChairFace(plan: FloorPlan, chair: Rect): Dir {
+  const desk = plan.furniture.find((f) => STAFF.some((s) => s.desk === f.kind) && besideDesk(f.rect, chair));
+  return desk ? staffFacing(desk.rect, chair) : 'down';
+}
+
+/** Which way someone in the chair faces: toward the desk. */
+export function staffFacing(desk: Rect, chair: Rect): Dir {
+  if (chair.y < desk.y) return 'down';
+  if (chair.y >= desk.y + desk.h) return 'up';
+  return chair.x < desk.x ? 'right' : 'left';
 }
 
 export const receptionChair = (plan: FloorPlan): FloorPlan['furniture'][number] | undefined => staffChair(plan, 'reception');
@@ -427,14 +447,15 @@ export function receptionistItems(plan: FloorPlan, w: WorldState): Item[] {
   if (w.hour < 8 || w.hour >= 18) return [];
   return STAFF.flatMap((s) => {
     const chair = staffChair(plan, s.desk);
-    return chair ? [staffItem(s, chair.rect.x, chair.rect.y, w)] : [];
+    const desk = plan.furniture.find((f) => f.kind === s.desk);
+    return chair && desk ? [staffItem(s, chair.rect.x, chair.rect.y, w, staffFacing(desk.rect, chair.rect))] : [];
   });
 }
 
-function staffItem(s: Staff, bx: number, by: number, w: WorldState): Item {
+function staffItem(s: Staff, bx: number, by: number, w: WorldState, dir: Dir): Item {
   const who = { sid: s.sid, look: LOOKS.get(s.sid)!, palette: s.palette, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
   const pose: Pose = {
-    dir: 'down',
+    dir,
     step: 0,
     seated: true,
     arms: s.desk === 'reception' && since(w.lobby.bellAt, w.t) < 1_200 ? 'raise' : 'type',
