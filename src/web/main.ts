@@ -502,14 +502,12 @@ function onScreen(c: Character, now: number): boolean {
 function render(now: number, ws: WorldState): void {
   const people = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({ c, pose: c.pose(now) }));
   drawIsoWorld(ictx, ws, {
-    people,
-    dog,
-    vehicles: traffic.vehicles,
-    street,
+    people, dog, vehicles: traffic.vehicles, street,
     streetLife: streetDay.snapshot(ws.coats, [...chars.values()].filter((c) => c.isSubagent() && !c.isHidden(now)).length),
     now,
     drawPerson: (g, c, pose, x, y) => void drawBody(g, x, y, pose, c.palette, { key: c.sid, t: now, badge: c.badge }),
     glow: (c) => statusGlow(c, statusOf(c, now), view()),
+    focus: (c) => !c.isSubagent() || c.isWaiting(now) || c === hovered || c.sid === rosterHovered() || (camera.isTracking() && c.sid === follow.sid),
   });
   layoutEditor.draw(ictx, now);
   const v = view();

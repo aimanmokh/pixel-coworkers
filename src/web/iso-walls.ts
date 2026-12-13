@@ -1,6 +1,7 @@
 import { isoPoint, type Item } from './iso-proj';
 import type { WallKind } from '../core/office';
 import { pixelColumn, pixelEdge, pixelPoly, type Pt } from './iso-pixel';
+import { drawXray } from './iso-xray';
 
 /**
  * Cut-away interior walls: thin planes with a clean outlined cap, so they read as walls and not as
@@ -194,48 +195,26 @@ export function shade(hex: string, k = 0.89): string {
 const cache = new Map<string, { canvas: HTMLCanvasElement; x: number; y: number }>();
 let cacheVersion = '';
 
-/** A sortable item for a run; `version` changes when the building does (drops cached drawings). */
-export function runItem(run: Run, version: string, people: readonly (readonly [number, number])[] = [], look: RunLook = DAY): Item {
-  const [, , x1, y1] = run.box;
-  return { depth: x1 + y1 - 1, box: run.box, draw: (ctx) => drawRunCached(ctx, run, version, seeThrough(run, people), look) };
-}
-
-/** How far behind a wall someone may stand and still be seen through it, in tiles. */
-const BEHIND = 2.4;
-const FADED = 0.35;
-
-/** Columns over which a see-through span eases back to solid, so it never shows a hard-edged window (UI-18). */
-const FEATHER = 4;
-
-/** The wall's opacity at screen column x: FADED inside a span, easing to solid over its last FEATHER columns. */
-export function fadeAlpha(x: number, spans: readonly (readonly [number, number])[]): number {
-  let alpha = 1;
-  for (const [a, b] of spans) {
-    if (x < a || x >= b) continue;
-    const edge = Math.min(x - a, b - 1 - x);
-    const t = Math.min(1, (edge + 1) / (FEATHER + 1));
-    alpha = Math.min(alpha, Math.round((1 - (1 - FADED) * t) * 100) / 100);
-  }
-  return alpha;
-}
-
 /**
- * Screen-x spans where the wall turns see-through because someone stands just behind it, so a
- * cut-away wall never hides a person (a seated worker, someone in the corridor).
+ * A sortable item for a run; `version` changes when the building does (drops cached drawings).
+ * Walls never turn see-through: someone who matters standing behind a solid or frosted run shows
+ * through it as an outline (iso-xray), by the same rule as furniture. `_people` is kept for callers.
  */
-export function seeThrough(run: Run, people: readonly (readonly [number, number])[]): [number, number][] {
-  const [x0, y0, x1, y1] = run.box;
-  const spans: [number, number][] = [];
-  for (const [px, py] of people) {
-    const hidden = run.axis === 'x' ? py < y0 && py > y0 - BEHIND && px > x0 - 0.6 && px < x1 + 0.6 : px < x0 && px > x0 - BEHIND && py > y0 - 0.6 && py < y1 + 0.6;
-    if (!hidden) continue;
-    const [sx] = isoPoint(px, py);
-    spans.push([Math.round(sx) - 11, Math.round(sx) + 11]);
-  }
-  return spans;
+export function runItem(run: Run, version: string, _people: readonly (readonly [number, number])[] = [], look: RunLook = DAY): Item {
+  const [, , x1, y1] = run.box;
+  const paint = (g: CanvasRenderingContext2D): void => drawRunCached(g, run, version, look);
+  const solid = run.kind === 'wall' || run.kind === 'frosted';
+  const draw = (ctx: CanvasRenderingContext2D): void => {
+    paint(ctx);
+    if (solid) drawXray(ctx, `run:${run.box.join(',')}`, run.box, LOW_WALL_H + WALL_CAP_PX, null, paint);
+  };
+  return { depth: x1 + y1 - 1, box: run.box, draw };
 }
 
-function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string, faded: readonly [number, number][], look: RunLook): void {
+/** The cap's rise over the wall top, so a wall's full height counts when it hides someone. */
+const WALL_CAP_PX = 3;
+
+function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string, look: RunLook): void {
   if (cacheVersion !== version) {
     cache.clear();
     cacheVersion = version;
@@ -246,22 +225,7 @@ function drawRunCached(ctx: CanvasRenderingContext2D, run: Run, version: string,
     hit = renderRun(run, look);
     cache.set(k, hit);
   }
-  if (faded.length === 0) return void ctx.drawImage(hit.canvas, hit.x, hit.y);
-  drawSliced(ctx, hit, faded);
-}
-
-/** Draw a cached run in vertical slices, see-through where someone stands behind it. */
-function drawSliced(ctx: CanvasRenderingContext2D, hit: { canvas: HTMLCanvasElement; x: number; y: number }, faded: readonly [number, number][]): void {
-  const w = hit.canvas.width;
-  const alphaAt = (col: number): number => fadeAlpha(hit.x + col, faded);
-  let start = 0;
-  for (let col = 1; col <= w; col++) {
-    if (col < w && alphaAt(col) === alphaAt(start)) continue;
-    ctx.globalAlpha = alphaAt(start);
-    ctx.drawImage(hit.canvas, start, 0, col - start, hit.canvas.height, hit.x + start, hit.y, col - start, hit.canvas.height);
-    start = col;
-  }
-  ctx.globalAlpha = 1;
+  ctx.drawImage(hit.canvas, hit.x, hit.y);
 }
 
 function renderRun(run: Run, look: RunLook): { canvas: HTMLCanvasElement; x: number; y: number } {

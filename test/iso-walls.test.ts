@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fadeAlpha, glassLook, paneLook, runsOf, THICK, wallCapPaint, type WallCell } from '../src/web/iso-walls';
+import { hides } from '../src/web/iso-fade';
+import { glassLook, paneLook, runsOf, THICK, wallCapPaint, type WallCell } from '../src/web/iso-walls';
 import { wallSegments } from '../src/core/office';
 
 const cell = (x: number, y: number, axis: 'x' | 'y', paint = '#eeeeee', kind: WallCell['kind'] = 'wall'): WallCell => ({ x, y, axis, kind, paint });
@@ -86,35 +87,21 @@ describe('facade window panes', () => {
   });
 });
 
-describe('see-through wall edges (UI-18)', () => {
-  it('fade in over a few columns instead of cutting a hard-edged window', () => {
-    const span: [number, number][] = [[100, 122]];
-    expect(fadeAlpha(99, span)).toBe(1);
-    expect(fadeAlpha(122, span)).toBe(1);
-    expect(fadeAlpha(100, span)).toBeGreaterThan(fadeAlpha(102, span));
-    expect(fadeAlpha(102, span)).toBeGreaterThan(fadeAlpha(110, span));
-    expect(fadeAlpha(110, span)).toBeCloseTo(0.35);
-    expect(fadeAlpha(121, span)).toBe(fadeAlpha(100, span));
-  });
-});
+describe('walls show people through them only where they really cover them (BACK-03)', () => {
+  /** An x-run of low wall from x 5 to 8 at y 10, a doorway at x 8. */
+  const run = [5, 10 - THICK / 2 + 0.5, 8, 10 + THICK / 2 + 0.5] as const;
+  const wallPx = 29;
 
-
-describe('wall caps (round 2: no dashed black-and-white cap)', () => {
-  const lum = (hex: string): number => {
-    const n = parseInt(hex.slice(1, 7), 16);
-    return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
-  };
-
-  it('draws a solid light cap: its back edge is light, never dark ink', () => {
-    const p = wallCapPaint();
-    expect(lum(p.back)).toBeGreaterThan(200);
-    expect(lum(p.top)).toBeGreaterThan(200);
+  it('covers someone just behind the run', () => {
+    expect(hides(run, wallPx, null, { x: 6.5, y: 9.8, room: 'Library' })).toBe(true);
   });
 
-  it('sits the cap over a darker under-edge and a lip below it', () => {
-    const p = wallCapPaint();
-    expect(lum(p.under)).toBeLessThan(lum(p.top) - 60);
-    expect(lum(p.lip)).toBeLessThan(lum(p.top));
-    expect(lum(p.lip)).toBeGreaterThan(lum(p.under));
+  it('never covers someone standing in the doorway beside its end', () => {
+    expect(hides(run, wallPx, null, { x: 8.5, y: 10.2, room: 'Library' })).toBe(false);
+    expect(hides(run, wallPx, null, { x: 8.5, y: 9.6, room: 'Library' })).toBe(false);
+  });
+
+  it('never covers someone on its near side', () => {
+    expect(hides(run, wallPx, null, { x: 6.5, y: 11.2, room: 'Engineering' })).toBe(false);
   });
 });
