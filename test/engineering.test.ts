@@ -42,7 +42,7 @@ describe('Engineering', () => {
   it('draws filing cabinets in whole two-tile units that never run into the next piece', () => {
     for (const c of DEFAULT_PIECES.filter((p) => p.kind === 'cabinet')) {
       const r = pieceRect(c);
-      expect(r.h % 2, 'cabinet sprites are 1x2').toBe(0);
+      expect(Math.max(r.w, r.h) % 2, 'cabinet sprites are 1x2').toBe(0);
       for (const o of DEFAULT_PIECES.filter((p) => p !== c)) expect(overlaps(r, pieceRect(o)), o.kind).toBe(false);
     }
   });
@@ -50,9 +50,10 @@ describe('Engineering', () => {
   it('gives the terminal a standing console with its user clear of the aisle', () => {
     const t = DEFAULT_PIECES.find((p) => p.kind === 'terminal')!;
     expect(pieceRect(t)).toMatchObject({ w: 1, h: 2 });
+    // Turned to face the spine side of the room, its users stand just left of it, facing right.
     for (const s of SLOTS.terminal) {
-      expect(s.face).toBe('left');
-      expect(s.x).toBe(t.x + 1);
+      expect(s.face).toBe('right');
+      expect(s.x).toBe(t.x - 1);
     }
   });
 

@@ -50,14 +50,15 @@ const onlyKeys = (o: Record<string, unknown>, allowed: readonly string[]): boole
 const isTile = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 100;
 
 function parsePiece(v: unknown): PlacedPiece | null {
-  if (!isObject(v) || !onlyKeys(v, ['kind', 'x', 'y', 'w', 'h', 'chairs'])) return null;
-  const { kind, x, y, w, h, chairs } = v;
+  if (!isObject(v) || !onlyKeys(v, ['kind', 'x', 'y', 'w', 'h', 'chairs', 'rot'])) return null;
+  const { kind, x, y, w, h, chairs, rot } = v;
+  if (rot !== undefined && rot !== 90 && rot !== 180 && rot !== 270) return null;
   if (!isPieceKind(kind) || !isTile(x) || !isTile(y)) return null;
   const spec = PIECES[kind];
   if ((w === undefined) !== (h === undefined)) return null;
   if (w !== undefined && !spec.sizes.some(([sw, sh]) => sw === w && sh === h)) return null;
   if (chairs !== undefined && (typeof chairs !== 'boolean' || spec.seats !== 'optional')) return null;
-  return { kind, x, y, ...(w !== undefined ? { w: w as number, h: h as number } : {}), ...(chairs ? { chairs } : {}) };
+  return { kind, x, y, ...(w !== undefined ? { w: w as number, h: h as number } : {}), ...(chairs ? { chairs } : {}), ...(rot !== undefined ? { rot } : {}) };
 }
 
 /** Only indoor rooms of the shell, only known floor finishes. */

@@ -102,8 +102,8 @@ const pod = (x: number, y: number): PlacedPiece[] => [p('deskBack', x, y), p('de
 const ENGINEERING: readonly PlacedPiece[] = [
   ...pod(2, 19), ...pod(2, 24), ...pod(2, 29),
   sized('whiteboard', 1, 27, 1, 5),
-  sized('lockers', 9, 23, 4, 1), sized('cabinet', 11, 28, 1, 4), p('terminal', 8, 29),
-  p('cooler', 9, 32), p('recycleBins', 8, 32), p('plant', 12, 32),
+  sized('lockers', 9, 23, 4, 1), p('cabinet', 9, 28, { w: 1, h: 4, rot: 90 }), p('terminal', 12, 31, { rot: 180 }),
+  p('cooler', 9, 32), p('recycleBins', 8, 32), p('plant', 10, 32),
   // Server room: four racks in a row with an aisle front and back, a cooling cabinet, no desk
   p('rack', 9, 19), p('rack', 10, 19), p('rack', 11, 19), p('rack', 12, 19), p('coolingCabinet', 12, 18),
 ];
