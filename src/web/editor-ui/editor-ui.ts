@@ -3,6 +3,7 @@ import type { EditorController } from '../editor/editor';
 import { rotateBuildingTo } from '../editor/tools/building-tools';
 import { CatalogPanel } from './catalog-panel';
 import { closeDialog, isDialogOpen } from './dialog';
+import { CLOSE_HINT, closeHintShown, IDLE_ESC, pressFinalEsc, type EscCloseState } from './esc-close';
 import { FrameDiff } from './frame-diff';
 import { button, el, isTyping } from './dom';
 import { isSaveChord, keyOwner, type KeyContext } from './key-scope';
@@ -47,6 +48,7 @@ export class EditorUi {
   private raf = 0;
   private readonly frame = new FrameDiff<ReturnType<EditorController['doc']>>();
   private said = { text: '', at: 0 };
+  private escClose: EscCloseState = IDLE_ESC;
   private readonly toolbar: Toolbar;
   private readonly catalog: CatalogPanel;
   private readonly inspector: Inspector;
@@ -98,6 +100,7 @@ export class EditorUi {
 
   close(): void {
     if (!this.open) return;
+    this.escClose = IDLE_ESC;
     if (this.d.session.state.testing) this.d.session.backToEdit();
     if (this.tour.isOpen()) this.tour.stop();
     closeDialog();
@@ -143,13 +146,20 @@ export class EditorUi {
     if (changed.doc) this.docChanged();
     this.d.root.classList.toggle('ed-testing', s.testing);
     this.banner.hidden = !s.testing;
-    this.status.render({ tool: now[3], armed: now[4], cursor: page.cursor(), doc: now[0], message: this.said.text ? this.said : null, now: performance.now() });
+    this.status.render({ tool: now[3], armed: now[4], cursor: page.cursor(), doc: now[0], message: this.statusMessage(), now: performance.now() });
     this.inspector.render();
     if (!changed.any) return;
     this.toolbar.render({ active: now[4] ? 'furniture' : now[3], undo: now[6], redo: now[7], orientation: now[0].orientation });
     this.catalog.render(now[4], now[8]?.size ?? 0);
     this.issues.render(now[2]);
     this.manager.render(s);
+  }
+
+  /** The "press Esc again" hint while a close is pending, else the editor's latest message. */
+  private statusMessage(): { text: string; at: number } | null {
+    const at = this.escClose.askedAt;
+    if (at !== null && closeHintShown(this.escClose, performance.now())) return { text: CLOSE_HINT, at };
+    return this.said.text ? this.said : null;
   }
 
   private docChanged(): void {
@@ -232,15 +242,23 @@ export class EditorUi {
     await this.d.session.save();
   }
 
-  /** Esc: stop placing, then back to Select, then deselect, then close. */
+  /** Esc: stop placing, then back to Select, then deselect, then ask, then close (a second Esc within 1.5 s). */
   private escape(): boolean {
     const { api, page } = this.d.host;
+    if (this.stepBack(api, page)) return (this.escClose = IDLE_ESC), true;
+    const { state, close } = pressFinalEsc(this.escClose, performance.now());
+    this.escClose = state;
+    if (close) this.close();
+    return true;
+  }
+
+  /** One Esc step short of closing; false when there is nothing left to step back from. */
+  private stepBack(api: EditorHost['api'], page: EditorHost['page']): boolean {
     if (page.armed()) return page.arm(null), true;
     if (api.tool() !== 'select') return api.setTool('select'), true;
     const sel = api.selection();
     if (sel.pieces.size + sel.rooms.size > 0) return api.deselect(), true;
-    this.close();
-    return true;
+    return false;
   }
 
   private cycleRegion(e: KeyboardEvent): void {

@@ -87,7 +87,7 @@ export const SHEET: readonly SheetGroup[] = [
       { keys: ['Ctrl', 'X'], label: 'Cut' },
       { keys: ['Ctrl', 'V'], label: 'Paste' },
       { keys: ['Ctrl', 'A'], label: 'Select all' },
-      { keys: ['Esc'], label: 'Cancel, then deselect, then close' },
+      { keys: ['Esc'], label: 'Cancel, then deselect, then close (press twice)' },
     ],
   },
   {
