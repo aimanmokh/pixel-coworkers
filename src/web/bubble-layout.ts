@@ -6,6 +6,11 @@
  * screen boxes out.
  */
 
+export interface Size {
+  readonly w: number;
+  readonly h: number;
+}
+
 export interface Box {
   readonly x: number;
   readonly y: number;
@@ -25,12 +30,18 @@ export interface BubbleRequest {
   readonly required: boolean;
   /** The speaker's room: at most `perGroup` ordinary bubbles show per room. */
   readonly group?: string;
+  /** Smaller sizes to fall back to, in order, when the full bubble finds no room (a scrolling window onto its text). */
+  readonly fallbacks?: readonly Size[];
+  /** When the bubble started: among equal priorities the newest goes first. */
+  readonly since?: number;
 }
 
 export interface Placement extends Box {
   readonly id: string;
   /** Moved off its natural spot: draw a leader line to the head instead of a tail. */
   readonly lifted: boolean;
+  /** Placed at a fallback size: 0 is the full size, n is `fallbacks[n - 1]`. */
+  readonly variant: number;
 }
 
 export interface LayoutOptions {
@@ -43,6 +54,8 @@ export interface LayoutOptions {
   readonly soft?: readonly Box[];
   /** Ordinary bubbles allowed per `group` (room); unlimited when absent. */
   readonly perGroup?: number;
+  /** Also try spots fully left and right of the head (with a leader line) when the column above is full. */
+  readonly wide?: boolean;
 }
 
 export interface ViewBox {
@@ -52,6 +65,10 @@ export interface ViewBox {
 }
 
 const LIFTS = 6;
+/** Wide layouts climb further before they shrink or give up. */
+const WIDE_LIFTS = 10;
+/** Columns beside the one over the head, in bubble widths, nearest first (wide layouts). */
+const BESIDE = [-1, 1, -2, 2] as const;
 
 const overlaps = (a: Box, b: Box, gap: number): boolean => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
 
@@ -59,30 +76,70 @@ function clampX(x: number, w: number, v: ViewBox): number {
   return Math.round(Math.min(Math.max(x, v.margin), v.width - v.margin - w));
 }
 
-/** Candidate spots, best first: above the head, nudged sideways, then stepped up. */
-function candidates(r: BubbleRequest, v: ViewBox, o: LayoutOptions): Box[] {
-  const baseY = r.anchorY - o.tail - r.h;
-  const xs = [r.anchorX - r.w / 2, r.anchorX - r.w + 12, r.anchorX - 12].map((x) => clampX(x, r.w, v));
+/** Candidate spots, best first: above the head, nudged sideways, then stepped up; wide layouts also beside it. */
+function candidates(r: BubbleRequest, size: Size, v: ViewBox, o: LayoutOptions): Box[] {
+  const { w, h } = size;
+  const baseY = r.anchorY - o.tail - h;
+  const ys: number[] = [];
+  for (let lift = 0; lift <= (o.wide ? WIDE_LIFTS : LIFTS); lift++) ys.push(Math.round(baseY - lift * (h / 2 + o.gap)));
+  // Wide layouts also try level with the head and pinned to the top of the view (for a tall bubble).
+  if (o.wide) ys.push(Math.round(r.anchorY - h / 2), v.margin);
+  const near = [r.anchorX - w / 2, r.anchorX - w + 12, r.anchorX - 12];
+  const beside = BESIDE.map((k) => r.anchorX - w / 2 + k * (w + o.gap));
+  const xs = [...new Set((o.wide ? [...near, ...beside] : near).map((x) => clampX(x, w, v)))];
   const out: Box[] = [];
-  for (let lift = 0; lift <= LIFTS; lift++) {
-    const y = Math.round(baseY - lift * (r.h / 2 + o.gap));
-    for (const x of xs) out.push({ x, y, w: r.w, h: r.h });
-  }
+  for (const y of ys) for (const x of xs) out.push({ x, y, w, h });
   return out.filter((b) => b.y >= v.margin && b.y + b.h <= v.height - v.margin);
 }
 
-/** Below the head, for someone standing at the very top of the view. */
-function fallback(r: BubbleRequest, v: ViewBox): Box {
-  const y = Math.min(Math.max(r.anchorY + 36, v.margin), v.height - v.margin - r.h);
-  return { x: clampX(r.anchorX - r.w / 2, r.w, v), y: Math.round(y), w: r.w, h: r.h };
+/** The smallest box around every candidate (plus the gap), to drop far-off boxes before testing each spot. */
+function reach(all: readonly Box[], gap: number): Box {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const b of all) [x0, y0, x1, y1] = [Math.min(x0, b.x), Math.min(y0, b.y), Math.max(x1, b.x + b.w), Math.max(y1, b.y + b.h)];
+  return { x: x0 - gap, y: y0 - gap, w: x1 - x0 + 2 * gap, h: y1 - y0 + 2 * gap };
+}
+
+/** The first free spot of a size, keeping off soft boxes when it can; null when every spot is taken. Stops at the first clean one. */
+function findSpot(all: readonly Box[], taken: readonly Box[], soft: readonly Box[], gap: number): Box | null {
+  if (all.length === 0) return null;
+  const area = reach(all, gap);
+  const near = taken.filter((t) => overlaps(area, t, 0));
+  const nearSoft = soft.filter((t) => overlaps(area, t, 0));
+  let firstFree: Box | null = null;
+  for (const b of all) {
+    if (near.some((t) => overlaps(b, t, gap))) continue;
+    if (!nearSoft.some((t) => overlaps(b, t, 0))) return b;
+    firstFree ??= b;
+  }
+  return firstFree;
+}
+
+/** Full size first, then each fallback size: the spot, which size it is, and that size's natural (unlifted) spot. */
+function spotFor(r: BubbleRequest, v: ViewBox, o: LayoutOptions, taken: readonly Box[]): { spot: Box; variant: number; natural: Box | undefined } | null {
+  const sizes: readonly Size[] = [r, ...(r.fallbacks ?? [])];
+  for (const [variant, size] of sizes.entries()) {
+    const all = candidates(r, size, v, o);
+    const spot = findSpot(all, taken, o.soft ?? [], o.gap);
+    if (spot) return { spot, variant, natural: all[0] };
+  }
+  return null;
+}
+
+const byPriority = (a: BubbleRequest, b: BubbleRequest): number => a.priority - b.priority || (b.since ?? 0) - (a.since ?? 0);
+
+/** Below the head, for someone standing at the very top of the view: at the smallest size it has. */
+function fallback(r: BubbleRequest, v: ViewBox): { spot: Box; variant: number } {
+  const variant = r.fallbacks?.length ?? 0;
+  const { w, h } = variant > 0 ? r.fallbacks![variant - 1]! : r;
+  const y = Math.min(Math.max(r.anchorY + 36, v.margin), v.height - v.margin - h);
+  return { spot: { x: clampX(r.anchorX - w / 2, w, v), y: Math.round(y), w, h }, variant };
 }
 
 export function layoutBubbles(requests: readonly BubbleRequest[], view: ViewBox, o: LayoutOptions): { placed: Placement[]; collapsed: string[] } {
-  const order = [...requests].sort((a, b) => a.priority - b.priority);
+  const order = [...requests].sort(byPriority);
   const taken: Box[] = [...(o.obstacles ?? [])];
   const placed: Placement[] = [];
   const collapsed: string[] = [];
-  const soft = o.soft ?? [];
   const perGroup = new Map<string, number>();
   let ordinary = 0;
   for (const r of order) {
@@ -91,16 +148,14 @@ export function layoutBubbles(requests: readonly BubbleRequest[], view: ViewBox,
       collapsed.push(r.id);
       continue;
     }
-    const all = candidates(r, view, o);
-    const natural = all[0];
-    const free = all.filter((b) => !taken.some((t) => overlaps(b, t, o.gap)));
-    const spot = free.find((b) => !soft.some((t) => overlaps(b, t, 0))) ?? free[0] ?? (r.required ? fallback(r, view) : null);
-    if (!spot) {
+    const found = spotFor(r, view, o, taken) ?? (r.required ? { ...fallback(r, view), natural: undefined } : null);
+    if (!found) {
       collapsed.push(r.id);
       continue;
     }
+    const { spot, variant, natural } = found;
     taken.push(spot);
-    placed.push({ ...spot, id: r.id, lifted: !natural || spot.y !== natural.y || Math.abs(spot.x + spot.w / 2 - r.anchorX) > spot.w / 2 });
+    placed.push({ ...spot, id: r.id, variant, lifted: !natural || spot.y !== natural.y || Math.abs(spot.x + spot.w / 2 - r.anchorX) > spot.w / 2 });
     if (!r.required) {
       ordinary += 1;
       if (r.group !== undefined) perGroup.set(r.group, (perGroup.get(r.group) ?? 0) + 1);

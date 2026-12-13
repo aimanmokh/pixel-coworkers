@@ -73,6 +73,17 @@ export function readingMs(text: string): number {
   return Math.min(MAX_READING_MS, Math.max(PAGE_MIN_MS, total));
 }
 
+/**
+ * How long to hold a bubble that shows all of `text` at once (bubbles no longer cut or page it):
+ * typed out and read word by word like a page, never under `floor`, never over `cap` (a line said
+ * mid-task should not hold the work up for minutes; the final reply may take longer).
+ */
+export function holdToRead(text: string, floor: number, cap = MAX_READING_MS): number {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const read = text.length * TYPE_MS_PER_CHAR + words * READ_MS_PER_WORD + PAGE_PAUSE_MS;
+  return Math.min(cap, Math.max(floor, words > 0 ? read : 0));
+}
+
 /** Which page is showing `elapsed` ms into a presentation, and how far into that page. */
 export function pageAt(pages: readonly (readonly string[])[], elapsed: number): { index: number; into: number } {
   let start = 0;

@@ -14,6 +14,12 @@
   time speed (a day in 24, 12, 6 or 2 minutes), weather and season, with Reset to Auto. Remembered
   per machine; URL previews still win. One scene clock now drives lighting, the street, the office
   day and the sound.
+- Chat bubbles (in the Scene settings): Always (the default) shows everyone's bubble in full at
+  every zoom without hovering, laid out clear of each other, the controls and the screen edges;
+  Auto is the zoom-based behaviour; Important only keeps full bubbles for leads, people waiting on
+  you and whoever you point at. The followed person always gets a full bubble. Long messages are
+  never cut or paged: the bubble grows taller and stays up long enough to read, and only a bubble
+  with no room left scrolls its own text slowly.
 - Privacy: secrets split across redaction chunks no longer leak; more secret shapes are caught.
 - Reliability: quiet sessions resume where they stopped instead of replaying; a restarted server is
   reported clearly; slow clients no longer pile up messages; hook settings are written atomically.

@@ -17,6 +17,13 @@ describe('Scene popover', () => {
     expect(choiceOf({ ...AUTO_SCENE, ...pick('season', 'autumn') }, 'season')).toBe('autumn');
   });
 
+  it('offers the chat-bubble modes, Always first, and maps them both ways', () => {
+    expect(GROUPS.bubbles.map((c) => c.label)).toEqual(['Always', 'Auto', 'Important only']);
+    expect(pick('bubbles', 'important')).toEqual({ bubbles: 'important' });
+    expect(choiceOf({ ...AUTO_SCENE, bubbles: 'auto' }, 'bubbles')).toBe('auto');
+    expect(choiceOf(AUTO_SCENE, 'bubbles')).toBe('always');
+  });
+
   it('checks no preset for an hour set on the slider', () => {
     expect(choiceOf({ ...AUTO_SCENE, time: 9.75 }, 'time')).toBe('');
     expect(choiceOf(AUTO_SCENE, 'time')).toBe('auto');

@@ -9,6 +9,8 @@ import type { Weather } from './weather-roll';
 
 export type SpeedId = 'real' | 'day24' | 'day12' | 'day6' | 'day2';
 export type TimePreset = 'dawn' | 'day' | 'dusk' | 'night';
+/** How speech bubbles show (chat-bubbles.ts): everyone in full, by zoom, or only those who matter. */
+export type ChatBubbles = 'always' | 'auto' | 'important';
 
 export interface SceneSettings {
   /** 'auto' follows the real clock; a number is the hour (0..24, quarter steps) the scene starts at. */
@@ -16,6 +18,7 @@ export interface SceneSettings {
   readonly weather: 'auto' | Weather;
   readonly season: 'auto' | Season;
   readonly speed: SpeedId;
+  readonly bubbles: ChatBubbles;
 }
 
 /** What `?hour=`, `?weather=`, `?month=` and `?day=` force (null: not in the URL). */
@@ -39,7 +42,9 @@ export interface HourEase {
   readonly offset: number;
 }
 
-export const AUTO_SCENE: SceneSettings = { time: 'auto', weather: 'auto', season: 'auto', speed: 'real' };
+/** The defaults Reset restores: Auto for the scene, and Always for the chat bubbles (the office should look alive). */
+export const AUTO_SCENE: SceneSettings = { time: 'auto', weather: 'auto', season: 'auto', speed: 'real', bubbles: 'always' };
+export const CHAT_BUBBLES: readonly ChatBubbles[] = ['always', 'auto', 'important'];
 export const WEATHERS: readonly Weather[] = ['clear', 'cloudy', 'rain', 'snow'];
 export const SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter'];
 
@@ -175,5 +180,6 @@ export function parseScene(raw: string | null): SceneSettings {
   if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) return AUTO_SCENE;
   const o = doc as Record<string, unknown>;
   const speed = SPEEDS.some((s) => s.id === o.speed) ? (o.speed as SpeedId) : 'real';
-  return { time: parseTime(o.time), weather: oneOf(o.weather, WEATHERS), season: oneOf(o.season, SEASONS), speed };
+  const bubbles = CHAT_BUBBLES.includes(o.bubbles as ChatBubbles) ? (o.bubbles as ChatBubbles) : AUTO_SCENE.bubbles;
+  return { time: parseTime(o.time), weather: oneOf(o.weather, WEATHERS), season: oneOf(o.season, SEASONS), speed, bubbles };
 }

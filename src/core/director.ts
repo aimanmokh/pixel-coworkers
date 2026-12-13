@@ -1,5 +1,10 @@
-import { readingMs } from './text';
+import { holdToRead, readingMs } from './text';
 import type { AgentEvent, DiffLine, ToolKind } from './types';
+
+/** The longest a line said mid-task holds the work up while it is read in full. */
+const SAY_CAP_MS = 60_000;
+/** A lead only shows "reading your note" for your prompt: a long prompt should not keep them from the work for long. */
+const NOTE_CAP_MS = 20_000;
 
 /**
  * Turns a bursty stream of real events into a calm, readable sequence of
@@ -113,6 +118,8 @@ const MAX_QUEUE = 36;
 const MIN_VISIBLE_MS = 600;
 /** When trimming the backlog, these are the last to go: they carry what the person most needs to see. */
 const PROTECTED = new Set<Act>(['report', 'ask', 'note']);
+/** Acts whose bubble shows their text in full: held for the whole reading time even when work backs up. */
+const READ_IN_FULL = new Set<Act>(['report', 'speak', 'think', 'mail']);
 const TOOL_TIMEOUT_MS = 90_000;
 const SHIP_CMD = /\bgit\s+(commit|push)\b/i;
 const TEST_CMD = /\b(test|tests|vitest|jest|pytest|phpunit|mocha|cargo test|go test|spec)\b/i;
@@ -138,17 +145,17 @@ function makeIntent(spec: ActSpec, now: number, extra: Partial<Intent> = {}): In
 function intentFor(ev: AgentEvent, now: number): Intent | null {
   switch (ev.t) {
     case 'prompt':
-      return makeIntent({ station: 'desk', act: 'note', hold: 1500 }, now, { text: ev.text });
+      return makeIntent({ station: 'desk', act: 'note', hold: holdToRead(ev.text, 1500, NOTE_CAP_MS) }, now, { text: ev.text });
     case 'thinking': {
       const secs = ev.durationMs ? Math.max(1, Math.round(ev.durationMs / 1000)) : 0;
-      return makeIntent({ station: 'here', act: 'think', hold: ev.text ? Math.min(6000, 1200 + ev.text.length * 20) : 900 }, now, {
+      return makeIntent({ station: 'here', act: 'think', hold: ev.text ? holdToRead(ev.text, Math.min(6000, 1200 + ev.text.length * 20), SAY_CAP_MS) : 900 }, now, {
         text: ev.text ?? '',
         label: secs ? `thought for ${secs}s` : '',
       });
     }
     case 'say': {
-      // Long enough to read at a glance: about 60 ms a character, 2.5 to 9 s (users found 5 s too rushed).
-      const hold = Math.min(9000, Math.max(2500, 1500 + ev.text.length * 60));
+      // Long enough to read at a glance: about 60 ms a character, 2.5 to 9 s (users found 5 s too rushed); longer text is shown in full, so held to read it all.
+      const hold = holdToRead(ev.text, Math.min(9000, Math.max(2500, 1500 + ev.text.length * 60)), SAY_CAP_MS);
       return makeIntent({ station: 'here', act: 'speak', hold }, now, { text: ev.text });
     }
     case 'tool_start':
@@ -168,7 +175,7 @@ function intentFor(ev: AgentEvent, now: number): Intent | null {
     case 'notice':
       if (ev.kind === 'command') return null;
       if (ev.kind === 'peer') {
-        return makeIntent({ station: 'here', act: 'mail', hold: Math.min(9000, 2000 + ev.text.length * 30) }, now, {
+        return makeIntent({ station: 'here', act: 'mail', hold: holdToRead(ev.text, Math.min(9000, 2000 + ev.text.length * 30), SAY_CAP_MS) }, now, {
           label: '✉ message',
           text: ev.text,
         });
@@ -231,7 +238,7 @@ export class Director {
       return this.active;
     }
     if (a.arrivedAt === null) return a;
-    const pace = a.act === 'report' ? 1 : this.speed();
+    const pace = READ_IN_FULL.has(a.act) && (a.act === 'report' || a.text !== '') ? 1 : this.speed();
     const held = now - a.arrivedAt >= Math.max(MIN_VISIBLE_MS, a.minHold / pace);
     const toolsDone = [...a.pending.values()].every((since) => now - since > TOOL_TIMEOUT_MS);
     const thinkingOn = now - a.arrivedAt < SUSTAIN_MS || this.isGenerating(now);
