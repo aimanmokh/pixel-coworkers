@@ -3,6 +3,7 @@ import type { FloorPlan } from '../../core/floorplan';
 import type { LayoutDoc, WindowDoc } from '../../core/layout-doc/types';
 import { docPlan, worldOf } from '../../core/layout-doc/world';
 import { rectTiles } from '../../core/plan-derive';
+import { withRoomTypes } from '../../core/room-types';
 import type { LayoutLive } from '../layout-live';
 import { setPreviewPlan } from '../shown-plan';
 import type { LiveOffice, ProjectSource } from './host';
@@ -75,7 +76,7 @@ export class DraftPreview {
   private show(speak: boolean): void {
     const was = this.shape;
     const doc = this.doc;
-    const plan = doc ? docPlan(doc) : null;
+    const plan = doc ? withRoomTypes(docPlan(doc), doc.rooms.map((r) => r.type)) : null;
     const reshaped = plan !== null && tileSet(plan) !== tileSet(FLOORS[0]!);
     const windows = doc ? worldOf(doc).windows : [];
     this.shape = reshaped ? plan : null;

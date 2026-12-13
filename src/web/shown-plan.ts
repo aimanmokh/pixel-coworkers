@@ -1,7 +1,9 @@
-import { FLOORS, PLAN_VERSION, WORLD_WINDOWS } from '../core/building';
+import { FLOORS, PLAN_VERSION, ROOM_SIGNS, WORLD_WINDOWS } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import type { WindowDoc } from '../core/layout-doc/types';
 import { wallSegments, type WallTile } from '../core/office';
+import { planGrid } from '../core/plan-grid';
+import { roomSigns, type RoomSign } from '../core/room-signs';
 
 /**
  * The plan being drawn: the live office, or the layout editor's draft while it is open. The
@@ -48,4 +50,14 @@ export function shownWalls(): readonly WallTile[] {
     walls = { stamp, tiles: wallSegments(plan.wallRuns, plan.doorways) };
   }
   return walls.tiles;
+}
+
+let signs: { stamp: number; signs: readonly RoomSign[] } | null = null;
+
+/** Where each room's name goes in the drawn plan: the draft's rooms while editing (new and renamed ones too), not the live office's. */
+export function shownSigns(): readonly RoomSign[] {
+  if (!preview) return ROOM_SIGNS;
+  const stamp = shownStamp();
+  if (signs?.stamp !== stamp) signs = { stamp, signs: roomSigns(preview, planGrid(preview).grid.blocked) };
+  return signs.signs;
 }

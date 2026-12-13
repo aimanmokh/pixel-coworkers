@@ -1,8 +1,8 @@
 import { drawBaked, type Bounds } from './baked';
-import { ROOM_SIGNS } from '../core/building';
 import { PLATE_FOOT, plateLines, plateSize } from '../core/room-plates';
 import type { RoomSign } from '../core/room-signs';
 import { isoPoint, type Item } from './iso-proj';
+import { shownSigns } from './shown-plan';
 import { GLYPH_H, textPixels, textWidth } from './pixel-font';
 import { TINY_ADVANCE, tinyPixels, tinyWidth } from './tiny-font';
 
@@ -63,7 +63,7 @@ export function signPixels(sign: RoomSign): Array<[number, number]> {
 
 /** Paint every room's floor name (into the cached backdrop, after the floor tiles). */
 export function drawRoomDecals(g: CanvasRenderingContext2D): void {
-  for (const sign of ROOM_SIGNS) {
+  for (const sign of shownSigns()) {
     const pts = signPixels(sign);
     if (pts.length === 0) continue;
     g.save();
@@ -139,7 +139,7 @@ function paintPlate(g: CanvasRenderingContext2D, { columns, ink, rods }: PlatePi
 
 /** Name plates on the walls, as sortable items just in front of the wall face they hang on. */
 export function roomPlateItems(): Item[] {
-  return ROOM_SIGNS.filter((s) => s.kind === 'plate').map((sign) => {
+  return shownSigns().filter((s) => s.kind === 'plate').map((sign) => {
     const len = plateSize(sign.name).w / 32;
     const box = sign.axis === 'x' ? ([sign.x - len, sign.y, sign.x + len, sign.y + 0.04] as const) : ([sign.x, sign.y - len, sign.x + 0.04, sign.y + len] as const);
     return { depth: box[2] + box[3] - 1, box, draw: (g: CanvasRenderingContext2D) => drawPlate(g, sign) };
