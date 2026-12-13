@@ -77,6 +77,8 @@ export interface ProjectSource {
   workspace(): ProjectRef | null;
   /** Projects of lead sessions, the most recently started first. */
   recent(): readonly ProjectRef[];
+  /** The key of the office the page shows, if known: the editor opens that one among the recent projects. */
+  shown?(): string | null;
 }
 
 export interface EditorHost {

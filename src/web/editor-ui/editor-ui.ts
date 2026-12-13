@@ -206,6 +206,7 @@ export class EditorUi {
   }
 
   private async saveKey(): Promise<void> {
+    if (!this.manager.commitPendingName()) return;
     if (!saveState(this.d.host.api.issues()).canSave) return this.issues.focusFirst();
     await this.d.session.save();
   }
