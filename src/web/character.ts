@@ -3,7 +3,7 @@ import { Director, type Act, type Intent, type StationId } from '../core/directo
 import { DOOR, GRID, SLOTS } from '../core/building';
 import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
 import { perchOf } from '../core/affordances';
-import { coffeeCooldownMs, pickBreak, routeFor, terraceOpen, type Step } from '../core/routes';
+import { atCrowdCap, coffeeCooldownMs, pickBreak, routeFor, terraceOpen, type Step } from '../core/routes';
 import { bodyArms, fidgetFor } from './character-hands';
 import { ARRIVAL, breakDue, Errand, flashReaction, lunchPlan, perches, seatedAt, type UsePose } from './character-use';
 import { findPath, type Tile } from '../core/path';
@@ -355,7 +355,7 @@ export class Character implements Rider {
   private retarget(intent: Intent | null, now: number, sim: SimContext): void {
     const presented = this.intent?.act === 'report' && this.intent.arrivedAt !== null;
     if (presented) this.handIn(now);
-    const routed = intent ? routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0, (s) => sim.res.ahead(s)) : null;
+    const routed = intent ? routeFor(intent, this.turns++, (s) => (SLOTS[s]?.length ?? 0) > 0, (s) => sim.res.ahead(s), (s) => atCrowdCap(s, sim.res.inUse(s, this.sid))) : null;
     // Work that needs no place of its own (a short thought, a word) carries on where the last task
     // was done; anywhere else (a corridor, the lobby, a break) it is done back at the desk.
     const staying = routed === 'here' && this.atWorkStation();

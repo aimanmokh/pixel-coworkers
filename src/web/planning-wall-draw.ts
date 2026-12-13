@@ -2,7 +2,7 @@ import { alongWall, planningLayout, type PlanningWall } from '../core/planning-w
 import { drawPinboard, PIN_W } from './eng-wall';
 import { statusAlarm } from './eng-room';
 import { clockFrame, faceOf, faceQuad, hangSprite, type WallFace } from './wall-face';
-import { boardCount, boardRows } from './whiteboard';
+import { boardContent } from './whiteboard';
 import { placeBoardWriting } from './whiteboard-text';
 import type { WorldState } from './world';
 
@@ -56,8 +56,7 @@ function drawWhiteboard(ctx: CanvasRenderingContext2D, face: WallFace, a: number
     width: end[0] - origin[0],
     height: top - bottom,
     slope: face.slope,
-    rows: boardRows(w.boardTodos, { doneAt: w.eng.doneAt, now: w.t }),
-    count: boardCount(w.boardTodos),
+    ...boardContent(w.boardTodos, w.boardTeam, { doneAt: w.eng.doneAt, now: w.t }),
     t: w.t,
   });
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD_ROWS, boardCount, boardRows, fitText, onWallSlope, rowWindow } from '../src/web/whiteboard';
+import { BOARD_ROWS, boardContent, boardCount, boardRows, fitText, onWallSlope, rowWindow } from '../src/web/whiteboard';
+import { Progress } from '../src/core/progress';
 
 const t = (text: string, status: 'pending' | 'in_progress' | 'completed') => ({ text, status });
 
@@ -45,5 +46,43 @@ describe('the whiteboard plan (client: big, real todo rows with ticks)', () => {
     expect(onWallSlope(0, 0)).toEqual([0, 0]);
     expect(onWallSlope(5, 2)).toEqual([5, 4]);
     expect(onWallSlope(6, 0)).toEqual([6, 3]);
+  });
+});
+
+describe('the whiteboard with no plan: the lead helpers', () => {
+  const m = (label: string, state: 'working' | 'done' | 'failed') => ({ id: label, label, role: 'Explore', state });
+
+  it('lists the helpers as rows, a check for done and a play mark for running, with a done count', () => {
+    const c = boardContent([], [m('Map the parser', 'done'), m('Review routes', 'working')]);
+    expect(c.rows.map((r) => [r.glyph, r.text])).toEqual([['✓', 'Map the parser'], ['▶', 'Review routes']]);
+    expect(c.rows.map((r) => r.mark)).toEqual(['done', 'doing']);
+    expect(c.count).toBe('1/2');
+  });
+
+  it('keeps the running helpers in view when there are more than fit', () => {
+    const team = [m('a', 'done'), m('b', 'done'), m('c', 'done'), m('d', 'working'), m('e', 'working')];
+    expect(boardContent([], team).rows.map((r) => r.text)).toEqual(['c', 'd', 'e']);
+  });
+
+  it('marks a failed helper with a cross', () => {
+    expect(boardContent([], [m('x', 'failed')]).rows[0]?.glyph).toBe('✗');
+  });
+
+  it('prefers the todos when there are any, and is blank with neither', () => {
+    const c = boardContent([t('Plan it', 'pending')], [m('helper', 'working')]);
+    expect(c.rows.map((r) => r.text)).toEqual(['Plan it']);
+    expect(c.rows[0]?.glyph).toBeUndefined();
+    expect(boardContent([], [])).toEqual({ rows: [], count: '' });
+  });
+});
+
+describe('whose plan goes on the board', () => {
+  it('takes the latest todo list, else the lead who hired helpers most recently', () => {
+    const p = new Progress();
+    expect(p.boardPlan()).toEqual({ boardTodos: [], boardTeam: [] });
+    p.apply({ t: 'subagent_start', sid: 'h1', ts: 0, parent: 'lead', label: 'Research', role: 'Explore' }, 1);
+    expect(p.boardPlan().boardTeam.map((x) => x.label)).toEqual(['Research']);
+    p.apply({ t: 'todos', sid: 'other', ts: 0, items: [t('Write it', 'pending')] }, 2);
+    expect(p.boardPlan()).toMatchObject({ boardTodos: [{ text: 'Write it' }], boardTeam: [] });
   });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DESKS, FLOORS, GRID, PLANNING, SLOTS } from '../src/core/building';
 import { DEFAULT_PIECES, MAIN_SHELL } from '../src/core/floors/main';
-import type { Rect } from '../src/core/office';
+import type { Rect, Slot } from '../src/core/office';
+import { Reservations } from '../src/core/reservations';
 import { findPath } from '../src/core/path';
 import { pieceRect, type PlacedPiece } from '../src/core/pieces';
 
@@ -55,6 +56,17 @@ describe('Engineering', () => {
       expect(s.face).toBe('right');
       expect(s.x).toBe(t.x - 1);
     }
+  });
+
+  it('lets two agents check builds side by side at the terminal, each on a reachable slot of their own', () => {
+    expect(SLOTS.terminal).toHaveLength(2);
+    const [a, b] = SLOTS.terminal as [Slot, Slot];
+    expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBe(1);
+    const r = new Reservations(SLOTS, (x, y) => GRID.blocked(x, y));
+    const claims = ['one', 'two'].map((who) => r.claim('terminal', who));
+    expect(claims.every((c) => !c.waiting)).toBe(true);
+    expect(new Set(claims.map((c) => `${c.slot.x},${c.slot.y}`)).size).toBe(2);
+    for (const s of [a, b]) expect(findPath(GRID, ENG_DOOR, s), `${s.x},${s.y}`).not.toBeNull();
   });
 
   it('has a water cooler, a bin and some green of its own', () => {

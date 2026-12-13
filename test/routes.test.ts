@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { Act, StationId } from '../src/core/director';
 import type { SlotStation } from '../src/core/office';
-import { BREAKS, coffeeCooldownMs, pickBreak, routeFor, terraceOpen, thinkSecs, type BreakContext } from '../src/core/routes';
+import { atCrowdCap, BREAKS, coffeeCooldownMs, pickBreak, routeFor, STATION_CROWD_CAP, terraceOpen, thinkSecs, type BreakContext } from '../src/core/routes';
 
 const all = (): boolean => true;
 const intent = (act: Act, station: StationId, label = ''): { act: Act; station: StationId; label: string } => ({ act, station, label });
 
 describe('work routes', () => {
-  it('sends tests to the status board, builds and servers to the server room, other shell work to the terminal', () => {
-    expect(routeFor(intent('bash', 'terminal', 'npx vitest run'), 0, all)).toBe('board');
-    expect(routeFor(intent('bash', 'terminal', 'npm run build'), 0, all)).toBe('racks');
-    expect(routeFor(intent('bash', 'terminal', 'ls -la'), 0, all)).toBe('terminal');
+  it('sends real tests and builds to the build board or the terminal beside it, servers to the server room, plain shell work to the desk', () => {
+    expect(['board', 'terminal']).toContain(routeFor(intent('bash', 'desk', '$ npx vitest run'), 0, all));
+    expect(['board', 'terminal']).toContain(routeFor(intent('bash', 'desk', '$ npm run build'), 1, all));
+    expect(new Set([0, 1].map((n) => routeFor(intent('bash', 'desk', '$ cd web && npm test'), n, all)))).toEqual(new Set(['board', 'terminal']));
+    expect(routeFor(intent('bash', 'desk', '$ docker compose up'), 0, all)).toBe('racks');
+    for (const cmd of ['$ ls -la', '$ git status', '$ git log --grep test', '$ cd tests', '$ cat build.log']) {
+      expect(routeFor(intent('bash', 'desk', cmd), 0, all), cmd).toBe('desk');
+    }
   });
 
   it('takes turns between the file cabinet and the library bookcases for reading', () => {
@@ -55,6 +59,32 @@ describe('work routes', () => {
     const none = (s: SlotStation): boolean => s === 'cabinet';
     expect(routeFor(intent('read', 'cabinet'), 1, none)).toBe('cabinet');
     expect(routeFor(intent('archive', 'archive'), 0, () => false)).toBe('archive');
+  });
+});
+
+describe('crowd cap at the whiteboard and the build terminal', () => {
+  it('caps each of those stations at two people, and no other station', () => {
+    expect(STATION_CROWD_CAP).toBe(2);
+    expect(atCrowdCap('board', 1)).toBe(false);
+    expect(atCrowdCap('board', 2)).toBe(true);
+    expect(atCrowdCap('terminal', 2)).toBe(true);
+    expect(atCrowdCap('cabinet', 9)).toBe(false);
+  });
+
+  it('skips a full station for the other build-check spot', () => {
+    const boardFull = (s: SlotStation): boolean => s === 'board';
+    for (const turn of [0, 1, 2]) expect(routeFor(intent('bash', 'desk', '$ npm test'), turn, all, undefined, boardFull)).toBe('terminal');
+  });
+
+  it('keeps them at their own desk when every build-check spot is full', () => {
+    const full = (s: SlotStation): boolean => s === 'board' || s === 'terminal';
+    expect(routeFor(intent('bash', 'desk', '$ npm test'), 0, all, undefined, full)).toBe('desk');
+  });
+
+  it('keeps a planner at their desk when the whiteboard is full', () => {
+    const full = (s: SlotStation): boolean => s === 'board';
+    expect(routeFor(intent('plan', 'board', 'todo list'), 0, all)).toBe('board');
+    expect(routeFor(intent('plan', 'board', 'todo list'), 0, all, undefined, full)).toBe('desk');
   });
 });
 

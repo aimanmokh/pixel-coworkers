@@ -7,7 +7,8 @@ import { boardBox, takeBoardWriting, type BoardPlacement, type Box, type StageVi
 /**
  * Writes the whiteboard's rows on the stage (see whiteboard-text): a tick box and the task in a
  * plain sans-serif, dark marker on white (done rows a shade lighter beside their tick), sheared to
- * the wall, cut out wherever something stands in front of the board (board-occluder). In stream-safe mode the rows are marker strokes, not words.
+ * the wall, cut out wherever something stands in front of the board (board-occluder). With no plan, the
+ * lead's helpers are written the same way, a ✓, ▶ or ✗ in place of the tick box. In stream-safe mode the rows are marker strokes, not words.
  */
 
 const FONT = 'Arial, "Helvetica Neue", Helvetica, sans-serif';
@@ -16,6 +17,7 @@ const DONE_INK = '#3d4560';
 const BLUE = '#2456b8';
 const GREEN = '#21804a';
 const FRESH = '#3fcf74';
+const FAILED = '#b8323a';
 
 let layer: HTMLCanvasElement | null = null;
 
@@ -76,7 +78,8 @@ function writeRows(l: CanvasRenderingContext2D, p: BoardPlacement, safe: boolean
     const lines = fit.lines[i] ?? [row.text];
     const top = rh * i + (rh - fit.size * (lines.length === 2 ? 2.08 : 1)) / 2;
     const base = top + fit.size * 0.86;
-    tickBox(l, row, 1.5, base - tickW, tickW, p.t);
+    if (row.glyph) helperMark(l, row, 1.5, base, fit.size);
+    else tickBox(l, row, 1.5, base - tickW, tickW, p.t);
     if (safe) return void stroke(l, x, base - fit.size * 0.32, Math.min(room, 18 + ((i * 23) % 34)), row.mark);
     lines.forEach((line, k) => writeText(l, row, line, x, base + k * fit.size * 1.08, fit.size));
   });
@@ -108,6 +111,13 @@ function writeText(l: CanvasRenderingContext2D, row: BoardRow, text: string, x: 
 function stroke(l: CanvasRenderingContext2D, x: number, y: number, len: number, mark: BoardRow['mark']): void {
   l.fillStyle = mark === 'done' ? DONE_INK : INK;
   l.fillRect(x, y - 0.6, Math.max(4, len), 1.2);
+}
+
+/** A helper's mark where a task's tick box would be: ✓ green when done, ▶ blue while running, ✗ when it failed. */
+function helperMark(l: CanvasRenderingContext2D, row: BoardRow, x: number, base: number, size: number): void {
+  l.font = `700 ${size}px ${FONT}`;
+  l.fillStyle = row.mark === 'done' ? GREEN : row.mark === 'doing' ? BLUE : FAILED;
+  l.fillText(row.glyph ?? '', x, base);
 }
 
 /** The row's tick box: open, half-filled in blue for the task in hand, ticked in green when done. Returns its width. */
