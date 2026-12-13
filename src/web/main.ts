@@ -54,6 +54,7 @@ import { lobbyLife, lobbyWorld, whoOf } from './lobby-world';
 import { shownPlan } from './shown-plan';
 import { CameraControl } from './camera-control';
 import { buildingRect, fitRect, SCENE_RECT } from './camera-frame';
+import { runLoop } from './frame-guard';
 import { blitScene } from './camera-view';
 import { skyTopAt } from './iso-sky';
 import { drawStageVignette } from './iso-light';
@@ -688,7 +689,6 @@ function frame(now: number): void {
     lastPanel = now;
     refreshPanel(now);
   }
-  requestAnimationFrame(frame);
 }
 
 function resize(): void {
@@ -772,7 +772,7 @@ window.addEventListener('resize', resize);
 resize();
 const audio = wireAudio({ chars, effects, traffic, dog, view, debug, followed: () => (camera.isTracking() ? follow.sid : null) });
 connect(onMessage, onState);
-requestAnimationFrame(frame);
+runLoop(frame);
 
 /** Office people standing or walking outside the building (tiles), for passers-by to make way for. */
 function outsideTiles(now: number): (readonly [number, number])[] {
