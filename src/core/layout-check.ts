@@ -1,4 +1,5 @@
-import { BREAK_SPOTS, COLS, ENCLOSURES, ROWS, WALL_ROWS, wallSegments, type BreakSpot, type Rect, type SlotStation } from './office';
+import { boundsOf, frameFor } from './layout-doc/orient';
+import { BREAK_SPOTS, ENCLOSURES, WALL_ROWS, wallSegments, type BreakSpot, type Rect, type SlotStation } from './office';
 import type { Tile } from './path';
 import { expandPiece, pieceRect, PIECES, type ExpandedPiece, type PlacedPiece } from './pieces';
 import { planFromPieces, rectTiles, type FloorShell } from './plan-derive';
@@ -46,6 +47,7 @@ const piecesTiles = (part: ExpandedPiece): Tile[] => part.furniture.flatMap((f) 
 function placementIssue(shell: FloorShell, p: PlacedPiece, part: ExpandedPiece, i: number): LayoutIssue | null {
   const { inside, walls } = shellChecks(shell);
   const tiles = piecesTiles(part);
+  const { cols: COLS, rows: ROWS } = frameFor(boundsOf(shell.outline));
   const fail = (why: string, bad: readonly Tile[]): LayoutIssue => ({ message: `${where(p)} ${why}`, tiles: bad, piece: i });
   const outside = tiles.filter((t) => t.x < 1 || t.x > COLS - 2 || t.y < WALL_ROWS || t.y > ROWS - 2 || !inside(t.x, t.y));
   if (outside.length > 0) return fail('is outside the building.', outside);
@@ -74,6 +76,7 @@ function backBoardIssue(shell: FloorShell, r: Rect, wall: PlanningWall, fail: (w
   const xs = spanTiles(planningStretch(wall));
   const overWindow = xs.filter((x) => shell.windows.some((w) => x >= w.x && x < w.x + w.w));
   if (overWindow.length > 0) return fail('would hang the board over a window.', overWindow.map((x) => ({ x, y: WALL_ROWS })));
+  const { cols: COLS } = frameFor(boundsOf(shell.outline));
   if (xs[0]! < 1 || xs.at(-1)! > COLS - 2) return fail('leaves no room on the wall for the build light and file wall.', rectTiles(r));
   return null;
 }

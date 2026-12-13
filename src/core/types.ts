@@ -100,4 +100,6 @@ export type ServerMessage =
     }
   | { readonly type: 'event'; readonly event: AgentEvent }
   /** A document was saved (from any open view): apply it. */
-  | { readonly type: 'config'; readonly name: ConfigName; readonly doc: unknown };
+  | { readonly type: 'config'; readonly name: ConfigName; readonly doc: unknown }
+  /** A per-project layout (docs/EDITOR.md) was saved (doc) or deleted (null) under this key. */
+  | { readonly type: 'layout'; readonly key: string; readonly doc: unknown };

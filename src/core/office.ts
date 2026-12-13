@@ -113,6 +113,8 @@ export interface Furniture {
   readonly kind: FurnitureKind;
   readonly rect: Rect;
   readonly desk?: number;
+  /** Clockwise quarter turns of the piece it belongs to (left out when unturned): picks the sprite facing. */
+  readonly rot?: 90 | 180 | 270;
 }
 
 export interface Desk {

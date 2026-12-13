@@ -299,6 +299,7 @@ function onMessage(m: ServerMessage): void {
     return;
   }
   if (m.type === 'config') return receiveConfig(m.name, m.doc);
+  if (m.type === 'layout') return; // per-project layouts: wired by the layout manager (docs/EDITOR.md)
   handleEvent(m.event, now, true);
 }
 

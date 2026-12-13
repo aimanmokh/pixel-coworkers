@@ -6,6 +6,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { AgentEvent, ServerMessage } from '../core/types';
 import { HOOK_PATH, hookEventFromBody } from './hooks';
 import { CONFIG_PATH, ConfigStore, handleConfig, type ConfigAccess } from './config-api';
+import { handleLayouts, LAYOUTS_PATH, LayoutStore, type LayoutsAccess } from './layouts-api';
 import { homedir } from 'node:os';
 import { handlePacks, PACKS_PATH, PackStore } from './packs-api';
 import type { EventSource } from './sources';
@@ -71,13 +72,17 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     originOk,
     onSaved: (name, doc) => wss.clients.forEach((ws) => send(ws, { type: 'config', name, doc })),
   };
+  const layouts = new LayoutStore(configDir);
+  const layoutsAccess: LayoutsAccess = { token, originOk, onLayout: (key, doc) => wss.clients.forEach((ws) => send(ws, { type: 'layout', key, doc })) };
   const http = createServer((req, res) => {
     const url = req.url ?? '';
     const handled = url.startsWith(HOOK_PATH)
       ? receiveHook(req, res, currentSecret, broadcast)
       : url.startsWith(CONFIG_PATH)
         ? handleConfig(req, res, store, configAccess)
-        : url === PACKS_PATH || url.startsWith(`${PACKS_PATH}/`) || url.startsWith(`${PACKS_PATH}?`)
+        : url === LAYOUTS_PATH || url.startsWith(`${LAYOUTS_PATH}/`) || url.startsWith(`${LAYOUTS_PATH}?`)
+          ? handleLayouts(req, res, layouts, layoutsAccess)
+          : url === PACKS_PATH || url.startsWith(`${PACKS_PATH}/`) || url.startsWith(`${PACKS_PATH}?`)
           ? handlePacks(req, res, packs, configAccess)
           : serveStatic(root, req, res);
     handled.catch(() => reply(res, 500, 'Server error'));
