@@ -1,4 +1,4 @@
-import { FRAME, insideFloor } from '../core/building';
+import { FRAME, insideFloor, PLAN_VERSION } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { WALL_ROWS, type Rect } from '../core/office';
 import { LAMPS } from './street-layout';
@@ -16,6 +16,7 @@ import { drawLampReflections } from './ground-weather';
 import type { SceneGrade } from './scene-grade';
 import { backroomPools } from './iso-backrooms';
 import { shownPlan } from './shown-plan';
+import { memoByPlan } from './plan-memo';
 import { sceneMonth, seasonOf } from './season';
 
 /**
@@ -60,6 +61,14 @@ function maskTop(plan: FloorPlan, x: number, y: number): number {
  * that is the building. An open-air tile only reaches its railing (or its roof), so the lawn seen
  * behind a terrace keeps the outdoor grade.
  */
+/** What the mask is drawn from (the live footprint and each tile's height), so an edit that leaves it alone does not redraw it. */
+export const indoorMaskKey = memoByPlan((): string => {
+  const plan = shownPlan();
+  const tops: number[] = [];
+  for (let y = 0; y < FRAME.rows; y++) for (let x = 0; x < FRAME.cols; x++) if (insideFloor(x, y)) tops.push(maskTop(plan, x, y));
+  return `${PLAN_VERSION}|${tops.join(',')}`;
+});
+
 export function drawIndoorMask(g: CanvasRenderingContext2D, fill: string): void {
   const plan = shownPlan();
   for (let y = 0; y < FRAME.rows; y++) {

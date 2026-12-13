@@ -20,6 +20,7 @@ export function shownPlan(): FloorPlan {
 
 /** Draw this plan (and these outer windows, in the world frame) in place of the live office; null draws the office. */
 export function setPreviewPlan(plan: FloorPlan | null, windows: readonly WindowDoc[] | null = null): void {
+  if (!plan) signs = null;
   preview = plan;
   previewWindows = plan ? windows : null;
   previewVersion += 1;
@@ -52,12 +53,29 @@ export function shownWalls(): readonly WallTile[] {
   return walls.tiles;
 }
 
+/** Edits closer together than this keep the room names already worked out (they cost tens of ms): they catch up once the draft settles. */
+const SIGNS_SETTLE_MS = 300;
 let signs: { stamp: number; signs: readonly RoomSign[] } | null = null;
+let signsVer = 0;
+let pending = { stamp: -1, since: 0 };
+
+function refreshSigns(preview: FloorPlan, now: number): readonly RoomSign[] {
+  const stamp = shownStamp();
+  if (signs?.stamp === stamp) return signs.signs;
+  if (pending.stamp !== stamp) pending = { stamp, since: now };
+  if (signs && now - pending.since < SIGNS_SETTLE_MS) return signs.signs;
+  signs = { stamp, signs: roomSigns(preview, planGrid(preview).grid.blocked) };
+  signsVer += 1;
+  return signs.signs;
+}
 
 /** Where each room's name goes in the drawn plan: the draft's rooms while editing (new and renamed ones too), not the live office's. */
-export function shownSigns(): readonly RoomSign[] {
-  if (!preview) return ROOM_SIGNS;
-  const stamp = shownStamp();
-  if (signs?.stamp !== stamp) signs = { stamp, signs: roomSigns(preview, planGrid(preview).grid.blocked) };
-  return signs.signs;
+export function shownSigns(now = performance.now()): readonly RoomSign[] {
+  return preview ? refreshSigns(preview, now) : ROOM_SIGNS;
+}
+
+/** Changes whenever the names shownSigns gives do, so the cached floor knows to redraw. */
+export function signsVersion(now = performance.now()): number {
+  if (preview) refreshSigns(preview, now);
+  return signsVer;
 }

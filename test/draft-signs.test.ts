@@ -3,7 +3,7 @@ import { applyDoc, ROOM_SIGNS } from '../src/core/building';
 import { MAIN } from '../src/core/floors/main';
 import { defaultDoc, type LayoutDoc } from '../src/core/layout-doc';
 import { docPlan } from '../src/core/layout-doc/world';
-import { setPreviewPlan, shownSigns } from '../src/web/shown-plan';
+import { setPreviewPlan, shownSigns, signsVersion } from '../src/web/shown-plan';
 import { spineSigns } from '../src/web/spine-signs';
 
 const renamed = (from: string, to: string): LayoutDoc => {
@@ -43,5 +43,21 @@ describe('room names in the editor and in Try it (QA-21)', () => {
     expect(paired.left).not.toBe('PLATFO');
     expect(paired.left).toMatch(/^PL[A-Z]*\.$/);
     expect(paired.right).toBe('CAFE');
+  });
+});
+
+describe('room names while edits come quickly (QA-07)', () => {
+  afterEach(() => setPreviewPlan(null));
+
+  it('keeps the names it has until the draft settles, then works them out once', () => {
+    applyDoc(defaultDoc());
+    setPreviewPlan(docPlan(renamed('Library', 'Reading room')));
+    expect(shownSigns(0).map((s) => s.name)).toContain('Reading room');
+    const v = signsVersion();
+    setPreviewPlan(docPlan(renamed('Library', 'Quiet room')));
+    expect(shownSigns(10).map((s) => s.name)).toContain('Reading room');
+    expect(signsVersion(20)).toBe(v);
+    expect(shownSigns(400).map((s) => s.name)).toContain('Quiet room');
+    expect(signsVersion(400)).toBe(v + 1);
   });
 });
