@@ -1,4 +1,6 @@
 import type { Desk, Dir, Furniture, FurnitureKind, Rect, Slot, SlotStation } from './office';
+import { rotatedSize, rotateRectIn, rotateSlotIn } from './layout-doc/orient';
+import type { Rotation } from './layout-doc/types';
 
 /**
  * Pieces of furniture as the layout editor places them. A functional piece owns its slots
@@ -18,6 +20,11 @@ export interface PlacedPiece {
   readonly h?: number;
   /** Tables only: chairs around it for hired agents. */
   readonly chairs?: boolean;
+  /**
+   * Clockwise quarter turns (docs/EDITOR.md, "Piece orientation"). `w`/`h` stay the unturned size;
+   * (x, y) is the turned footprint's top-left tile, and its slots, seats and parts turn with it.
+   */
+  readonly rot?: Rotation;
 }
 
 export type PieceGroup = 'work' | 'station' | 'meeting' | 'break' | 'decor';
@@ -115,10 +122,16 @@ export function isPieceKind(k: unknown): k is PieceKind {
   return typeof k === 'string' && Object.hasOwn(PIECES, k);
 }
 
-/** The piece's footprint, with its default size filled in. */
-export function pieceRect(p: PlacedPiece): Rect {
+/** The piece's unturned size, its default filled in. */
+export function pieceSize(p: PlacedPiece): [w: number, h: number] {
   const [w, h] = PIECES[p.kind].sizes[0]!;
-  return { x: p.x, y: p.y, w: p.w ?? w, h: p.h ?? h };
+  return [p.w ?? w, p.h ?? h];
+}
+
+/** The piece's footprint (turned), with its default size filled in. */
+export function pieceRect(p: PlacedPiece): Rect {
+  const [w, h] = rotatedSize(...pieceSize(p), p.rot ?? 0);
+  return { x: p.x, y: p.y, w, h };
 }
 
 /** Does this piece put chairs out for hired agents? */
@@ -149,6 +162,30 @@ export interface ExpandedPiece {
 
 /** A placed piece in office coordinates: its furniture, slots, chairs and desk seat. */
 export function expandPiece(p: PlacedPiece): ExpandedPiece {
+  return p.rot ? turnedPiece(p, p.rot) : unturnedPiece(p);
+}
+
+/** Expand the unturned piece at the origin, turn everything inside its box, then move it to (x, y). */
+function turnedPiece(p: PlacedPiece, rot: Rotation): ExpandedPiece {
+  const [w, h] = pieceSize(p);
+  const base = unturnedPiece({ ...p, x: 0, y: 0, rot: 0 });
+  const rect = (r: Rect): Rect => {
+    const q = rotateRectIn(r, w, h, rot);
+    return { ...q, x: q.x + p.x, y: q.y + p.y };
+  };
+  const slot = (s0: Slot): Slot => {
+    const q = rotateSlotIn(s0, w, h, rot);
+    return { ...q, x: q.x + p.x, y: q.y + p.y };
+  };
+  return {
+    furniture: base.furniture.map((f) => ({ ...f, rect: rect(f.rect), rot: rot as 90 | 180 | 270 })),
+    slots: Object.fromEntries(Object.entries(base.slots).map(([k, v]) => [k, v.map(slot)])),
+    seats: base.seats.map(slot),
+    ...(base.desk ? { desk: { rect: rect(base.desk.rect), seat: slot(base.desk.seat) } } : {}),
+  };
+}
+
+function unturnedPiece(p: PlacedPiece): ExpandedPiece {
   const spec = PIECES[p.kind];
   const rect = pieceRect(p);
   const furniture: Furniture[] = [{ kind: p.kind, rect }, ...partsOf(p.kind, rect)];

@@ -1,5 +1,6 @@
 import type { FloorPlan } from './floorplan';
-import { COLS, ROWS, WALL_ROWS, wallSegments, type WallTile } from './office';
+import { WALL_ROWS, wallSegments, type WallTile } from './office';
+import { boundsOf, frameFor } from './layout-doc/orient';
 import type { Grid, Tile } from './path';
 import { blockingTiles, rectTiles } from './plan-derive';
 
@@ -18,6 +19,8 @@ const key = (t: Tile): string => `${t.x},${t.y}`;
 
 export function planGrid(plan: FloorPlan): PlanGrid {
   const outline = new Set(plan.outline.flatMap(rectTiles).map(key));
+  // The frame round the footprint (COLS x ROWS for the shipped office); larger or turned buildings get a larger one
+  const { cols: COLS, rows: ROWS } = frameFor(boundsOf(plan.outline));
   const walls = wallSegments(plan.wallRuns, plan.doorways);
   const blockedTiles = new Set([...blockingTiles(plan.furniture), ...walls.filter((w) => !w.door).map(key)]);
   const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < COLS && y < ROWS && outline.has(`${x},${y}`);

@@ -53,8 +53,12 @@ export function insideFloor(x: number, y: number): boolean {
 const SEAT_STEP = 3;
 let seatTiles: ReadonlySet<string> = new Set();
 export const GRID: Grid = {
-  w: current.grid.w,
-  h: current.grid.h,
+  get w() {
+    return current.grid.w;
+  },
+  get h() {
+    return current.grid.h;
+  },
   blocked: (x, y) => current.grid.blocked(x, y),
   stepCost: (x, y) => (seatTiles.has(`${x},${y}`) ? SEAT_STEP : 0),
 };
