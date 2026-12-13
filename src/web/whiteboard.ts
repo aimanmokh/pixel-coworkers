@@ -59,9 +59,9 @@ export function boardSpan(x: number, w: number): [number, number] {
   return [from, Math.round((from + BOARD_M.w) * 100) / 100];
 }
 
-/** A pixel on the back wall's face: x along the wall drops half a pixel per pixel (the 2:1 slope). */
-export function onWallSlope(x: number, y: number): [number, number] {
-  return [x, y + Math.floor(x / 2)];
+/** A pixel on a wall's face: x along the wall drops (back wall, slope 1) or climbs (left wall, -1) half a pixel per pixel. */
+export function onWallSlope(x: number, y: number, slope: 1 | -1 = 1): [number, number] {
+  return [x, y + slope * Math.floor(x / 2)];
 }
 
 const MARK_ROW = 7;
@@ -80,15 +80,18 @@ function square(x: number, y: number): [number, number][] {
 const INK = '#2f3a63';
 const MARK_COLOUR: Readonly<Record<Mark, string>> = { doing: '#3f6fb8', todo: '#c9c3d6', done: '#3f8f55' };
 
-/** Draw the summary with its top-left at screen (ox, oy) on the wall face; `t` flashes fresh ticks. */
-export function drawBoardSummary(ctx: CanvasRenderingContext2D, s: BoardSummary, ox: number, oy: number, t = 0): void {
-  // Each letter and mark steps down the wall whole: sheared pixel by pixel, 3x5 letters fall apart.
-  plot(ctx, tinyStepped(s.text, 1), ox, oy, INK);
+/**
+ * Draw the summary with its top-left at screen (ox, oy) on the wall face; `t` flashes fresh ticks.
+ * `slope` 1 steps it down the back wall, -1 up the left wall.
+ */
+export function drawBoardSummary(ctx: CanvasRenderingContext2D, s: BoardSummary, ox: number, oy: number, t = 0, slope: 1 | -1 = 1): void {
+  // Each letter and mark steps along the wall whole: sheared pixel by pixel, 3x5 letters fall apart.
+  plot(ctx, tinyStepped(s.text, slope), ox, oy, INK);
   const blink = Math.floor(t / 300) % 2 === 1;
   s.marks.forEach((m, i) => {
     const colour = m.fresh && blink ? '#9fe0b0' : MARK_COLOUR[m.mark];
     const x = markAt(i);
-    plot(ctx, square(x, MARK_ROW + Math.floor(x / 2)), ox, oy, colour);
+    plot(ctx, square(x, MARK_ROW + slope * Math.floor(x / 2)), ox, oy, colour);
   });
 }
 

@@ -1,5 +1,5 @@
 import type { FloorPlan } from '../core/floorplan';
-import { ROWS, TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
+import { COLS, ROWS, TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
 import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
@@ -34,7 +34,7 @@ const FORCED_WEATHER: Weather | null = forcedWeather(location.search);
 export function sceneWeather(): Weather {
   return FORCED_WEATHER ?? weatherFor(new Date());
 }
-import { doorTiles, drawFloor, drawSlabs, drawThresholds, drawWallDecor, interiorRuns, interiorWallItems, facadeSpill, outerLowRuns, outerWallItems, roomsInUse, sillItems } from './iso-shell';
+import { doorTiles, drawFloor, drawSlabs, drawThresholds, drawLeftWallDecor, drawWallDecor, leftDecorBox, interiorRuns, interiorWallItems, facadeSpill, outerLowRuns, outerWallItems, roomsInUse, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows, drawStatusGlow } from './iso-shadows';
 import { weatherNow } from './weather';
 import { BOSS_PALETTE, type Pose } from './person';
@@ -439,8 +439,10 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   // Street behind the building, graded for night as one layer (Stream B), lamps from the street plan (Stream A).
   drawOutside(ctx, street.filter((i) => !i.front).sort(byDepth), night);
   const plan = shownPlan();
-  const decor: Item[] =
-    [{ depth: 60, box: [1, 1.85, 41, 2], draw: (g) => drawWallDecor(g, w) }];
+  const decor: Item[] = [
+    { depth: 60, box: [1, 1.85, COLS - 1, 2], draw: (g) => drawWallDecor(g, w) },
+    { depth: 30, box: leftDecorBox(), draw: (g) => drawLeftWallDecor(g, w) },
+  ];
   drawOfficeItems(ctx, sortItems([...officeItems(plan, w, here, scene, night), ...decor, ...paneItems(night)]), night);
   if (night) {
     drawIndoorAmbient(ctx, shownVersion());

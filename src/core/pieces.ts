@@ -49,7 +49,8 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   deskBack: { label: 'Desk (facing the camera)', group: 'work', sprite: 'iso-desk-back', sizes: [[3, 1]] },
   /** Two visitor chairs face the desk from its front corners (parts of the desk); whoever reports stands between them. */
   bossDesk: { label: 'Boss desk', group: 'work', sprite: 'iso-boss-desk', sizes: [[3, 1]], station: 'boss', slots: () => [s(1, 1, 'up'), s(1, 2, 'up')] },
-  whiteboard: { label: 'Whiteboard spot', group: 'station', sprite: 'iso-status-board', sizes: [[5, 1]], station: 'board', slots: () => [2, 1, 3, 0, 4].map((x) => s(x, 0, 'up')) },
+  /** A row under the back wall's board (5x1), or a column under the left wall's (1x5), facing the board. */
+  whiteboard: { label: 'Whiteboard spot', group: 'station', sprite: 'iso-status-board', sizes: [[5, 1], [1, 5]], station: 'board', slots: (w) => [2, 1, 3, 0, 4].map((i) => (w === 1 ? s(0, i, 'left') : s(i, 0, 'up'))) },
   cabinet: { label: 'File cabinet', group: 'station', sprite: 'iso-cabinet', sizes: [[1, 5], [1, 4], [1, 6]], station: 'cabinet', slots: (_w, h) => [2, 3, 1, 4, 5, 0].filter((y) => y < h).map((y) => s(1, y, 'left')) },
   shelf: { label: 'Bookshelf', group: 'station', sprite: 'iso-bookshelf', sizes: [[4, 1], [5, 1]], station: 'shelf', slots: (w) => front(1, 2, 0, 3, 4)(w, 1).filter((o) => o.x < w) },
   terminal: { label: 'Terminal', group: 'station', sprite: 'iso-terminal-flat', sizes: [[1, 2]], station: 'terminal', slots: () => [s(1, 0, 'left'), s(1, 1, 'left')] },

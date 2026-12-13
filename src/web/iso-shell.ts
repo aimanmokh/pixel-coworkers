@@ -1,7 +1,7 @@
-import { BUILD_LIGHT, FILE_WALL, FLOOR_WALLS, insideFloor, WHITEBOARD } from '../core/building';
+import { FLOOR_WALLS, insideFloor, PLANNING } from '../core/building';
+import { planningStretch, type PlanningWall } from '../core/planning-wall';
 import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, WALL_ROWS, type Rect, type WallTile } from '../core/office';
-import type { TodoItem } from '../core/types';
 import { drawSprite, hasSprite } from './atlas';
 import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
@@ -12,9 +12,8 @@ import { closeAtFacade, facadeCells, facadeRunsOf, isBayWindow, spillCells } fro
 import { artColumns, artHidden } from './wall-art';
 import { quietPlaqueFrame, quietPlaqueX } from './iso-backrooms';
 import { wallTileFloors } from '../core/floor-halves';
-import { boardSpan, boardSummary, drawBoardSummary } from './whiteboard';
-import { drawPinboard, PIN_H, PIN_W } from './eng-wall';
-import { statusAlarm } from './eng-room';
+import { drawPlanningWall } from './planning-wall-draw';
+import { BACK_FACE, clockFrame, hangSprite, LEFT_FACE, type WallFace } from './wall-face';
 import { railFrame } from './iso-terrace';
 import { isLunch } from './canteen-life';
 import { withRunSnow } from './wall-snow';
@@ -209,7 +208,7 @@ const tallAgainstWall = (x: number, y: number): boolean =>
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
 /** A window bay in the tall left wall at (x, y): on the bay grid and not walled off by tall furniture. */
-export const leftWindowAt = (x: number, y: number): boolean => isBayWindow(y - 1) && !tallAgainstWall(x, y);
+export const leftWindowAt = (x: number, y: number): boolean => isBayWindow(y - 1) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);
 
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
 export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[], alerts: readonly (readonly [number, number])[] = [], t = 0, snow = false): Item[] {
@@ -340,62 +339,37 @@ function slab(ctx: CanvasRenderingContext2D, x: number, y: number, axis: 'x' | '
   poly(ctx, [a, b, [b[0], b[1] + 2], [a[0], a[1] + 2]], '#efe6d6', false);
 }
 
-/** A point on the back wall's face: `tx` along the wall, `h` px above the floor. */
-function onBackWall(tx: number, h: number): [number, number] {
-  const [x, y] = isoPoint(tx, WALL_ROWS);
-  return [Math.round(x), Math.round(y - h)];
-}
-
-/** Whiteboard on the back wall, about 2.2 x 1 m, hung 0.9 to 1.9 m up, with the plan summed up on it. */
-const BOARD_LOW = 18;
-const BOARD_HIGH = 38;
-
-function drawWhiteboard(ctx: CanvasRenderingContext2D, todos: readonly TodoItem[], w: WorldState): void {
-  const [x0, x1] = boardSpan(WHITEBOARD.x, WHITEBOARD.w);
-  poly(ctx, [onBackWall(x0, BOARD_LOW), onBackWall(x1, BOARD_LOW), onBackWall(x1, BOARD_HIGH), onBackWall(x0, BOARD_HIGH)], '#5b5560');
-  poly(ctx, [onBackWall(x0 + 0.08, BOARD_LOW + 2), onBackWall(x1 - 0.08, BOARD_LOW + 2), onBackWall(x1 - 0.08, BOARD_HIGH - 2), onBackWall(x0 + 0.08, BOARD_HIGH - 2)], '#f4f1e8', false);
-  const [ox, oy] = onBackWall(x0 + 0.15, BOARD_HIGH - 4);
-  drawBoardSummary(ctx, boardSummary(todos, { doneAt: w.eng.doneAt, now: w.t }), ox, oy, w.t);
-  hangMarkerTray(ctx, x0, x1);
-}
-
-/** The marker tray along the board's bottom edge. */
-function hangMarkerTray(ctx: CanvasRenderingContext2D, x0: number, x1: number): void {
-  poly(ctx, [onBackWall(x0 + 0.2, BOARD_LOW), onBackWall(x1 - 0.2, BOARD_LOW), onBackWall(x1 - 0.2, BOARD_LOW - 2), onBackWall(x0 + 0.2, BOARD_LOW - 2)], '#8a8590', false);
-}
-
-/** Status board frames: 0 idle, 1 running, 2 pass, 3 fail; 4 and 5 are running/fail with the lamp off (blink). */
-function boardFrame(build: WorldState['build'], t: number): number {
-  const off = Math.floor(t / 500) % 2 === 1;
-  if (build === 'running') return off ? 4 : 1;
-  if (build === 'fail') return off ? 5 : 3;
-  return build === 'pass' ? 2 : 0;
-}
-
 const hashOf = (n: number): number => (Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0) % 1000;
 
-function hang(ctx: CanvasRenderingContext2D, name: string, tx: number, h: number, frame = 0, paint: { recolor: Record<string, string>; recolorKey: string } | null = null): void {
-  if (!hasSprite(name)) return;
-  const [x, y] = onBackWall(tx, h);
-  drawSprite(ctx, name, x, y, { frame, ...(paint ?? {}) });
+function hang(ctx: CanvasRenderingContext2D, name: string, tx: number, h: number, frame = 0): void {
+  hangSprite(ctx, BACK_FACE, name, tx, h, { frame });
 }
 
-/** The status screen's glass spans these heights on the wall; the pinboard beside it matches. */
-const STATUS_H = 13;
-const PINBOARD_TOP = STATUS_H + 19;
+/** The planning wall when it hangs on this side. */
+const planningOn = (side: 'back' | 'left'): PlanningWall | null => (PLANNING?.side === side ? PLANNING : null);
 
-/** Things on the back wall: whiteboard, build light, file wall, clock, pictures, meeting-room TV. */
+/** Things on the back wall: the planning wall (when it hangs there), clock, pictures, the quiet plaque, the menu. */
 export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): void {
-  drawWhiteboard(ctx, w.boardTodos, w);
-  hang(ctx, 'iso-status-board', BUILD_LIGHT.x + BUILD_LIGHT.w / 2, STATUS_H, boardFrame(w.build, w.t), statusAlarm(w));
-  const [px, py] = onBackWall(FILE_WALL.x + FILE_WALL.w / 2 - PIN_W / 32, PINBOARD_TOP);
-  drawPinboard(ctx, px, py, w.files, w.build);
+  const wall = planningOn('back');
+  if (wall) drawPlanningWall(ctx, wall, w);
   const plaque = quietPlaqueX(plan());
   if (plaque !== null) hang(ctx, 'iso-quiet-plaque', plaque, 40, quietPlaqueFrame(w));
   for (const spot of wallArtSpots(w.hour)) hang(ctx, spot.name, spot.x, spot.h, spot.frame);
   for (const counter of plan().furniture.filter((f) => f.kind === 'coffee' && f.rect.y === WALL_ROWS)) {
     hang(ctx, 'iso-menu-board', counter.rect.x + (counter.rect.w - 2) / 2, MENU_H, isLunch(w.hour) ? 1 : 0);
   }
+}
+
+/** Things on the tall left wall: the planning wall (when it hangs there), a clock and pictures. */
+export function drawLeftWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): void {
+  const wall = planningOn('left');
+  if (wall) drawPlanningWall(ctx, wall, w);
+  for (const spot of leftWallArtSpots(w.hour)) hangSprite(ctx, LEFT_FACE, spot.name, spot.y, spot.h, { frame: spot.frame });
+}
+
+/** The left wall's stretch that carries decor, as a sorting box on the wall's face (people and furniture stand in front of it). */
+export function leftDecorBox(): readonly [number, number, number, number] {
+  return [1, WALL_ROWS, 1, FRONT_Y];
 }
 
 /** The canteen's chalk menu hangs over the coffee counter, clear of the jars on its wall shelf (1.75 m) and under the wall top. */
@@ -409,30 +383,62 @@ const hiddenBehind = (x: number): boolean =>
 /** The clock hangs on the wall face at about 0.6 of the wall's height, never up on the cap. */
 const CLOCK_H = Math.round(WALL_H * 0.6) - 4;
 
-/**
- * Posters, pictures and a clock along free, visible stretches of the back wall (not over windows,
- * the whiteboard wall, interior walls or tall furniture). The clock hangs right after the pinboard,
- * where the team looks, if that tile is free, and shows `hour` (the office's hour, so ?hour= previews it too).
- */
-export function wallArtSpots(hour: number): { name: string; x: number; h: number; frame: number }[] {
-  const tall = (x: number): boolean => tallAgainstWall(Math.floor(x), WALL_ROWS) || tallAgainstWall(Math.floor(x) + 1, WALL_ROWS);
-  const busy = (x: number): boolean =>
-    isWindow(x) || (x >= WHITEBOARD.x - 1 && x <= FILE_WALL.x + FILE_WALL.w) || !inside(x, WALL_ROWS) || !roomAt(x, WALL_ROWS) || outdoorAt(x, WALL_ROWS) || artHidden(plan().furniture, x, WALL_ROWS) || tall(x) || hiddenBehind(x);
-  const spots: { name: string; x: number; h: number; frame: number }[] = [];
-  const clockFrame = Math.floor(hour) % 12;
-  const beside = FILE_WALL.x + FILE_WALL.w;
-  const besideFree = !isWindow(beside) && inside(beside, WALL_ROWS) && roomAt(beside, WALL_ROWS) && !outdoorAt(beside, WALL_ROWS) && !tall(beside) && !artHidden(plan().furniture, beside, WALL_ROWS);
-  if (FILE_WALL.w > 0 && besideFree) spots.push({ name: 'iso-wall-clock', x: beside + 0.5, h: CLOCK_H, frame: clockFrame });
+export interface ArtSpot {
+  readonly name: string;
+  /** Tile coordinate along the wall (x on the back wall, y on the left wall) of the piece's middle. */
+  readonly x: number;
+  readonly h: number;
+  readonly frame: number;
+}
+
+/** Whether back-wall column x (or left-wall row y) is under the planning wall, give or take `margin` tiles. */
+function underPlanning(side: 'back' | 'left', t: number, margin = 1): boolean {
+  const wall = planningOn(side);
+  if (!wall) return false;
+  const s = planningStretch(wall);
+  return t >= s.from - margin && t < s.from + s.len + margin;
+}
+
+/** The tile beside the file wall, away from the board, where the team looks for the time. */
+function besideFiles(wall: PlanningWall): number {
+  return wall.side === 'back' ? wall.files.from + wall.files.len : wall.files.from - 1;
+}
+
+/** The clock first, beside the file wall when that spot is free; then posters and pictures, 4 tiles apart. */
+function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, from: number, to: number): ArtSpot[] {
+  const wall = planningOn(face.side);
+  const beside = wall ? besideFiles(wall) : null;
+  const frame = clockFrame(face, hour);
+  const spots: ArtSpot[] = beside !== null && free(beside) ? [{ name: 'iso-wall-clock', x: beside + 0.5, h: CLOCK_H, frame }] : [];
   let clock = spots.length > 0;
-  for (const x of artColumns(1, EDGE_X, (x) => !busy(x) && Math.abs(x - beside) > 1, 4)) {
-    const h = hashOf(x);
+  for (const t of artColumns(from, to, (t) => free(t) && !underPlanning(face.side, t) && (beside === null || Math.abs(t - beside) > 1), 4)) {
+    const h = hashOf(t);
     if (!clock) {
-      spots.push({ name: 'iso-wall-clock', x: x + 0.5, h: CLOCK_H, frame: clockFrame });
+      spots.push({ name: 'iso-wall-clock', x: t + 0.5, h: CLOCK_H, frame });
       clock = true;
-    } else if (h % 2 === 0) spots.push({ name: 'iso-poster', x: x + 0.5, h: 12, frame: h % 4 });
-    else spots.push({ name: 'iso-wall-frame', x: x + 0.5, h: 18, frame: h % 4 });
+    } else if (h % 2 === 0) spots.push({ name: 'iso-poster', x: t + 0.5, h: 12, frame: h % 4 });
+    else spots.push({ name: 'iso-wall-frame', x: t + 0.5, h: 18, frame: h % 4 });
   }
   return spots;
+}
+
+/**
+ * Posters, pictures and a clock along free, visible stretches of the back wall (not over windows,
+ * the planning wall, interior walls or tall furniture). The clock hangs right after the pinboard,
+ * where the team looks, if that tile is free, and shows `hour` (the office's hour, so ?hour= previews it too).
+ */
+export function wallArtSpots(hour: number): ArtSpot[] {
+  const tall = (x: number): boolean => tallAgainstWall(Math.floor(x), WALL_ROWS) || tallAgainstWall(Math.floor(x) + 1, WALL_ROWS);
+  const free = (x: number): boolean =>
+    !isWindow(x) && inside(x, WALL_ROWS) && !!roomAt(x, WALL_ROWS) && !outdoorAt(x, WALL_ROWS) && !artHidden(plan().furniture, x, WALL_ROWS) && !tall(x) && !hiddenBehind(x);
+  return artAlong(BACK_FACE, hour, free, 1, EDGE_X);
+}
+
+/** The same along the tall left wall, front to back as the wall reads on screen; `x` is the row (y) along the wall. */
+export function leftWallArtSpots(hour: number): { name: string; y: number; h: number; frame: number }[] {
+  const free = (y: number): boolean =>
+    inside(1, y) && !!roomAt(1, y) && !outdoorAt(1, y) && !leftWindowAt(1, y) && !leftWindowAt(1, y + 1) && !leftWindowAt(1, y - 1) && !artHidden(plan().furniture, y, 1, 'left') && !tallAgainstWall(1, y);
+  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, FRONT_Y).map(({ x, ...rest }) => ({ ...rest, y: x }));
 }
 
 /** Front railings on terraces (the revolving door is drawn by iso-lobby, in two layers round the people in it). */

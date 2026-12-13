@@ -32,8 +32,8 @@ describe('applying a new plan', () => {
     expect(building.SLOTS.coffee[0]).toEqual({ x: 2, y: 4, face: 'up' });
     expect(building.BOSS_SEAT).toEqual({ x: 18, y: 5 });
     building.applyPlan(tiny(moveKind('whiteboard', 2, 2)));
-    expect(building.WHITEBOARD.x).toBe(1);
-    expect(building.BUILD_LIGHT.x).toBe(building.WHITEBOARD.x + building.WHITEBOARD.w);
+    expect(building.PLANNING?.board.from).toBe(1);
+    expect(building.PLANNING?.light.from).toBe(building.PLANNING!.board.from + building.PLANNING!.board.len);
   });
 
   it('keeps only standing room people can walk to', () => {
