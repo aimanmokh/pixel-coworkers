@@ -107,6 +107,16 @@ describe('requests from the office page', () => {
     expect(pageRequest({ type: 'reach', sid: SID })).toEqual({ type: 'reach', sid: SID });
     expect(pageRequest({ type: 'reach', sid: 'demo-ada' })).toBeNull();
   });
+
+  it('accepts "the welcome was seen" with no data, and nothing like it', () => {
+    expect(pageRequest({ type: 'welcomeSeen' })).toEqual({ type: 'welcomeSeen' });
+    expect(pageRequest({ type: 'welcomeSeen', key: 'bullpen.other', value: 1 })).toEqual({ type: 'welcomeSeen' });
+    expect(pageRequest({ type: 'WelcomeSeen' })).toBeNull();
+    expect(pageRequest({ type: 'welcomeUnseen' })).toBeNull();
+    expect(pageRequest({ type: 'welcomeAgain' })).toEqual({ type: 'welcomeAgain' });
+    expect(pageRequest({ type: 'welcomeAgain', value: 'x' })).toEqual({ type: 'welcomeAgain' });
+    expect(pageRequest({ type: 'setState', key: 'bullpen.welcomeSeen' })).toBeNull();
+  });
 });
 
 describe('resolving the launcher', () => {

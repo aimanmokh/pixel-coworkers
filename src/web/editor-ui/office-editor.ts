@@ -12,6 +12,7 @@ import { createEditorPage } from './editor-page';
 import { EditorUi } from './editor-ui';
 import { LayoutSession } from './layout-session';
 import { liveOffice, liveProjects } from './live-office';
+import { wireWelcome } from '../welcome/welcome-wire';
 import './editor-ui.css';
 
 /**
@@ -60,13 +61,15 @@ export function createOfficeEditor(deps: OfficeEditorDeps): OfficeEditor {
   const session = new LayoutSession(host, draftStore(storage), prefs, () => undefined);
   // The autosave waits a moment after the last edit: a closing or reloading page writes it now.
   window.addEventListener('pagehide', () => session.flush());
+  // first, so its key listener runs before the editor's and Walk as Boss's
+  const welcome = wireWelcome({ layouts: host.layouts, closeEditor: () => ui?.close(), editBlank: () => void ui?.show().then(() => session.newFrom('blank')) });
   const editor = new EditorUi({ root: deps.root, toggle: deps.toggle, host, session, prefs });
   ui = editor;
   return {
     isOpen: () => editor.isOpen(),
     show: () => void editor.show(),
     draw: (ctx, now) => editor.isOpen() && page.draw(ctx, now),
-    connected: () => queueMicrotask(() => void session.startup()),
+    connected: () => queueMicrotask(() => (void session.startup(), welcome.connected())),
     onLayout: (key, doc) => session.onBroadcast(key, doc === null ? null : parseDoc(doc), editor.isOpen()),
   };
 }

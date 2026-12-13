@@ -1,10 +1,15 @@
-import type { Rect } from './camera';
+import type { Insets, Rect } from './camera';
+import { editorInsets } from './camera-insets';
+import { stageCover } from './stage-cover';
 
 /**
  * The part of the stage left in view once the page's panels sit over it: the session drawer down
- * the right-hand side, and across the top the "needs you" banner or the minimised drawer bar.
- * The camera centres a followed agent in it (camera.ts followCentre), the banner centres itself
- * over it, and the talk box stays inside it.
+ * the right-hand side, across the top the "needs you" banner or the minimised drawer bar, the
+ * layout editor's panels round the edges (camera-insets.ts), and a page overlay such as the
+ * first-run welcome (stage-cover.ts). It is the one notion of "what you can see" for all of them:
+ * the camera centres a followed agent in it (camera.ts followCentre) and frames the office in it
+ * while the editor or an overlay is up (camera.ts fitWithin), the banner centres itself over it,
+ * and the talk box stays inside it.
  */
 
 export interface Edges {
@@ -32,6 +37,16 @@ export function visibleArea(stage: Edges, covers: readonly Edges[]): Edges {
   return { left, top, right, bottom: stage.bottom };
 }
 
+/** `area` with bands (pixels in from each edge of `stage`) taken off as well. Pure. */
+export function cutBy(area: Edges, stage: Edges, bands: readonly Insets[]): Edges {
+  return bands.reduce<Edges>((e, b) => ({
+    left: Math.max(e.left, stage.left + b.l),
+    top: Math.max(e.top, stage.top + b.t),
+    right: Math.min(e.right, stage.right - b.r),
+    bottom: Math.min(e.bottom, stage.bottom - b.b),
+  }), area);
+}
+
 const edgesOf = (r: DOMRect): Edges => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 
 function shown(selector: string): Edges[] {
@@ -45,7 +60,13 @@ export function visibleStage(stage: HTMLCanvasElement): Edges {
   const banner = document.querySelector<HTMLElement>('.needs-banner');
   const host = banner?.offsetParent?.getBoundingClientRect().left ?? box.left;
   if (banner) banner.style.left = `${Math.round((sides.left + sides.right) / 2 - host)}px`;
-  return visibleArea(box, [...shown('#drawer'), ...shown('.needs-banner')]);
+  return cutBy(visibleArea(box, [...shown('#drawer'), ...shown('.needs-banner')]), box, overlays(stage));
+}
+
+/** The editor's panels and a page overlay, as bands in from the stage's edges (CSS px). */
+function overlays(stage: HTMLCanvasElement): Insets[] {
+  const c = stageCover();
+  return [editorInsets(stage), ...(c ? [{ l: c.left, t: c.top, r: c.right, b: c.bottom }] : [])];
 }
 
 /** The same, in stage device pixels from the stage's top-left (what the camera works in). */
@@ -53,5 +74,10 @@ export function visibleStageRect(stage: HTMLCanvasElement): Rect {
   const box = stage.getBoundingClientRect();
   const v = visibleStage(stage);
   const k = box.width > 0 ? stage.width / box.width : 1;
-  return { x: (v.left - box.left) * k, y: (v.top - box.top) * k, w: (v.right - v.left) * k, h: (v.bottom - v.top) * k };
+  return { x: (v.left - box.left) * k, y: (v.top - box.top) * k, w: Math.max(0, v.right - v.left) * k, h: Math.max(0, v.bottom - v.top) * k };
+}
+
+/** How far in from each stage edge `visible` starts (stage device px): the panels' insets for framing. */
+export function insetsOf(stageW: number, stageH: number, visible: Rect): Insets {
+  return { l: visible.x, t: visible.y, r: stageW - visible.x - visible.w, b: stageH - visible.y - visible.h };
 }

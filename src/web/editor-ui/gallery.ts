@@ -1,5 +1,5 @@
 import type { LayoutDoc } from '../../core/layout-doc/types';
-import { TEMPLATES, type TemplateId } from '../../core/templates';
+import { TEMPLATES, type Template, type TemplateId } from '../../core/templates';
 import { el, roveFocus } from './dom';
 import { openDialog } from './dialog';
 import { planThumb } from './plan-thumb';
@@ -9,22 +9,36 @@ import { planThumb } from './plan-thumb';
  * replaces the draft in a single undoable step; nothing is saved until Save.
  */
 
-function card(title: string, blurb: string, meta: string, doc: LayoutDoc, onPick: () => void): HTMLButtonElement {
+/** One template card: the plan thumbnail, name, blurb and a meta line (shared with the first-run welcome). */
+export function galleryCard(title: string, blurb: string, meta: string, doc: LayoutDoc, onPick: () => void, extra: { readonly badge?: string; readonly thumb?: readonly [number, number] } = {}): HTMLButtonElement {
+  const { badge, thumb = [168, 104] } = extra;
   const b = el('button', { type: 'button', className: 'ed-gallery-card' },
-    el('span', { className: 'ed-gallery-art' }, planThumb(doc, 168, 104)),
-    el('b', { textContent: title }), el('span', { className: 'ed-gallery-blurb', textContent: blurb }), el('span', { className: 'ed-gallery-meta', textContent: meta }));
+    el('span', { className: 'ed-gallery-art' }, planThumb(doc, thumb[0], thumb[1])),
+    el('b', { textContent: title }, badge ? el('span', { className: 'ed-gallery-badge', textContent: badge }) : null),
+    el('span', { className: 'ed-gallery-blurb', textContent: blurb }), el('span', { className: 'ed-gallery-meta', textContent: meta }));
   b.addEventListener('click', onPick);
   return b;
+}
+
+/** The card's meta line for a template. */
+export function templateMeta(t: Template): string {
+  return t.id === 'blank' ? 'Start from scratch' : `${t.desks} desks`;
+}
+
+/** A grid of cards with arrow-key focus between them. */
+export function galleryGrid(label: string, cards: readonly HTMLButtonElement[]): HTMLElement {
+  const grid = el('div', { className: 'ed-gallery', attrs: { role: 'group', 'aria-label': label } }, ...cards);
+  grid.addEventListener('keydown', (e) => roveFocus(grid, '.ed-gallery-card', e, 'both') && e.preventDefault());
+  return grid;
 }
 
 export function openGallery(host: HTMLElement, current: LayoutDoc, pick: (id: TemplateId | 'copy') => void): void {
   const choose = (id: TemplateId | 'copy'): void => (d.close(), pick(id));
   const cards = [
-    ...TEMPLATES.map((t) => card(t.name, t.blurb, t.id === 'blank' ? 'Start from scratch' : `${t.desks} desks`, t.doc(), () => choose(t.id))),
-    card('Duplicate current', `A copy of "${current.name}" to change freely.`, `${current.furniture.length} pieces`, current, () => choose('copy')),
+    ...TEMPLATES.map((t) => galleryCard(t.name, t.blurb, templateMeta(t), t.doc(), () => choose(t.id))),
+    galleryCard('Duplicate current', `A copy of "${current.name}" to change freely.`, `${current.furniture.length} pieces`, current, () => choose('copy')),
   ];
-  const grid = el('div', { className: 'ed-gallery', attrs: { role: 'group', 'aria-label': 'Templates' } }, ...cards);
-  grid.addEventListener('keydown', (e) => roveFocus(grid, '.ed-gallery-card', e, 'both') && e.preventDefault());
+  const grid = galleryGrid('Templates', cards);
   const d = openDialog(host, {
     title: 'New layout',
     className: 'ed-dialog-wide',

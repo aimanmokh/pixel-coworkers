@@ -12,6 +12,8 @@ export type EditorRequest =
   | { readonly type: 'newAgent' }
   | { readonly type: 'openSetting' }
   | { readonly type: 'dismissTip' }
+  | { readonly type: 'welcomeSeen' }
+  | { readonly type: 'welcomeAgain' }
   | { readonly type: 'openTerminal'; readonly sid: string }
   | { readonly type: 'reach'; readonly sid: string }
   | { readonly type: 'talk'; readonly sid: string; readonly text: string; readonly name: string };
@@ -24,11 +26,15 @@ export function hasTerminal(sid: string, isSubagent: boolean): boolean {
   return !isSubagent && SESSION_ID.test(sid);
 }
 
+/** VS Code lets a page acquire its API only once: every caller shares it. */
+let acquired: { readonly from: () => VsCodeApi; readonly api: VsCodeApi } | null = null;
+
 /** The editor link, or null in a browser tab or the demo (which the extension marks as not an editor view). */
 export function connectEditor(): Editor | null {
   const acquire = (globalThis as { acquireVsCodeApi?: () => VsCodeApi }).acquireVsCodeApi;
   if (!window.__BULLPEN__?.editor || typeof acquire !== 'function') return null;
-  const api = acquire();
+  if (acquired?.from !== acquire) acquired = { from: acquire, api: acquire() };
+  const { api } = acquired;
   return (req) => api.postMessage(req);
 }
 

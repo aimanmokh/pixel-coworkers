@@ -72,6 +72,10 @@
         "title": "Bullpen: Play Demo"
       },
       {
+        "command": "bullpen.showWelcome",
+        "title": "Bullpen: Show Welcome"
+      },
+      {
         "command": "bullpen.newAgent",
         "title": "Bullpen: New Claude Code Agent…"
       },

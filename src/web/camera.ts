@@ -36,7 +36,7 @@ export function fitScale(stageW: number, stageH: number, frame: Rect): number {
   return clampScale(Math.min(stageW / frame.w, stageH / frame.h));
 }
 
-/** Stage pixels covered by panels on each side (the layout editor's chrome). */
+/** Stage pixels covered by panels on each side: the layout editor's chrome, a page overlay such as the welcome, the drawer (visible-stage.ts). */
 export interface Insets {
   readonly l: number;
   readonly t: number;
@@ -44,8 +44,8 @@ export interface Insets {
   readonly b: number;
 }
 
-/** Below this share of the stage left free, framing ignores the panels and uses the whole stage. */
-const MIN_FREE = 0.35;
+/** Below this share of the stage left free, framing ignores the panels and uses the whole stage (the office would be a speck). */
+const MIN_FREE = 0.25;
 
 const NO_INSETS: Insets = { l: 0, t: 0, r: 0, b: 0 };
 

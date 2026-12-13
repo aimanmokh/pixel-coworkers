@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { followCentre, offsetOf } from '../src/web/camera';
-import { visibleArea } from '../src/web/visible-stage';
+import { cutBy, insetsOf, visibleArea } from '../src/web/visible-stage';
 
 const STAGE = { left: 0, top: 50, right: 1100, bottom: 900 };
 
@@ -38,5 +38,26 @@ describe('following someone with the drawer open', () => {
 
   it('is the plain centre when the whole stage shows', () => {
     expect(followCentre([300, 200], 2, 1100, 850, { x: 0, y: 0, w: 1100, h: 850 })).toEqual([300, 200]);
+  });
+});
+
+describe('one visible stage for the drawer, the editor panels and the welcome', () => {
+  const drawer = { left: 540, top: 50, right: 1100, bottom: 900 };
+
+  it('takes the editor panels off as well as the drawer, keeping the deeper edge', () => {
+    const panels = { l: 70, t: 40, r: 320, b: 100 };
+    expect(cutBy(visibleArea(STAGE, [drawer]), STAGE, [panels])).toEqual({ left: 70, top: 90, right: 540, bottom: 800 });
+  });
+
+  it('takes a welcome dialog off the bottom', () => {
+    expect(cutBy(STAGE, STAGE, [{ l: 0, t: 0, r: 0, b: 340 }])).toEqual({ ...STAGE, bottom: 560 });
+  });
+
+  it('is unchanged by no bands', () => {
+    expect(cutBy(STAGE, STAGE, [])).toEqual(STAGE);
+  });
+
+  it('turns back into the insets the camera frames with', () => {
+    expect(insetsOf(1100, 850, { x: 70, y: 40, w: 470, h: 710 })).toEqual({ l: 70, t: 40, r: 560, b: 100 });
   });
 });

@@ -1,7 +1,7 @@
-import { clampCentre, easeTo, fitScale, fitWithin, FOLLOW_ZOOM, followCentre, followScale, growBy, lowestScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, usableInsets, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
+import { clampCentre, easeTo, fitScale, fitWithin, FOLLOW_ZOOM, followCentre, followScale, growBy, lowestScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, usableInsets, wheelFactor, zoomAbout, type Cam, type Insets, type Rect } from './camera';
 import { cameraLabel } from './camera-label';
-import { editorInsets } from './camera-insets';
-import { visibleStageRect } from './visible-stage';
+import { stageCover } from './stage-cover';
+import { insetsOf, visibleStageRect } from './visible-stage';
 
 /**
  * User control of the iso camera: wheel and pinch zoom toward the cursor, middle-drag to move the
@@ -16,6 +16,7 @@ const KEY_ZOOM = 1.25;
 const FOLLOW_EASE = 1.5;
 /** Scene pixels kept round the building when the editor frames it (the street is not what you edit). */
 const EDIT_PAD = 24;
+const NO_INSETS: Insets = { l: 0, t: 0, r: 0, b: 0 };
 
 export interface CameraHost {
   readonly stage: HTMLCanvasElement;
@@ -24,7 +25,7 @@ export interface CameraHost {
   editing(): boolean;
   /** The building plus a tile of pavement (fit framing), the building alone (pan clamp), and the whole scene. */
   frames(): { readonly fit: Rect; readonly building: Rect; readonly scene: Rect };
-  /** The part of the stage not under the drawer or the banner (device px; visible-stage.ts by default): a followed person is centred in it. */
+  /** The part of the stage not under the drawer, the banner, the editor's panels or an overlay (device px; visible-stage.ts by default): a followed person is centred in it, and the office framed in it while the editor or an overlay is up. */
   visible?(): Rect;
 }
 
@@ -53,6 +54,8 @@ export class CameraControl {
   private followZoom = FOLLOW_ZOOM;
   /** The camera as it was when the layout editor opened, put back when it closes. */
   private beforeEditing: Cam | null = null;
+  /** What the editor's panels or a page overlay (the welcome) hide of the stage this frame; none otherwise (visible-stage.ts). */
+  private insets: Insets = NO_INSETS;
 
   constructor(private readonly host: CameraHost) {
     this.cam = this.load();
@@ -76,13 +79,16 @@ export class CameraControl {
     const { stage } = this.host;
     // measured every frame, even in Manual: it also centres the "needs you" banner over the view
     const visible = this.host.visible?.() ?? visibleStageRect(stage);
+    // the plain overview keeps the whole stage, so it does not re-zoom as the banner comes and goes
+    this.insets = this.host.editing() || stageCover() ? insetsOf(stage.width, stage.height, visible) : NO_INSETS;
     this.watchEditor();
     if (this.cam.mode !== 'auto') return;
     if (this.beforeEditing) return this.easeToEditorFit(dt);
     const { fit } = this.host.frames();
-    const base = fitScale(stage.width, stage.height, fit);
+    const framed = fitWithin(stage.width, stage.height, this.insets, fit);
+    const base = follow ? fitScale(stage.width, stage.height, fit) : framed.scale;
     const target = this.tracking && follow ? followScale(base, this.followZoom) : base;
-    const [tx, ty] = follow ? followCentre(follow, target, stage.width, stage.height, visible) : centreOf(fit);
+    const [tx, ty] = follow ? followCentre(follow, target, stage.width, stage.height, visible) : [framed.cx, framed.cy];
     const k = Math.min(1, dt * FOLLOW_EASE);
     const eased = { ...this.cam, scale: easeTo(this.cam.scale, target, k), cx: easeTo(this.cam.cx, tx, k), cy: easeTo(this.cam.cy, ty, k) };
     this.cam = this.clamped(eased);
@@ -108,7 +114,7 @@ export class CameraControl {
     const { stage } = this.host;
     const { building: b } = this.host.frames();
     const around = { x: b.x - EDIT_PAD, y: b.y - EDIT_PAD, w: b.w + 2 * EDIT_PAD, h: b.h + 2 * EDIT_PAD };
-    const target = fitWithin(stage.width, stage.height, editorInsets(stage), around);
+    const target = fitWithin(stage.width, stage.height, this.insets, around);
     const k = Math.min(1, dt * FOLLOW_EASE * 2);
     this.cam = this.clamped({ ...this.cam, scale: easeTo(this.cam.scale, target.scale, k), cx: easeTo(this.cam.cx, target.cx, k), cy: easeTo(this.cam.cy, target.cy, k) });
   }
@@ -186,13 +192,13 @@ export class CameraControl {
   }
 
   /**
-   * Keep the view on the scene and never zoom out past its width. In the editor the panels cover
-   * the stage's edges, so the scene only has to fill the part they leave free.
+   * Keep the view on the scene and never zoom out past its width. While the editor's panels or a
+   * page overlay cover the stage's edges, the scene only has to fill the part they leave free.
    */
   private clamped(c: Cam): Cam {
     const { stage } = this.host;
     const { building, scene, fit } = this.host.frames();
-    const ins = this.beforeEditing ? usableInsets(stage.width, stage.height, editorInsets(stage)) : { l: 0, t: 0, r: 0, b: 0 };
+    const ins = usableInsets(stage.width, stage.height, this.insets);
     const [w, h] = [stage.width - ins.l - ins.r, stage.height - ins.t - ins.b];
     const scale = Math.max(c.scale, lowestScale(w, scene, fitScale(w, h, fit)));
     return clampCentre({ ...c, scale }, stage.width, stage.height, growBy(scene, ins, scale), building);
