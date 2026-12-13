@@ -108,6 +108,21 @@ export class Progress {
     return best;
   }
 
+  /** The lead who hired a helper most recently (a running one before a finished team), or null. */
+  latestTeamSession(): string | null {
+    const leads = [...this.teams].filter(([, t]) => t.size > 0);
+    const busy = leads.filter(([, t]) => [...t.values()].some((m) => m.state === 'working'));
+    return (busy.at(-1) ?? leads.at(-1))?.[0] ?? null;
+  }
+
+  /** Whose plan goes on the whiteboard: the latest todo list, else the helpers of the lead who hired most recently. */
+  boardPlan(): { readonly boardTodos: readonly TodoItem[]; readonly boardTeam: readonly TeamMember[] } {
+    const todoSid = this.latestTodoSession();
+    const todos = todoSid ? this.todoList(todoSid) : [];
+    const teamSid = todos.length === 0 ? this.latestTeamSession() : null;
+    return { boardTodos: todos, boardTeam: teamSid ? this.team(teamSid) : [] };
+  }
+
   /** A session once seen with the 1M window keeps it: a smaller prompt after compaction does not shrink it. */
   private readContext(sid: string, used: number, eventLimit: number, eventKnown: boolean): void {
     const largeBefore = this.largeWindow.has(sid);

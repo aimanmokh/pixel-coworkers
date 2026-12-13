@@ -1,4 +1,5 @@
 import type { BuildState, FileCard } from '../core/codeboard';
+import type { TeamMember } from '../core/progress';
 import type { DiffLine, TodoItem } from '../core/types';
 import type { BackroomsState } from './backrooms-state';
 import type { LobbyState, Occupancy } from './lobby-life';
@@ -26,6 +27,8 @@ export interface WorldState {
   readonly terminalBusy: boolean;
   readonly cabinetBusy: boolean;
   readonly boardTodos: readonly TodoItem[];
+  /** The board lead's helpers: written on the board when there are no todos. */
+  readonly boardTeam: readonly TeamMember[];
   readonly archived: number;
   readonly coffeeBusy: boolean;
   /** The canteen's fridge, mugs and bins (what breaks leave behind). */

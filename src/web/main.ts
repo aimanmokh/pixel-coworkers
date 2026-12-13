@@ -475,7 +475,7 @@ function worldState(now: number): WorldState {
     coffeeBusy: all.some((c) => c.isAtCoffee()),
     canteen: canteen.state(now),
     snackSeated: new Set(all.filter(onSnack).map((c) => `${Math.floor(c.x / TILE)},${Math.floor((c.y - 6) / TILE)}`)),
-    boardTodos: boardSid ? progress.todoList(boardSid) : [],
+    ...progress.boardPlan(),
     archived,
     bossLook: bossLook(all),
     backrooms: backrooms.view(all.filter((c) => !c.isHidden(now)).map((c) => personOf(c, now)), now, (x, y) => roomTypeAt(FLOORS[0]!, x, y) ?? ''),

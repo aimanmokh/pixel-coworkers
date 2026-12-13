@@ -1,3 +1,4 @@
+import type { MemberState, TeamMember } from '../core/progress';
 import type { TodoItem } from '../core/types';
 
 /**
@@ -14,6 +15,8 @@ export interface BoardRow {
   readonly mark: Mark;
   /** A task just ticked off: its tick flashes for a moment. */
   readonly fresh: boolean;
+  /** A helper row: written as this mark (✓ done, ▶ running, ✗ failed) in place of a tick box. */
+  readonly glyph?: string;
 }
 
 /** When each task was ticked off, so a fresh tick can be shown being made. */
@@ -51,6 +54,29 @@ export function boardRows(todos: readonly TodoItem[], clock?: BoardClock): Board
 /** "done/total" for the board's corner, or nothing without a plan. */
 export function boardCount(todos: readonly TodoItem[]): string {
   return todos.length === 0 ? '' : `${todos.filter((x) => x.status === 'completed').length}/${todos.length}`;
+}
+
+const HELPER: Readonly<Record<MemberState, { readonly glyph: string; readonly mark: Mark; readonly status: TodoItem['status'] }>> = {
+  done: { glyph: '✓', mark: 'done', status: 'completed' },
+  working: { glyph: '▶', mark: 'doing', status: 'in_progress' },
+  failed: { glyph: '✗', mark: 'todo', status: 'completed' },
+};
+
+/** The lead's helpers as board rows (with no plan to show), the running ones kept in view. */
+export function helperRows(team: readonly TeamMember[]): BoardRow[] {
+  const from = rowWindow(team.map((m) => ({ text: m.label, status: HELPER[m.state].status })));
+  return team.slice(from, from + BOARD_ROWS).map((m) => ({ text: m.label, mark: HELPER[m.state].mark, fresh: false, glyph: HELPER[m.state].glyph }));
+}
+
+export interface BoardContent {
+  readonly rows: readonly BoardRow[];
+  readonly count: string;
+}
+
+/** What the board says: the todo plan; with none, the helpers at work; with neither, nothing ("no plan yet"). */
+export function boardContent(todos: readonly TodoItem[], team: readonly TeamMember[], clock?: BoardClock): BoardContent {
+  if (todos.length > 0 || team.length === 0) return { rows: boardRows(todos, clock), count: boardCount(todos) };
+  return { rows: helperRows(team), count: `${team.filter((m) => m.state !== 'working').length}/${team.length}` };
 }
 
 /** The text cut to `width` with an ellipsis when it does not fit. */
