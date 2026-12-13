@@ -1,5 +1,6 @@
 import type { FloorPlan } from '../core/floorplan';
-import { ROWS, TILE, WALL_ROWS, type Furniture, type FurnitureKind } from '../core/office';
+import { TILE, WALL_ROWS, type Furniture, type FurnitureKind } from '../core/office';
+import { FRAME } from '../core/building';
 import type { Tile } from '../core/path';
 import { blinking } from '../core/mood';
 import { drawSprite, hasSprite, type DrawOptions } from './atlas';
@@ -455,7 +456,7 @@ export function drawDaylight(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: 
   const reach = 2.6;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (let y = WALL_ROWS; y < ROWS; y++) {
+  for (let y = WALL_ROWS; y < FRAME.rows; y++) {
     const room = plan.rooms.find((r) => r.rect.x === 1 && y >= r.rect.y && y < r.rect.y + r.rect.h);
     if (!windowAt(y) || windowAt(y - 1) || !room || room.outdoor) continue;
     const len = windowAt(y + 1) ? 2 : 1;

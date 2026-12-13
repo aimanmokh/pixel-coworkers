@@ -1,5 +1,5 @@
-import { insideFloor } from '../core/building';
-import { COLS, WALL_ROWS } from '../core/office';
+import { FRAME, insideFloor } from '../core/building';
+import { WALL_ROWS } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { hashString } from './person';
 import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, HALF_H, HALF_W, ISO_H, ISO_W, tileAt, WALL_H } from './iso-proj';
@@ -65,7 +65,7 @@ function groundTile(ctx: CanvasRenderingContext2D, x: number, y: number): void {
  */
 function drawLaneLine(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = ROAD_PAINT.day;
-  for (let x = -GROUND_LEFT - REACH; x < COLS + REACH; x += 4) {
+  for (let x = -GROUND_LEFT - REACH; x < FRAME.cols + REACH; x += 4) {
     if (x + 2 > CROSSING.from - 1 && x < CROSSING.to + 2) continue;
     const [ax, ay] = groundPoint(x, CENTRE_LINE_Y);
     for (let i = 0; i < 2 * 16; i++) ctx.fillRect(Math.round(ax) + i, Math.round(ay) + Math.floor(i / 2), 1, 2);
@@ -165,7 +165,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, weather: GroundWeather
   ctx.clip();
   const tiles: [number, number][] = [];
   for (let y = -REACH; y < GROUND_ROWS + REACH; y++) {
-    for (let x = -GROUND_LEFT - REACH; x < COLS + REACH; x++) {
+    for (let x = -GROUND_LEFT - REACH; x < FRAME.cols + REACH; x++) {
       if (insideFloor(x, y) || !onCanvas(x, y)) continue;
       groundTile(ctx, x, y);
       tiles.push([x, y]);

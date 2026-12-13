@@ -1,7 +1,7 @@
-import { insideFloor } from '../core/building';
+import { FRAME, insideFloor } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
-import { COLS, ROWS, WALL_ROWS, type Furniture, type FurnitureKind } from '../core/office';
-import { isoPoint, ISO_H, ISO_W, tileAt } from './iso-proj';
+import { WALL_ROWS, type Furniture, type FurnitureKind } from '../core/office';
+import { fitPicture, isoPoint, ISO_H, ISO_W, tileAt } from './iso-proj';
 import { pixelPoly, type Pt } from './iso-pixel';
 import { runShadow, thresholdOf, type Run } from './iso-walls';
 
@@ -54,8 +54,8 @@ function chairShadow(x: number, y: number): TilePoly {
 /** A shaded strip along the foot of the tall back walls: wide under the left wall (it blocks the light), thin under the back one. */
 function backWallShade(): TilePoly[] {
   const out: TilePoly[] = [];
-  for (let y = WALL_ROWS; y < ROWS - 1; y++) {
-    for (let x = 1; x < COLS - 1; x++) {
+  for (let y = WALL_ROWS; y < FRAME.rows - 1; y++) {
+    for (let x = 1; x < FRAME.cols - 1; x++) {
       if (!insideFloor(x, y)) continue;
       if (!insideFloor(x, y - 1)) out.push([[x, y], [x + 1, y], [x + 1, y + 0.14], [x, y + 0.14]]);
       if (!insideFloor(x - 1, y)) out.push([[x, y], [x + 0.36, y], [x + 0.36, y + 1], [x, y + 1]]);
@@ -74,6 +74,7 @@ function shadowLayer(): CanvasRenderingContext2D {
     layer.width = ISO_W;
     layer.height = ISO_H;
   }
+  fitPicture(layer);
   const g = layer.getContext('2d')!;
   g.clearRect(0, 0, ISO_W, ISO_H);
   return g;

@@ -1,7 +1,7 @@
-import { insideFloor } from '../core/building';
-import { COLS, ROWS, WALL_ROWS } from '../core/office';
+import { FRAME, insideFloor } from '../core/building';
+import { WALL_ROWS } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
-import { isoPoint, ISO_H, ISO_W, type Item } from './iso-proj';
+import { fitPicture, isoPoint, ISO_H, ISO_W, type Item } from './iso-proj';
 import { shownPlan } from './shown-plan';
 import { leftWindowAt } from './iso-shell';
 import { meets, screenRect, type Rect } from './screen-rect';
@@ -17,8 +17,6 @@ import { meets, screenRect, type Rect } from './screen-rect';
 const PANE: Readonly<Record<string, string>> = { Q: '#ffd9a0', S: '#fff1c4', F: '#eab878' };
 const PANE_ONLY: Readonly<Record<string, string>> = new Proxy({ ...PANE }, { get: (t, k: string) => t[k] ?? '#00000000' });
 
-const EDGE_X = COLS - 1;
-const FRONT_Y = ROWS - 1;
 
 /**
  * The window bays of the backmost walls, by the same rules iso-shell uses to pick iso-window-x /
@@ -29,8 +27,8 @@ export function windowCells(): Array<{ x: number; y: number; axis: 'x' | 'y' }> 
   const plan = shownPlan();
   const outdoor = (x: number, y: number): boolean => plan.rooms.some((r) => r.outdoor && [r.rect, ...(r.more ?? [])].some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h));
   const cells: Array<{ x: number; y: number; axis: 'x' | 'y' }> = [];
-  for (let y = WALL_ROWS; y < FRONT_Y; y++) {
-    for (let x = 1; x < EDGE_X; x++) {
+  for (let y = WALL_ROWS; y < (FRAME.rows - 1); y++) {
+    for (let x = 1; x < (FRAME.cols - 1); x++) {
       if (!insideFloor(x, y) || outdoor(x, y)) continue;
       if (y === WALL_ROWS && !insideFloor(x, y - 1) && plan.windows.some((w) => x >= w.x && x < w.x + w.w)) cells.push({ x, y, axis: 'x' });
       if (x === 1 && !insideFloor(x - 1, y) && leftWindowAt(x, y)) cells.push({ x, y, axis: 'y' });
@@ -49,6 +47,7 @@ function paneLayer(): [HTMLCanvasElement, CanvasRenderingContext2D] {
     c.height = ISO_H;
     layer = [c, c.getContext('2d')!];
   }
+  fitPicture(layer[0]);
   return layer;
 }
 

@@ -1,3 +1,4 @@
+import { onPlanApplied } from '../../core/building';
 import { CROSSING } from '../street-layout';
 import type { Mode, VehicleView } from './types';
 
@@ -17,7 +18,14 @@ const WARNING_S = 3.2;
 /** Never start when a moving car is closer than this (tiles), whatever its speed. */
 const MIN_GAP = 4;
 
-const STRIPES = { from: CROSSING.from - 0.3, to: CROSSING.to + 1.3 } as const;
+/** Everything here measured from the street or the building, worked out again whenever the office is (onPlanApplied). */
+function derive() {
+  const STRIPES = { from: CROSSING.from - 0.3, to: CROSSING.to + 1.3 } as const;
+  return { STRIPES };
+}
+
+let { STRIPES } = derive();
+onPlanApplied(() => ({ STRIPES } = derive()));
 
 /** Whether a vehicle is on, or about to drive onto, the stripes. */
 export function threatens(v: VehicleView): boolean {

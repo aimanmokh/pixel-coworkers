@@ -1,3 +1,4 @@
+import { onPlanApplied } from '../../core/building';
 import { drawSprite } from '../atlas';
 import { groundPoint, type Item } from '../iso-proj';
 import { DOOR_X, streetDepth } from '../street-layout';
@@ -11,8 +12,15 @@ import { between, type Rng } from './rng';
  */
 
 export const DAWN = { from: 5.25, to: 8.5 } as const;
-/** Where a flock may land: clear of the shelter, the door and the crossing. */
-const LAND = { from: DOOR_X + 6, to: DOOR_X + 18 } as const;
+/** Everything here measured from the street or the building, worked out again whenever the office is (onPlanApplied). */
+function derive() {
+  /** Where a flock may land: clear of the shelter, the door and the crossing. */
+  const LAND = { from: DOOR_X + 6, to: DOOR_X + 18 } as const;
+  return { LAND };
+}
+
+let { LAND } = derive();
+onPlanApplied(() => ({ LAND } = derive()));
 const SCARE = 1.4;
 const COOLDOWN_MS: readonly [number, number] = [35_000, 80_000];
 const LAND_MS = 900;

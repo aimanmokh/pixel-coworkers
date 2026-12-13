@@ -1,5 +1,6 @@
 import type { FloorPlan } from '../core/floorplan';
-import { COLS, ROWS, TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
+import { TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
+import { FRAME } from '../core/building';
 import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
@@ -10,7 +11,7 @@ import { bossChairShift, chairDepth, chairFamily, chairPose, chairRecolor, furni
 import { drawTerraceLights, pergolaItems } from './iso-terrace';
 import { canteenFrame, canteenRecolor, drawPropExtras, parasolItems } from './iso-canteen';
 import { vendingFrame } from './canteen-life';
-import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
+import { drawBox, fitPicture, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawPrecipitation } from './iso-outside';
 import { groundWeatherAt } from './ground-weather';
 import { QUIET_STREET, type StreetLife } from './street-state';
@@ -437,6 +438,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: Readonl
     backdrop.canvas.width = ISO_W;
     backdrop.canvas.height = ISO_H;
   }
+  if (fitPicture(backdrop.canvas)) backdrop.key = '';
   if (backdrop.key !== key) {
     const g = backdrop.canvas.getContext('2d')!;
     g.clearRect(0, 0, ISO_W, ISO_H);
@@ -455,6 +457,8 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: Readonl
 }
 
 export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
+  // The picture follows the building's frame: a resized or turned office resizes the canvas (onPlanApplied)
+  fitPicture(ctx.canvas);
   const here = scene.people;
   const night = isNight(w.hour);
   timed('life', () => updateLife(shownPlan(), w, here.map(({ c, pose }) => ({ x: tileOf(c)[0], y: tileOf(c)[1], seated: pose.seated })), night, scene.now));
@@ -479,7 +483,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const plan = shownPlan();
   beginXray(xrayTargets(scene), scene.now);
   const decor: Item[] = [
-    { depth: 60, box: [1, 1.85, COLS - 1, 2], draw: (g) => drawWallDecor(g, w) },
+    { depth: 60, box: [1, 1.85, FRAME.cols - 1, 2], draw: (g) => drawWallDecor(g, w) },
     { depth: 30, box: leftDecorBox(), draw: (g) => drawLeftWallDecor(g, w) },
   ];
   resetBoardOcclusion();

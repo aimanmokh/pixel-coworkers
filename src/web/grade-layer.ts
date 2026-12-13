@@ -1,4 +1,4 @@
-import { ISO_H, ISO_W } from './iso-proj';
+import { fitPicture, ISO_H, ISO_W } from './iso-proj';
 import type { SceneGrade } from './scene-grade';
 
 /**
@@ -37,6 +37,7 @@ const layers = { scene: null as HTMLCanvasElement | null, overlay: null as HTMLC
 export function gradeTarget(ctx: CanvasRenderingContext2D, grade: SceneGrade): CanvasRenderingContext2D {
   if (!grade.outdoor) return ctx;
   layers.scene ??= isoCanvas();
+  fitPicture(layers.scene);
   const g = layers.scene.getContext('2d')!;
   g.clearRect(0, 0, ISO_W, ISO_H);
   return g;
@@ -51,7 +52,8 @@ export type IndoorMask = (g: CanvasRenderingContext2D, fill: string) => void;
  */
 function gradeField(outdoor: string, indoor: string | null, key: string, mask: IndoorMask): HTMLCanvasElement {
   const k = `${key}|${outdoor}|${indoor ?? ''}`;
-  if (!layers.field || layers.fieldKey !== k) {
+  const resized = layers.field !== null && fitPicture(layers.field);
+  if (!layers.field || layers.fieldKey !== k || resized) {
     layers.field ??= isoCanvas();
     const g = layers.field.getContext('2d')!;
     g.clearRect(0, 0, ISO_W, ISO_H);
@@ -68,6 +70,7 @@ export function finishGrade(ctx: CanvasRenderingContext2D, grade: SceneGrade, in
   if (!grade.outdoor || !layers.scene) return;
   ctx.drawImage(layers.scene, 0, 0);
   layers.overlay ??= isoCanvas();
+  fitPicture(layers.overlay);
   const o = layers.overlay.getContext('2d')!;
   o.save();
   o.clearRect(0, 0, ISO_W, ISO_H);
@@ -85,7 +88,8 @@ const sky = { canvas: null as HTMLCanvasElement | null, key: '' };
 
 /** The sky, cached until the minute or the weather changes. */
 export function drawCachedSky(ctx: CanvasRenderingContext2D, key: string, paint: (g: CanvasRenderingContext2D) => void): void {
-  if (!sky.canvas || sky.key !== key) {
+  const resized = sky.canvas !== null && fitPicture(sky.canvas);
+  if (!sky.canvas || sky.key !== key || resized) {
     sky.canvas ??= isoCanvas();
     const g = sky.canvas.getContext('2d')!;
     g.clearRect(0, 0, ISO_W, ISO_H);

@@ -1,6 +1,6 @@
-import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, noWaiting, SLOTS } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, FLOORS, FRAME, GRID, noWaiting, SLOTS } from '../core/building';
 import { swatchesFrom } from './studio-life';
-import { ROWS, TILE, type Slot } from '../core/office';
+import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { CodeBoard } from '../core/codeboard';
 import { Crowd } from '../core/crowd';
@@ -771,7 +771,7 @@ requestAnimationFrame(frame);
 
 /** Office people standing or walking outside the building (tiles), for passers-by to make way for. */
 function outsideTiles(now: number): (readonly [number, number])[] {
-  return [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => [c.x / TILE, (c.y - 6) / TILE] as const).filter(([, y]) => y > ROWS - 4);
+  return [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => [c.x / TILE, (c.y - 6) / TILE] as const).filter(([, y]) => y > FRAME.rows - 4);
 }
 
 /** Sessions whose todo list was all done last time we looked, so each finish is celebrated once. */

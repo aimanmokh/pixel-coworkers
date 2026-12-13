@@ -1,5 +1,8 @@
-import { BOSS_SEAT, DOOR, FLOORS } from '../../core/building';
-import { COLS, TILE, type FurnitureKind } from '../../core/office';
+import { BOSS_SEAT, DOOR, FLOORS, FRAME } from '../../core/building';
+import type { RoomType } from '../../core/layout-doc/types';
+import { TILE, type FurnitureKind } from '../../core/office';
+import { roomsOfType } from '../../core/room-types';
+import { rectTiles } from '../../core/plan-derive';
 import { CROSSING, FAR_LANE_Y, NEAR_LANE_Y } from '../street-layout';
 import type { AnchorId } from './manifest';
 import type { WorldPoint } from './spatial';
@@ -21,32 +24,36 @@ function furniture(kind: FurnitureKind): WorldPoint | null {
   return f ? tilePoint(f.rect.x + f.rect.w / 2 - 0.5, f.rect.y + f.rect.h / 2 - 0.5) : null;
 }
 
-function room(name: string): WorldPoint | null {
-  const r = FLOORS[0]?.rooms.find((q) => q.name === name)?.rect;
-  return r ? tilePoint(r.x + r.w / 2 - 0.5, r.y + r.h / 2 - 0.5) : null;
+/** The middle of the first room of this type (all its areas, so an L-shaped room's middle is in it on average). */
+function room(type: RoomType): WorldPoint | null {
+  const r = FLOORS[0] ? roomsOfType(FLOORS[0], type)[0] : undefined;
+  if (!r) return null;
+  const tiles = [r.rect, ...(r.more ?? [])].flatMap(rectTiles);
+  const mid = (k: 'x' | 'y'): number => tiles.reduce((n, t) => n + t[k], 0) / tiles.length;
+  return tilePoint(mid('x'), mid('y'));
 }
 
-const ROAD_MIDDLE = (NEAR_LANE_Y + FAR_LANE_Y) / 2;
+const roadMiddle = (): number => (NEAR_LANE_Y + FAR_LANE_Y) / 2;
 
 const FIND: Readonly<Record<AnchorId, () => WorldPoint | null>> = {
   door: () => tilePoint(DOOR.x, DOOR.y),
-  reception: () => furniture('reception') ?? room('Lobby'),
+  reception: () => furniture('reception') ?? room('lobby'),
   boss: () => tilePoint(BOSS_SEAT.x, BOSS_SEAT.y),
-  printer: () => furniture('printer') ?? room('Mail & print'),
-  kiosk: () => furniture('kiosk') ?? room('Lobby'),
-  server: () => furniture('rack') ?? room('Server room'),
-  archive: () => room('Archive'),
-  coffee: () => furniture('coffee') ?? room('Canteen'),
-  fridge: () => furniture('fridge') ?? room('Canteen'),
-  vending: () => furniture('vending') ?? room('Canteen'),
-  pingpong: () => furniture('pingpong') ?? room('Game lounge'),
-  arcade: () => furniture('arcade') ?? room('Game lounge'),
-  canteen: () => room('Canteen'),
-  engineering: () => room('Engineering'),
-  street: () => streetPoint(COLS / 2, ROAD_MIDDLE),
-  crossing: () => streetPoint((CROSSING.from + CROSSING.to) / 2, ROAD_MIDDLE),
+  printer: () => furniture('printer') ?? room('mail'),
+  kiosk: () => furniture('kiosk') ?? room('lobby'),
+  server: () => furniture('rack') ?? room('server'),
+  archive: () => room('archive'),
+  coffee: () => furniture('coffee') ?? room('canteen'),
+  fridge: () => furniture('fridge') ?? room('canteen'),
+  vending: () => furniture('vending') ?? room('canteen'),
+  pingpong: () => furniture('pingpong') ?? room('lounge'),
+  arcade: () => furniture('arcade') ?? room('lounge'),
+  canteen: () => room('canteen'),
+  engineering: () => room('work'),
+  street: () => streetPoint(FRAME.cols / 2, roadMiddle()),
+  crossing: () => streetPoint((CROSSING.from + CROSSING.to) / 2, roadMiddle()),
   /** The sky over the back of the building. */
-  sky: () => tilePoint(COLS / 2, 0),
+  sky: () => tilePoint(FRAME.cols / 2, 0),
 };
 
 export function anchorPoint(id: AnchorId): WorldPoint | null {

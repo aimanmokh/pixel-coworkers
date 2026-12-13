@@ -1,20 +1,24 @@
-import { COLS, ROWS, TILE } from '../core/office';
+import { FRAME, onPlanApplied } from '../core/building';
+import { TILE } from '../core/office';
 import { BUS_STOP_X, NEAR_LANE_Y } from './street-layout';
 
 /**
  * 2:1 isometric projection for Bullpen Tower. Grid +x runs screen down-right,
  * +y runs down-left. The office floor (F1) sits one storey above the street;
  * `isoPoint` gives points on F1, `groundPoint` points on the street level.
+ *
+ * The picture's size and origin follow the building's world frame (building FRAME): they are live
+ * bindings, re-derived after every applyPlan, so a larger or turned office gets a larger picture.
+ * Canvases sized to it call `fitPicture` before drawing.
  */
 
 export const HALF_W = 16;
 export const HALF_H = 8;
 export const WALL_H = 54;
-/** Rows of street in the picture (y = ROWS .. ROWS + STREET_ROWS - 1): pavement, kerb and the near lane; the far lane fades out at the edge. */
+/** Rows of street in the picture (y = rows .. rows + STREET_ROWS - 1): pavement, kerb and the near lane; the far lane fades out at the edge. */
 export const STREET_ROWS = 13;
 /** Ground reaches this many tiles left of the building so the street does not stop dead. */
 export const GROUND_LEFT = 4;
-export const GROUND_ROWS = ROWS + STREET_ROWS;
 const SKY_H = 64;
 
 /**
@@ -25,18 +29,38 @@ const SKY_H = 64;
  * takes the stop in, never shows past the picture's edge.
  */
 const BUS_ROOM = 10;
-const FRAME_LEFT = Math.max(ROWS + 8, Math.ceil(NEAR_LANE_Y - BUS_STOP_X) + BUS_ROOM);
-const FRAME_BOTTOM = COLS + ROWS + 9;
-const ORIGIN_X = FRAME_LEFT * HALF_W;
 const ORIGIN_Y = SKY_H + WALL_H;
 
-export const ISO_W = (COLS + FRAME_LEFT) * HALF_W;
+export let GROUND_ROWS: number;
+let FRAME_LEFT: number;
+let FRAME_BOTTOM: number;
+let ORIGIN_X: number;
+export let ISO_W: number;
+export let ISO_H: number;
+
+function frame(): void {
+  GROUND_ROWS = FRAME.rows + STREET_ROWS;
+  FRAME_LEFT = Math.max(FRAME.rows + 8, Math.ceil(NEAR_LANE_Y - BUS_STOP_X) + BUS_ROOM);
+  FRAME_BOTTOM = FRAME.cols + FRAME.rows + 9;
+  ORIGIN_X = FRAME_LEFT * HALF_W;
+  ISO_W = (FRAME.cols + FRAME_LEFT) * HALF_W;
+  ISO_H = ORIGIN_Y + FRAME_BOTTOM * HALF_H + 8;
+}
+frame();
+onPlanApplied(frame);
+
+/** Size a canvas to the picture (a no-op when it already is): call before drawing into a picture-sized layer. */
+export function fitPicture(c: { width: number; height: number }): boolean {
+  if (c.width === ISO_W && c.height === ISO_H) return false;
+  c.width = ISO_W;
+  c.height = ISO_H;
+  return true;
+}
 
 /** The picture's first and last tile x along ground row y (its left edge, and its bottom edge). */
 export function frameSpan(y: number): { from: number; to: number } {
   return { from: y - FRAME_LEFT, to: FRAME_BOTTOM - y };
 }
-export const ISO_H = ORIGIN_Y + FRAME_BOTTOM * HALF_H + 8;
 
 /** Screen position (in the iso canvas) of tile point (tx, ty) on the floor. */
 export function isoPoint(tx: number, ty: number): [number, number] {
