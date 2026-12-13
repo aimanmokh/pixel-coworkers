@@ -5,6 +5,7 @@ import { EMPTY_SELECTION, pruneSelection, selectAllPieces, selectedPieces, selec
 import { blockedTiles, centredOrigin, planPoint, snapTile, wallSnap } from '../src/core/editor/snap';
 import { addedErrors, liveIssues } from '../src/core/editor/live-check';
 import { pieceRect } from '../src/core/pieces';
+import { EditorController } from '../src/web/editor/editor';
 import { defaultDoc, execute, newHistory, planTransform, ROTATIONS, seal, undo, type LayoutDoc, type PieceDoc } from '../src/core/layout-doc';
 
 const base = (furniture: PieceDoc[]): LayoutDoc => ({ ...defaultDoc(), furniture });
@@ -37,6 +38,40 @@ describe('duplicate (QA-23)', () => {
     for (const c of [ca!, cb!]) for (const o of doc.furniture) expect(overlap(c, o)).toBe(false);
     const errors = (d: LayoutDoc): number => liveIssues(d).filter((i) => i.severity === 'error').length;
     expect(errors(after)).toBe(errors(doc));
+  });
+});
+
+describe('duplicate where nothing beside it is free (QA-23 limit)', () => {
+  const office = defaultDoc();
+  const dupOf = (kind: string): { copy: PieceDoc; original: PieceDoc; after: LayoutDoc } => {
+    const original = office.furniture.find((p) => p.kind === kind)!;
+    const dup = duplicateCommand(office, [original.id]);
+    const after = dup.cmd.apply(office);
+    return { copy: after.furniture.find((p) => p.id === dup.ids[0])!, original, after };
+  };
+
+  it('finds the nearest free spot for a desk from a full row instead of landing it with problems', () => {
+    const { after } = dupOf('desk');
+    expect(addedErrors(office, after)).toEqual([]);
+  });
+
+  it('finds a free spot that fits the 5x5 glass pod, however far from it', () => {
+    const studio = office.rooms.find((r) => r.name === 'Studio')!.rects[0]!;
+    const inStudio = (p: PieceDoc): boolean => {
+      const r = pieceRect(p);
+      return r.x >= studio.x && r.y >= studio.y && r.x + r.w <= studio.x + studio.w && r.y + r.h <= studio.y + studio.h;
+    };
+    const roomy: LayoutDoc = { ...office, furniture: office.furniture.filter((p) => !inStudio(p)) };
+    const pod = roomy.furniture.find((p) => p.kind === 'pod')!;
+    const dup = duplicateCommand(roomy, [pod.id]);
+    expect(addedErrors(roomy, dup.cmd.apply(roomy))).toEqual([]);
+  });
+
+  it('says so when no spot in the whole office fits the copy', () => {
+    const c = new EditorController(office, { timers: { set: (fn) => fn, clear: () => undefined } });
+    c.select({ pieces: [office.furniture.find((p) => p.kind === 'pod')!.id] }, 'replace');
+    c.duplicate();
+    expect(c.status()).toMatch(/No free spot/);
   });
 });
 

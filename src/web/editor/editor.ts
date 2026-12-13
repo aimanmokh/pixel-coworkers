@@ -1,6 +1,6 @@
 import { copyPieces, type Clip } from '../../core/editor/clipboard';
 import { deleteCommand, duplicateCommand, loadCommand, moveCommand, pasteCommand, rotateCommand } from '../../core/editor/commands';
-import { LiveCheck, pieceName, type Timers } from '../../core/editor/live-check';
+import { addedErrors, LiveCheck, pieceName, type Timers } from '../../core/editor/live-check';
 import { EMPTY_SELECTION, pruneSelection, selectAllPieces, selectedPieces, selectIds, type Selection } from '../../core/editor/selection';
 import { canRedo, canUndo, execute, MAX_UNDO, newHistory, redo, seal, undo, type Command, type History } from '../../core/layout-doc/history';
 import { planTransform, type PlanTransform } from '../../core/layout-doc/orient';
@@ -158,9 +158,12 @@ export class EditorController implements EditorControls {
   duplicate(): void {
     const ids = this.selectedIds();
     if (ids.length === 0) return this.say('Select something to duplicate.');
-    const made = duplicateCommand(this.h.doc, ids);
+    const before = this.h.doc;
+    const made = duplicateCommand(before, ids);
     this.run(made.cmd);
     this.select({ pieces: made.ids }, 'replace');
+    // duplicate-spot.ts searched the whole building: say so rather than leave a silent red copy
+    if (addedErrors(before, this.h.doc).length > 0) this.say('No free spot in the office fits the copy, so it stands beside the original: move it somewhere free.');
   }
 
   remove(): void {
