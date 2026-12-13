@@ -11,7 +11,7 @@ Status: **engine and every sound built (synthesised); no recordings downloaded y
 - **Mixer UI**: the button next to the Sound toggle opens the mixer (master, five sliders, Important only). Settings persist in `localStorage` (`bullpen.mixer`); Sound stays off by default (`bullpen.sound`).
 - **Debug**: Shift+D shows the engine's trace (state, levels, duck, voices, what played or was held back, beds, recordings loaded).
 
-Not done yet: the recordings themselves (step 4 below) and the listening check (step 6). Heavy rain plays only when forced with `?weather=rain`.
+Not done yet: the recordings themselves (step 4 below) and the listening check (step 6). Heavy rain plays only when rain is chosen on purpose (`?weather=rain` or Rain in the Scene panel). The director reads the hour, weather and weekday from the scene clock (`src/web/scene-clock.ts`), so beds and rush hour follow the Scene settings.
 
 ## Adding a recording later
 
