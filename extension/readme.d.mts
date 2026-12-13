@@ -17,6 +17,13 @@ export function processReadme(
   opts: ReadmeOptions,
 ): { text: string; inlined: string[]; images: { path: string; bytes: number }[] };
 
+export function listingReadme(rootMarkdown: string): string;
+
+export function stageReadme(
+  rootMarkdown: string,
+  opts: ReadmeOptions,
+): { text: string; inlined: string[]; images: { path: string; bytes: number }[] };
+
 export function checkReadme(text: string, limits?: ReadmeLimits): void;
 
 export function githubUrls(repository: { url: string; directory?: string }, ref: string): { imageBase: string; linkBase: string };

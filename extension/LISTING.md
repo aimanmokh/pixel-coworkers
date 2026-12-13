@@ -55,6 +55,6 @@ The current `#2a2233` also works; it is a step lighter than the icon.
 
 ## Notes for release
 
-- The README references `media/hero.gif`, `media/office-day.png`, `media/office-night.png`, `media/follow.png`, `media/boss-talk.png`, `media/dog.png`, `media/editor.png`, `media/editor-templates.png`, `media/scene.png`, `media/weather.png` and `media/roster.png`. They must be in `extension/media/` and not excluded by `.vscodeignore`; `build.mjs --stage` fails if one is missing. The old `media/boss.png` is no longer referenced.
-- `build.mjs --stage` runs the README through `readme.mjs`: relative images are inlined as data URIs (or pointed at an https `imageBase`). With eleven images inlined, check the staged README size and the rendered page before publishing.
+- The listing README is generated from the root `README.md` (see PUBLISHING.md). It references `extension/media/hero.gif`, `media/office-day.png`, `media/office-night.png`, `media/follow.png`, `media/boss-talk.png`, `media/dog.png`, `media/editor.png`, `media/editor-templates.png`, `media/scene.png`, `media/weather.png` and `media/roster.png`. They must be in `extension/media/` and not excluded by `.vscodeignore`; `build.mjs --stage` fails if one is missing. The old `media/boss.png` is no longer referenced.
+- `build.mjs --stage` runs the root README through `readme.mjs`: `extension/media/` becomes `media/`, then images are linked at the raw GitHub files (or inlined as data URIs with `BULLPEN_INLINE_IMAGES=1`). Check the staged README and the rendered page before publishing.
 - The Marketplace rejects SVG images in the README from untrusted sources; the media above are GIF and PNG, which is fine.

@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { README_LIMITS, checkReadme, githubUrls, processReadme } from './readme.mjs';
+import { README_LIMITS, checkReadme, githubUrls, stageReadme } from './readme.mjs';
 
 const here = (path) => new URL(path, import.meta.url);
 
@@ -27,6 +27,8 @@ await build({
 
 /**
  * `.stage/` holds exactly what ships, with the README rewritten for the marketplaces (readme.mjs).
+ * There is no hand-written extension/README.md: the listing is generated from the repository's root
+ * README.md (`stageReadme`: extension/media/ becomes media/, then the steps below), so the two cannot drift.
  * README images are linked over https, never shipped: by default to the raw files on GitHub at
  * package.json `repository` (url + directory) and BULLPEN_IMAGE_REF (default `main`), so
  * media/hero.gif becomes https://raw.githubusercontent.com/<owner>/<repo>/<ref>/extension/media/hero.gif.
@@ -42,7 +44,7 @@ function stage() {
   if (existsSync(here('../CHANGELOG.md'))) cpSync(here('../CHANGELOG.md'), new URL('CHANGELOG.md', out));
   writeFileSync(new URL('ThirdPartyNotices.txt', out), thirdPartyNotices());
   const opts = readmeOptions();
-  const { text, inlined, images } = processReadme(readFileSync(here('./README.md'), 'utf8'), opts);
+  const { text, inlined, images } = stageReadme(readFileSync(here('../README.md'), 'utf8'), opts);
   checkReadme(text);
   writeFileSync(new URL('README.md', out), text);
   warnOnLargeMedia();

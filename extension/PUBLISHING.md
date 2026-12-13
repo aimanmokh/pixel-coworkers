@@ -31,8 +31,12 @@ Settings for `npm run package` in `extension/`:
 Packaging fails if the packaged README is over 200 KB or embeds a data-URI image over 16 KB. It
 warns if `extension/media/` totals over 2 MB, because every reader of the page downloads them.
 
-README images: PNG, JPEG, GIF or WebP (no SVG), linked relatively, e.g.
-`![The office](media/office.png)`, and committed to the repository.
+The listing README is generated from the repository's root `README.md`; there is no separate
+`extension/README.md` to edit. Staging rewrites `extension/media/` to `media/` and then links the
+images as above. README images: PNG, JPEG, GIF or WebP (no SVG), linked from the root README as
+`![The office](extension/media/office.png)`, and committed to the repository. Other links in the
+root README must be absolute (`https://github.com/aimanmokh/pixel-coworkers/blob/main/...`);
+staging fails on a relative one.
 
 ## First release (1.0.0)
 

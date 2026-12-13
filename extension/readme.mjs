@@ -70,6 +70,39 @@ export function processReadme(markdown, opts) {
   return { text, inlined, images };
 }
 
+/** Image paths in the root README.md, which sits one folder above the extension. */
+const ROOT_MEDIA_MD = /(!\[[^\]]*\]\()extension\/media\//g;
+const ROOT_MEDIA_HTML = /(<img\b[^>]*?\bsrc=["'])extension\/media\//gi;
+
+/**
+ * The listing README, generated from the repository's root README.md (the one file people edit):
+ * images under `extension/media/` become `media/`, relative to the extension folder, and nothing
+ * else changes. Any other relative link would point somewhere different on GitHub and on the
+ * listing, so it throws: use an absolute https://github.com/... URL instead.
+ * @param {string} rootMarkdown
+ * @returns {string}
+ */
+export function listingReadme(rootMarkdown) {
+  const text = rootMarkdown.replace(ROOT_MEDIA_MD, '$1media/').replace(ROOT_MEDIA_HTML, '$1media/');
+  const targets = [...text.matchAll(MD_IMAGE)].map((m) => m[2]).concat([...text.matchAll(HTML_IMG_SRC)].map((m) => m[3]));
+  for (const link of targets) {
+    if (!isAbsolute(link) && !link.startsWith('media/')) throw new Error(`README.md: image "${link}" must be under extension/media/ or an https URL.`);
+  }
+  for (const [, , link] of text.matchAll(MD_LINK)) {
+    if (!isAbsolute(link) && !link.startsWith('#')) throw new Error(`README.md: link "${link}" is relative; use an absolute https://github.com/... URL so it works on GitHub and on the listing.`);
+  }
+  return text;
+}
+
+/**
+ * The packaged README from the root README.md: `listingReadme`, then `processReadme`.
+ * @param {string} rootMarkdown
+ * @param {{ readFile: (path: string) => Buffer, linkBase: string, imageBase?: string, inline?: boolean }} opts
+ */
+export function stageReadme(rootMarkdown, opts) {
+  return processReadme(listingReadme(rootMarkdown), opts);
+}
+
 /**
  * Throws if the packaged README is too big for the extension pages, or embeds a data-URI image
  * over the small limit (VS Code shows only the alt text for those).
