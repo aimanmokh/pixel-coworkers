@@ -1,19 +1,26 @@
-import { MAIN_SHELL } from '../core/floors/main';
-import { addPiece, canUndo, moved, movePiece, newDraft, pieceAt, removePiece, setChairs, setFloor, undo, type Draft } from '../core/layout-draft';
-import { checkLayout, defaultLayout, layoutPlan, validateLayout, type LayoutFile, type LayoutIssue } from '../core/layout-file';
-import { pieceRect, PIECES, type PieceKind, type PlacedPiece } from '../core/pieces';
-import { configOf, saveConfig } from './config';
-import { exportLayout, importLayoutFile, importLayoutText, type ImportResult } from './layout-io';
-import { drawLayoutOverlay } from './layout-overlay';
-import { LayoutPanel } from './layout-panel';
-import { pickTile, type LayoutProjection } from './layout-projection';
+import { addCommand, floorCommand, propsCommand } from '../core/editor/commands';
+import { hasErrors } from '../core/editor/live-check';
+import { newPieceId, roomAt } from '../core/editor/ops';
+import { centredOrigin } from '../core/editor/snap';
+import { defaultDoc } from '../core/layout-doc/default-doc';
+import type { LayoutDoc, PieceDoc } from '../core/layout-doc/types';
+import { docPlan } from '../core/layout-doc/world';
+import { pieceSize, PIECES, type PieceKind } from '../core/pieces';
+import { LEGACY_STORE, exportDoc, importDocText, type DocImport, type DocStore } from './editor/doc-store';
+import type { ToolPointer } from './editor/api';
+import { EditorController } from './editor/editor';
+import { drawEditorOverlay, planPolygon } from './editor/overlay';
+import { toolPointer } from './editor/pointer';
+import { LayoutPanel, type PanelState } from './layout-panel';
+import type { LayoutProjection } from './layout-projection';
 import { setPreviewPlan } from './shown-plan';
 
 /**
- * The office layout editor: add, move and delete furniture and repaint room floors on a draft,
- * drawn live in place of the office while it is open. Save sends the draft to the server (which
- * checks it again and tells every open view); Cancel throws it away. The office's people keep
- * working on the saved layout until then.
+ * "Edit office": the page side of the editor. It opens and closes the editor, feeds the canvas's
+ * pointer and keys to the EditorController (src/web/editor/editor.ts, which owns the draft, undo,
+ * selection, clipboard, tools and live validation), shows the draft in place of the office while
+ * open, and wires the side panel. Save goes through a DocStore; Cancel throws the draft away. The
+ * office's people keep working on the saved layout until then.
  */
 
 export interface EditorHost {
@@ -26,42 +33,32 @@ export interface EditorHost {
   readonly projection: LayoutProjection;
 }
 
-interface Drag {
-  readonly index: number;
-  readonly dx: number;
-  readonly dy: number;
-  readonly base: LayoutFile;
-  at: { x: number; y: number };
-}
-
-const ROOMS = MAIN_SHELL.rooms.filter((r) => !r.outdoor).map((r) => r.name);
+const PANEL_ISSUES = (issues: ReturnType<EditorController['issues']>): PanelState['issues'] => issues.map((i) => ({ message: i.message, tiles: i.tiles }));
 
 export class LayoutEditor {
   private open = false;
-  private draft: Draft = newDraft(defaultLayout());
-  private start: LayoutFile = defaultLayout();
-  private selected: number | null = null;
+  readonly editor: EditorController;
   private placing: PieceKind | null = null;
-  private ghost: PlacedPiece | null = null;
-  private drag: Drag | null = null;
-  private room = ROOMS[0]!;
-  private issues: readonly LayoutIssue[] = [];
-  private status = '';
+  private ghost: PieceDoc | null = null;
+  private room = '';
   private confirmCancel = false;
+  private shownDoc: LayoutDoc | null = null;
   private readonly panel: LayoutPanel;
 
-  constructor(private readonly host: EditorHost) {
+  constructor(private readonly host: EditorHost, private readonly store: DocStore = LEGACY_STORE) {
+    this.editor = new EditorController(defaultDoc());
+    this.editor.onChange(() => this.open && this.refresh());
     this.panel = new LayoutPanel(host.root, {
       pick: (kind) => this.pick(kind),
-      remove: () => this.removeSelected(),
-      chairs: (on) => this.selected !== null && this.commit(setChairs(this.draft, this.selected, on)),
-      room: (name) => this.setRoom(name),
-      floor: (sprite) => this.commit(setFloor(this.draft, this.room, sprite)),
+      remove: () => this.editor.remove(),
+      chairs: (on) => this.setChairs(on),
+      room: (name) => ((this.room = this.indoorRooms().find((r) => r.name === name)?.id ?? this.room), this.refresh()),
+      floor: (sprite) => this.room && this.editor.run(floorCommand(this.room, sprite)),
       issue: (i) => this.showIssue(i),
-      undo: () => this.undo(),
-      exportJson: () => void this.exportJson(),
-      importFile: (file) => void importLayoutFile(file).then((r) => this.load(r)),
-      importText: (text) => this.load(importLayoutText(text)),
+      undo: () => this.editor.undo(),
+      exportJson: () => void exportDoc(this.editor.doc()).then((r) => this.editor.say(`Export: ${r.toLowerCase()}.`)),
+      importFile: (file) => void file.text().then((t) => this.load(importDocText(t))),
+      importText: (text) => this.load(importDocText(text)),
       cancel: () => this.cancel(),
       save: () => void this.save(),
     });
@@ -74,9 +71,9 @@ export class LayoutEditor {
   }
 
   show(): void {
-    this.start = validateLayout(configOf('layout')) ?? defaultLayout();
-    this.draft = newDraft(this.start);
-    Object.assign(this, { open: true, selected: null, placing: null, ghost: null, drag: null, status: '', confirmCancel: false });
+    this.editor.reset(this.store.load());
+    Object.assign(this, { open: true, placing: null, ghost: null, confirmCancel: false, shownDoc: null });
+    this.room = this.indoorRooms()[0]?.id ?? '';
     this.host.root.hidden = false;
     this.host.toggle.setAttribute('aria-pressed', 'true');
     this.refresh();
@@ -84,7 +81,7 @@ export class LayoutEditor {
 
   close(): void {
     this.open = false;
-    this.drag = null;
+    this.editor.dispose();
     this.host.root.hidden = true;
     this.host.toggle.setAttribute('aria-pressed', 'false');
     this.host.stage.style.cursor = 'default';
@@ -94,175 +91,113 @@ export class LayoutEditor {
   /** Draw the editor's marks over the office, on the view's canvas. */
   draw(ctx: CanvasRenderingContext2D, now: number): void {
     if (!this.open) return;
-    const layout = this.shown();
-    const selected = this.selected !== null ? (layout.furniture[this.selected] ?? null) : null;
-    const selectedBad = this.issues.some((i) => i.piece === this.selected);
-    drawLayoutOverlay(ctx, this.host.projection, { selected, selectedBad, issues: this.issues, ghost: this.ghost }, now);
+    const proj = this.host.projection;
+    drawEditorOverlay(ctx, proj, this.editor, this.ghost, now);
+    this.editor.activeTool().draw?.(ctx, this.editor, planPolygon(proj, this.editor.transform()));
   }
 
-  private shown(): LayoutFile {
-    const d = this.drag;
-    return d ? moved(d.base, d.index, d.at.x - d.dx, d.at.y - d.dy) : this.draft.layout;
-  }
-
-  private dirty(): boolean {
-    return JSON.stringify(this.draft.layout) !== JSON.stringify(this.start);
+  private indoorRooms(): LayoutDoc['rooms'] {
+    return this.editor.doc().rooms.filter((r) => !r.outdoor);
   }
 
   private refresh(): void {
-    const layout = this.shown();
-    this.issues = checkLayout(MAIN_SHELL, layout);
-    setPreviewPlan(layoutPlan(layout));
-    const p = this.selected !== null ? layout.furniture[this.selected] : undefined;
-    this.panel.render({
-      placing: this.placing,
-      selected: p ? { kind: p.kind, x: p.x, y: p.y, chairs: p.chairs === true } : null,
-      rooms: ROOMS,
-      room: this.room,
-      floor: layout.floors[this.room] ?? MAIN_SHELL.rooms.find((r) => r.name === this.room)?.floor ?? '',
-      issues: this.issues,
-      canUndo: canUndo(this.draft),
-      dirty: this.dirty(),
-      confirmCancel: this.confirmCancel,
-      status: this.status,
-    });
+    const doc = this.editor.doc();
+    if (doc !== this.shownDoc) {
+      this.shownDoc = doc;
+      setPreviewPlan(docPlan(doc));
+      this.confirmCancel = false;
+    }
+    this.panel.render(this.panelState(doc));
   }
 
-  private commit(next: Draft, status = ''): void {
-    this.draft = next;
-    this.status = status;
-    this.confirmCancel = false;
-    this.refresh();
+  private panelState(doc: LayoutDoc): PanelState {
+    const first = doc.furniture.find((p) => this.editor.selection().pieces.has(p.id));
+    const rooms = this.indoorRooms();
+    const room = rooms.find((r) => r.id === this.room);
+    return {
+      placing: this.placing,
+      selected: first ? { kind: first.kind, x: first.x, y: first.y, chairs: first.chairs === true } : null,
+      rooms: rooms.map((r) => r.name),
+      room: room?.name ?? '',
+      floor: room?.floor ?? '',
+      issues: PANEL_ISSUES(this.editor.issues()),
+      canUndo: this.editor.canUndo(),
+      dirty: this.editor.dirty(),
+      confirmCancel: this.confirmCancel,
+      status: this.editor.status(),
+    };
   }
 
   private pick(kind: PieceKind): void {
     this.placing = this.placing === kind ? null : kind;
-    this.selected = null;
     this.ghost = null;
+    this.editor.deselect();
     this.refresh();
   }
 
-  private removeSelected(): void {
-    if (this.selected === null) return;
-    const label = PIECES[this.draft.layout.furniture[this.selected]!.kind].label;
-    const next = removePiece(this.draft, this.selected);
-    this.selected = null;
-    this.commit(next, `${label} removed.`);
-  }
-
-  private undo(): void {
-    if (!canUndo(this.draft)) return;
-    this.selected = null;
-    this.commit(undo(this.draft), 'Undone.');
-  }
-
-  private nudge(dx: number, dy: number): void {
-    const p = this.selected !== null ? this.draft.layout.furniture[this.selected] : undefined;
-    if (p) this.commit(movePiece(this.draft, this.selected!, p.x + dx, p.y + dy));
-  }
-
-  private setRoom(name: string): void {
-    this.room = name;
-    this.refresh();
+  private setChairs(on: boolean): void {
+    const id = [...this.editor.selection().pieces][0];
+    if (id !== undefined) this.editor.run(propsCommand(this.editor.doc(), id, { chairs: on }));
   }
 
   private showIssue(i: number): void {
-    const issue = this.issues[i];
+    const issue = this.editor.issues()[i];
     if (issue?.piece === undefined) return;
-    this.selected = issue.piece;
     this.placing = null;
-    this.refresh();
+    this.editor.select({ pieces: [issue.piece] }, 'replace');
   }
 
-  private roomAt(x: number, y: number): string | undefined {
-    return MAIN_SHELL.rooms.find((r) => !r.outdoor && [r.rect, ...(r.more ?? [])].some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h))?.name;
+  private newPiece(kind: PieceKind, at: readonly [number, number]): PieceDoc {
+    const base = { id: newPieceId(this.editor.doc()), kind, x: 0, y: 0 } as const;
+    const [w, h] = pieceSize(base);
+    const o = centredOrigin(at, w, h);
+    return { ...base, x: Math.max(0, o.x), y: Math.max(0, o.y), ...(PIECES[kind].seats === 'optional' ? { chairs: true } : {}) };
   }
 
-  /** The tile under the pointer, and the piece there (or just above, for a click on a tall sprite). */
-  private hit(e: PointerEvent): { tile: { x: number; y: number }; piece: number | null } {
+  private pointer(e: PointerEvent): ToolPointer {
     const [px, py] = this.host.toCanvas(e.clientX, e.clientY);
-    const layout = this.draft.layout;
-    const { tile, piece } = pickTile(this.host.projection, px, py, (x, y) => pieceAt(layout, x, y) !== null);
-    return { tile, piece: piece ? pieceAt(layout, piece.x, piece.y) : null };
+    return toolPointer(this.host.projection, this.editor.doc(), this.editor.transform(), px, py, e);
   }
 
-  private newPiece(kind: PieceKind, at: { x: number; y: number }): PlacedPiece {
-    const [w, h] = PIECES[kind].sizes[0]!;
-    const base: PlacedPiece = { kind, x: at.x - Math.floor((w - 1) / 2), y: at.y - Math.floor((h - 1) / 2) };
-    return PIECES[kind].seats === 'optional' ? { ...base, chairs: true } : base;
+  private place(e: PointerEvent, kind: PieceKind): void {
+    const p = this.newPiece(kind, this.pointer(e).at);
+    this.editor.run(addCommand(p));
+    this.editor.select({ pieces: [p.id] }, 'replace');
+    this.room = roomAt(this.editor.doc(), p) ?? this.room;
+    this.ghost = null;
+    if (!e.shiftKey) this.placing = null;
+    this.editor.say(`${PIECES[kind].label} placed.${e.shiftKey ? '' : ' Pick another piece, or drag this one.'}`);
   }
 
   private down(e: PointerEvent): void {
-    const { tile, piece } = this.hit(e);
-    if (this.placing) {
-      const p = this.newPiece(this.placing, tile);
-      this.selected = this.draft.layout.furniture.length;
-      this.ghost = null;
-      this.commit(addPiece(this.draft, p), `${PIECES[p.kind].label} placed.${e.shiftKey ? '' : ' Pick another piece, or drag this one.'}`);
-      if (!e.shiftKey) this.placing = null;
-      return this.refresh();
-    }
-    this.selected = piece;
-    if (piece === null) return this.refresh();
-    const p = this.draft.layout.furniture[piece]!;
-    this.room = this.roomAt(p.x, p.y) ?? this.room;
-    this.drag = { index: piece, dx: tile.x - p.x, dy: tile.y - p.y, base: this.draft.layout, at: tile };
-    this.host.stage.setPointerCapture(e.pointerId);
-    this.refresh();
+    if (this.placing) return this.place(e, this.placing);
+    const p = this.pointer(e);
+    if (p.piece !== null) this.room = roomAt(this.editor.doc(), p.tile) ?? this.room;
+    if (this.editor.pointerDown(p)) this.host.stage.setPointerCapture(e.pointerId);
   }
 
   private move(e: PointerEvent): void {
-    const { tile, piece } = this.hit(e);
-    if (this.drag) {
-      if (tile.x === this.drag.at.x && tile.y === this.drag.at.y) return;
-      this.drag.at = tile;
-      return this.refresh();
-    }
+    const p = this.pointer(e);
     if (this.placing) {
-      const ghost = this.newPiece(this.placing, tile);
-      if (this.ghost && pieceRect(this.ghost).x === ghost.x && pieceRect(this.ghost).y === ghost.y) return;
-      this.ghost = ghost;
+      this.ghost = this.newPiece(this.placing, p.at);
       return;
     }
-    this.host.stage.style.cursor = piece !== null ? 'grab' : 'default';
-  }
-
-  private up(): void {
-    const d = this.drag;
-    if (!d) return;
-    this.drag = null;
-    const p = d.base.furniture[d.index]!;
-    const x = d.at.x - d.dx;
-    const y = d.at.y - d.dy;
-    if (x !== p.x || y !== p.y) this.commit(movePiece(this.draft, d.index, x, y));
-    else this.refresh();
+    if (!this.editor.pointerMove(p)) this.host.stage.style.cursor = p.piece !== null ? 'grab' : 'default';
   }
 
   private key(e: KeyboardEvent): boolean {
-    const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select');
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) return this.undo(), true;
-    if (typing || e.ctrlKey || e.metaKey || e.altKey) return false;
-    const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (arrows[e.key] && this.selected !== null) return this.nudge(...arrows[e.key]!), true;
-    if (e.key === 'Delete' || e.key === 'Backspace') return this.removeSelected(), true;
-    if (e.key === 'Escape') return this.escape(), true;
-    if (e.key === 'e' || e.key === 'E') return this.cancel(), true;
+    if ((e.target as HTMLElement | null)?.closest('input, textarea, select')) return false;
+    if (e.key === 'Escape' && this.placing) return Object.assign(this, { placing: null, ghost: null }), this.refresh(), true;
+    if (this.editor.keydown(e)) return true;
+    if (e.key === 'Escape' || ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey)) return this.cancel(), true;
     return false;
-  }
-
-  private escape(): void {
-    if (this.placing || this.selected !== null) {
-      Object.assign(this, { placing: null, selected: null, ghost: null });
-      return this.refresh();
-    }
-    this.cancel();
   }
 
   private listen(): void {
     const stage = this.host.stage;
     stage.addEventListener('pointerdown', (e) => this.open && e.button === 0 && this.down(e));
     stage.addEventListener('pointermove', (e) => this.open && this.move(e));
-    stage.addEventListener('pointerup', () => this.open && this.up());
+    stage.addEventListener('pointerup', (e) => this.open && this.editor.pointerUp(this.pointer(e)));
     stage.addEventListener('pointerleave', () => this.open && (this.ghost = null));
     window.addEventListener(
       'keydown',
@@ -276,38 +211,31 @@ export class LayoutEditor {
   }
 
   private cancel(): void {
-    if (this.dirty() && !this.confirmCancel) {
+    if (this.editor.dirty() && !this.confirmCancel) {
       this.confirmCancel = true;
-      this.status = 'You have unsaved changes. Press Cancel again to discard them.';
-      return this.refresh();
+      return this.editor.say('You have unsaved changes. Press Cancel again to discard them.');
     }
     this.close();
   }
 
-  private load(r: ImportResult): void {
-    if (!r.ok) return Object.assign(this, { status: r.error }), this.refresh();
-    this.selected = null;
+  private load(r: DocImport): void {
+    if (!r.ok) return this.editor.say(r.error);
     this.panel.hidePaste();
-    this.commit({ layout: r.layout, past: [...this.draft.past, this.draft.layout] }, 'Layout loaded. Save to use it.');
-  }
-
-  private async exportJson(): Promise<void> {
-    this.status = `Export: ${(await exportLayout(this.draft.layout)).toLowerCase()}.`;
-    this.refresh();
+    this.editor.load(r.doc);
+    this.editor.say('Layout loaded. Save to use it.');
   }
 
   private async save(): Promise<void> {
-    if (this.issues.length > 0) {
-      this.status = 'Fix the problems listed above before saving.';
-      this.refresh();
+    if (hasErrors(this.editor.issues())) {
+      this.editor.say('Fix the problems listed above before saving.');
       return this.panel.focusProblems();
     }
     try {
-      await saveConfig('layout', this.draft.layout);
+      this.editor.say(await this.store.save(this.editor.doc()));
+      this.editor.markSaved();
       this.close();
     } catch (err) {
-      this.status = err instanceof Error ? err.message : 'Saving failed.';
-      this.refresh();
+      this.editor.say(err instanceof Error ? err.message : 'Saving failed.');
     }
   }
 }

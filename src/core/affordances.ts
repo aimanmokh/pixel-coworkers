@@ -49,8 +49,11 @@ export type UseLook =
   | 'brief'
   | 'toss';
 
-/** Where around a piece people stand, in order of preference. */
-type Side = 'front' | 'back' | 'left' | 'right' | 'inside' | 'farLeft';
+/**
+ * Where around a piece people stand, in order of preference. 'doors' is the long side its doors open
+ * onto: the front (+y) of a piece long along x, the right (+x) of one long along y (a bank of lockers).
+ */
+type Side = 'front' | 'back' | 'left' | 'right' | 'inside' | 'farLeft' | 'doors';
 
 export interface Affordance {
   readonly kinds: readonly FurnitureKind[];
@@ -68,7 +71,7 @@ export const AFFORDANCES: Readonly<Record<UseStation, Affordance>> = {
   books: { kinds: ['bookcase'], sides: ['right', 'front', 'left'], perPiece: 2, look: 'browse-book' },
   nook: { kinds: ['armchair'], sides: ['right', 'front', 'left', 'back'], perPiece: 1, look: 'read-seated', perch: true },
   filing: { kinds: ['archiveRow'], sides: ['front', 'right', 'left'], perPiece: 2, look: 'file-box' },
-  lockers: { kinds: ['lockers'], sides: ['right', 'front', 'left'], perPiece: 3, look: 'locker' },
+  lockers: { kinds: ['lockers'], sides: ['doors', 'front', 'right', 'left'], perPiece: 3, look: 'locker' },
   tv: { kinds: ['sofaBack'], sides: ['back'], perPiece: 3, look: 'watch-tv', perch: true },
   lounge: { kinds: ['sofa'], sides: ['right', 'front'], perPiece: 2, look: 'magazine', perch: true },
   beanbag: { kinds: ['beanbag', 'lounger'], sides: ['front', 'right', 'left'], perPiece: 1, look: 'lie-back', perch: true },
@@ -104,6 +107,8 @@ function towardCentre(t: Tile, r: Rect): Dir {
 /** Candidate spots on one side of a piece, facing it. */
 function sideSpots(r: Rect, side: Side): Slot[] {
   switch (side) {
+    case 'doors':
+      return sideSpots(r, r.w >= r.h ? 'front' : 'right');
     case 'front':
       return span(r.x, r.w).map((x) => at(x, r.y + r.h, 'up'));
     case 'back':

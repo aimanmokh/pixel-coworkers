@@ -138,10 +138,14 @@ the office checks of `layout-check` (placement, overlaps, clearances, walkways, 
 required stations) on the world plan, mapped back to plan tiles and piece ids. Errors block saving
 and test mode; warnings (a window the camera looks through) do not.
 
-Builder 1 owns making it live: debounce (about 120 ms after the last command), and keep a drag smooth
-by checking only the dragged pieces' placement on every move and the full set on drop. Office
-issue messages still quote world coordinates ("Desk at 25,26"); builder 1 replaces those with labels
-(the issue carries the piece id; the inspector names it).
+**Live** (`src/core/editor/live-check.ts`, done): `LiveCheck` runs the full check 120 ms after the
+last command; while a drag runs (a command whose `mergeKey` starts with `drag:`) it keeps the last
+full result for everything else and checks only the dragged pieces with `quickIssues` (inside, off
+walls, doorways and the entrance, not on another piece; plan frame, no derivation), and the full set
+after `seal()`. `liveIssues(doc)` is `docIssues` in plain language: pieces are named by
+`pieceNames(doc)` ("Desk 3 in Engineering": label, a number when there are several of the kind, the
+room) instead of world coordinates ("Desk at 25,26"), and other coordinates ("chair at 4,5") are
+dropped. Use `pieceName(doc, id)` (or `EditorControls.pieceName`) wherever a piece is named.
 
 ## 5. Commands and undo
 
@@ -163,6 +167,25 @@ newHistory, execute, undo, redo, canUndo, canRedo, seal, editCommand, batch
 Builder 1 writes the document operations as pure functions in `src/core/editor/ops.ts`
 (`addPiece, movePieces, rotatePieces, duplicatePieces, deletePieces, setPieceProps, ...`) and wraps
 them as commands; builders 2 and 3 add theirs the same way in their own files.
+
+What `src/core/editor/` exports (done, all pure, plan frame, by id):
+
+- `ops.ts`: `newPieceId(doc)` / `newPieceIds(doc, n)` (`p<n>`), `addPiece(s)`, `deletePieces`,
+  `movePieces(doc, ids, dx, dy)` (pod, rug and pergola riders move along; clamped to the plan's
+  0..99), `rotatePieces(doc, ids, by)` (about the group's box, keeping its centre; there and back is a
+  no-op), `duplicatePieces(doc, ids, dx, dy)` -> `{ doc, ids }`, `setPieceProps(doc, id, { kind, w, h,
+  rot, chairs })`, `setRoomFloor(doc, roomId, floor)`, hit tests `pieceAt(doc, tile)` (a piece in a pod
+  wins over the pod), `piecesIn(doc, rect)`, `roomAt(doc, tile)`, `ridersOf`, `boxOf`.
+- `commands.ts`: `moveCommand(doc, ids, dx, dy, mergeKey?)`, `rotateCommand`, `deleteCommand`,
+  `addCommand(piece)`, `propsCommand`, `floorCommand`, `loadCommand(doc, label)`,
+  `duplicateCommand(doc, ids)` and `pasteCommand(doc, clip, at)` (both return the new ids before
+  running), `dragKey(ids)`, `piecesLabel(doc, ids, verb)` ("Move desk", "Move 3 pieces").
+- `selection.ts`: `selectIds(sel, ids, mode)`, `pruneSelection`, `selectAllPieces`, `selectedPieces`.
+- `clipboard.ts`: `copyPieces(doc, ids)` -> `Clip`, `pasteClip(doc, clip, at?)` (fresh ids; without a
+  target each paste lands one tile further on).
+- `snap.ts`: `planPoint(transform, wx, wy)` (fractional world -> fractional plan, any orientation),
+  `snapTile`, `centredOrigin(at, w, h)`, `blockedTiles(doc)`, `wallSnap(doc, rect)`.
+- `live-check.ts`: above.
 
 ## 6. Per-project layouts
 
@@ -239,6 +262,26 @@ modifiers), `Tool` (id, label, shortcut, activate/deactivate, down/move/up/keydo
 implements `EditorApi` and the pointer pipeline (canvas pixel -> world tile via `LayoutProjection` ->
 plan tile via `transform().toPlan`); builders 2 and 3 implement `Tool`s; builder 4 builds the toolbar,
 inspector and panels on `EditorApi` alone.
+
+**Added by builder 1 (additive):** `EditorControls extends EditorApi` in `api.ts`, implemented by
+`EditorController` (`src/web/editor/editor.ts`): `status`, `undo`/`redo`/`canUndo`/`canRedo`/
+`undoLabel`/`redoLabel`, `copy`/`cut`/`paste(at?)`/`duplicate`/`remove`/`rotate(90|180|270)`/
+`nudge(dx, dy)` (plan frame)/`selectAll`/`deselect`, `register(tool)`/`setTool(id)`/`tool()`,
+`pieceName(id)`, `issuesOf(id)`, `load(doc, label)` (one undo step), `reset(doc)` (new session),
+`markSaved`/`dirty`, `onChange(fn)`, `pointerDown/Move/Up(p)` and `keydown(e)` (the active tool
+first, then the editing keys of `edit-keys.ts`: Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y, Ctrl+C/X/V/D/A, Delete,
+Backspace, arrows (Shift: 5; they move the way it looks on screen, whatever the building's turn),
+`Q` and `.`, Esc deselects and returns false when nothing was selected). The select tool is built in
+(`select-tool.ts`). `toolPointer(projection, doc, transform, px, py, keys)` (`pointer.ts`) is the
+pointer pipeline; `drawEditorOverlay` and `planPolygon` (`overlay.ts`) draw issues, the selection, a
+placement ghost and give tools their `poly`. `snap.pieces` (pull flush to a wall on drop) is off by
+default because clearance rules often want the one-tile gap; `snap.walls` is on.
+
+**Interim store** (`src/web/editor/doc-store.ts`, builder 4 replaces it): `DocStore { load(); save(doc) }`;
+`LEGACY_STORE` loads the migrated v2 layout (or `defaultDoc()`), saves v3 to `/api/layouts/default` and,
+when `asV2(doc)` can express it (the shipped building, nothing turned), the v2 layout too so the live
+office follows. `importDocText` (v3, or v2 migrated), `docJson`, `exportDoc`. `LayoutEditor` takes a
+`DocStore` as its second constructor argument.
 
 **Test mode** ("Try it"): `applyPlan(docPlan(draft))` through `office-reset` while the editor stays
 open, so agents walk the draft at once; leaving test mode re-applies the saved layout. Only a draft

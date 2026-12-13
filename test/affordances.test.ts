@@ -63,6 +63,12 @@ describe('the affordance table', () => {
     expect(pieceSpots(AFFORDANCES.brief, { x: 1, y: 1, w: 3, h: 1 }, () => true)).toEqual([]);
   });
 
+  it('stands people at a bank of lockers on its door side, whichever way it is turned', () => {
+    const along = (r: { x: number; y: number; w: number; h: number }) => pieceSpots(AFFORDANCES.lockers, r, () => true);
+    expect(along({ x: 5, y: 5, w: 4, h: 1 }).map((s) => [s.x, s.y, s.face])).toEqual([[5, 6, 'up'], [6, 6, 'up'], [7, 6, 'up']]);
+    expect(along({ x: 1, y: 5, w: 1, h: 4 }).map((s) => [s.x, s.y, s.face])).toEqual([[2, 5, 'left'], [2, 6, 'left'], [2, 7, 'left']]);
+  });
+
   it('follows the furniture: a moved piece moves its spots', () => {
     const at = (x: number): readonly unknown[] => useSlots([{ kind: 'vending', rect: { x, y: 4, w: 1, h: 1 } }], () => true).vending!;
     expect(at(3)).not.toEqual(at(9));
