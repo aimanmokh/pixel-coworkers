@@ -4,7 +4,9 @@ import type { Rect } from '../office';
 import type { Tile } from '../path';
 import { FLOOR_FINISHES } from '../plan-derive';
 import { done, refuse, wallTiles, type OpResult } from './building-ops';
+import { doorIntoArea, throughNote } from './building-doors';
 import { addDoor, addWallTiles, removeWallTiles, runsForTiles } from './building-walls';
+import { floorPatchHost } from '../room-types';
 import { setRoomFloor } from './ops';
 import { intersect, isConnected, keyTile, neighbour, rectsOf, tileKey, tilesOf, type TileSet } from './polygon';
 
@@ -81,10 +83,18 @@ export function addRoom(doc: LayoutDoc, rect: Rect, props: NewRoom): OpResult {
   if (!NAME_OK(name)) return refuse('Room names are 1 to 64 characters, without < or >.');
   const room: RoomDoc = { id: idFrom(name, takenIds(doc)), name, type: props.type, rects: rectsOf(area), floor: props.floor ?? DEFAULT_FLOOR[props.type] };
   const walled = props.walls === false ? doc : addWallTiles(doc, ringOf(area), 'wall');
-  const newWalls = new Set(walled.walls.slice(doc.walls.length).flatMap(wallTiles).map(tileKey));
-  const rooms = carveFromOthers(walled.rooms, new Set([...area, ...newWalls]));
+  const fresh = walled.walls.slice(doc.walls.length).flatMap(wallTiles);
+  const rooms = carveFromOthers(walled.rooms, new Set([...area, ...fresh.map(tileKey)]));
   if (!rooms) return refuse('That would cut another room into too many pieces.');
-  return done({ ...walled, rooms: [...rooms, room] });
+  const opened = doorIntoArea({ ...walled, rooms: [...rooms, room] }, area, fresh);
+  const note = throughNote(opened, solidOf(opened, fresh), 'Its walls run');
+  return done(opened, note ? [note] : []);
+}
+
+/** These wall tiles without the doorways cut into them. */
+function solidOf(doc: LayoutDoc, tiles: readonly Tile[]): Tile[] {
+  const doors = new Set(doc.doorways.map(tileKey));
+  return tiles.filter((t) => !doors.has(tileKey(t)));
 }
 
 /** Give a room exactly this area (clipped to the building), taking it from other rooms. */
@@ -183,27 +193,60 @@ function wallWithDoor(doc: LayoutDoc, line: readonly Tile[]): LayoutDoc {
 }
 
 /**
- * Paint every room `rect` covers: a room wholly inside it is repainted; where it covers part of a
- * room, that part becomes a carve-out room (same type) listed just before it, so it paints first.
+ * Paint every room `rect` covers: a room wholly inside it is repainted (and loses its patches);
+ * where it covers part of a room, that part goes into a floor patch of the room (same type, named
+ * "<Room> floor"), listed just before it so it paints first. A patch is never patched itself: the
+ * room's patch with this floor grows, or a new one goes in front of the room's older patches.
  */
 export function paintArea(doc: LayoutDoc, rect: Rect, floor: string): OpResult {
   if (!Object.hasOwn(FLOOR_FINISHES, floor)) return refuse('Unknown floor finish.');
   const area = tilesOf([rect]);
   let next = doc;
-  for (const room of doc.rooms) {
-    const own = tilesOf(room.rects);
-    const hit = intersect(own, area);
-    if (hit.size === 0) continue;
-    next = hit.size === own.size ? setRoomFloor(next, room.id, floor) : carveOut(next, room, hit, floor);
+  for (const { id } of doc.rooms.filter((r) => !isPatch(doc, r))) {
+    const room = findRoom(next, id)!;
+    const hit = intersect(tilesOf(room.rects), area);
+    if (hit.size > 0) next = paintRoom(next, room, hit, floor);
   }
   return next === doc ? refuse('There is no room there to paint.') : done(next);
 }
 
-function carveOut(doc: LayoutDoc, host: RoomDoc, tiles: TileSet, floor: string): LayoutDoc {
+const isPatch = (doc: LayoutDoc, r: RoomDoc): boolean => hostOf(doc, r) !== undefined;
+const hostOf = (doc: LayoutDoc, r: RoomDoc): RoomDoc | undefined => {
+  const name = floorPatchHost(r.name);
+  return name === null ? undefined : doc.rooms.find((h) => h.name === name && h.type === r.type && h.id !== r.id);
+};
+const patchesOf = (doc: LayoutDoc, host: RoomDoc): RoomDoc[] => doc.rooms.filter((r) => hostOf(doc, r)?.id === host.id);
+
+function paintRoom(doc: LayoutDoc, host: RoomDoc, hit: TileSet, floor: string): LayoutDoc {
+  const patches = patchesOf(doc, host);
+  if (hit.size === tilesOf(host.rects).size) return withHost(setRoomFloor(doc, host.id, floor), host.id, [], patches);
+  const same = patches.find((r) => r.floor === floor);
+  const tiles = same ? new Set([...tilesOf(same.rects), ...hit]) : hit;
   const rects = rectsOf(tiles);
-  if (rects.length > DOC_LIMITS.roomRects || doc.rooms.length >= DOC_LIMITS.rooms) return doc;
+  if (rects.length > DOC_LIMITS.roomRects || (!same && doc.rooms.length >= DOC_LIMITS.rooms)) return doc;
+  const patch = same ? { ...same, rects } : newPatch(doc, host, rects, floor);
+  const older = patches.filter((r) => r !== same).flatMap((r) => trimmed(r, tiles));
+  return withHost(doc, host.id, [patch, ...older], patches);
+}
+
+function newPatch(doc: LayoutDoc, host: RoomDoc, rects: Rect[], floor: string): RoomDoc {
   const name = uniqueName(doc, `${host.name} floor`);
-  const patch: RoomDoc = { id: idFrom(name, takenIds(doc)), name, type: host.type, rects, floor, ...(host.outdoor ? { outdoor: true } : {}) };
-  const at = doc.rooms.findIndex((r) => r.id === host.id);
-  return { ...doc, rooms: [...doc.rooms.slice(0, at), patch, ...doc.rooms.slice(at)] };
+  return { id: idFrom(name, takenIds(doc)), name, type: host.type, rects, floor, ...(host.outdoor ? { outdoor: true } : {}) };
+}
+
+/** A patch without the tiles a newer one now paints: gone when nothing is left, kept whole when cutting would need too many rects. */
+function trimmed(patch: RoomDoc, covered: TileSet): RoomDoc[] {
+  const left = new Set([...tilesOf(patch.rects)].filter((k) => !covered.has(k)));
+  if (left.size === 0) return [];
+  const rects = rectsOf(left);
+  return [rects.length > DOC_LIMITS.roomRects ? patch : { ...patch, rects }];
+}
+
+/** The room list with the host's old patches swapped for these, all just before the host, newest first. */
+function withHost(doc: LayoutDoc, hostId: DocId, patches: readonly RoomDoc[], old: readonly RoomDoc[]): LayoutDoc {
+  const gone = new Set([hostId, ...old.map((r) => r.id)]);
+  const at = doc.rooms.findIndex((r) => gone.has(r.id));
+  const host = findRoom(doc, hostId)!;
+  const rest = doc.rooms.filter((r) => !gone.has(r.id));
+  return { ...doc, rooms: [...rest.slice(0, at), ...patches, host, ...rest.slice(at)] };
 }

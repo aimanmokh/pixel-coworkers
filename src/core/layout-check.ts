@@ -19,6 +19,8 @@ export interface LayoutIssue {
   readonly tiles: readonly Tile[];
   /** Index of the piece at fault in the layout's furniture list. */
   readonly piece?: number;
+  /** Only how it looks (a front hidden from the camera), not whether the office works: the editor lists it as a warning. */
+  readonly warning?: boolean;
 }
 
 /**
@@ -58,6 +60,11 @@ function placementIssue(shell: FloorShell, p: PlacedPiece, part: ExpandedPiece, 
   const door = shell.entrance;
   if (door && tiles.some((t) => t.x === door.x && t.y === door.y)) return fail('blocks the entrance.', [door]);
   return p.kind === 'whiteboard' ? whiteboardIssue(shell, p, fail) : null;
+}
+
+/** One piece's own placement problem (inside, off walls, doorways and the entrance, the board's wall), or null: cheap, no office checks. */
+export function placementIssueOf(shell: FloorShell, p: PlacedPiece): LayoutIssue | null {
+  return placementIssue(shell, p, expandPiece(p), 0);
 }
 
 /**

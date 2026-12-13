@@ -2,6 +2,7 @@ import type { LayoutDoc, Side, WallDoc } from '../layout-doc/types';
 import type { WallKind } from '../office';
 import type { Tile } from '../path';
 import { clipWalls, clipWindows, done, refuse, wallTiles, windowAxis, windowTiles, type OpResult } from './building-ops';
+import { throughNote } from './building-doors';
 import { isOuterEdge, runsOf, tileKey, tilesOf } from './polygon';
 
 /**
@@ -46,7 +47,9 @@ export function addWall(doc: LayoutDoc, from: Tile, to: Tile, kind: WallKind): O
   const fresh = tiles.filter((t) => inside.has(tileKey(t)) && !walled.has(tileKey(t)) && !sameTile(t, doc.entrance));
   if (fresh.length === 0) return refuse('There is no room for a new wall there.');
   const runs = runsOf(fresh, axis).map((r) => ({ ...r, axis, kind }));
-  return done({ ...doc, walls: [...doc.walls, ...runs] });
+  const next = { ...doc, walls: [...doc.walls, ...runs] };
+  const note = throughNote(next, fresh, 'The wall runs');
+  return done(next, note ? [note] : []);
 }
 
 /** Remove the wall (and any doorway) on these tiles. */

@@ -1,14 +1,16 @@
 import { done, roomDocAt, type OpResult } from '../../../core/editor/building-ops';
+import { piecesUnderNewWalls } from '../../../core/editor/building-doors';
 import { snapRoomRect } from '../../../core/editor/building-snap';
 import { addRoom, deleteRoom, mergeRooms, splitRoom, type NewRoom } from '../../../core/editor/building-rooms';
 import type { DocId, LayoutDoc, RoomType } from '../../../core/layout-doc/types';
 import type { EditorApi, Tool, ToolPointer } from '../api';
-import { COLOURS, fillRects, moveDrag, rectBetween, runOp, sameTile, startDrag, type Drag } from './common';
+import { COLOURS, fillRects, preview, ROOM_PICKED, moveDrag, rectBetween, runOp, sameTile, startDrag, type Drag } from './common';
 
 /**
  * The room tool (R): drag a rectangle to make a room (walled in unless the options say not); click
  * a room to select it (Shift adds); M merges the selected rooms; Delete removes them; Alt-drag a
- * line across a room to split it there (a wall with a door goes on the line).
+ * line across a room to split it there (a wall with a door goes on the line). While dragging, pieces
+ * the new walls would cut through are shown in red.
  */
 
 export interface RoomOptions {
@@ -112,7 +114,7 @@ export function createRoomTool(initial: Partial<RoomOptions> = {}): RoomTool {
     draw(ctx, api, poly) {
       const doc = api.doc();
       const picked = doc.rooms.filter((r) => api.selection().rooms.has(r.id));
-      fillRects(ctx, poly, picked.flatMap((r) => r.rects), 'rgba(255, 210, 80, 0.25)', 'rgba(220, 160, 20, 0.95)');
+      fillRects(ctx, poly, picked.flatMap((r) => r.rects), ROOM_PICKED.fill, ROOM_PICKED.line);
       if (!drag || sameTile(drag.from, drag.to)) return;
       if (drag.erase) {
         const { axis, at } = splitLine(drag);
@@ -120,7 +122,10 @@ export function createRoomTool(initial: Partial<RoomOptions> = {}): RoomTool {
         fillRects(ctx, poly, [line], COLOURS.remove, COLOURS.removeLine);
       } else {
         const drawn = rectBetween(drag.from, drag.to);
-        fillRects(ctx, poly, [api.snap.walls ? snapRoomRect(doc, drawn) : drawn], COLOURS.add, COLOURS.addLine);
+        const area = api.snap.walls ? snapRoomRect(doc, drawn) : drawn;
+        fillRects(ctx, poly, [area], COLOURS.add, COLOURS.addLine);
+        const after = opts.walls ? preview(api, (x) => addRoom(x, area, { type: opts.type, walls: true })) : null;
+        if (after) fillRects(ctx, poly, piecesUnderNewWalls(doc, after), COLOURS.remove, COLOURS.removeLine);
       }
     },
   };

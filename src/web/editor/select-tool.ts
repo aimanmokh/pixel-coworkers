@@ -1,3 +1,4 @@
+import { roomDocAt } from '../../core/editor/building-ops';
 import { dragKey, moveCommand } from '../../core/editor/commands';
 import { boxOf, piecesIn } from '../../core/editor/ops';
 import { selectedPieces } from '../../core/editor/selection';
@@ -5,9 +6,10 @@ import { wallSnap } from '../../core/editor/snap';
 import type { DocId, LayoutDoc, Rect, Tile } from '../../core/layout-doc/types';
 import { pieceRect } from '../../core/pieces';
 import type { EditorApi, Tool, ToolPointer } from './api';
+import { fillRects, ROOM_PICKED } from './tools/common';
 
 /**
- * The select tool (V): click a piece to select it, Shift or Ctrl+click to add or take it away,
+ * The select tool (V): click a piece to select it, or bare floor to select its room; Shift or Ctrl+click to add or take it away,
  * drag on the floor for a rubber band, drag a selected piece to move the whole selection. A drag
  * is one undo step: every move shares the drag's merge key and pointer up seals it. On drop the
  * selection is pulled flush against a wall it stopped one tile short of (when piece snap is on).
@@ -91,7 +93,9 @@ export class SelectTool implements Tool {
     return true;
   }
 
-  draw(ctx: CanvasRenderingContext2D, _api: EditorApi, poly: (x: number, y: number, w: number, h: number) => [number, number][]): void {
+  draw(ctx: CanvasRenderingContext2D, api: EditorApi, poly: (x: number, y: number, w: number, h: number) => [number, number][]): void {
+    const rooms = api.doc().rooms.filter((r) => api.selection().rooms.has(r.id));
+    fillRects(ctx, poly, rooms.flatMap((r) => r.rects), ROOM_PICKED.fill, ROOM_PICKED.line);
     const s = this.state;
     if (s?.kind !== 'band') return;
     const r = bandRect(s.from, s.to);
@@ -115,7 +119,18 @@ export class SelectTool implements Tool {
 
   private endBand(s: Band, p: ToolPointer, api: EditorApi): boolean {
     const ids = piecesIn(api.doc(), bandRect(s.from, p.tile));
+    const click = s.from.x === p.tile.x && s.from.y === p.tile.y;
+    if (click && ids.length === 0) return this.clickRoom(s, api);
     api.select({ pieces: ids }, s.add ? 'add' : 'replace');
+    api.redraw();
+    return true;
+  }
+
+  /** A click on bare floor selects the room there (Shift or Ctrl adds or takes it away); outside every room it clears. */
+  private clickRoom(s: Band, api: EditorApi): boolean {
+    const room = roomDocAt(api.doc(), s.from);
+    if (room) api.select({ rooms: [room.id] }, s.add ? 'toggle' : 'replace');
+    else if (!s.add) api.select({}, 'replace');
     api.redraw();
     return true;
   }

@@ -81,6 +81,9 @@ export const COLOURS = {
   hintLine: 'rgba(40, 150, 80, 0.95)',
 } as const;
 
+/** How a selected room is outlined (the room and select tools). */
+export const ROOM_PICKED = { fill: 'rgba(255, 210, 80, 0.25)', line: 'rgba(220, 160, 20, 0.95)' } as const;
+
 export function fillRects(ctx: CanvasRenderingContext2D, poly: Poly, rects: readonly Rect[], fill: string, stroke: string): void {
   ctx.save();
   ctx.fillStyle = fill;
