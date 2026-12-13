@@ -64,6 +64,7 @@ import { BackroomsTracker, personOf } from './backrooms-state';
 import { roomTypeAt } from '../core/room-types';
 import { EngWorld } from './eng-world';
 import { wireBossMode } from './boss-mode';
+import { snapshotName } from './snapshot-name';
 import './style.css';
 
 /** Time of day, weather and season come from the scene clock; the Scene button sets them (scene-settings-ui.ts). */
@@ -805,7 +806,6 @@ async function snapshot(): Promise<void> {
   safe = wasSafe;
   const blob = await new Promise<Blob | null>((ok) => stage.toBlob(ok, 'image/png'));
   if (!blob) return;
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
   if (window.__BULLPEN__) {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
@@ -815,7 +815,7 @@ async function snapshot(): Promise<void> {
     }
     return;
   }
-  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `pixel-coworkers-${stamp}.png` });
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: snapshotName(new Date()) });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
   flashButton('Saved');
