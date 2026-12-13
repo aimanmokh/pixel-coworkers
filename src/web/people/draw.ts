@@ -165,3 +165,21 @@ const CORE: readonly Anim[] = ['idle', 'walk', 'sit', 'sit-type'];
 export function coreSetReady(naming: Naming, has: (name: string) => boolean): boolean {
   return CORE.every((anim) => (['se', 'ne'] as const).every((v: View) => naming.body(anim, 'average', v).some(has)));
 }
+
+const PORTRAIT_POSE: Pose = { dir: 'right', step: 0, seated: false, arms: 'down', frame: 0, headDown: false, lift: 0, blink: false, face: 'neutral' };
+
+/**
+ * A still, neutral person facing SE (front three-quarter) with the frame's top-left at (0, 0), for
+ * the roster portraits. Returns the head-box corner, or null when no body exists for the look.
+ */
+export function drawStillFigure(ctx: CanvasRenderingContext2D, look: Look): readonly [number, number] | null {
+  const body = resolveBody(PORTRAIT_POSE, 'se', look.build, PERSON_NAMING, hasSprite, null);
+  if (!body) return null;
+  const c = composite(look, body, 0, PERSON_NAMING, false);
+  ctx.drawImage(c.under, 0, 0);
+  const face = face3q('neutral', false, false, 0);
+  if (body.view === 'se') drawFacePixels(ctx, face.features, c.head, 0, 0, false, look.skin[1]);
+  drawFacePixels(ctx, face.marks, c.head, 0, 0, false, look.skin[1]);
+  if (c.over) ctx.drawImage(c.over, 0, 0);
+  return c.head;
+}

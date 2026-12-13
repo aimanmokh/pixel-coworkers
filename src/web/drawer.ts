@@ -2,6 +2,7 @@ import type { Entry, History } from '../core/history';
 import type { Character } from './character';
 import { hasTerminal } from './editor';
 import { drawerHeading } from './drawer-heading';
+import { portraitUrl } from './people/portrait';
 
 /**
  * The session drawer: the full record of one agent's session (prompts,
@@ -53,6 +54,7 @@ export class SessionDrawer {
   private readonly root: HTMLElement;
   private readonly title: HTMLElement;
   private readonly sub: HTMLElement;
+  private readonly portrait: HTMLImageElement;
   private readonly list: HTMLOListElement;
 
   private readonly terminal: HTMLButtonElement;
@@ -81,6 +83,7 @@ export class SessionDrawer {
     });
     this.title = root.querySelector<HTMLElement>('[data-drawer-title]')!;
     this.sub = root.querySelector<HTMLElement>('[data-drawer-sub]')!;
+    this.portrait = root.querySelector<HTMLImageElement>('[data-drawer-portrait]')!;
     this.list = root.querySelector<HTMLOListElement>('[data-drawer-list]')!;
     this.minButton = root.querySelector<HTMLButtonElement>('[data-drawer-min]')!;
     this.minButton.addEventListener('click', () => this.setMinimised(!this.minimised));
@@ -142,6 +145,13 @@ export class SessionDrawer {
     const { title, sub } = drawerHeading(this.current, safe);
     if (this.title.textContent !== title) this.title.textContent = title;
     if (this.sub.textContent !== sub) this.sub.textContent = sub;
+    this.showPortrait(portraitUrl(this.current));
+  }
+
+  /** The followed person's face, in the header and so on the minimised bar too (cached per look). */
+  private showPortrait(url: string | null): void {
+    this.portrait.hidden = url === null;
+    if (url && this.portrait.getAttribute('src') !== url) this.portrait.src = url;
   }
 
   /** Redraw when the record changed; keeps the view pinned to the bottom if it was there. */

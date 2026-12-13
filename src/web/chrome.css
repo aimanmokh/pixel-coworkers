@@ -310,13 +310,13 @@ body.side-hidden .side {
 
 .roster li[data-sid] {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) 28px;
+  grid-template-columns: 32px minmax(0, 1fr) 28px;
   column-gap: 10px;
   row-gap: 1px;
   align-items: center;
 }
 
-.roster li[data-sid] .chip {
+.roster li[data-sid] .avatar {
   grid-row: 1 / span 2;
 }
 
@@ -339,6 +339,52 @@ body.side-hidden .side {
 
 .roster .ctx.none {
   visibility: hidden;
+}
+
+/* ---------------------------------------------------------------- portraits: the person's own head and shoulders, status as a pip on the corner */
+
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.portrait,
+.drawer-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.avatar .tone-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+}
+
+.roster li.waiting .avatar {
+  box-shadow: inset 0 0 0 1px var(--tone-needs);
+}
+
+.drawer-portrait {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.drawer-portrait + div {
+  flex: 1;
+}
+
+.drawer-portrait[hidden] {
+  display: none;
 }
 
 /* ---------------------------------------------------------------- team strip: one square per helper */
