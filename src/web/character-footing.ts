@@ -1,10 +1,11 @@
 import { DOOR, GRID } from '../core/building';
-import type { Dir } from '../core/office';
+import { TILE, type Dir } from '../core/office';
 import { entrySpot } from '../core/occupancy';
 import type { Tile } from '../core/path';
 import type { SimContext } from './character-types';
 import { feet } from './character-geometry';
 import { claimNext, type Yielding } from './character-walk';
+import { Pacer, planRoute, sampleAt, walkFacing, type Route, type RoutePoint } from './smooth-walk';
 
 /**
  * Where a person stands on the office floor and how they walk it, one person to a tile: the tile
@@ -26,8 +27,13 @@ export interface Destination {
   readonly seated: boolean;
 }
 
+/** Claim the next tile this far (tiles) before the feet cross into it: a walker held up waits outside it. */
+const CLAIM_AHEAD = 0.5;
+/** World y of a tile-space point (feet stand 6 px below the floor point, as in feet()). */
+const FEET_DY = 6;
+const EPS = 1e-9;
+
 export class Footing {
-  path: Tile[] = [];
   dest: Destination | null = null;
   /** Holding a tile in the crowd (false until put down, and while out of the office). */
   placed = false;
@@ -36,9 +42,32 @@ export class Footing {
   /** Distance walked (world px), for the walk cycle. */
   walked = 0;
   readonly yielding: Yielding = { blockedSince: null, rerouted: 0 };
-  private stepping = false;
+  /** The tiles still to cross; setting a new path plans a new route on the next step. */
+  private tiles: Tile[] = [];
+  private route: Route | null = null;
+  /** Distance along the route (tiles), the next tile to enter, and whether it is claimed. */
+  private s = 0;
+  private k = 0;
+  private claimed = false;
+  private readonly cursor = { i: 0 };
+  private readonly at: RoutePoint = { x: 0, y: 0, hx: 0, hy: 0 };
+  private readonly heading = { x: 0, y: 0 };
+  private readonly pacer = new Pacer();
+  /** The walker, floor and time of the step in progress (set at the start of each walk). */
+  private who: Mover | null = null;
+  private sim: SimContext | null = null;
+  private now = 0;
 
   constructor(public tile: Tile) {}
+
+  get path(): Tile[] {
+    return this.tiles;
+  }
+
+  set path(p: Tile[]) {
+    this.tiles = p;
+    this.route = null;
+  }
 
   arrived(): boolean {
     return this.path.length === 0 && this.dest === null;
@@ -79,45 +108,109 @@ export class Footing {
     return true;
   }
 
-  /** Walk `budget` world px along the path, a tile at a time, claiming each tile before stepping in. */
-  walk(who: Mover, budget: number, now: number, sim: SimContext): void {
-    let left = budget;
-    while (left > 0 && this.path.length > 0) {
-      const target = this.path[0]!;
-      if (!this.stepping && !this.claim(who, target, now, sim)) return;
-      this.stepping = true;
-      const next = feet(target);
-      const dx = next.x - who.x;
-      const dy = next.y - who.y;
-      const dist = Math.hypot(dx, dy);
-      if (Math.abs(dx) > Math.abs(dy)) who.dir = dx > 0 ? 'right' : 'left';
-      else if (dy !== 0) who.dir = dy > 0 ? 'down' : 'up';
-      const step = Math.min(dist, left);
-      if (dist > 0) {
-        who.x += (dx / dist) * step;
-        who.y += (dy / dist) * step;
-      }
-      this.walked += step;
-      left -= step;
-      if (step < dist) return;
-      ({ x: who.x, y: who.y } = next);
-      this.tile = this.path.shift()!;
-      sim.crowd.arrive(who.sid, this.tile);
-      this.stepping = false;
+  /**
+   * Walk a nominal `budget` world px along the path: straight runs at any angle (smooth-walk.ts),
+   * easing in and out over `ramp` px, claiming each tile the feet cross before entering it.
+   */
+  walk(who: Mover, budget: number, now: number, sim: SimContext, ramp: number): void {
+    if (this.tiles.length === 0) return;
+    this.who = who;
+    this.sim = sim;
+    this.now = now;
+    const r = this.route ?? this.begin(who, ramp);
+    let move = this.pacer.step(budget / TILE, r.length - this.s);
+    for (;;) {
+      const next = this.event(r);
+      if (next === 'held') return this.holdUp(who, r);
+      if (next === 'rerouted' || next === 'done') return;
+      if (next === 'stepped') continue;
+      const step = Math.min(move, next - this.s);
+      this.s += step;
+      move -= step;
+      this.walked += step * TILE;
+      if (move <= 0 || step <= 0) break;
     }
+    this.place(who, r);
+  }
+
+  /** Handle whatever is due where the feet are now; or the distance of the next thing due. */
+  private event(r: Route): number | 'held' | 'rerouted' | 'stepped' | 'done' {
+    const k = this.k;
+    if (k >= r.tiles.length) return this.s >= r.length - EPS ? this.finish(r) : r.length;
+    const claimAt = Math.max(k > 0 ? r.enter[k - 1]! : 0, r.enter[k]! - CLAIM_AHEAD);
+    if (!this.claimed) {
+      if (this.s < claimAt - EPS) return claimAt;
+      return this.claimTile(r) ? 'stepped' : this.route === r ? 'held' : 'rerouted';
+    }
+    if (this.s < r.enter[k]! - EPS) return r.enter[k]!;
+    this.enterTile(r);
+    return 'stepped';
+  }
+
+  /** Plan the route from where the feet are (once per path). */
+  private begin(who: Mover, ramp: number): Route {
+    const r = planRoute({ x: who.x / TILE, y: (who.y - FEET_DY) / TILE }, this.tile, this.tiles, GRID);
+    this.route = r;
+    this.tiles = [...r.tiles];
+    this.s = 0;
+    this.k = 0;
+    this.claimed = false;
+    this.cursor.i = 0;
+    this.pacer.plan(r.nominal, r.length, ramp / TILE);
+    return r;
+  }
+
+  private claimTile(r: Route): boolean {
+    if (!this.claim(r.tiles[this.k]!)) return false;
+    this.claimed = true;
+    return true;
+  }
+
+  /** The feet cross into the next tile: hold it (the last one stays on the path until the walk ends). */
+  private enterTile(r: Route): void {
+    this.tile = r.tiles[this.k]!;
+    this.sim!.crowd.arrive(this.who!.sid, this.tile);
+    if (this.k < r.tiles.length - 1) this.tiles.shift();
+    this.k += 1;
+    this.claimed = false;
+  }
+
+  private finish(r: Route): 'done' {
+    const end = feet(r.tiles.at(-1) ?? this.tile);
+    this.walked += Math.max(0, r.length - this.s) * TILE;
+    ({ x: this.who!.x, y: this.who!.y } = end);
+    this.tiles = [];
+    this.route = null;
+    return 'done';
+  }
+
+  private holdUp(who: Mover, r: Route): void {
+    this.pacer.halt();
+    this.place(who, r);
+  }
+
+  /** Put the feet where the route has them, facing the way it heads. */
+  private place(who: Mover, r: Route): void {
+    sampleAt(r, this.s, this.cursor, this.at);
+    who.x = this.at.x * TILE;
+    who.y = this.at.y * TILE + FEET_DY;
+    this.heading.x = this.at.hx;
+    this.heading.y = this.at.hy;
+    who.dir = walkFacing(this.heading, who.dir);
   }
 
   /** Start over without a walk in progress. */
   stop(): void {
     this.path = [];
     this.dest = null;
-    this.stepping = false;
+    this.pacer.halt();
     this.yielding.blockedSince = null;
   }
 
-  private claim(who: Mover, target: Tile, now: number, sim: SimContext): boolean {
-    const me = { sid: who.sid, tile: this.tile, path: this.path, lookAt: (x: number, y: number, ms: number, t: number) => who.lookAt(x, y, ms, t) };
-    const r = claimNext(this.yielding, me, target, now, sim);
+  private claim(target: Tile): boolean {
+    const who = this.who!;
+    const me = { sid: who.sid, tile: this.tile, path: this.tiles, lookAt: (x: number, y: number, ms: number, t: number) => who.lookAt(x, y, ms, t) };
+    const r = claimNext(this.yielding, me, target, this.now, this.sim!);
     if (r.path) this.path = r.path;
     return r.ok;
   }
