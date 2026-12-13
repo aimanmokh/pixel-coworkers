@@ -5,11 +5,15 @@ import { rosterRows } from './roster-groups';
 import { toneOf, type Tone } from './status-tone';
 import { statusText } from './status-text';
 import { displaySwatch } from './swatch';
+import { bindRosterHover } from './roster-hover';
 import { teamSummary, type TeamSummary } from './team-strip';
 import { tells, waited } from './tell-hub';
 import { clock } from './tells';
 
 /** Side panel: who is on the team right now, and a running activity log. */
+
+export { focusLeads, rosterHovered } from './roster-hover';
+export { createNeedsBanner } from './needs-banner';
 
 const MAX_LOG = 120;
 
@@ -111,7 +115,7 @@ export function appendLog(list: HTMLElement, ev: AgentEvent, who: Character | un
   time.title = at.toLocaleTimeString();
   const chip = document.createElement('span');
   chip.className = 'chip';
-  chip.style.background = who ? displaySwatch(who.palette.shirt) : '#888';
+  chip.style.setProperty('--shirt', who ? displaySwatch(who.palette.shirt) : '#888');
   chip.title = who?.project ?? '';
   li.dataset.sid = who?.sid ?? ev.sid;
   const tag = document.createElement('b');
@@ -155,6 +159,7 @@ let rerender: (() => void) | null = null;
 function bindTeams(list: HTMLElement): void {
   if (list.dataset.teams) return;
   list.dataset.teams = '1';
+  bindRosterHover(list);
   list.addEventListener('click', (e) => {
     const lead = (e.target as HTMLElement).closest<HTMLElement>('[data-team]')?.dataset.team;
     if (!lead) return;
@@ -172,13 +177,15 @@ function agentRow(ch: Character, now: number, safe: boolean, depth: 0 | 1, conte
   li.dataset.tone = tone;
   li.title = 'Click to read everything this agent did';
   const chip = el('span', 'chip');
-  chip.style.background = displaySwatch(ch.palette.shirt);
+  chip.style.setProperty('--shirt', displaySwatch(ch.palette.shirt));
   const name = document.createElement('b');
   // Stream-safe hides session titles, project names and task descriptions: first name and agent type only.
   name.textContent = safe ? [ch.firstName(), ch.role].filter(Boolean).join(' · ') : `${ch.firstName()} · ${ch.displayName()}`;
   name.title = safe ? '' : ch.title ? `${ch.title} (${ch.project})` : ch.project;
   const state = el('span', 'state');
-  state.append(el('i', 'tone-dot'), rosterStatus(ch, now, text, waiting));
+  const words = rosterStatus(ch, now, text, waiting);
+  state.append(el('i', 'tone-dot'), el('span', 'state-text', words));
+  state.title = words;
   if (tells.stuck(ch.sid, now)) li.classList.add('stuck');
   li.append(chip, name, state);
   // Every row keeps a meter slot, so the status column lines up whether or not there is a reading.
@@ -281,7 +288,7 @@ export function renderProgress(root: HTMLElement, leads: readonly Character[], p
     const block = el('section', 'prog');
     const head = el('header', '');
     const chip = el('span', 'chip');
-    chip.style.background = displaySwatch(lead.palette.shirt);
+    chip.style.setProperty('--shirt', displaySwatch(lead.palette.shirt));
     head.append(chip, el('b', '', safe ? lead.firstName() : `${lead.firstName()} · ${lead.displayName()}`));
     if (lead.title) head.append(el('span', 'where', lead.project));
     block.append(head);

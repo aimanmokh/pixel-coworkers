@@ -12,9 +12,9 @@ export interface Rect {
 }
 
 /** Row widths of the chevron in art pixels, top to bottom. */
-const ROWS = [9, 7, 5, 3, 1] as const;
-/** Art pixels between the chevron's tip and the head point. */
-const GAP = 3;
+const ROWS = [11, 9, 7, 5, 3, 1] as const;
+/** Art pixels between the chevron's tip and the head point: room for tall hair, so it never touches the head (PPL-13). */
+const GAP = 4;
 export const MARKER_BOB_PX = 2;
 const BOB_MS = 900;
 

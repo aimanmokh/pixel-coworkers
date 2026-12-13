@@ -710,6 +710,11 @@ export class Character implements Rider {
     return this.intent && this.intent.arrivedAt === null ? this.workAt : null;
   }
 
+  /** On foot right now: along a path or on the forecourt. */
+  isWalking(): boolean {
+    return (this.street !== null && !this.street.done) || this.foot.path.length > 0;
+  }
+
   /** The station they queue for, once standing in its line. */
   inLineFor(): SlotStation | null {
     return this.queuedFor && this.arrived() ? this.queuedFor : null;

@@ -27,3 +27,16 @@ describe('the follow marker', () => {
     expect(m.box.w).toBe(2 * followMarker(100, 50, 1, 0).box.w);
   });
 });
+
+describe('the follow marker reads at fit zoom (PPL-13)', () => {
+  it('is at least 20 px wide at the smallest unit (2 px)', () => {
+    expect(followMarker(100, 50, 2, 0).box.w).toBeGreaterThanOrEqual(20);
+  });
+
+  it('keeps a clear gap of at least 3 px over the head, even with hair above the head point', () => {
+    for (const t of [0, 225, 450, 675]) {
+      const m = followMarker(100, 50, 2, t);
+      expect(50 - (m.box.y + m.box.h)).toBeGreaterThanOrEqual(3 + 4);
+    }
+  });
+});

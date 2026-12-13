@@ -23,7 +23,7 @@ import { connect, type ConnState } from './net';
 import { drawEffect, type View } from './overlay';
 import { drawSceneOverlay, statusGlow } from './scene-overlay';
 import { bindLogLink, tells } from './tell-hub';
-import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
+import { appendLog, createNeedsBanner, focusLeads, renderProgress, renderRoster, rosterHovered, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor } from './editor';
 import { forcedHour } from './preview';
@@ -79,8 +79,7 @@ const $ = <T extends HTMLElement>(id: string): T => {
 const stage = $<HTMLCanvasElement>('stage');
 const ctx = stage.getContext('2d')!;
 const isoCanvas = document.createElement('canvas');
-isoCanvas.width = ISO_W;
-isoCanvas.height = ISO_H;
+Object.assign(isoCanvas, { width: ISO_W, height: ISO_H });
 const ictx = isoCanvas.getContext('2d')!;
 const layoutEditor = new LayoutEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toCanvas: (cx, cy) => toIso(cx, cy), projection: ISO_PROJECTION });
 const ui = {
@@ -98,13 +97,12 @@ const chars = new Map<string, Character>();
 const overflow = new Map<string, AgentEvent>();
 const progress = new Progress();
 bindLogLink(ui.log);
+const showNeeds = createNeedsBanner(stage.parentElement!, () => jumpToNextWaiting(performance.now()));
 const records = new History();
 const codeboard = new CodeBoard();
 const engWorld = new EngWorld();
 const editor = connectEditor();
-const looks = new LookEditor($('look-editor'), {
-  save: (project, choice) => saveConfig('cast', withProjectLook(cast, project, choice)),
-});
+const looks = new LookEditor($('look-editor'), { save: (project, choice) => saveConfig('cast', withProjectLook(cast, project, choice)) });
 const packPicker = new PackPicker(document.querySelector<HTMLElement>('[data-look-packs]')!, {
   list: packList,
   current: () => configOf('characters'),
@@ -533,7 +531,7 @@ function drawOverlay(now: number, v: View): void {
     view: v,
     now,
     people: [...chars.values()].filter((c) => onScreen(c, now)),
-    hovered,
+    hovered: hovered ?? chars.get(rosterHovered() ?? '') ?? null,
     safe,
     waiting: (c) => statusOf(c, now).waiting,
     contextOf: (sid) => progress.contextOf(sid),
@@ -620,7 +618,7 @@ function startFollowing(ch: Character): void {
   drawer.refresh(safe, true);
   follow.sid = ch.sid;
   follow.until = Infinity;
-  camera.track();
+  camera.track(ch.firstName());
 }
 
 /** The person being followed (after N, or a click), as a scene point, while the follow lasts. */
@@ -670,11 +668,12 @@ function refreshPanel(now: number): void {
   const ordered = leads.flatMap((l) => [l, ...list.filter((c) => c.parent === l.sid)]);
   const orphans = list.filter((c) => c.isSubagent() && !chars.has(c.parent!));
   renderRoster(ui.roster, [...ordered, ...orphans], overflow.size, now, safe, (sid) => progress.contextOf(sid), (lead) => progress.team(lead));
-  renderProgress(ui.progress, leads, progress, safe);
+  renderProgress(ui.progress, focusLeads(leads, list, [hovered?.sid ?? null, rosterHovered(), camera.isTracking() ? follow.sid : null]), progress, safe);
   drawer.refresh(safe);
   ui.empty.hidden = list.length > 0;
-  const waiting = list.filter((c) => statusOf(c, now).waiting).length;
-  document.title = waiting > 0 ? `(${waiting}) needs you · Bullpen` : 'Bullpen';
+  const waiting = list.filter((c) => statusOf(c, now).waiting);
+  document.title = waiting.length > 0 ? `(${waiting.length}) needs you · Bullpen` : 'Bullpen';
+  showNeeds(waiting.map((c) => c.firstName()));
 }
 
 let last = performance.now();
