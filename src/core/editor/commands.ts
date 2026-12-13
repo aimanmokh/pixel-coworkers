@@ -2,6 +2,7 @@ import { editCommand, type Command } from '../layout-doc/history';
 import type { DocId, LayoutDoc, PieceDoc, Rotation, Tile } from '../layout-doc/types';
 import { PIECES } from '../pieces';
 import { pasteClip, type Clip, type Pasted } from './clipboard';
+import { duplicateOffset } from './duplicate-spot';
 import { addPiece, deletePieces, duplicatePieces, movePieces, rotatePieces, setPieceProps, setRoomFloor, type PieceProps } from './ops';
 
 /**
@@ -56,7 +57,8 @@ function fixed(label: string, doc: LayoutDoc, result: LayoutDoc, redo: (d: Layou
   return editCommand(label, (d) => (d === doc ? result : redo(d)));
 }
 
-export function duplicateCommand(doc: LayoutDoc, ids: readonly DocId[], dx = 1, dy = 1): { cmd: DocCommand; ids: readonly DocId[] } {
+/** Copies of pieces with fresh ids, by default beside the originals where they fit (duplicateOffset). */
+export function duplicateCommand(doc: LayoutDoc, ids: readonly DocId[], [dx, dy] = duplicateOffset(doc, ids)): { cmd: DocCommand; ids: readonly DocId[] } {
   const made = duplicatePieces(doc, ids, dx, dy);
   const label = piecesLabel(doc, ids, 'Duplicate');
   return { cmd: fixed(label, doc, made.doc, (d) => duplicatePieces(d, ids, dx, dy).doc), ids: made.ids };
