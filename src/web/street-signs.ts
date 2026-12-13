@@ -1,4 +1,5 @@
 import type { ToolKind } from '../core/types';
+import { drawBaked } from './baked';
 import { groundPoint } from './iso-proj';
 import { stepMix } from './pixel-light';
 import { SHELTER } from './street-layout';
@@ -51,6 +52,12 @@ function posterPoint(col: number, row: number): [number, number] {
 
 /** The poster in the shelter's end panel; `bright` at night (it is backlit). */
 export function drawPoster(ctx: CanvasRenderingContext2D, kind: ToolKind | null, bright = false): void {
+  const [x0, y0] = posterPoint(POSTER_W - 1, 0);
+  const [x1, y1] = posterPoint(0, POSTER_H - 1);
+  drawBaked(ctx, `poster|${kind}|${bright}`, { x0, y0, x1, y1 }, (g) => paintPoster(g, kind, bright));
+}
+
+function paintPoster(ctx: CanvasRenderingContext2D, kind: ToolKind | null, bright: boolean): void {
   const [bg, ink] = (kind && POSTER_COLOURS[kind]) || ['#fbf6ee', '#c45a86'];
   const icon = (kind && ICONS[kind]) || null;
   const lift = (c: string): string => (bright ? stepMix(c, '#ffffff', 0.15) : c);

@@ -1,3 +1,4 @@
+import { drawBaked, type Bounds } from './baked';
 import type { FloorPlan } from '../core/floorplan';
 import { isoPoint, poly, type Item } from './iso-proj';
 import { tinyStepped, tinyWidth } from './tiny-font';
@@ -49,8 +50,15 @@ export function spineSignItems(plan: FloorPlan): Item[] {
   const [x0, x1] = [spine.x - 0.4, spine.x + spine.w + 0.4];
   return spineSigns(plan).map((s) => {
     const y = s.y + 0.5;
-    return { depth: x1 + y, box: [x0, y - 0.05, x1, y + 0.05] as const, draw: (ctx) => drawSign(ctx, s, x0, x1, y) };
+    const bounds = signBounds(x0, x1, y);
+    return { depth: x1 + y, box: [x0, y - 0.05, x1, y + 0.05] as const, draw: (ctx) => drawBaked(ctx, `spine|${s.left}|${s.right}`, bounds, (g) => drawSign(g, s, x0, x1, y)) };
   });
+}
+
+/** Everything a sign paints: its rods up to the ceiling, its plate, the arrowheads past either end. */
+function signBounds(x0: number, x1: number, y: number): Bounds {
+  const [a, b] = [isoPoint(x0, y), isoPoint(x1, y)];
+  return { x0: a[0] - 6, y0: Math.min(a[1], b[1]) - ROD_TOP - 6, x1: b[0] + 6, y1: Math.max(a[1], b[1]) - PLATE_LOW + 8 };
 }
 
 function drawSign(ctx: CanvasRenderingContext2D, s: SpineSign, x0: number, x1: number, y: number): void {

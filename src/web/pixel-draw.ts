@@ -1,3 +1,4 @@
+import { drawBaked } from './baked';
 import { ellipseSpans, poolRings, tileEllipse } from './pixel-light';
 
 /** Canvas helpers for pixel light: whole-pixel ellipses and checkered rims (no anti-aliasing, no gradients). */
@@ -59,6 +60,14 @@ export function softPool(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
   ctx.fillStyle = grad;
   ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
   ctx.restore();
+}
+
+/** A pool that stays where it is (ceiling lights, lamps, screens): painted once, stamped after that. */
+export function staticPool(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, colour: string, strength: number): void {
+  const [rx, ry] = tileEllipse(r);
+  if (rx <= 0) return;
+  const bounds = { x0: cx - rx, y0: cy - ry, x1: cx + rx, y1: cy + ry };
+  drawBaked(ctx, `pool|${r}|${colour}|${strength}|${cx}|${cy}`, bounds, (g) => softPool(g, cx, cy, r, colour, strength));
 }
 
 function withAlpha(hex: string, a: number): string {

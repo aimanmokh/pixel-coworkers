@@ -1,6 +1,7 @@
 import { insideFloor } from '../core/building';
 import { COLS, ROWS } from '../core/office';
 import type { Rect } from './camera';
+import { memoByPlan } from './plan-memo';
 import { groundPoint, HALF_H, HALF_W, isoPoint, ISO_H, ISO_W, WALL_H } from './iso-proj';
 import { BUS_STOP_X, NEAR_LANE_Y } from './street-layout';
 
@@ -12,7 +13,7 @@ import { BUS_STOP_X, NEAR_LANE_Y } from './street-layout';
 const SLAB = 10;
 
 /** Screen bounds of every floor tile with its wall height above and its slab below. */
-export function buildingRect(): Rect {
+export const buildingRect = memoByPlan((): Rect => {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
@@ -26,7 +27,7 @@ export function buildingRect(): Rect {
     }
   }
   return Number.isFinite(x0) ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: ISO_W, h: ISO_H };
-}
+});
 
 /**
  * The fit view: the building plus one tile of pavement on every side, widened just enough to take in

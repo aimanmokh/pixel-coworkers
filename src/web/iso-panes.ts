@@ -4,6 +4,7 @@ import { drawSprite, hasSprite } from './atlas';
 import { isoPoint, ISO_H, ISO_W, type Item } from './iso-proj';
 import { shownPlan } from './shown-plan';
 import { leftWindowAt } from './iso-shell';
+import { meets, screenRect, type Rect } from './screen-rect';
 
 /**
  * Lit window panes at night. The panes glow over the night ambient, so they are kept on their own
@@ -83,20 +84,6 @@ export function glowItem(draw: (g: CanvasRenderingContext2D) => void, depth: num
 
 const glows = new WeakSet<Item>();
 
-type Rect = readonly [x0: number, y0: number, x1: number, y1: number];
-/** How high above its footprint anything indoors can reach on screen, in px. */
-const REACH_PX = 72;
-
-/** The screen box a sorted item can paint into, generously. */
-function screenRect(box: NonNullable<Item['box']>): Rect {
-  const pts = [isoPoint(box[0], box[1]), isoPoint(box[2], box[1]), isoPoint(box[2], box[3]), isoPoint(box[0], box[3])];
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  return [Math.min(...xs) - 2, Math.min(...ys) - REACH_PX, Math.max(...xs) + 2, Math.max(...ys) + 2];
-}
-
-const meets = (a: Rect, b: Rect): boolean => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-
 /** Does this later item stand where it could cover a lit pane or glow drawn before it? */
 function covers(i: Item, seenPane: boolean, lit: readonly Rect[]): boolean {
   if (seenPane && nearBack(i)) return true;
@@ -106,8 +93,14 @@ function covers(i: Item, seenPane: boolean, lit: readonly Rect[]): boolean {
 }
 
 /** Draw the office's sorted items; at night lit panes and glows go to their own layer and are cut wherever something later covers them. */
-export function drawOfficeItems(ctx: CanvasRenderingContext2D, items: readonly Item[], night: boolean): void {
-  if (!night) return items.forEach((i) => i.draw(ctx));
+export function drawOfficeItems(ctx: CanvasRenderingContext2D, items: readonly Item[], night: boolean, drawn?: (i: Item) => void): void {
+  if (!night) {
+    for (const i of items) {
+      i.draw(ctx);
+      drawn?.(i);
+    }
+    return;
+  }
   const [, g] = paneLayer();
   g.clearRect(0, 0, ISO_W, ISO_H);
   let seenPane = false;
@@ -121,6 +114,7 @@ export function drawOfficeItems(ctx: CanvasRenderingContext2D, items: readonly I
       continue;
     }
     i.draw(ctx);
+    drawn?.(i);
     if (!covers(i, seenPane, lit)) continue;
     g.globalCompositeOperation = 'destination-out';
     i.draw(g);

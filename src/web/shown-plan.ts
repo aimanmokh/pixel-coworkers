@@ -22,3 +22,8 @@ export function setPreviewPlan(plan: FloorPlan | null): void {
 export function shownVersion(): string {
   return `${PLAN_VERSION}:${previewVersion}`;
 }
+
+/** The same, as a number: cheap to compare every frame. */
+export function shownStamp(): number {
+  return PLAN_VERSION * 1_000_000 + previewVersion;
+}

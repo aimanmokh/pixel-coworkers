@@ -1,3 +1,4 @@
+import { drawBaked } from './baked';
 import { isoPoint, WALL_H, type Item } from './iso-proj';
 import { pixelColumn, pixelEdge, pixelPoly, type Pt } from './iso-pixel';
 import { LOW_WALL_H, shade, type Run } from './iso-walls';
@@ -143,8 +144,13 @@ function groundFoot(g: CanvasRenderingContext2D, d: Pt, c: Pt, h: number, paint:
 
 /** A pier, with the snow on its cap when it snows. */
 function paintPier(ctx: CanvasRenderingContext2D, p: Pier, paint: PierPaint, snow: boolean): void {
-  drawPier(ctx, p, paint);
-  if (snow) drawBoxSnow(ctx, p.box, p.h);
+  const [x0, y0, x1, y1] = p.box;
+  const [a, b, c, d] = [isoPoint(x0, y0), isoPoint(x1, y0), isoPoint(x1, y1), isoPoint(x0, y1)];
+  const bounds = { x0: d[0] - 3, y0: a[1] - p.h - 6, x1: b[0] + 3, y1: c[1] + SLAB + 4 };
+  drawBaked(ctx, `pier|${p.box.join(',')}|${p.h}|${p.side}|${paint.face}|${paint.cap}|${paint.ink}|${snow}`, bounds, (g) => {
+    drawPier(g, p, paint);
+    if (snow) drawBoxSnow(g, p.box, p.h);
+  });
 }
 
 /** A wall item that draws its piers first, so the sill butts into them (piers are solid: they never fade). */

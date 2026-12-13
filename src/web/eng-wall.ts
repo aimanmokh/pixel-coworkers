@@ -1,4 +1,5 @@
 import type { BuildState, FileCard } from '../core/codeboard';
+import { drawBaked } from './baked';
 import { onWallSlope } from './whiteboard';
 
 /**
@@ -52,6 +53,12 @@ const CARD_EDGE = '#ddd0bb';
 
 /** Draw the board with its top-left corner at screen (ox, oy) on the back wall (`slope` 1) or the left wall (-1). */
 export function drawPinboard(ctx: CanvasRenderingContext2D, ox: number, oy: number, files: readonly FileCard[], build: BuildState, slope: 1 | -1 = 1): void {
+  const cards = pinCards(files, build);
+  const reach = PIN_H + PIN_W / 2;
+  drawBaked(ctx, `pinboard|${slope}|${JSON.stringify(cards)}`, { x0: ox, y0: oy - reach, x1: ox + PIN_W, y1: oy + reach }, (g) => paintPinboard(g, ox, oy, cards, slope));
+}
+
+function paintPinboard(ctx: CanvasRenderingContext2D, ox: number, oy: number, cards: ReturnType<typeof pinCards>, slope: 1 | -1): void {
   const px = (x: number, y: number, fill: string): void => {
     const [sx, sy] = onWallSlope(x, y, slope);
     ctx.fillStyle = fill;
@@ -64,7 +71,7 @@ export function drawPinboard(ctx: CanvasRenderingContext2D, ox: number, oy: numb
       px(x, y, edge ? (y === PIN_H - 1 || x === PIN_W - 1 ? FRAME_DARK : FRAME) : speck ? CORK_SPECK : CORK);
     }
   }
-  for (const c of pinCards(files, build)) {
+  for (const c of cards) {
     for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) px(c.x + x, c.y + y, y === CARD_H - 1 ? CARD_EDGE : CARD);
     c.lines.forEach((line, i) => {
       for (let x = 1; x < CARD_W - 2 - i * 2; x++) px(c.x + x, c.y + 2 + i * 2, line);

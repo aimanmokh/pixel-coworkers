@@ -30,11 +30,34 @@ interface Cached {
 const LRU_MAX = 2000;
 const cache = new Map<string, Cached>();
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** RGBA bytes of a grid of #rrggbb colours (null cells transparent), or null when a colour is not plain hex. */
+export function gridPixels(grid: Grid, w: number, h: number): Uint8ClampedArray<ArrayBuffer> | null {
+  const out = new Uint8ClampedArray(new ArrayBuffer(w * h * 4));
+  for (let y = 0; y < grid.length && y < h; y++) {
+    const row = grid[y]!;
+    for (let x = 0; x < row.length && x < w; x++) {
+      const colour = row[x];
+      if (!colour) continue;
+      if (!HEX.test(colour)) return null;
+      const n = parseInt(colour.slice(1), 16);
+      out.set([(n >> 16) & 255, (n >> 8) & 255, n & 255, 255], (y * w + x) * 4);
+    }
+  }
+  return out;
+}
+
 function toCanvas(grid: Grid): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = FRAME_W;
   canvas.height = FRAME_H;
   const g = canvas.getContext('2d')!;
+  const bytes = gridPixels(grid, FRAME_W, FRAME_H);
+  if (bytes) {
+    g.putImageData(new ImageData(bytes, FRAME_W, FRAME_H), 0, 0);
+    return canvas;
+  }
   grid.forEach((row, y) =>
     row.forEach((colour, x) => {
       if (!colour) return;
