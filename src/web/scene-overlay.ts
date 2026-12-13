@@ -350,8 +350,8 @@ function drawFollowed(o: OverlayInput, waiting: readonly Character[]): Box[] {
   drawBeaconRing(o.ctx, ...feet(o.view, c), o.view.dpr, o.now, displaySwatch(c.palette.shirt));
   if (waiting.includes(c)) return [];
   const [x, y] = head(o.view, c);
-  // Grows with the zoom so it reads as well as the person it points at.
-  const unit = Math.max(2 * o.view.dpr, Math.round(o.view.scale));
+  // Grows with the zoom so it reads as well as the person it points at; never under 3 px a pixel at fit zoom (PPL-13).
+  const unit = Math.max(3 * o.view.dpr, Math.round(o.view.scale));
   return [drawFollowMarker(o.ctx, x, y, unit, o.now, displaySwatch(c.palette.shirt))];
 }
 

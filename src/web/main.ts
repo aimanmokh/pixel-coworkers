@@ -30,6 +30,7 @@ import { forcedHour } from './preview';
 import { busSignFor, streetDay, streetEvent } from './street-state';
 import { forcedWeather, weatherFor } from './weather';
 import { Commute } from './commute';
+import { settleNewcomers } from './catch-up';
 import { trafficBusStop } from './bus-stop';
 import { configOf, onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
@@ -295,7 +296,9 @@ function onMessage(m: ServerMessage): void {
     mode = m.mode;
     for (const [name, doc] of Object.entries(m.config ?? {})) if (isConfigName(name)) receiveConfig(name, doc);
     dropUnknown(m.sessions);
+    const before = new Set(chars.keys());
     m.sessions.forEach((s) => handleEvent(s, now, false));
+    if (mode === 'replay') settleNewcomers(chars.values(), before, now, sim);
     return;
   }
   if (m.type === 'config') return receiveConfig(m.name, m.doc);
