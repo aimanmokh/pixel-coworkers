@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Crowd } from '../src/core/crowd';
 import type { Tile } from '../src/core/path';
 import { BossWalker, type BossFloor } from '../src/web/boss-walk';
+import { WALK_TILES_PER_SEC } from '../src/web/character-pace';
 import { BOSS_ID } from '../src/web/character-walk';
 
 /**
@@ -68,20 +69,39 @@ describe('the boss on foot', () => {
     expect(floor.standable(w.goal!)).toBe(true);
   });
 
-  it('waits for someone standing in the way rather than walking through them', () => {
+  it('walks a click straight across an open room, not in right-angle bends', () => {
     const { floor, crowd } = room();
     const w = new BossWalker(floor, crowd);
-    w.standUp();
-    const start = w.tile;
-    const ahead = { x: start.x, y: start.y + 1 };
-    crowd.place('ada', ahead);
-    w.stepTo(ahead);
-    run(w, 2000);
-    expect(w.tile).toEqual(start);
+    w.walkTo({ x: 1, y: 2 });
+    run(w, 3000);
+    const a = w.pos();
+    w.walkTo({ x: 4, y: 8 });
+    const track = [];
+    for (let t = 3000; t < 8000 && w.isBusy(); t += 50) {
+      w.update(0.05, t);
+      track.push(w.pos());
+    }
+    expect(w.tile).toEqual({ x: 4, y: 8 });
+    const b = w.pos();
+    const off = (p: { x: number; y: number }): number => Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y);
+    expect(Math.max(...track.map(off))).toBeLessThan(0.01);
+  });
+
+  it('waits for someone standing in the way of a click walk rather than walking through them', () => {
+    const { floor, crowd } = room();
+    const w = new BossWalker(floor, crowd);
+    w.walkTo({ x: 7, y: 5 });
+    run(w, 4000);
+    w.walkTo({ x: 7, y: 7 });
+    crowd.place('ada', { x: 7, y: 6 });
+    crowd.place('bo', { x: 6, y: 6 });
+    crowd.place('cy', { x: 8, y: 6 });
+    run(w, 3000, 4000);
+    expect(w.tile).toEqual({ x: 7, y: 5 });
     expect(w.isMoving()).toBe(false);
     crowd.release('ada');
-    run(w, 1000, 2000);
-    expect(w.tile).toEqual(ahead);
+    run(w, 2000, 7000);
+    expect(w.tile).toEqual({ x: 7, y: 7 });
   });
 
   it('goes round someone in the way on a click walk', () => {
@@ -91,9 +111,53 @@ describe('the boss on foot', () => {
     w.walkTo({ x: 1, y: 7 });
     crowd.place('ada', { x: 1, y: 4 });
     crowd.place('bo', { x: 2, y: 4 });
-    const t = run(w, 8000);
-    expect(t).toBeGreaterThan(0);
+    run(w, 8000);
     expect(w.tile).toEqual({ x: 1, y: 7 });
+  });
+
+  it('walks the keys smoothly at walking pace, holding the tile under its feet', () => {
+    const { floor, crowd } = room();
+    const w = new BossWalker(floor, crowd);
+    w.walkTo({ x: 1, y: 7 });
+    run(w, 6000);
+    const a = w.pos();
+    for (let i = 0; i < 10; i += 1) w.drive({ x: 1, y: 0 }, 0.05);
+    const b = w.pos();
+    expect(b.x - a.x).toBeCloseTo(WALK_TILES_PER_SEC * 0.5, 5);
+    expect(b.y).toBeCloseTo(a.y, 9);
+    expect(w.isMoving()).toBe(true);
+    expect(w.dir).toBe('right');
+    expect(w.tile).toEqual({ x: Math.floor(b.x), y: Math.floor(b.y) });
+    expect(crowd.blockerAt(w.tile, 'someone')).toBe(BOSS_ID);
+    expect(crowd.isOccupied({ x: 1, y: 7 }, 'someone')).toBe(false);
+  });
+
+  it('never walks into someone with the keys, and stops the walk cycle against them', () => {
+    const { floor, crowd } = room();
+    const w = new BossWalker(floor, crowd);
+    w.walkTo({ x: 1, y: 7 });
+    run(w, 6000);
+    crowd.place('ada', { x: 3, y: 7 });
+    for (let i = 0; i < 40; i += 1) w.drive({ x: 1, y: 0 }, 0.05);
+    expect(w.pos().x).toBeLessThanOrEqual(3 - 0.3 + 1e-9);
+    expect(w.tile).toEqual({ x: 2, y: 7 });
+    expect(w.isMoving()).toBe(false);
+  });
+
+  it('slides along a wall it walks into at an angle', () => {
+    const { floor, crowd } = room();
+    const w = new BossWalker(floor, crowd);
+    w.walkTo({ x: 4, y: 8 });
+    run(w, 6000);
+    const v = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
+    const dirs = new Set<string>();
+    for (let i = 0; i < 12; i += 1) {
+      w.drive(v, 0.05);
+      if (i > 3) dirs.add(w.dir);
+    }
+    expect(w.pos().x).toBeLessThanOrEqual(5 - 0.3 + 1e-9);
+    expect(w.pos().y).toBeLessThan(7.5);
+    expect(dirs).toEqual(new Set(['up']));
   });
 
   it('steps off a doorway it was left on', () => {
@@ -101,8 +165,7 @@ describe('the boss on foot', () => {
     const w = new BossWalker(floor, crowd);
     w.walkTo({ x: 4, y: 5 });
     run(w, 6000);
-    w.stepTo({ x: 5, y: 5 });
-    run(w, 1000, 6000);
+    for (let i = 0; i < 4; i += 1) w.drive({ x: 1, y: 0 }, 0.05);
     expect(w.tile).toEqual({ x: 5, y: 5 });
     w.settle();
     run(w, 2000, 7000);
@@ -130,8 +193,9 @@ describe('the boss on foot', () => {
     expect(w.use?.station).toBe('lounge');
     expect(w.dir).toBe('up');
     expect(w.y).toBeLessThan(y);
-    w.stepTo({ x: w.tile.x, y: w.tile.y + 1 });
+    w.drive({ x: 0, y: 1 }, 0.01);
     expect(w.use).toBeNull();
     expect(w.x).toBe(x);
+    expect(w.y).toBeGreaterThan(y);
   });
 });

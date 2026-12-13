@@ -32,6 +32,19 @@ export interface Surroundings {
   readonly slots: Partial<Record<BossStation, readonly Slot[]>>;
 }
 
+/**
+ * The tiles the boss counts as standing on, nearest first: the one under their feet, then any
+ * other the body (radius `r`, in tiles) reaches into from the fractional position `at`.
+ */
+export function nearTiles(at: { readonly x: number; readonly y: number }, r: number): Tile[] {
+  const home = { x: Math.floor(at.x), y: Math.floor(at.y) };
+  const gapTo = (t: Tile): number => Math.hypot(at.x - Math.min(Math.max(at.x, t.x), t.x + 1), at.y - Math.min(Math.max(at.y, t.y), t.y + 1));
+  const toCentre = (t: Tile): number => Math.hypot(at.x - t.x - 0.5, at.y - t.y - 0.5);
+  const around = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ x: home.x + dx, y: home.y + dy })));
+  const touched = around.filter((t) => !(t.x === home.x && t.y === home.y) && gapTo(t) <= r);
+  return [home, ...touched.sort((a, b) => toCentre(a) - toCentre(b))];
+}
+
 const reach = (a: Tile, b: Tile): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const steps = (a: Tile, b: Tile): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 

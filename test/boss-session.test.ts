@@ -57,21 +57,48 @@ describe('Walk as Boss mode', () => {
     expect(s.view(10_000, [])).toBeNull();
   });
 
-  it('moves a tile at a time while a key is held, and stops when it is let go', () => {
+  it('walks smoothly while keys are held, S+D straight down-right on screen, and stops when they are let go', () => {
     const s = session();
     s.toggle();
-    const start = s.walker.tile;
+    s.click({ x: 3, y: 3 });
+    run(s, 2000);
+    const start = s.walker.pos();
     expect(s.press('s')).toBe(true);
     expect(s.press('d')).toBe(true);
-    run(s, 300);
-    expect(s.walker.tile.x).toBeGreaterThan(start.x);
-    expect(s.walker.tile.y).toBe(start.y);
+    const track: { x: number; y: number }[] = [];
+    for (let t = 2000; t < 2500; t += 50) {
+      s.tick(0.05, t, []);
+      track.push(s.walker.pos());
+    }
+    for (const p of track) {
+      const sx = (p.x - start.x - (p.y - start.y)) * 16;
+      const sy = (p.x - start.x + (p.y - start.y)) * 8;
+      expect(sx).toBeGreaterThan(0);
+      expect(sy).toBeCloseTo(sx, 6);
+    }
     s.release('S');
     s.release('d');
-    const t = run(s, 1000, [], 300);
-    const stopped = s.walker.tile;
+    const t = run(s, 500, [], 2500);
+    const stopped = s.walker.pos();
+    expect(s.walker.isMoving()).toBe(false);
     run(s, 1000, [], t);
-    expect(s.walker.tile).toEqual(stopped);
+    expect(s.walker.pos()).toEqual(stopped);
+  });
+
+  it('offers E from a tile the body reaches into, not only the one under the feet', () => {
+    const s = session();
+    s.toggle();
+    s.click({ x: 6, y: 6 });
+    run(s, 4000);
+    s.press('d');
+    // D walks up-right on screen: x up, y down; a short tap leaves the boss near the edge of the tile.
+    run(s, 100, [], 4000);
+    s.release('d');
+    const ada = coworker('ada', { x: 8, y: 5 });
+    const pos = s.walker.pos();
+    expect(pos.x).toBeGreaterThan(6.75);
+    expect(s.walker.tile).toEqual({ x: 6, y: 6 });
+    expect(s.prompt(4100, [ada])).toBe('E: see work');
   });
 
   it('offers and does E: sit beside the chair, and see work next to an agent', () => {
