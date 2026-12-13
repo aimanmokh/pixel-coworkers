@@ -38,6 +38,8 @@ export interface BossUse {
 const SPEED = WALK_TILES_PER_SEC;
 /** Held up this long on a click walk: look for another way round the one in the way. */
 const REROUTE_MS = 900;
+/** Held up this long on the walk back to the desk: slip into the chair anyway (never leave it empty). */
+const SIT_GIVE_UP_MS = 3000;
 /** A detour may be this many tiles longer than the way that is blocked. */
 const DETOUR_SLACK = 8;
 /** How far from a clicked tile to look for somewhere to stand. */
@@ -81,6 +83,8 @@ export class BossWalker {
   /** The click walk still to go: points in tiles, string-pulled. */
   private route: Point[] = [];
   private sitAtEnd = false;
+  /** Held up since (not reset by a reroute), for giving up on the walk back to the chair. */
+  private stuckSince: number | null = null;
   /** Where the boss stood before perching on a seat. */
   private rest: { x: number; y: number } | null = null;
 
@@ -198,6 +202,7 @@ export class BossWalker {
       budget -= used;
     }
     this.blockedSince = null;
+    this.stuckSince = null;
   }
 
   /** On a doorway or another no-wait tile with nowhere to go: step off it. */
@@ -245,6 +250,8 @@ export class BossWalker {
   private heldUp(now: number): void {
     this.moved = false;
     this.blockedSince ??= now;
+    this.stuckSince ??= now;
+    if (this.sitAtEnd && now - this.stuckSince >= SIT_GIVE_UP_MS) return this.sit();
     if (!this.goal || now - this.blockedSince < REROUTE_MS) return;
     const usual = findPath(this.paths(false), this.tile, this.goal);
     const detour = findPath(this.paths(true), this.tile, this.goal);
@@ -329,6 +336,7 @@ export class BossWalker {
     this.goal = null;
     this.sitAtEnd = false;
     this.blockedSince = null;
+    this.stuckSince = null;
     this.moved = false;
   }
 }

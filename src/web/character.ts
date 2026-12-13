@@ -1,6 +1,6 @@
 import { sceneDayKey } from './scene-clock';
 import { Director, type Act, type Intent, type StationId } from '../core/director';
-import { DOOR, GRID, noWaiting, SLOTS } from '../core/building';
+import { DOOR, GRID, SLOTS } from '../core/building';
 import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
 import { perchOf } from '../core/affordances';
 import { coffeeCooldownMs, pickBreak, routeFor, terraceOpen, type Step } from '../core/routes';
@@ -18,9 +18,9 @@ import { preferredName, traitsFor, type Traits } from './crew';
 import { endedAfter, pairAt, timeToLeave, typingMs, type Bubble, type Card, type Effect, type PairKind, type PairMoment, type SimContext } from './character-types';
 export { typingMs, type Bubble, type Card, type Effect, type SimContext } from './character-types';
 import { personBubble, personCard } from './character-bubble';
-import { feet, key, NEIGHBOURS, type Reaction } from './character-geometry';
-import { besideSomeone, isChair, nearSpot, spotFacing } from './near-spot';
-import { nearestFree } from '../core/occupancy';
+import { feet, key, type Reaction } from './character-geometry';
+import { spotAside, spotAtDesk, spotBeside, spotByBoss } from './character-spots';
+import { nextVisit } from './boss-visit';
 import { pointFeet, stepAlong } from './character-walk';
 import { Footing } from './character-footing';
 import type { Rider, StreetWalk } from './commute';
@@ -153,13 +153,9 @@ export class Character implements Rider {
     if (!this.parent) this.coatHung = true;
   }
 
-  displayName(): string {
-    return this.title ?? this.project;
-  }
+  displayName(): string { return this.title ?? this.project; }
 
-  generatedLook(): Look {
-    return this.ownLook;
-  }
+  generatedLook(): Look { return this.ownLook; }
 
   /** A lead takes their project's look from the cast file; undefined puts back the generated one. Hires keep theirs. */
   applyChoice(choice: LookChoice | undefined): void {
@@ -170,14 +166,10 @@ export class Character implements Rider {
     this.palette = paletteOf(look, null);
   }
 
-  currentTile(): Tile {
-    return this.foot.tile;
-  }
+  currentTile(): Tile { return this.foot.tile; }
 
   /** The tile they step onto next, if walking. */
-  nextStep(): Tile | null {
-    return this.foot.path[0] ?? null;
-  }
+  nextStep(): Tile | null { return this.foot.path[0] ?? null; }
 
   /** The session was closed (SessionEnd hook): head home once the current work is done. */
   private ended = false;
@@ -193,17 +185,11 @@ export class Character implements Rider {
     this.director.push(ev, now);
   }
 
-  isWaiting(now: number): boolean {
-    return this.director.isWaiting(now);
-  }
+  isWaiting(now: number): boolean { return this.director.isWaiting(now); }
 
-  arrived(): boolean {
-    return this.foot.path.length === 0 && this.foot.dest === null;
-  }
+  arrived(): boolean { return this.foot.path.length === 0 && this.foot.dest === null; }
 
-  isAsleep(): boolean {
-    return !this.intent && this.idlePhase === 'sleep';
-  }
+  isAsleep(): boolean { return !this.intent && this.idlePhase === 'sleep'; }
 
   isUsing(station: string): boolean { return this.job.using === station && this.arrived(); }
 
@@ -224,6 +210,7 @@ export class Character implements Rider {
     this.takeFlashes(now);
     const intent = this.director.update(now);
     if (intent !== this.intent) this.retarget(intent, now, sim);
+    this.followBoss(now, sim);
     if (now >= this.pauseUntil) this.walk(dt, now, sim);
     else if (this.foot.placed) sim.crowd.place(this.sid, this.foot.tile);
     this.advanceInLine(now, sim);
@@ -310,9 +297,7 @@ export class Character implements Rider {
     return Math.min(1, (now - this.bootedAt) / 1600);
   }
 
-  failStreak(): number {
-    return this.director.failStreak();
-  }
+  failStreak(): number { return this.director.failStreak(); }
 
   isHidden(now: number): boolean {
     return now < this.hiddenUntil || this.away || this.foot.atDoor;
@@ -323,9 +308,7 @@ export class Character implements Rider {
   private awaySince = 0;
   private lastLunchDay = '';
 
-  isAway(): boolean {
-    return this.away;
-  }
+  isAway(): boolean { return this.away; }
 
   /** Small talk between idle colleagues: expressions only, the transcript has no words for it. */
   private chat: { text: string; until: number } | null = null;
@@ -379,7 +362,7 @@ export class Character implements Rider {
     this.intent = intent;
     this.faceTarget = null;
     if (staying) return;
-    this.queuedFor = null;
+    this.queuedFor = this.bossVisit = null;
     this.job.clear();
     sim.res.release(this.sid);
     if (!intent || !routed) {
@@ -403,6 +386,7 @@ export class Character implements Rider {
     if (station === 'desk') return this.goTo(this.seat(), this.homeSeated, now);
     if (station === 'peer') return this.goNear(sim.locate(intent.target), now, sim);
     if (intent.act === 'report' && this.parent) return this.reportAtDesk(sim.locate(this.parent), now, sim);
+    if (station === 'boss' && this.goToBoss(sim.bossAway?.() ?? null, now, sim)) return;
     this.claimAndGo(station, perches(station), now, sim);
   }
 
@@ -525,19 +509,41 @@ export class Character implements Rider {
   private goNear(other: Character | undefined, now: number, sim?: SimContext): void {
     if (!other || other === this) return;
     this.faceTarget = other;
-    const t = other.currentTile();
-    const spots = NEIGHBOURS.map(([dx, dy, face]) => ({ x: t.x + dx, y: t.y + dy, face })).filter(
-      (s) => !GRID.blocked(s.x, s.y) && !noWaiting(s.x, s.y) && !isChair(s) && !(sim?.occupied(s, this.sid) ?? false),
-    );
-    const best = nearSpot(spots, this.foot.tile, GRID.blocked, (s) => besideSomeone(s, (n) => sim?.occupied(n, this.sid) ?? false, t));
+    const best = spotBeside(other.currentTile(), this.foot.tile, (n) => sim?.occupied(n, this.sid) ?? false);
     if (best) this.goTo(best, false, now);
+  }
+
+  /** The boss tile an errand to the boss on foot set out for (boss-visit.ts); null at the desk. */
+  private bossVisit: Tile | null = null;
+
+  /** On an errand to the boss: follow the boss on foot, or go back to the desk once they sit. */
+  private followBoss(now: number, sim: SimContext): void {
+    if (this.workAt !== 'boss' || !this.intent || (this.parent && this.intent.act === 'report')) return;
+    const heading = this.foot.path.at(-1) ?? this.foot.tile;
+    const step = nextVisit({ boss: sim.bossAway?.() ?? null, visiting: this.bossVisit, heading, presented: this.intent.arrivedAt !== null });
+    if (step.kind === 'boss') this.goToBoss(step.at, now, sim);
+    if (step.kind !== 'desk') return;
+    this.bossVisit = null;
+    this.claimAndGo('boss', false, now, sim);
+  }
+
+  /** Walk to a free tile beside the boss on foot, facing them; false (nowhere to stand) leaves the errand as it is. */
+  private goToBoss(boss: Tile | null, now: number, sim: SimContext): boolean {
+    const spot = boss && spotByBoss(boss, this.foot.tile, (t) => sim.occupied(t, this.sid));
+    if (!boss || !spot) return false;
+    sim.res.release(this.sid);
+    this.queuedFor = null;
+    this.job.clear();
+    this.bossVisit = boss;
+    this.goTo(spot, false, now);
+    return true;
   }
 
   /** A helper hands the report in at their lead's desk (not chasing the lead round the office). */
   private reportAtDesk(lead: Character | undefined, now: number, sim: SimContext): void {
     if (!lead) return;
     this.faceTarget = lead;
-    const spot = spotFacing(lead.home, (t) => GRID.blocked(t.x, t.y), (t) => isChair(t) || noWaiting(t.x, t.y) || sim.occupied(t, this.sid), (t) => sim.occupied(t, this.sid));
+    const spot = spotAtDesk(lead.home, (t) => sim.occupied(t, this.sid));
     if (spot) this.goTo(spot, false, now);
   }
 
@@ -572,13 +578,11 @@ export class Character implements Rider {
   }
 
   /** Not going anywhere right now: standing at a spot, or waiting for someone to move. */
-  isStillOrStuck(): boolean {
-    return this.foot.stillOrStuck();
-  }
+  isStillOrStuck(): boolean { return this.foot.stillOrStuck(); }
 
   /** Squeezed onto a tile someone already stands on: finish on the nearest free one instead. */
   private stepAside(now: number, sim: SimContext): void {
-    const free = nearestFree(this.foot.tile, (t) => GRID.blocked(t.x, t.y), (t) => isChair(t) || noWaiting(t.x, t.y) || sim.crowd.isOccupied(t, this.sid));
+    const free = spotAside(this.foot.tile, (t) => sim.crowd.isOccupied(t, this.sid));
     if (free) this.goTo({ ...free, face: this.foot.dest!.face }, false, now);
   }
 
@@ -691,9 +695,7 @@ export class Character implements Rider {
     return now - this.bornAt > SUBAGENT_GIVE_UP_MS;
   }
 
-  isSubagent(): boolean {
-    return this.parent !== null;
-  }
+  isSubagent(): boolean { return this.parent !== null; }
 
   private takeFlashes(now: number): void {
     for (const f of this.director.takeFlashes()) {
@@ -702,9 +704,7 @@ export class Character implements Rider {
     }
   }
 
-  act(): Act | null {
-    return this.intent?.act ?? null;
-  }
+  act(): Act | null { return this.intent?.act ?? null; }
 
   /** Where their current work takes them, while they are not there yet. */
   headingTo(): StationId | SlotStation | null {
@@ -786,7 +786,5 @@ export class Character implements Rider {
     });
   }
 
-  card(): Card | null {
-    return personCard(this.intent);
-  }
+  card(): Card | null { return personCard(this.intent); }
 }

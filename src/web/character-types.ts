@@ -41,6 +41,8 @@ export interface SimContext {
   /** Hour of the day, 0 to 24 (honours ?hour=). */
   readonly hour: number;
   readonly weather: Weather;
+  /** Where the boss stands while walking the office (Walk as Boss): errands to the boss go there. Null while seated. */
+  bossAway?(): Tile | null;
   /** An idle colleague who could join `who` for a two-person break (ping-pong). */
   partnerFor?(who: Character, now: number): Character | undefined;
 }

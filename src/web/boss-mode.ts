@@ -37,6 +37,8 @@ export interface BossMode {
   step(dt: number, now: number): [number, number] | null;
   view(now: number): BossView | null;
   holds(tile: Tile): boolean;
+  /** The boss's tile while walking the office in the mode (agents come there to report), else null. */
+  away(): Tile | null;
   /** Where the boss stands while on foot (for the boss's speech bubble), else null. */
   at(): { x: number; y: number; seated: boolean } | null;
 }
@@ -75,6 +77,7 @@ export function wireBossMode(host: BossHost): BossMode {
     },
     view: (now) => session.view(now, people()),
     holds: (t) => session.holds(t),
+    away: () => session.away(),
     at: () => (session.walker.seated ? null : { x: session.walker.x, y: session.walker.y, seated: false }),
   };
 }

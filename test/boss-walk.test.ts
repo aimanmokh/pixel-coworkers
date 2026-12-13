@@ -184,6 +184,19 @@ describe('the boss on foot', () => {
     expect(crowd.isOccupied({ x: 2, y: 2 }, 'x')).toBe(false);
   });
 
+  it('still sits down when someone steps onto the spot beside the chair on the way back (no empty chair)', () => {
+    const { floor, crowd } = room();
+    const w = new BossWalker(floor, crowd);
+    w.walkTo({ x: 7, y: 7 });
+    run(w, 8000);
+    w.goSit();
+    const beside = w.goal!;
+    crowd.place('ada', beside);
+    run(w, 15_000, 8000);
+    expect(w.seated).toBe(true);
+    expect(crowd.isOccupied(beside, 'x')).toBe(true);
+  });
+
   it('perches on a seat it uses and stands back up when it moves on', () => {
     const { floor, crowd } = room();
     const w = new BossWalker(floor, crowd);
