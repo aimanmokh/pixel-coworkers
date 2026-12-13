@@ -70,3 +70,53 @@ export interface Tool {
   /** Overlay drawing in world canvas pixels; `poly` outlines a plan-frame tile block on the canvas. */
   draw?(ctx: CanvasRenderingContext2D, api: EditorApi, poly: (x: number, y: number, w: number, h: number) => [number, number][]): void;
 }
+
+/**
+ * Everything the toolbar, inspector, panels and the page drive, on top of EditorApi (builder 1
+ * implements it as EditorController in src/web/editor/editor.ts). Additive to the contract above.
+ */
+export interface EditorControls extends EditorApi {
+  /** The last `say` message. */
+  status(): string;
+  undo(): void;
+  redo(): void;
+  canUndo(): boolean;
+  canRedo(): boolean;
+  /** "Move desk", for the Undo and Redo tooltips; null when there is nothing to undo or redo. */
+  undoLabel(): string | null;
+  redoLabel(): string | null;
+  copy(): void;
+  cut(): void;
+  /** Paste the clipboard centred on a plan tile, or one tile on from the last paste. */
+  paste(at?: Tile | null): void;
+  /** Ctrl+D: copies one tile down and right, selected. */
+  duplicate(): void;
+  /** Delete the selected pieces. */
+  remove(): void;
+  /** Turn the selected pieces clockwise by 90 (right) or 270 (left) about their middle. */
+  rotate(by: 90 | 180 | 270): void;
+  nudge(dx: number, dy: number): void;
+  selectAll(): void;
+  deselect(): void;
+  /** Tools: the select tool is built in; builders 2 and 3 register theirs. */
+  register(tool: Tool): void;
+  setTool(id: ToolId): void;
+  tool(): ToolId;
+  /** A piece's plain-language name ("Desk 3 in Engineering"): what the inspector and issues call it. */
+  pieceName(id: DocId): string;
+  issuesOf(id: DocId): readonly DocIssue[];
+  /** Replace the draft as one undo step (import, new from template). */
+  load(doc: LayoutDoc, label?: string): void;
+  /** Start a new editing session on a document: empty history, nothing selected, not dirty. */
+  reset(doc: LayoutDoc): void;
+  /** The draft now matches what is saved. */
+  markSaved(): void;
+  dirty(): boolean;
+  /** Called after anything changes (document, selection, issues, tool, status). Returns an unsubscribe. */
+  onChange(fn: () => void): () => void;
+  pointerDown(p: ToolPointer): boolean;
+  pointerMove(p: ToolPointer): boolean;
+  pointerUp(p: ToolPointer): boolean;
+  /** The active tool first, then the editing keys (docs/EDITOR.md, "Keyboard"). */
+  keydown(e: KeyboardEvent): boolean;
+}
