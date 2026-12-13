@@ -6,8 +6,11 @@ import { cleanTalk, MAX_TALK } from '../core/talk';
  * on the page.
  */
 
-/** Typed into a terminal Bullpen launched; copied by the editor (which says so); copied by the page. */
-export type PageRoute = 'send' | 'copy-editor' | 'copy-local';
+/**
+ * Typed into the session's terminal; the editor is still looking for it; the user picks among
+ * several Claude terminals; copied by the editor (no terminal found, it says so); copied by the page.
+ */
+export type PageRoute = 'send' | 'finding' | 'pick' | 'copy-editor' | 'copy-local';
 
 export interface TalkBox {
   readonly sid: string;
@@ -28,12 +31,25 @@ export interface RouteInput {
 
 export function pageRoute(r: RouteInput): PageRoute {
   if (!r.editor || !r.terminal) return 'copy-local';
-  return r.launched.has(r.sid) ? 'send' : 'copy-editor';
+  return r.launched.has(r.sid) ? 'send' : 'finding';
+}
+
+/** The editor's answer (editor.ts reachAnswer) as a route. */
+export function reachRoute(answer: 'send' | 'pick' | 'copy'): PageRoute {
+  return answer === 'copy' ? 'copy-editor' : answer;
+}
+
+/** The open box with the editor's answer applied, if the answer is for it and it goes through the editor. */
+export function withRoute(box: TalkBox | null, sid: string, route: PageRoute): TalkBox | null {
+  if (!box || box.sid !== sid || box.route === 'copy-local') return box;
+  return { ...box, route };
 }
 
 const LABELS: Readonly<Record<PageRoute, string>> = {
   send: 'Enter: send to terminal',
-  'copy-editor': 'Enter: copy (not launched from Bullpen)',
+  finding: 'Enter: send (looking for its terminal…)',
+  pick: 'Enter: choose its terminal, then send',
+  'copy-editor': 'Enter: copy (not in a VS Code terminal)',
   'copy-local': 'Enter: copy to clipboard',
 };
 

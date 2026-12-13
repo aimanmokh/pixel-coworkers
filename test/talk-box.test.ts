@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_TALK } from '../src/core/talk';
-import { blocksBossKeys, openTalk, pageRoute, routeLabel, submitTalk, talkKey, typeInto } from '../src/web/talk-box';
+import { blocksBossKeys, openTalk, pageRoute, reachRoute, routeLabel, submitTalk, talkKey, typeInto, withRoute } from '../src/web/talk-box';
 
 const SID = '0f6c2a9e-4b1d-4c7e-9a2f-1234567890ab';
 
@@ -41,15 +41,37 @@ describe('what Enter will do, said up front', () => {
     expect(pageRoute({ sid: SID, editor: true, launched, terminal: true })).toBe('send');
   });
 
-  it('copies through the editor for its other sessions, and in the page for the browser, demo people and helpers', () => {
-    expect(pageRoute({ sid: SID, editor: true, launched: new Set(), terminal: true })).toBe('copy-editor');
+  it('looks for the terminal of its other sessions, and copies in the page for the browser, demo people and helpers', () => {
+    expect(pageRoute({ sid: SID, editor: true, launched: new Set(), terminal: true })).toBe('finding');
     expect(pageRoute({ sid: SID, editor: false, launched, terminal: true })).toBe('copy-local');
     expect(pageRoute({ sid: 'demo-ada', editor: true, launched, terminal: false })).toBe('copy-local');
   });
 
   it('labels each', () => {
     expect(routeLabel('send')).toBe('Enter: send to terminal');
-    expect(routeLabel('copy-editor')).toBe('Enter: copy (not launched from Bullpen)');
+    expect(routeLabel('finding')).toBe('Enter: send (looking for its terminal…)');
+    expect(routeLabel('pick')).toBe('Enter: choose its terminal, then send');
+    expect(routeLabel('copy-editor')).toBe('Enter: copy (not in a VS Code terminal)');
     expect(routeLabel('copy-local')).toBe('Enter: copy to clipboard');
+  });
+});
+
+describe('the editor\'s answer about a session\'s terminal', () => {
+  it('maps the answer to a route', () => {
+    expect(reachRoute('send')).toBe('send');
+    expect(reachRoute('pick')).toBe('pick');
+    expect(reachRoute('copy')).toBe('copy-editor');
+  });
+
+  it('updates the open box only for the session it was asked about', () => {
+    const box = openTalk(SID, 'Ada', 'finding');
+    expect(withRoute(box, SID, 'send')?.route).toBe('send');
+    expect(withRoute(box, '11111111-2222-4333-8444-555555555555', 'send')).toBe(box);
+    expect(withRoute(null, SID, 'send')).toBeNull();
+  });
+
+  it('never upgrades a page-only copy box', () => {
+    const box = openTalk(SID, 'Ada', 'copy-local');
+    expect(withRoute(box, SID, 'send')).toBe(box);
   });
 });

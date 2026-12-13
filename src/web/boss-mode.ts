@@ -13,7 +13,7 @@ import { projectWorld, tileAt } from './iso-proj';
  * the mode; in it, a click on the floor walks the boss there (straight where nothing is in the way),
  * WASD and the arrows walk them smoothly in eight directions (instead of panning), E acts on what is next to them
  * (next to an agent: talk, Q: see their work), and the camera follows them. Only the talk box reaches a session,
- * through the editor and only into a terminal Bullpen launched (boss-talk.ts).
+ * through the editor and only into the VS Code terminal running that session (boss-talk.ts).
  */
 
 export interface BossHost {

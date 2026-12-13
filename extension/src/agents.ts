@@ -3,8 +3,9 @@ import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import * as vscode from 'vscode';
-import { talkRoute, terminalText } from '../../src/core/talk';
+import { terminalText } from '../../src/core/talk';
 import { isSessionId, recentSessions, resolveLauncher, terminalSpec, type Platform, type RecentSession, type TerminalSpec } from '../../src/server/launch';
+import { folderOf, TerminalFinder } from './terminal-finder';
 
 /**
  * Claude Code sessions started from Bullpen, each in its own terminal that runs Claude Code
@@ -44,6 +45,17 @@ function isFile(path: string): boolean {
   }
 }
 
+const NOT_IN_TERMINAL = "This session isn't in a VS Code terminal — copied, paste it there.";
+
+async function copyTalk(text: string, why: string): Promise<void> {
+  try {
+    await vscode.env.clipboard.writeText(text);
+    void vscode.window.showInformationMessage(`Bullpen: ${why}`);
+  } catch {
+    void vscode.window.showErrorMessage('Bullpen: could not copy the message to the clipboard.');
+  }
+}
+
 function ago(ms: number): string {
   const mins = Math.round(ms / 60_000);
   if (mins < 60) return `${mins} min ago`;
@@ -55,6 +67,7 @@ export class AgentTerminals implements vscode.Disposable {
   private readonly terminals = new Map<string, vscode.Terminal>();
   private readonly closing: vscode.Disposable;
   private readonly changed = new vscode.EventEmitter<void>();
+  private readonly finder = new TerminalFinder((sid) => this.terminals.get(sid) ?? null);
   /** A Bullpen terminal opened or closed: the office page is told which sessions it can type into. */
   readonly onDidChange = this.changed.event;
 
@@ -68,6 +81,7 @@ export class AgentTerminals implements vscode.Disposable {
   dispose(): void {
     this.closing.dispose();
     this.changed.dispose();
+    this.finder.dispose();
   }
 
   /** Sessions whose terminal Bullpen launched and that are still running. */
@@ -75,24 +89,42 @@ export class AgentTerminals implements vscode.Disposable {
     return [...this.terminals].filter(([, t]) => t.exitStatus === undefined).map(([sid]) => sid);
   }
 
+  /** What Enter in the talk box will do for this session: type into its terminal, ask which one, or copy. */
+  async reach(sid: string): Promise<'send' | 'pick' | 'copy'> {
+    const m = await this.finder.find(sid);
+    return m.kind === 'exact' ? 'send' : m.kind === 'choose' ? 'pick' : 'copy';
+  }
+
   /**
-   * Words from the boss in the office, already cleaned (core/talk.ts). Typed into the session's
-   * terminal only when Bullpen launched it, as input to Claude Code (never a command line);
-   * otherwise copied to the clipboard for the user to paste. Nothing here answers a permission prompt.
+   * Words from the boss in the office, already cleaned (core/talk.ts). Typed into the VS Code
+   * terminal running the session, as input to Claude Code (never a command line): one Bullpen
+   * launched, one Claude Code names as the session's, or one the user picks. Otherwise copied to
+   * the clipboard for the user to paste. Nothing here answers a permission prompt.
    */
-  async talk(sid: string, text: string): Promise<void> {
-    const term = this.terminals.get(sid);
-    if (term && talkRoute(sid, new Set(this.launched())) === 'send') {
-      term.sendText(terminalText(text), true);
-      term.show(true);
-      return;
-    }
-    try {
-      await vscode.env.clipboard.writeText(text);
-      void vscode.window.showInformationMessage('Bullpen: Copied — paste it into the session. It was not launched from Bullpen, so its terminal cannot be found.');
-    } catch {
-      void vscode.window.showErrorMessage('Bullpen: could not copy the message to the clipboard.');
-    }
+  async talk(sid: string, text: string, name = 'this agent'): Promise<void> {
+    const m = await this.finder.find(sid);
+    if (m.kind === 'none') return copyTalk(text, m.error ? `Couldn't look for the session's terminal (${m.error}) — copied, paste it there.` : NOT_IN_TERMINAL);
+    const term = m.kind === 'exact' ? this.finder.terminal(m.key) : await this.pickTerminal(sid, m.keys, name);
+    if (!term) return copyTalk(text, m.kind === 'exact' ? 'Its terminal just closed — copied, paste it into the session.' : 'Not sent — copied instead, paste it into the session.');
+    term.sendText(terminalText(text), true);
+    term.show(true);
+  }
+
+  /** Several terminals run Claude Code and none is known to be this session: the user says which. */
+  private async pickTerminal(sid: string, keys: readonly number[], name: string): Promise<vscode.Terminal | null> {
+    const items = keys.flatMap((k) => {
+      const term = this.finder.terminal(k);
+      return term ? [{ label: term.name, description: folderOf(term) ?? '', detail: 'Claude Code is running here', term }] : [];
+    });
+    if (items.length === 0) return null;
+    const pick = await vscode.window.showQuickPick(items, {
+      title: `Which terminal is ${name} in?`,
+      placeHolder: 'Bullpen types the message there and remembers your choice while this window is open',
+      matchOnDescription: true,
+    });
+    if (!pick) return null;
+    this.finder.remember(sid, pick.term);
+    return pick.term;
   }
 
   /** Bring the session's terminal forward; false when Bullpen did not start it. */
@@ -101,6 +133,14 @@ export class AgentTerminals implements vscode.Disposable {
     if (!term) return false;
     term.show(false);
     return true;
+  }
+
+  /** Bring forward a terminal found to be running the session (see TerminalFinder); false if none is certain. */
+  private async focusFound(sid: string): Promise<boolean> {
+    const m = await this.finder.find(sid);
+    const term = m.kind === 'exact' ? this.finder.terminal(m.key) : null;
+    term?.show(false);
+    return term !== null;
   }
 
   /** Pick a folder, then start a fresh Claude Code session there. */
@@ -127,14 +167,14 @@ export class AgentTerminals implements vscode.Disposable {
 
   /** The page asked for a session's terminal: show it, or offer to resume the session in a new one. */
   async openFor(sid: string): Promise<void> {
-    if (!isSessionId(sid) || this.focus(sid)) return;
+    if (!isSessionId(sid) || this.focus(sid) || (await this.focusFound(sid))) return;
     const session = (await recentSessions(PROJECTS, RECENT_WINDOW_MS)).find((s) => s.sid === sid);
     if (!session) {
-      void vscode.window.showInformationMessage('Bullpen: this session was not started from Bullpen and is not in the last two weeks, so there is no terminal to show.');
+      void vscode.window.showInformationMessage('Bullpen: this session is not in a VS Code terminal and is not from the last two weeks, so there is no terminal to show.');
       return;
     }
     const answer = await vscode.window.showWarningMessage(
-      `This session was not started from Bullpen, so its terminal cannot be found. Resume it in a new terminal? If it is still open somewhere else, you will have two copies.`,
+      `Bullpen could not find this session in a VS Code terminal. Resume it in a new terminal? If it is still open somewhere else, you will have two copies.`,
       { modal: true, detail: `Session: ${session.title ?? session.project}\nFolder: ${session.cwd}` },
       'Resume here',
     );

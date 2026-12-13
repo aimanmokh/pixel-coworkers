@@ -85,6 +85,18 @@ describe('requests from the office page', () => {
     expect(pageRequest({ type: 'talk', sid: SID, text: 'x'.repeat(2001) })).toBeNull();
     expect(pageRequest({ type: 'talk', sid: SID })).toBeNull();
   });
+
+  it('keeps a talk\'s agent name only as short plain text', () => {
+    expect(pageRequest({ type: 'talk', sid: SID, text: 'hi', name: 'Ada' })).toEqual({ type: 'talk', sid: SID, text: 'hi', name: 'Ada' });
+    expect(pageRequest({ type: 'talk', sid: SID, text: 'hi', name: 'A\u001bda\nB' })).toEqual({ type: 'talk', sid: SID, text: 'hi', name: 'AdaB' });
+    expect(pageRequest({ type: 'talk', sid: SID, text: 'hi', name: 'x'.repeat(200) })).toEqual({ type: 'talk', sid: SID, text: 'hi', name: 'x'.repeat(60) });
+    expect(pageRequest({ type: 'talk', sid: SID, text: 'hi', name: 5 })).toEqual({ type: 'talk', sid: SID, text: 'hi' });
+  });
+
+  it('accepts a question about where a real session runs', () => {
+    expect(pageRequest({ type: 'reach', sid: SID })).toEqual({ type: 'reach', sid: SID });
+    expect(pageRequest({ type: 'reach', sid: 'demo-ada' })).toBeNull();
+  });
 });
 
 describe('resolving the launcher', () => {

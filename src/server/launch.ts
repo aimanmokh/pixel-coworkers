@@ -140,8 +140,19 @@ export async function recentSessions(root: string, windowMs: number, now = Date.
 export type PageRequest =
   | { readonly type: 'newAgent' }
   | { readonly type: 'openTerminal'; readonly sid: string }
-  /** Words for a session (Walk as Boss, E: talk), already cleaned: see core/talk.ts. */
-  | { readonly type: 'talk'; readonly sid: string; readonly text: string };
+  /** Where does this session run? Asked when the talk box opens, so its footer is right. */
+  | { readonly type: 'reach'; readonly sid: string }
+  /** Words for a session (Walk as Boss, E: talk), already cleaned: see core/talk.ts. The name is only shown in a question. */
+  | { readonly type: 'talk'; readonly sid: string; readonly text: string; readonly name?: string };
+
+const MAX_NAME = 60;
+
+/** A person's name for display: plain text on one line, short. */
+function cleanName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const name = raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, MAX_NAME);
+  return name || null;
+}
 
 export function pageRequest(msg: unknown): PageRequest | null {
   if (typeof msg !== 'object' || msg === null) return null;
@@ -149,7 +160,9 @@ export function pageRequest(msg: unknown): PageRequest | null {
   if (m.type === 'newAgent') return { type: 'newAgent' };
   const sid = typeof m.sid === 'string' && isSessionId(m.sid) ? m.sid : null;
   if (!sid) return null;
-  if (m.type === 'openTerminal') return { type: 'openTerminal', sid };
+  if (m.type === 'openTerminal' || m.type === 'reach') return { type: m.type, sid };
   const text = m.type === 'talk' ? cleanTalk(m.text) : null;
-  return text ? { type: 'talk', sid, text } : null;
+  if (!text) return null;
+  const name = cleanName(m.name);
+  return name ? { type: 'talk', sid, text, name } : { type: 'talk', sid, text };
 }

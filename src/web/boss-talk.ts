@@ -1,16 +1,17 @@
 import { MAX_TALK } from '../core/talk';
 import './boss-talk.css';
 import type { Character } from './character';
-import { hasTerminal, type Editor } from './editor';
+import { hasTerminal, onReach, type Editor } from './editor';
 import { toScreen, type View } from './overlay';
 import { figureHeadLift } from './people/pack-draw';
-import { blocksBossKeys, openTalk, pageRoute, routeLabel, submitTalk, talkKey, typeInto, type TalkBox } from './talk-box';
+import { blocksBossKeys, openTalk, pageRoute, reachRoute, routeLabel, submitTalk, talkKey, typeInto, withRoute, type TalkBox } from './talk-box';
 
 /**
  * The boss's talk box on the page (Walk as Boss, E: talk): a small text field over the agent's
- * head, kept on the screen layer like the "E: …" prompt. Enter delivers the words: typed into a
- * terminal Bullpen launched for that session (the extension checks again), or copied to the
- * clipboard with a note to paste it. It never presses anything in a permission prompt.
+ * head, kept on the screen layer like the "E: …" prompt. Enter delivers the words: the editor
+ * types them into the VS Code terminal running that session (it finds the terminal itself, and
+ * asks when several could be it), or copies them with a note to paste. It never presses anything
+ * in a permission prompt.
  */
 
 export interface TalkHost {
@@ -62,10 +63,17 @@ export function wireBossTalk(host: TalkHost): BossTalk {
     close();
   };
   listen(parts, () => box, (next) => (box = next), send, close);
+  if (host.editor) {
+    onReach(({ sid, route }) => {
+      const next = withRoute(box, sid, reachRoute(route));
+      if (next !== box && next) relabel(parts, (box = next));
+    });
+  }
   return {
     open(who) {
       box = openTalk(who.sid, who.displayName(), routeFor(host, who));
       show(parts, box);
+      if (box.route === 'finding') host.editor?.({ type: 'reach', sid: box.sid });
     },
     isOpen: () => blocksBossKeys(box),
     tick(now) {
@@ -104,12 +112,18 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLEle
 function show(parts: Parts, box: TalkBox): void {
   parts.head.textContent = `You → ${box.name}`;
   parts.root.setAttribute('aria-label', `Talk to ${box.name}`);
-  parts.field.setAttribute('aria-label', `Message for ${box.name}. ${routeLabel(box.route)}.`);
-  parts.field.placeholder = box.route === 'send' ? 'Say something to this agent…' : 'Write it here; Bullpen copies it for you…';
-  parts.route.textContent = routeLabel(box.route);
+  relabel(parts, box);
   parts.field.value = '';
   parts.root.hidden = false;
   parts.field.focus();
+}
+
+/** What Enter will do, said in the footer, the placeholder and to screen readers. */
+function relabel(parts: Parts, box: TalkBox): void {
+  const copies = box.route === 'copy-editor' || box.route === 'copy-local';
+  parts.field.setAttribute('aria-label', `Message for ${box.name}. ${routeLabel(box.route)}.`);
+  parts.field.placeholder = copies ? 'Write it here; Bullpen copies it for you…' : 'Say something to this agent…';
+  parts.route.textContent = routeLabel(box.route);
 }
 
 /** Keys in the field stay in the field: Enter sends, Shift+Enter adds a line, Esc closes. */
@@ -151,7 +165,7 @@ function follow(host: TalkHost, parts: Parts, box: TalkBox, now: number, close: 
 function deliver(host: TalkHost, box: TalkBox, text: string): void {
   host.say(text, box.name);
   host.chime();
-  if (box.route !== 'copy-local' && host.editor) return host.editor({ type: 'talk', sid: box.sid, text });
+  if (box.route !== 'copy-local' && host.editor) return host.editor({ type: 'talk', sid: box.sid, text, name: box.name });
   navigator.clipboard.writeText(text).then(
     () => toast('Copied — paste it into the session'),
     () => toast('Could not copy: this page may not use the clipboard'),
