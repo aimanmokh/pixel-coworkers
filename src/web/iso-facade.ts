@@ -71,7 +71,8 @@ export function facadeCells(o: FacadeOptions, cols = 64, rows = 64): WallCell[] 
       if (!o.inside(x, y) || o.outdoor(x, y)) continue;
       const isDoor = o.doors.some((d) => d.x === x && d.y === y);
       if (!o.inside(x, y + 1) && !isDoor) cells.push(edgeCell(o, x, y, 'x'));
-      if (!o.inside(x + 1, y)) cells.push(edgeCell(o, x, y, 'y'));
+      // A door in the side facade (the garden door, SITE-09) leaves it open; a front-row door is the street door.
+      if (!o.inside(x + 1, y) && !(isDoor && o.inside(x, y + 1))) cells.push(edgeCell(o, x, y, 'y'));
     }
   }
   return cells;

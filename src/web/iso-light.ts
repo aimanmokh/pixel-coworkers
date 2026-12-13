@@ -2,6 +2,7 @@ import { insideFloor } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, WALL_ROWS, type Rect } from '../core/office';
 import { LAMPS } from './street-layout';
+import { GARDEN_LIGHTS } from './site-garden';
 import { facadeSpill } from './iso-shell';
 import { deskLampOn, tvOn } from './room-life';
 import { groundPoint, isoPoint, ISO_H, ISO_W, WALL_H, type Item } from './iso-proj';
@@ -15,6 +16,7 @@ import { drawLampReflections } from './ground-weather';
 import type { SceneGrade } from './scene-grade';
 import { backroomPools } from './iso-backrooms';
 import { shownPlan } from './shown-plan';
+import { sceneMonth, seasonOf } from './season';
 
 /**
  * The night lighting pass (docs/JUDGE-REVIEW.md B1): a cool ambient multiply, outdoors deeper than
@@ -163,6 +165,21 @@ export function drawSodiumPools(g: CanvasRenderingContext2D, level = 1): void {
   g.save();
   g.globalCompositeOperation = 'lighter';
   for (const [x, y] of LAMPS) softPool(g, ...lampFoot(x, y), 2.4, SODIUM, 0.42 * level);
+  g.restore();
+}
+
+/** Garden lights' pools: a small warm one at each bollard, a wider one under each plaza lamp (SITE-02). */
+const GARDEN_POOL = { bollard: [1.1, 0.34], lamp: [2.3, 0.4] } as const;
+const GARDEN_LIGHT = '#ffd9a0';
+
+/** Pools under the garden's bollards and plaza lamps, baked into the backdrop like the sodium pools. */
+export function drawGardenPools(g: CanvasRenderingContext2D, level = 1): void {
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  for (const l of GARDEN_LIGHTS) {
+    const [r, strength] = GARDEN_POOL[l.kind];
+    softPool(g, ...groundPoint(l.x + 0.5, l.y + 0.5), r, GARDEN_LIGHT, strength * level);
+  }
   g.restore();
 }
 
@@ -322,15 +339,17 @@ function darkenGround(g: CanvasRenderingContext2D, colour: string): void {
 
 /** The ground once its tiles are down: re-keyed colours, wet darkening, day haze, lamp pools (fading in at dusk), and at night the facade spill and wet reflections. */
 export function lightGround(g: CanvasRenderingContext2D, night: boolean, used: ReadonlySet<string> = new Set(), grade: GroundGrade = NO_GRADE): void {
-  regradeGround(g, night);
+  regradeGround(g, night, seasonOf(sceneMonth()) === 'winter');
   if (grade.ground) darkenGround(g, grade.ground);
   drawGroundVeil(g, night);
   drawHaze(g, night);
   if (!night) {
     if (grade.lamps > 0) drawSodiumPools(g, grade.lamps);
+    if (grade.lamps > 0) drawGardenPools(g, grade.lamps);
     return;
   }
   drawFacadeSpill(g, used);
   drawSodiumPools(g);
+  drawGardenPools(g);
   if (grade.sheen > 0) drawLampReflections(g);
 }

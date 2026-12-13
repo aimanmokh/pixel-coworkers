@@ -48,12 +48,23 @@ const CAP_DEPTH: Readonly<Record<string, readonly [depth: number, blanket: numbe
   'iso-hedge': [1, 5],
   'iso-bus-stop-roof': [3, 3],
   'iso-pergola': [2, 0],
+  // The garden (SITE-03): a blanket on the clipped hedges, a cap on the bushes and beds, a line along the bench slats
+  'iso-hedge-box': [1, 5],
+  'iso-hedge-flower': [1, 5],
+  'iso-bush-flower': [2, 3],
+  'iso-planter-long': [2, 4],
+  'iso-bench': [1, 2],
 };
+
+/** How deep snow lies on a sprite: [depth on broad tops, blanket over each column's top]. */
+export function capDepth(name: string): readonly [number, number] {
+  return CAP_DEPTH[name] ?? [2, 0];
+}
 
 /** Snow on a sprite: on every upward-facing pixel (each branch, roof edge, hedge top), deeper on broad tops (snow-cap.ts). */
 export function drawSnowCap(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, frame: number, _night = false, colours: { lit: string; shade: string } = SNOW_CAP): void {
   const layer = build(`snow|${name}|${frame}|${colours.lit}`, name, frame, (rows, g) => {
-    const [depth, blanket] = CAP_DEPTH[name] ?? [2, 0];
+    const [depth, blanket] = capDepth(name);
     for (const c of snowCapCells(rows, depth, blanket)) {
       g.fillStyle = c.shade ? colours.shade : colours.lit;
       g.fillRect(c.x, c.y, 1, 1);

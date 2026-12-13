@@ -1,6 +1,7 @@
 import { isoPoint, WALL_H, type Item } from './iso-proj';
 import { pixelColumn, pixelEdge, pixelPoly, type Pt } from './iso-pixel';
 import { LOW_WALL_H, shade, type Run } from './iso-walls';
+import { drawBoxSnow } from './wall-snow';
 
 /**
  * Solid piers where the building's walls change height or meet (FRONT-02, FRONT-09): where a tall
@@ -140,21 +141,27 @@ function groundFoot(g: CanvasRenderingContext2D, d: Pt, c: Pt, h: number, paint:
   pixelColumn(g, d[0] - 1, d[1] - h - 1, dd[1] + 2, paint.ink);
 }
 
+/** A pier, with the snow on its cap when it snows. */
+function paintPier(ctx: CanvasRenderingContext2D, p: Pier, paint: PierPaint, snow: boolean): void {
+  drawPier(ctx, p, paint);
+  if (snow) drawBoxSnow(ctx, p.box, p.h);
+}
+
 /** A wall item that draws its piers first, so the sill butts into them (piers are solid: they never fade). */
-export function withPiers(item: Item, piers: readonly Pier[], paint: (p: Pier) => PierPaint = () => PIER_PAINT): Item {
+export function withPiers(item: Item, piers: readonly Pier[], paint: (p: Pier) => PierPaint = () => PIER_PAINT, snow = false): Item {
   if (piers.length === 0) return item;
   return {
     ...item,
     draw: (ctx) => {
-      for (const p of piers.filter((q) => q.side !== 'junction')) drawPier(ctx, p, paint(p));
+      for (const p of piers.filter((q) => q.side !== 'junction')) paintPier(ctx, p, paint(p), snow);
       item.draw(ctx);
-      for (const p of piers.filter((q) => q.side === 'junction')) drawPier(ctx, p, paint(p));
+      for (const p of piers.filter((q) => q.side === 'junction')) paintPier(ctx, p, paint(p), snow);
     },
   };
 }
 
 /** A pier on its own as a sortable item (the back wall's end over the terrace railing). */
-export function pierItem(p: Pier, paint: PierPaint = PIER_PAINT): Item {
+export function pierItem(p: Pier, paint: PierPaint = PIER_PAINT, snow = false): Item {
   const [, , x1, y1] = p.box;
-  return { depth: x1 + y1 - 1, box: p.box, draw: (ctx) => drawPier(ctx, p, paint) };
+  return { depth: x1 + y1 - 1, box: p.box, draw: (ctx) => paintPier(ctx, p, paint, snow) };
 }

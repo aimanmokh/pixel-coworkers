@@ -17,6 +17,8 @@ import { BACK_FACE, clockFrame, hangSprite, LEFT_FACE, type WallFace } from './w
 import { railFrame } from './iso-terrace';
 import { isLunch } from './canteen-life';
 import { withRunSnow } from './wall-snow';
+import { weatherNow, wetness } from './weather';
+import { deckWeatherLook, drawDeckWeather } from './ground-weather';
 import { drawSnowCap } from './sprite-fx';
 import { cornerPiers, junctionPier, pierItem, PIER_PAINT, trimToPiers, withPiers, type Pier, type PierPaint } from './iso-pier';
 
@@ -63,6 +65,16 @@ export function drawFloor(ctx: CanvasRenderingContext2D): void {
       else paintTile(ctx, x, y, floorAt(x, y));
     }
   }
+  drawOpenAirWeather(ctx);
+}
+
+/** Snow or the wet on the open-air floors (the terrace deck), BACK-15. */
+function drawOpenAirWeather(ctx: CanvasRenderingContext2D): void {
+  const look = deckWeatherLook(weatherNow() === 'snow', wetness(new Date()));
+  if (!look) return;
+  const tiles: [number, number][] = [];
+  for (let y = WALL_ROWS; y < FRONT_Y; y++) for (let x = 1; x < EDGE_X; x++) if (inside(x, y) && outdoorAt(x, y)) tiles.push([x, y]);
+  drawDeckWeather(ctx, tiles, look);
 }
 
 function paintTile(ctx: CanvasRenderingContext2D, x: number, y: number, { sprite, colour }: Finish): void {
@@ -249,8 +261,8 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
   return [
     ...items,
     ...outerLowRuns().map((r) => withRunSnow(runItem(r, shownVersion(), people), r, snow)),
-    ...facadeRuns().map((r) => withPiers(withRunSnow(runItem(r, shownVersion(), people, facadeLook(r, night, used)), r, snow), runPiers(r, piers), pierPaint)),
-    ...piers.filter((p) => p.side === 'back' && inside(Math.ceil(p.box[2]), WALL_ROWS)).map((p) => pierItem(p, pierPaint(p))),
+    ...facadeRuns().map((r) => withPiers(withRunSnow(runItem(r, shownVersion(), people, facadeLook(r, night, used)), r, snow), runPiers(r, piers), pierPaint, snow)),
+    ...piers.filter((p) => p.side === 'back' && inside(Math.ceil(p.box[2]), WALL_ROWS)).map((p) => pierItem(p, pierPaint(p), snow)),
     ...beaconItems(alerts, t),
   ];
 }
@@ -297,7 +309,8 @@ function beaconItems(alerts: readonly (readonly [number, number])[], t: number):
  * each lit if its room is in use. The shop front and door always are: the lobby keeps the lights on for the street.
  */
 export function facadeSpill(used: ReadonlySet<string>): { x: number; y: number; axis: 'x' | 'y'; lit: boolean; on: boolean }[] {
-  const { cells, doors } = facadeLayout();
+  const { cells, doors: all } = facadeLayout();
+  const doors = all.filter((d) => !inside(d.x, d.y + 1));
   const front = new Set([...cells.filter((c) => c.kind !== 'wall'), ...doors].map((c) => `${c.x},${c.y}`));
   return spillCells(cells, doors).map((c) => ({ ...c, lit: front.has(`${c.x},${c.y}`) || used.has(roomAt(c.x, c.y)?.name ?? ''), on: lightsOn(roomAt(c.x, c.y)) }));
 }
@@ -311,7 +324,9 @@ export function facadeRuns(): Run[] {
 
 function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] } {
   const door = plan().entrance;
-  const doorTiles = door ? [door, { x: door.x + 1, y: door.y }] : [];
+  // The street door, and any door the plan cuts in the side facade (to the garden, SITE-09).
+  const sideDoors = plan().doorways.filter((d) => inside(d.x, d.y) && !inside(d.x + 1, d.y) && inside(d.x, d.y + 1));
+  const doorTiles = [...(door ? [door, { x: door.x + 1, y: door.y }] : []), ...sideDoors];
   const solid = FLOOR_WALLS[0]!.filter((w) => !w.door);
   const junctions = new Set(solid.filter((w) => w.axis === 'x').map((w) => `${w.x},${w.y}`));
   const frontJunctions = new Set(solid.filter((w) => w.axis === 'y').map((w) => `${w.x},${w.y}`));

@@ -34,9 +34,13 @@ export const NIGHT_MAX_RATIO = 1.3;
 /** Road paint (lane line, zig-zags) by day, and what it becomes at night under the sodium-lit dark. */
 export const ROAD_PAINT = { day: '#e9e6dc', night: '#4b4d5c' } as const;
 
-/** Target base colours for each ground sprite: the lawn by day, the whole street by night. */
-export const GROUND_TARGETS: Readonly<Record<'day' | 'night', Readonly<Record<string, string>>>> = {
+/** When the ground is re-keyed: summer-to-autumn days, winter days (a drier, duller lawn, SITE-07), or night. */
+export type GroundWhen = 'day' | 'winter' | 'night';
+
+/** Target base colours for each ground sprite: the lawn by day (drier in winter), the whole street by night. */
+export const GROUND_TARGETS: Readonly<Record<GroundWhen, Readonly<Record<string, string>>>> = {
   day: { 'iso-grass': '#5a9a52' },
+  winter: { 'iso-grass': '#7a8f5c' },
   night: {
     'iso-grass': '#1e2b36',
     'iso-sidewalk': '#3a4054',

@@ -1,5 +1,5 @@
 import { MAIN_SHELL } from '../core/floors/main';
-import type { Rect } from '../core/office';
+import { COLS, ROWS, type Rect } from '../core/office';
 import { SITE_PATHS, SITE_TREES } from './site-garden';
 
 /**
@@ -132,11 +132,23 @@ export const BUS_STOP_WAIT: readonly (readonly [number, number])[] = [
   [SHELTER.x - 0.5, SHELTER.y + 0.9],
 ];
 
-/** Bins on the strip: one between the bus doors by the shelter, one past the bike racks at the forecourt's edge. */
+/**
+ * On the strip: the bus-stop flag just ahead of where the bus's front door stops, a bin between the
+ * bus doors by the shelter, and one past the bike racks at the forecourt's edge.
+ */
 export const STREET_PROPS: readonly (readonly [name: string, x: number, y: number, frame: number])[] = [
+  ['iso-bus-flag', Math.floor(BUS_STOP_X + BUS_DOOR_OFFSETS[1]) + 1, STRIP_Y, 0],
   ['iso-bin-street', Math.floor(BUS_STOP_X + 2.5), STRIP_Y, 0],
   ['iso-bin-street', RACKS_FROM + 4, STRIP_Y, 0],
 ];
+
+/** The bus bay painted in the near lane where the bus stops (tile x, with a tapered end each side). */
+export const BUS_BAY = { from: Math.floor(BUS_STOP_X - 7), to: Math.ceil(BUS_STOP_X + 7) } as const;
+
+/** Dropped kerbs with tactile paving where the crossing meets each pavement (tiles). */
+export const TACTILE: readonly (readonly [number, number])[] = [KERB_Y, FAR_PAVEMENT.from].flatMap((y) =>
+  Array.from({ length: CROSSING.to - CROSSING.from + 1 }, (_, i) => [CROSSING.from + i, y] as const),
+);
 /**
  * Belisha beacons: one on each pavement at the far end of the crossing (a lamp stands at the near
  * end), so the far one never stands in front of traffic waiting at the give-way line.
@@ -176,6 +188,11 @@ const POLE_BLOCKED: readonly (readonly [number, number])[] = [
 
 const poleBlocked = (x: number): boolean => POLE_BLOCKED.some(([a, b]) => x - STRIP_Y >= a && x - STRIP_Y <= b);
 
+/** The picture's bottom edge in tiles of x + y (iso-proj FRAME_BOTTOM; a test keeps them in step). */
+const PICTURE_BOTTOM = COLS + ROWS + 9;
+/** Whether a lamp at kerb x stands inside the picture: past its bottom edge only the head would show, with no foot or pool (SITE-08). */
+const inPicture = (x: number): boolean => x + 0.5 + STRIP_Y + 0.5 <= PICTURE_BOTTOM;
+
 /**
  * Lamp columns from the near end of the crossing outward: left of it each lamp LAMP_SPAN past the
  * last, or the first free kerb tile beyond (never more than twice the span); right of it every
@@ -190,7 +207,7 @@ function lampColumns(): number[] {
     out.push(next);
     last = next;
   }
-  for (let x = near + LAMP_SPAN; x <= STREET.to; x += LAMP_SPAN) if (!kerbTaken(x) && !(x > CROSSING.to && x < RACKS_FROM + 5)) out.push(x);
+  for (let x = near + LAMP_SPAN; x <= STREET.to && inPicture(x); x += LAMP_SPAN) if (!kerbTaken(x) && !(x > CROSSING.to && x < RACKS_FROM + 5)) out.push(x);
   return out.sort((a, b) => a - b);
 }
 

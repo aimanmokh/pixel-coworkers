@@ -395,6 +395,39 @@ function lamp(lit: boolean): (c: Canvas) => void {
   };
 }
 
+/** Garden bollard light: a charcoal post 0.9 m (14 px) with a lamp band under its cap; frame 1 the band lit. */
+function bollard(lit: boolean): (c: Canvas) => void {
+  return (c) => {
+    slice(c, 0.5, 0.5, 0.2, 0, () => '*');
+    cylinder(c, 0.5, 0.5, 0.11, 0, 10, POLE);
+    cylinder(c, 0.5, 0.5, 0.12, 10, 13, lit ? { top: 'S', left: 'Y', right: 'Y' } : { top: 'h', left: 'i', right: 'j' });
+    cylinder(c, 0.5, 0.5, 0.14, 13, 15, POLE);
+  };
+}
+
+/** Plaza lamp: a 3.2 m post (51 px) with a square lantern; frame 1 the lantern lit. */
+function gardenLamp(lit: boolean): (c: Canvas) => void {
+  const glass: Faces = lit ? { top: 'S', left: 'Y', right: 'Y' } : { top: 'h', left: 'i', right: 'j' };
+  return (c) => {
+    slice(c, 0.5, 0.5, 0.26, 0, () => '*');
+    c.box(0.38, 0.38, 0.62, 0.62, 0, 3, POLE);
+    c.box(0.45, 0.45, 0.55, 0.55, 3, 42, POLE);
+    c.box(0.36, 0.36, 0.64, 0.64, 42, 44, POLE);
+    c.box(0.38, 0.38, 0.62, 0.62, 44, 50, glass);
+    c.box(0.33, 0.33, 0.67, 0.67, 50, 52, POLE);
+    c.box(0.45, 0.45, 0.55, 0.55, 52, 54, POLE);
+  };
+}
+
+/** Bus-stop flag: a 2.8 m pole (45 px) at the kerb with a terracotta plate facing the road and a cream bus band. */
+function busFlag(c: Canvas): void {
+  slice(c, 0.5, 0.5, 0.18, 0, () => '*');
+  c.box(0.43, 0.43, 0.57, 0.57, 0, 45, POLE);
+  c.box(0.54, 0.47, 1.1, 0.53, 33, 45, BODY_BUS);
+  c.sideBand(0.53, 0.6, 1.04, 37, 41, 'g');
+  c.sideBand(0.53, 0.66, 0.98, 38, 40, 'u');
+}
+
 /** Litter bin: a charcoal drum with a teal band and a lid, about half a person. */
 function bin(c: Canvas): void {
   slice(c, 0.5, 0.5, 0.28, 0, () => '*');
@@ -494,6 +527,9 @@ const MODELS: readonly Model[] = [
   { name: 'iso-beacon', w: 1, h: 1, zMax: 44, frames: [beacon(false), beacon(true)], note: 'Belisha beacon at a zebra crossing: black-and-white banded pole 2.6 m (42 px), amber globe. Frame 1 lit; it blinks.' },
   { name: 'iso-streetlamp', w: 1, h: 1, zMax: LAMP_TOP_PX - 6, frames: [lamp(false), lamp(true)], note: `Street lamp, footprint 1x1: base plate, 2 px outlined pole, arm along +y (over the road), a 5 m pedestrian column with its head at about 2.9 persons (${LAMP_TOP_PX} px). Frame 0 day (unlit), frame 1 night (lens lit); same geometry.` },
   { name: 'iso-bin-street', w: 1, h: 1, zMax: 13, frames: [bin], note: 'Street litter bin, footprint 1x1: charcoal drum with a teal band and a lid, about half a person (14 px).' },
+  { name: 'iso-bollard', w: 1, h: 1, zMax: 15, frames: [bollard(false), bollard(true)], note: 'Garden bollard light 0.9 m (14 px): charcoal post, a lamp band under its cap. Frame 0 day, frame 1 night (band lit).' },
+  { name: 'iso-garden-lamp', w: 1, h: 1, zMax: 54, frames: [gardenLamp(false), gardenLamp(true)], note: 'Plaza lamp, a 3.2 m post (51 px) with a square lantern. Frame 0 day, frame 1 night (lantern lit).' },
+  { name: 'iso-bus-flag', w: 1, h: 1, zMax: 45, frames: [busFlag], note: 'Bus-stop flag: a 2.8 m pole (45 px) on the kerb, a terracotta plate with a cream bus band sticking out along +x, facing the road (+y).' },
   treeModel('iso-tree', 'Street tree, round leafy canopy of three clusters.', TREE_A),
   treeModel('iso-tree-b', 'Street tree variant: taller columnar canopy in deeper greens.', TREE_B),
   treeModel('iso-tree-blossom', 'Spring variant of iso-tree: blush blossom canopy.', TREE_BLOSSOM),
@@ -531,6 +567,8 @@ const LIGHTS: readonly RenderedSprite[] = [
   lightsOf(byName('iso-bike'), [0], 'Night light of iso-bike: its front lamp.'),
   lightsOf(byName('iso-bus-stop-roof'), [1], 'Night light of the shelter roof: the strip under the lip.'),
   lightsOf(byName('iso-beacon'), [1], 'The Belisha beacon globe, lit.'),
+  lightsOf(byName('iso-bollard'), [1], 'The garden bollard lamp band, lit.'),
+  lightsOf(byName('iso-garden-lamp'), [1], 'The plaza lamp lantern, lit.'),
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');

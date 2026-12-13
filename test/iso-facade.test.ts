@@ -140,3 +140,11 @@ describe('light spilling out of the facade at night', () => {
     expect(spill.filter((c) => c.axis === 'y').every((c) => cells.some((k) => k.axis === 'y' && k.y === c.y && k.glazed))).toBe(true);
   });
 });
+
+describe('a side door into the garden (SITE-09)', () => {
+  it('leaves the side facade open where the plan puts a door in it', () => {
+    const side = facadeCells({ ...opts, doors: [...opts.doors, { x: 12, y: 4 }, { x: 12, y: 5 }] }).filter((c) => c.axis === 'y');
+    expect(side.map((c) => c.y).sort((a, b) => a - b)).toEqual([2, 3, 6, 7]);
+  });
+});
+

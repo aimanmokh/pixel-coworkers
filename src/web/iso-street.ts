@@ -6,11 +6,11 @@ import { drawKeys, drawSnowCap } from './sprite-fx';
 import type { StreetLife } from './street-state';
 import { drawPoster, drawStopScreen, posterFor } from './street-signs';
 import { BEACONS, BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMP_TOP_PX, LAMPS, SHELTER, SIGN, STREET, STREET_PROPS, streetDepth, STRIP_Y, TREES } from './street-layout';
-import { SITE_PIECES } from './site-garden';
+import { GARDEN_LIGHTS, SITE_PIECES } from './site-garden';
 import { vehicleItems } from './street-vehicles';
 import type { Vehicle } from './traffic';
 import type { Weather } from './weather';
-import { streetTreeLook } from './season';
+import { gardenPlantLook, streetTreeLook } from './season';
 
 /**
  * Street furniture, trees and vehicles as sortable items, in the same outlined style as the
@@ -78,9 +78,15 @@ function hedgeFrame(x: number): number {
   return hedgeGap(x - 1) ? 1 : 0;
 }
 
+/** Planting in this month and weather: blooms only in spring and summer, duller in winter, frosted under snow. */
+function plantOpts(s: StreetScene, frame: number): Opts {
+  const look = gardenPlantLook(s.month, s.weather === 'snow');
+  return look ? { frame, recolor: look.recolor, recolorKey: look.key } : { frame };
+}
+
 function hedgeItems(s: StreetScene): StreetItem[] {
   const items: StreetItem[] = [];
-  for (let x = STREET.from; x <= STREET.to; x++) if (!hedgeGap(x)) items.push(place('iso-hedge', x, HEDGE_Y, 1, 1, s, { frame: hedgeFrame(x) }));
+  for (let x = STREET.from; x <= STREET.to; x++) if (!hedgeGap(x)) items.push(place('iso-hedge', x, HEDGE_Y, 1, 1, s, plantOpts(s, hedgeFrame(x))));
   return items;
 }
 
@@ -166,7 +172,19 @@ function signItem(s: StreetScene): StreetItem {
 
 /** The garden beside the building: hedges, benches, beds and bushes. */
 function gardenItems(s: StreetScene): StreetItem[] {
-  return SITE_PIECES.map((g) => place(g.name, g.x, g.y, g.w, 1, s, { frame: g.frame }));
+  return SITE_PIECES.map((g) => place(g.name, g.x, g.y, g.w, 1, s, g.name === 'iso-bench' ? { frame: g.frame } : plantOpts(s, g.frame)));
+}
+
+const GARDEN_SPRITE = { bollard: 'iso-bollard', lamp: 'iso-garden-lamp' } as const;
+
+/** The garden's bollards and plaza lamps: lit at night (and from half way through dusk), their lights redrawn over the night tint. */
+function gardenLightItems(s: StreetScene): StreetItem[] {
+  const lit = lampsLit(s);
+  return GARDEN_LIGHTS.map((l) => {
+    const name = GARDEN_SPRITE[l.kind];
+    const [gx, gy] = groundPoint(l.x, l.y);
+    return place(name, l.x, l.y, 1, 1, s, { frame: lit ? 1 : 0 }, (ctx) => void (lit && drawSprite(ctx, `${name}-lights`, gx, gy)));
+  });
 }
 
 /** Lamps, trees (with their pits), the shelter, sign, bins, bike racks, beacons, the far hedge, the garden and the traffic. */
@@ -181,6 +199,7 @@ export function streetItems(s: StreetScene): StreetItem[] {
     ...beaconItems(s),
     ...hedgeItems(s),
     ...gardenItems(s),
+    ...gardenLightItems(s),
     ...vehicleItems(s),
   ];
 }

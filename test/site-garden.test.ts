@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAZA, SITE_PATHS, SITE_PIECES, SITE_TREES, TREE_OFF } from '../src/web/site-garden';
+import { GARDEN_LIGHTS, PLAZA, SITE_PATHS, SITE_PIECES, SITE_TREES, TREE_OFF } from '../src/web/site-garden';
 import { BUILDING, groundKind, PAVEMENT } from '../src/web/street-layout';
 
 const onPath = (x: number, y: number): boolean => SITE_PATHS.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
@@ -57,5 +57,50 @@ describe('the garden beside the building', () => {
       }
     }
   });
+  it('centres the benches on the plaza and leaves its corners clear of bushes (SITE-10, SITE-11)', () => {
+    const benches = SITE_PIECES.filter((g) => g.name === 'iso-bench');
+    for (const row of new Set(benches.map((b) => b.y))) {
+      const xs = benches.filter((b) => b.y === row).map((b) => b.x);
+      expect((Math.min(...xs) + Math.max(...xs) + 1) / 2, `bench row ${row}`).toBe(PLAZA.x + PLAZA.w / 2);
+    }
+    const corners = [[PLAZA.x, PLAZA.y], [PLAZA.x + PLAZA.w - 1, PLAZA.y], [PLAZA.x, PLAZA.y + PLAZA.h - 1], [PLAZA.x + PLAZA.w - 1, PLAZA.y + PLAZA.h - 1]];
+    for (const [x, y] of corners) expect(SITE_PIECES.some((g) => g.name === 'iso-bush-flower' && g.x === x && g.y === y), `bush at ${x},${y}`).toBe(false);
+  });
+
+  it('lights the walk with bollards every 6 tiles or so and the plaza with two lamps (SITE-02)', () => {
+    const bollards = GARDEN_LIGHTS.filter((l) => l.kind === 'bollard').map((l) => l.y).sort((a, b) => a - b);
+    const walk = SITE_PATHS[0]!;
+    expect(bollards.length).toBeGreaterThanOrEqual(6);
+    for (let i = 1; i < bollards.length; i++) expect(bollards[i]! - bollards[i - 1]!).toBeLessThanOrEqual(7);
+    expect(bollards[0]! - walk.y).toBeLessThanOrEqual(6);
+    expect(walk.y + walk.h - bollards.at(-1)!).toBeLessThanOrEqual(6);
+    const lamps = GARDEN_LIGHTS.filter((l) => l.kind === 'lamp');
+    expect(lamps).toHaveLength(2);
+    for (const l of lamps) expect(l.x >= PLAZA.x && l.x < PLAZA.x + PLAZA.w && l.y >= PLAZA.y && l.y < PLAZA.y + PLAZA.h).toBe(true);
+  });
+
+  it('stands every garden light on its own tile, off the walk, clear of planting and trees', () => {
+    const taken = new Set([...SITE_PIECES.flatMap((g) => Array.from({ length: g.w }, (_, i) => `${g.x + i},${g.y}`)), ...SITE_TREES.map((t) => `${t.x},${t.y}`)]);
+    const walk = SITE_PATHS[0]!;
+    for (const l of GARDEN_LIGHTS) {
+      expect(taken.has(`${l.x},${l.y}`), `${l.kind} at ${l.x},${l.y}`).toBe(false);
+      expect(l.x >= walk.x && l.x < walk.x + walk.w, `${l.kind} on the walk`).toBe(false);
+    }
+  });
+});
+
+describe('the way from the building into the garden (SITE-09)', () => {
+  it('paves a path from a side door in the plan across the lawn to the walk, and none without one', async () => {
+    const { sitePaths } = await import('../src/web/site-garden');
+    const { MAIN_SHELL } = await import('../src/core/floors/main');
+    const right = Math.max(...MAIN_SHELL.outline.map((r) => r.x + r.w - 1));
+    const base = sitePaths({ ...MAIN_SHELL, doorways: [] });
+    const withDoor = sitePaths({ ...MAIN_SHELL, doorways: [...MAIN_SHELL.doorways, { x: right, y: 12 }, { x: right, y: 13 }] });
+    expect(withDoor.length).toBe(base.length + 1);
+    const link = withDoor.at(-1)!;
+    expect(link.x).toBe(right + 2);
+    expect(link.x + link.w).toBe(base[0]!.x);
+    expect([link.y, link.h]).toEqual([12, 2]);
+  }, 60_000);
 });
 
