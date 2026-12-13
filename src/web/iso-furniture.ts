@@ -127,6 +127,11 @@ export function chairDepth(x: number, y: number, back: boolean): number {
   return x + y + (back ? 1.15 : 0.2);
 }
 
+/** The boss chair while the boss is out walking: left pushed back from the desk (tiles along y), so the empty chair reads as on purpose. */
+export function bossChairShift(bossOnFoot: boolean): number {
+  return bossOnFoot ? -0.3 : 0;
+}
+
 /**
  * How a chair facing `face` is drawn. Chairs have a back view (frame 0: backrest on the +y side,
  * the sitter faces up the screen) and a front view (frame 1: backrest on the -y side). Chairs with

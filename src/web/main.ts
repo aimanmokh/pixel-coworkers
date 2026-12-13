@@ -148,9 +148,8 @@ const BUS_STOP_X = 21;
 const sim: SimContext = {
   res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), noWaiting),
   crowd: new Crowd(),
-  occupied: (tile, who) =>
-    sim.res.isTaken(tile, who) ||
-    [...chars.values()].some((c) => c.sid !== who && c.currentTile().x === tile.x && c.currentTile().y === tile.y) || bossMode.holds(tile),
+  occupied: (tile, who) => sim.res.isTaken(tile, who) || [...chars.values()].some((c) => c.sid !== who && c.currentTile().x === tile.x && c.currentTile().y === tile.y) || bossMode.holds(tile),
+  bossAway: () => bossMode.away(),
   get live() {
     return mode === 'live';
   },

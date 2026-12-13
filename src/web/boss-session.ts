@@ -131,6 +131,11 @@ export class BossSession {
     return this.active ? { x: this.walker.x, y: this.walker.y } : null;
   }
 
+  /** Where agents coming to see the boss go: the boss's tile while on foot in the mode, null while seated or heading back to the desk. */
+  away(): Tile | null {
+    return this.active && !this.walker.seated ? { ...this.walker.tile } : null;
+  }
+
   /** Does the boss hold this tile (for agents choosing where to stand)? */
   holds(t: Tile): boolean {
     return this.walker.holds(t);

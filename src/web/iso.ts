@@ -6,7 +6,7 @@ import type { OfficeDog } from './dog';
 import type { Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
 import { drawDoorPost, podDoorPosts } from './pod-door';
-import { chairDepth, chairFamily, chairPose, chairRecolor, furnitureSprite, turnedLook } from './iso-furniture';
+import { bossChairShift, chairDepth, chairFamily, chairPose, chairRecolor, furnitureSprite, turnedLook } from './iso-furniture';
 import { drawTerraceLights, pergolaItems } from './iso-terrace';
 import { canteenFrame, canteenRecolor, drawPropExtras, parasolItems } from './iso-canteen';
 import { vendingFrame } from './canteen-life';
@@ -261,7 +261,7 @@ function chairSprite(x: number, y: number): { name: string; recolor?: Recolor } 
 function furnitureItems(f: Furniture, w: WorldState): Item[] {
   if (f.kind === 'whiteboard' || f.kind === 'podGlass' || f.kind === 'rug') return [];
   const { x, y, w: fw, h: fh } = f.rect;
-  if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, 'down')];
+  if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, 'down', f.kind === 'bossChair' ? bossChairShift(!!w.bossWalk) : undefined)];
   if (f.kind === 'guestChair') return [chairItem(x, y, 'up')];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   if (f.kind === 'mat') return [matItem(f, w)];
@@ -320,14 +320,14 @@ function podItems(x: number, y: number, w: number, h: number): Item[] {
   ];
 }
 
-function chairItem(x: number, y: number, face: Dir): Item {
+function chairItem(x: number, y: number, face: Dir, shift?: number): Item {
   const { name: sprite, recolor } = chairSprite(x, y);
   const pose = chairPose(face, frameCount(sprite));
   return {
     depth: chairDepth(x, y, pose.back),
     box: [x + 0.15, y + 0.15, x + 0.85, y + 0.85],
     draw: (ctx) => {
-      const [ax, ay] = isoPoint(x, y + chairShift(x, y, face));
+      const [ax, ay] = isoPoint(x, y + (shift || chairShift(x, y, face)));
       const finish = recolor ? { recolor, recolorKey: 'outdoor' } : {};
       if (drawSprite(ctx, sprite, Math.round(ax), Math.round(ay), { frame: pose.frame, flip: pose.flip, ...finish })) return;
       const [cx, cy] = isoPoint(x + 0.5, y + 0.5);

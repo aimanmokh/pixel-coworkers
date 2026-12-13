@@ -133,4 +133,18 @@ describe('Walk as Boss mode', () => {
     run(s, 4000, [bo]);
     expect(bo.glances).toBe(1);
   });
+
+  it('says where the boss is on foot for agents coming to see them, and nowhere while seated or heading back', () => {
+    const s = session();
+    expect(s.away()).toBeNull();
+    s.toggle();
+    s.click({ x: 8, y: 8 });
+    run(s, 4000);
+    expect(s.away()).toEqual({ x: 8, y: 8 });
+    s.toggle();
+    expect(s.away()).toBeNull();
+    run(s, 6000, [], 4000);
+    expect(s.walker.seated).toBe(true);
+    expect(s.away()).toBeNull();
+  });
 });

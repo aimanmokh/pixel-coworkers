@@ -1,0 +1,39 @@
+import { GRID, noWaiting } from '../core/building';
+import type { Slot } from '../core/office';
+import { nearestFree } from '../core/occupancy';
+import type { Tile } from '../core/path';
+import { bossSideSpot } from './boss-visit';
+import { NEIGHBOURS } from './character-geometry';
+import { besideSomeone, isChair, nearSpot, spotFacing } from './near-spot';
+
+/**
+ * Where a person stands to see someone (a colleague, a lead at their desk, the boss on foot) or
+ * steps aside to: open floor, never a chair or a tile nobody waits on, one person to a tile.
+ * `occupied` says whether someone else stands on, or has claimed, a tile.
+ */
+
+type Occupied = (t: Tile) => boolean;
+
+const wall = (t: Tile): boolean => GRID.blocked(t.x, t.y);
+const unfit = (occupied: Occupied) => (t: Tile): boolean => isChair(t) || noWaiting(t.x, t.y) || occupied(t);
+
+/** A free tile beside a colleague at `t`, facing them: roomy before crowded, then nearest to `from`. */
+export function spotBeside(t: Tile, from: Tile, occupied: Occupied): Slot | undefined {
+  const spots = NEIGHBOURS.map(([dx, dy, face]) => ({ x: t.x + dx, y: t.y + dy, face })).filter((s) => !wall(s) && !unfit(occupied)(s));
+  return nearSpot(spots, from, GRID.blocked, (s) => besideSomeone(s, occupied, t));
+}
+
+/** A free tile by a desk seat, facing it (a helper handing a report to their lead). */
+export function spotAtDesk(seat: Tile, occupied: Occupied): Slot | null {
+  return spotFacing(seat, wall, unfit(occupied), occupied);
+}
+
+/** A free tile beside the boss on foot, facing them (boss-visit.ts). */
+export function spotByBoss(boss: Tile, from: Tile, occupied: Occupied): Slot | null {
+  return bossSideSpot(boss, from, wall, unfit(occupied));
+}
+
+/** The nearest free tile to step aside onto. */
+export function spotAside(from: Tile, occupied: Occupied): Tile | null {
+  return nearestFree(from, wall, unfit(occupied));
+}
