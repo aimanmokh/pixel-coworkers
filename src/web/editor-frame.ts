@@ -8,7 +8,12 @@
  * two meet here instead of in main.ts.
  */
 
+import type { Rect } from './camera';
+import type { LayoutProjection } from './layout-projection';
+
 const listeners = new Set<() => void>();
+/** The draft's plan on the canvas while it has a new shape (drawn as a plan over the saved office), else null. */
+let subject: Rect | null = null;
 
 export function requestEditorFrame(): void {
   for (const fn of listeners) fn();
@@ -17,6 +22,33 @@ export function requestEditorFrame(): void {
 export function onEditorFrame(fn: () => void): () => void {
   listeners.add(fn);
   return () => void listeners.delete(fn);
+}
+
+/** What the editor shows besides the saved building: the reshaped draft's plan (editor-page.ts). */
+export function setEditorSubject(r: Rect | null): void {
+  subject = r;
+}
+
+export function editorSubject(): Rect | null {
+  return subject;
+}
+
+/** The saved building and the draft's plan together: what the editor frames. */
+export function framedSubject(building: Rect, plan: Rect | null): Rect {
+  if (!plan) return building;
+  const x = Math.min(building.x, plan.x);
+  const y = Math.min(building.y, plan.y);
+  return { x, y, w: Math.max(building.x + building.w, plan.x + plan.w) - x, h: Math.max(building.y + building.h, plan.y + plan.h) - y };
+}
+
+/** The canvas box round a plan's outline rects. */
+export function planBounds(proj: Pick<LayoutProjection, 'tilePolygon'>, outline: readonly Rect[]): Rect | null {
+  const pts = outline.flatMap((r) => proj.tilePolygon(r.x, r.y, r.w, r.h));
+  if (pts.length === 0) return null;
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 
 /** Seconds after a request during which the target still follows the panels as they appear. */

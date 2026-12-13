@@ -1,6 +1,6 @@
 import { clampCentre, easeTo, fitScale, fitWithin, FOLLOW_ZOOM, followCentre, followScale, growBy, lowestScale, MIN_SCALE, openAround, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, usableInsets, wheelFactor, zoomAbout, type Cam, type Insets, type Rect } from './camera';
 import { cameraLabel } from './camera-label';
-import { FrameHold, onEditorFrame } from './editor-frame';
+import { editorSubject, FrameHold, framedSubject, onEditorFrame } from './editor-frame';
 import { stageCover } from './stage-cover';
 import { insetsOf, visibleStageRect } from './visible-stage';
 
@@ -124,7 +124,8 @@ export class CameraControl {
   /** The building framed in the part of the stage the editor's panels leave free. */
   private editorFit(): { scale: number; cx: number; cy: number } {
     const { stage } = this.host;
-    const { building: b } = this.host.frames();
+    // a reshaped draft is drawn as a plan over the saved office: frame both (a template, a resize)
+    const b = framedSubject(this.host.frames().building, editorSubject());
     const around = { x: b.x - EDIT_PAD, y: b.y - EDIT_PAD, w: b.w + 2 * EDIT_PAD, h: b.h + 2 * EDIT_PAD };
     return fitWithin(stage.width, stage.height, this.insets, around);
   }

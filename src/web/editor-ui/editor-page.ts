@@ -7,6 +7,7 @@ import { toolPointer } from '../editor/pointer';
 import type { FurnitureTool } from '../editor/tools/furniture';
 import type { LayoutProjection } from '../layout-projection';
 import { drawPlanPreview } from '../editor/plan-preview';
+import { planBounds, setEditorSubject } from '../editor-frame';
 import { DraftPreview } from './live-office';
 import { PIECE_MIME, type EditorPage } from './host';
 
@@ -56,7 +57,12 @@ export function createEditorPage(ctl: EditorController, deps: PageDeps): Page {
     armed: () => furniture.armed()?.kind ?? null,
     cursor: () => cursor,
     focusTiles: (tiles) => void (focus = { tiles, until: performance.now() + FOCUS_MS }),
-    preview: (doc) => draft.preview(doc),
+    preview(doc) {
+      draft.preview(doc);
+      // the camera frames a reshaped draft's plan with the building when it is next asked to (editor-frame.ts)
+      const shaped = doc ? draft.plan() : null;
+      setEditorSubject(shaped ? planBounds(deps.projection, shaped.outline) : null);
+    },
     draw(ctx, now) {
       const reshaped = draft.plan();
       if (reshaped) drawPlanPreview(ctx, deps.projection, reshaped, draft.windows());

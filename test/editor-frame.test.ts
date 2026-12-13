@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clampCentre, growBy, offsetOf, openAround, zoomAbout, type Cam } from '../src/web/camera';
-import { FRAME_SETTLE_S, FrameHold, onEditorFrame, requestEditorFrame } from '../src/web/editor-frame';
+import { FRAME_SETTLE_S, FrameHold, framedSubject, onEditorFrame, planBounds, requestEditorFrame } from '../src/web/editor-frame';
 
 describe('the editor frames the building only when asked (R1)', () => {
   it('follows the panels while a request settles, then holds the target when a panel changes size', () => {
@@ -64,5 +64,18 @@ describe('the first wheel zoom in the editor keeps the point under the cursor (R
     const lost = clampCentre({ ...framed, cx: -9000, cy: 9000 }, STAGE.w, STAGE.h, growBy(openAround(SCENE, 4000), INSETS, framed.scale), BUILDING);
     expect(lost.cx).toBe(BUILDING.x);
     expect(lost.cy).toBe(BUILDING.y + BUILDING.h);
+  });
+});
+
+describe('a template switch frames the new plan too, not only the saved building', () => {
+  it('frames the saved building and the draft plan together', () => {
+    const building = { x: 400, y: 80, w: 1100, h: 600 };
+    expect(framedSubject(building, null)).toEqual(building);
+    expect(framedSubject(building, { x: 300, y: 200, w: 1500, h: 300 })).toEqual({ x: 300, y: 80, w: 1500, h: 600 });
+  });
+
+  it('measures the plan on the canvas from its outline', () => {
+    const proj = { tilePolygon: (x: number, y: number, w: number, h: number): [number, number][] => [[x * 10, y * 10], [(x + w) * 10, y * 10], [(x + w) * 10, (y + h) * 10], [x * 10, (y + h) * 10]] };
+    expect(planBounds(proj, [{ x: 0, y: 0, w: 2, h: 1 }, { x: 1, y: 1, w: 3, h: 2 }])).toEqual({ x: 0, y: 0, w: 40, h: 30 });
   });
 });
