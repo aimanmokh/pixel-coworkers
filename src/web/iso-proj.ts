@@ -1,4 +1,5 @@
 import { COLS, ROWS, TILE } from '../core/office';
+import { BUS_STOP_X, NEAR_LANE_Y } from './street-layout';
 
 /**
  * 2:1 isometric projection for Bullpen Tower. Grid +x runs screen down-right,
@@ -19,14 +20,22 @@ const SKY_H = 64;
 /**
  * The picture is framed on the building and the near lane of the street, not on the whole ground
  * diamond: the street is wide at true scale, so its far end and far lane run off the left and
- * bottom edges (the ground is drawn past every edge, and the edges fade into the page).
+ * bottom edges (the ground is drawn past every edge, and the edges fade into the page). On the
+ * left it reaches past the bus at its stop (a bus and a few tiles beyond), so the fit view, which
+ * takes the stop in, never shows past the picture's edge.
  */
-const FRAME_LEFT = ROWS + 8;
+const BUS_ROOM = 10;
+const FRAME_LEFT = Math.max(ROWS + 8, Math.ceil(NEAR_LANE_Y - BUS_STOP_X) + BUS_ROOM);
 const FRAME_BOTTOM = COLS + ROWS + 9;
 const ORIGIN_X = FRAME_LEFT * HALF_W;
 const ORIGIN_Y = SKY_H + WALL_H;
 
 export const ISO_W = (COLS + FRAME_LEFT) * HALF_W;
+
+/** The picture's first and last tile x along ground row y (its left edge, and its bottom edge). */
+export function frameSpan(y: number): { from: number; to: number } {
+  return { from: y - FRAME_LEFT, to: FRAME_BOTTOM - y };
+}
 export const ISO_H = ORIGIN_Y + FRAME_BOTTOM * HALF_H + 8;
 
 /** Screen position (in the iso canvas) of tile point (tx, ty) on the floor. */

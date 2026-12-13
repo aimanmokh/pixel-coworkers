@@ -1,5 +1,5 @@
-import { COLS } from '../../core/office';
-import { CROSSING, FAR_PAVEMENT, LAMPS, PAVEMENT, ROAD, SHELTER, STREET_PROPS } from '../street-layout';
+import { frameSpan } from '../iso-proj';
+import { CROSSING, FAR_PAVEMENT, KEEP_CLEAR, LAMPS, PAVEMENT, ROAD, SHELTER, STREET_PROPS } from '../street-layout';
 import type { Heading, Side } from './types';
 
 /**
@@ -11,9 +11,12 @@ import type { Heading, Side } from './types';
 /** Keep left: walking +x, your left hand is toward -y (the building). */
 export const KEEP: 'left' | 'right' = 'left';
 
-/** Where civilians appear and leave: beyond the edges of the frame, so nobody pops in. */
-export const SCENE_FROM = -9;
-export const SCENE_TO = COLS + 9;
+/** Where civilians appear and leave: just beyond the picture's edges along the pavement, so nobody pops in. */
+const EDGES = frameSpan(PAVEMENT.from + 1);
+export const SCENE_FROM = Math.floor(EDGES.from) - 1;
+export const SCENE_TO = Math.ceil(EDGES.to);
+/** The stretch of pavement in full view, where people may stop, chat or look up (not where they walk in from). */
+export const IN_VIEW = { from: SCENE_FROM + 8, to: SCENE_TO - 10 } as const;
 
 /** Room a person needs across the pavement, centre to centre, to pass another. */
 export const PASS_GAP = 0.55;
@@ -53,7 +56,7 @@ export function laneY(side: Side, heading: Heading, x: number): number {
  * The door, the forecourt path and the crossing: civilians never stop here (except to wait at the
  * kerb for the crossing), so office agents walking in and out never look stuck behind them.
  */
-export const KEEP_CLEAR = { from: 15.5, to: 24.5 } as const;
+export { KEEP_CLEAR };
 export const inKeepClear = (x: number): boolean => x > KEEP_CLEAR.from && x < KEEP_CLEAR.to;
 
 /** Crossing lanes: out (near to far) on one half of the zebra, back on the other (keep left). */
@@ -62,7 +65,7 @@ export const CROSS_X = { out: CROSSING.from + 1.4, back: CROSSING.to + 1 - 1.4 }
 export const KERB_WAIT_Y: Readonly<Record<Side, number>> = { near: ROAD.from - 0.45, far: ROAD.to + 1 + 0.3 };
 
 /** Lamps a night lingerer can stand under (not at the crossing or door). */
-export const LINGER_LAMPS: readonly number[] = LAMPS.map(([x]) => x + 0.5).filter((x) => !inKeepClear(x) && x > -2 && x < COLS + 2);
+export const LINGER_LAMPS: readonly number[] = LAMPS.map(([x]) => x + 0.5).filter((x) => !inKeepClear(x) && x > SCENE_FROM + 7 && x < SCENE_TO - 7);
 
 /** Street bins (tile x), for finished coffee cups. */
 export const BINS: readonly number[] = STREET_PROPS.filter(([name]) => name === 'iso-bin-street').map(([, x]) => x + 0.5);

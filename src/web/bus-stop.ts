@@ -1,5 +1,5 @@
 import type { BusStop, Point } from './commute';
-import { BEACONS, BUS_STOP_KERB, BUS_STOP_X, KERB_Y, LAMPS, PAVEMENT, STREET_PROPS } from './street-layout';
+import { BEACONS, BUILDING, BUS_STOP_KERB, BUS_STOP_X, DOOR_X, KERB_Y, LAMPS, PAVEMENT, STREET_PROPS } from './street-layout';
 import { doorsOpen, type Traffic } from './traffic';
 
 /**
@@ -24,8 +24,8 @@ const CLEAR_OF_PROPS = 0.65;
 const KERB_PROPS: readonly number[] = [...LAMPS, ...STREET_PROPS.map(([, x, y]) => [x, y] as const), ...BEACONS]
   .filter(([, y]) => y === KERB_Y)
   .map(([x]) => x + 0.5);
-/** The forecourt path up to the revolving door (x 20..21) and the door tile's centre. */
-const PATH_X = 20.5;
+/** The forecourt path up to the revolving door (its first tile's centre). */
+const PATH_X = DOOR_X + 0.5;
 
 /** Places along the kerb from the front door back, skipping any too close to a post or a bin. */
 function kerbLine(): Point[] {
@@ -41,8 +41,8 @@ const QUEUE: readonly Point[] = kerbLine();
 const ROUTE: readonly Point[] = [
   { x: FRONT_X + 0.8, y: WALK_Y },
   { x: PATH_X, y: WALK_Y },
-  { x: PATH_X, y: 29.2 },
-  { x: PATH_X, y: 28.5 },
+  { x: PATH_X, y: BUILDING.y1 + 1.2 },
+  { x: PATH_X, y: BUILDING.y1 + 0.5 },
 ];
 
 export function trafficBusStop(traffic: Traffic): BusStop {

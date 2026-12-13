@@ -68,13 +68,16 @@ describe('pavement lanes', () => {
   });
 
   it('keeps the door and crossing clear, and lingers only under lamps outside it', () => {
-    expect(inKeepClear(20.5)).toBe(true);
+    expect(inKeepClear(CROSSING.from + 1.5)).toBe(true);
     expect(LINGER_LAMPS.every((x) => !inKeepClear(x))).toBe(true);
     expect(LINGER_LAMPS.length).toBeGreaterThan(2);
   });
 });
 
 const walker = (id: string, x: number, y: number, heading: 1 | -1, want = 1.2): Walker => ({ id, x, y, heading, want, vx: heading * want, side: 'near' });
+
+/** The pavement's middle row, where the steering cases walk. */
+const Y = PAVEMENT.to;
 
 describe('steering', () => {
   it('keeps its lane when the way is clear', () => {
@@ -83,31 +86,31 @@ describe('steering', () => {
   });
 
   it('steps aside for someone coming the other way on its line', () => {
-    const w = walker('a', 10, 33, 1);
-    const s = steer(w, [walker('b', 11.5, 33, -1)], 33);
-    expect(Math.abs(s.y - 33)).toBeGreaterThanOrEqual(PASS_GAP);
+    const w = walker('a', 10, Y, 1);
+    const s = steer(w, [walker('b', 11.5, Y, -1)], Y);
+    expect(Math.abs(s.y - Y)).toBeGreaterThanOrEqual(PASS_GAP);
   });
 
   it('overtakes a slower walker when the other half is free', () => {
-    const w = walker('a', 10, 32.7, 1, 1.4);
-    const s = steer(w, [walker('b', 11, 32.7, 1, 0.7)], 32.7);
-    expect(Math.abs(s.y - 32.7)).toBeGreaterThanOrEqual(PASS_GAP);
+    const w = walker('a', 10, (Y - 0.3), 1, 1.4);
+    const s = steer(w, [walker('b', 11, (Y - 0.3), 1, 0.7)], (Y - 0.3));
+    expect(Math.abs(s.y - (Y - 0.3))).toBeGreaterThanOrEqual(PASS_GAP);
   });
 
   it('follows at the slower pace when it cannot pass', () => {
-    const w = walker('a', 3.5, 33.86, 1, 1.4);
-    const s = steer(w, [walker('b', 4.1, 33.86, 1, 0.7), walker('c', 5.6, 33.86, -1, 1)], 33.86);
+    const w = walker('a', 3.5, Y + 0.86, 1, 1.4);
+    const s = steer(w, [walker('b', 4.1, Y + 0.86, 1, 0.7), walker('c', 5.6, Y + 0.86, -1, 1)], Y + 0.86);
     expect(s.speed).toBeLessThanOrEqual(0.7);
   });
 
   it('when stuck face to face, steps to its own edge first, then edges past', () => {
-    const other = walker('b', 10.6, 33, -1);
-    const first = steer(walker('a', 10, 33, 1), [other], 33, true);
+    const other = walker('b', 10.6, Y, -1);
+    const first = steer(walker('a', 10, Y, 1), [other], Y, true);
     expect(first.speed).toBe(0);
-    expect(first.y).toBeLessThan(32.5);
-    const then = steer(walker('a', 10, first.y, 1), [other], 33, true);
+    expect(first.y).toBeLessThan((Y - 0.5));
+    const then = steer(walker('a', 10, first.y, 1), [other], Y, true);
     expect(then.speed).toBeGreaterThan(0);
-    const theirs = steer(other, [walker('a', 10, 33, 1)], 33, true);
+    const theirs = steer(other, [walker('a', 10, Y, 1)], Y, true);
     expect(theirs.y - first.y).toBeGreaterThan(PASS_GAP);
   });
 });

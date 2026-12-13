@@ -63,7 +63,11 @@ describe('glass partitions', () => {
   it('marks the lobby | boardroom partition as frosted in the shell', async () => {
     const { MAIN_SHELL } = await import('../src/core/floors/main');
     const walls = wallSegments(MAIN_SHELL.wallRuns, MAIN_SHELL.doorways);
-    expect(walls.find((w) => w.x === 28 && w.y === 19)?.kind).toBe('frosted');
+    const lobby = MAIN_SHELL.rooms.find((r) => r.name === 'Lobby')!.rect;
+    const board = MAIN_SHELL.rooms.find((r) => r.name === 'Boardroom')!.rect;
+    const shared = walls.filter((w) => w.y === lobby.y - 1 && w.x >= Math.max(lobby.x, board.x) && w.x < Math.min(lobby.x + lobby.w, board.x + board.w));
+    expect(shared.length).toBeGreaterThan(0);
+    for (const w of shared) expect(w.kind, `${w.x},${w.y}`).toBe('frosted');
   });
 });
 

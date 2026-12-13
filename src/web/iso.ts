@@ -34,7 +34,7 @@ const FORCED_WEATHER: Weather | null = forcedWeather(location.search);
 export function sceneWeather(): Weather {
   return FORCED_WEATHER ?? weatherFor(new Date());
 }
-import { doorTiles, drawFloor, drawSlabs, drawThresholds, drawLeftWallDecor, drawWallDecor, leftDecorBox, interiorRuns, interiorWallItems, facadeSpill, outerLowRuns, outerWallItems, roomsInUse, sillItems } from './iso-shell';
+import { doorTiles, drawFloor, drawSlabs, drawThresholds, drawLeftWallDecor, leftWindowAt, drawWallDecor, leftDecorBox, interiorRuns, interiorWallItems, facadeSpill, outerLowRuns, outerWallItems, roomsInUse, sillItems } from './iso-shell';
 import { drawFeetShadow, drawStaticShadows, drawStatusGlow } from './iso-shadows';
 import { weatherNow } from './weather';
 import { BOSS_PALETTE, type Pose } from './person';
@@ -432,7 +432,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const sky = ctx;
   ctx = gradeTarget(sky, grade);
   drawBackdrop(ctx, w.hour, roomsInUse(here.map(({ c }) => tileOf(c))), grade, weather);
-  drawDaylight(ctx, shownPlan(), w);
+  drawDaylight(ctx, shownPlan(), w, (y) => leftWindowAt(1, y));
   const byDepth = (p: { depth: number }, q: { depth: number }): number => p.depth - q.depth;
   const ground = groundWeatherAt(w.hour);
   const street = streetItems({ night, t: w.t, now: scene.now, month: sceneMonth(), weather, wet: ground.wet, lamps: grade.lamps, life: scene.streetLife ?? QUIET_STREET, vehicles: scene.vehicles });

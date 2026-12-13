@@ -19,8 +19,8 @@ const wordTiles = (s: (typeof signs)[number]): number[] => {
 
 describe('room names on the floor (UI-04)', () => {
   it('labels every room big enough, and no corridor, terrace or small room', () => {
-    expect([...byName.keys()].sort()).toEqual(['Archive', 'Boardroom', 'Boss', 'Canteen', 'Engineering', 'Game lounge', 'Library', 'Lobby', 'Studio']);
-    for (const small of ['Server room', 'Mail & print', 'Terrace', 'Corridor']) expect(byName.has(small), small).toBe(false);
+    expect([...byName.keys()].sort()).toEqual(['Archive', 'Boardroom', 'Boss', 'Canteen', 'Engineering', 'Game lounge', 'Library', 'Lobby', 'Mail & print', 'Studio']);
+    for (const small of ['Server room', 'Terrace', 'Corridor']) expect(byName.has(small), small).toBe(false);
   });
 
   for (const room of MAIN.rooms) {
@@ -37,17 +37,22 @@ describe('room names on the floor (UI-04)', () => {
   }
 
   it('reads big (2x) wherever a room has the floor for it', () => {
-    for (const name of ['Engineering', 'Library', 'Canteen', 'Game lounge', 'Boardroom', 'Studio', 'Lobby']) expect(byName.get(name)!.scale, name).toBe(2);
+    for (const name of ['Engineering', 'Library', 'Canteen', 'Boardroom', 'Studio', 'Lobby', 'Boss']) expect(byName.get(name)!.scale, name).toBe(2);
+    // Six tiles wide, the game lounge and the mail room have no row long enough for the big letters.
+    for (const name of ['Game lounge', 'Mail & print']) expect(byName.get(name)!.scale, name).toBe(1);
   });
 
   it('keeps the Canteen name off the carved-out terrace, on the open floor between kitchen and tables (CAN-01)', () => {
     const canteen = byName.get('Canteen')!;
     for (const x of wordTiles(canteen)) expect(roomAt(MAIN, x, Math.floor(canteen.y))).toBe('Canteen');
-    expect(Math.floor(canteen.y)).toBeGreaterThanOrEqual(7);
+    const terrace = MAIN.rooms.find((r) => r.outdoor)!.rect;
+    expect(Math.floor(canteen.y)).toBeGreaterThanOrEqual(terrace.y + terrace.h);
   });
 
-  it('puts Engineering on its clear front strip: the middle aisle (y 7) is hidden by the desk pods in front of it (ENG-16)', () => {
-    expect(Math.floor(byName.get('Engineering')!.y)).toBe(12);
+  it('puts Engineering in the clear aisle between the middle and front pods, from the planning wall to the spine side (ENG-16)', () => {
+    const y = Math.floor(byName.get('Engineering')!.y);
+    const front = MAIN.furniture.filter((f) => f.kind === 'deskBack').map((f) => f.rect.y).sort((a, b) => b - a)[0]!;
+    expect(y).toBe(front - 2);
   });
 
   it('never sets a name on a row whose front wall or front furniture would hide it, where the room has a clear row (ENG-16, LIB-14)', () => {
@@ -61,13 +66,14 @@ describe('room names on the floor (UI-04)', () => {
     }
   });
 
-  it('labels the Boss office off its rug, and the Lobby name on the open terrazzo in front of the pod (LIB-14)', () => {
-    // The boss office's open floor is its rug (LIB-03), so its name reads small on the bare boards.
+  it('labels the Boss office off its rug, and the Lobby name on the open terrazzo before the spine, clear of reception (LIB-14)', () => {
     const boss = byName.get('Boss')!;
-    expect(boss.scale).toBe(1);
+    const rug = MAIN.furniture.find((f) => f.kind === 'rug' && roomAt(MAIN, f.rect.x, f.rect.y) === 'Boss')!.rect;
+    expect(Math.floor(boss.y)).toBeGreaterThanOrEqual(rug.y + rug.h);
     for (const x of wordTiles(boss)) expect(roomAt(MAIN, x, Math.floor(boss.y))).toBe('Boss');
     const lobby = byName.get('Lobby')!;
-    expect(Math.floor(lobby.y)).toBeGreaterThanOrEqual(23);
+    const logo = MAIN.furniture.find((f) => f.kind === 'logoWall')!.rect;
+    expect(Math.floor(lobby.y)).toBeLessThan(logo.y);
     for (const x of wordTiles(lobby)) expect(roomAt(MAIN, x, Math.floor(lobby.y))).toBe('Lobby');
   });
 

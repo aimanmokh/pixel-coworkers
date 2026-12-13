@@ -25,8 +25,10 @@ describe('night lighting follows the rooms as built', () => {
   });
 
   it('grades the terrace as outdoors at night and the canteen beside it as indoors', () => {
-    expect(nightGrade(MAIN, 38, 4)).toBe('outdoor');
-    expect(nightGrade(MAIN, 33, 9)).toBe('indoor');
+    const terrace = MAIN.rooms.find((r) => r.outdoor)!.rect;
+    const canteen = MAIN.rooms.find((r) => r.name === 'Canteen')!.rect;
+    expect(nightGrade(MAIN, terrace.x + 1, terrace.y + 1)).toBe('outdoor');
+    expect(nightGrade(MAIN, canteen.x + 1, terrace.y + terrace.h + 2)).toBe('indoor');
     expect(nightGrade(MAIN, 0, 0)).toBeNull();
   });
 });

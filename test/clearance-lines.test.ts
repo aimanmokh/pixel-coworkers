@@ -22,12 +22,14 @@ describe('walkways: the main walking lines stay clear (round 2: kiosks, coat rac
   });
 
   it('the shipped lobby keeps its kiosks, coat rack and bin out of the line from the door', () => {
-    expect(mainIssues([...DEFAULT_PIECES, p('kiosk', 23, 25)])).toMatch(/Check-in kiosk at 23,25 .*walkway/);
-    expect(mainIssues([...DEFAULT_PIECES, p('coatrack', 21, 24)])).toMatch(/walkway/);
+    // The lanes either side of reception, from the door up to the spine's mouth
+    expect(mainIssues([...DEFAULT_PIECES, p('kiosk', 16, 39)])).toMatch(/Check-in kiosk at 16,39 .*walkway/);
+    expect(mainIssues([...DEFAULT_PIECES, p('coatrack', 11, 39)])).toMatch(/walkway/);
+    expect(mainIssues([...DEFAULT_PIECES, p('bin', 14, 42)])).toMatch(/Waste bin at 14,42 .*walkway/);
   });
 
   it('the shipped canteen keeps its water cooler out of the line from the door to the counter', () => {
-    expect(mainIssues([...DEFAULT_PIECES, p('cooler', 34, 8)])).toMatch(/Water cooler at 34,8 .*walkway/);
+    expect(mainIssues([...DEFAULT_PIECES, p('cooler', 18, 8)])).toMatch(/Water cooler at 18,8 .*walkway/);
   });
 });
 
@@ -42,8 +44,9 @@ describe('display fronts: nothing tall stands just in front of a shelf or counte
   });
 
   it('the shipped studio keeps its drawing desk out of the material shelf', () => {
-    const studio = swapped((q) => q.kind === 'drawingDesk', p('drawingDesk', 38, 27));
-    expect(mainIssues(studio)).toMatch(/Drawing desk at 38,27 .*Material shelf/);
+    const shelf = DEFAULT_PIECES.find((q) => q.kind === 'materialShelf')!;
+    const studio = swapped((q) => q.kind === 'drawingDesk', p('drawingDesk', shelf.x, shelf.y + 2));
+    expect(mainIssues(studio)).toMatch(new RegExp(`Drawing desk at ${shelf.x},${shelf.y + 2} .*Material shelf`));
   });
 });
 
@@ -54,11 +57,12 @@ describe('roofs: a pergola never stands just in front of a counter or machine (r
     expect(issues(TINY_SHELL, p('vending', 10, 3), p('pergola', 12, 7))).not.toMatch(/Pergola/);
   });
 
-  it('the shipped terrace keeps its pergola clear of the kitchen run, wherever the run ends', () => {
-    const oldKitchen = swapped((q) => q.kind === 'coffee', p('coffee', 32, 2));
-    expect(mainIssues(oldKitchen)).toMatch(/Pergola at 37,4 .*Coffee counter at 32,2/);
-    const oldTerrace = oldKitchen.map((q) => (q.kind === 'pergola' ? p('pergola', 37, 2) : q));
-    expect(mainIssues(oldTerrace)).toMatch(/Pergola at 37,2 .*Coffee counter at 32,2/);
+  it('the shipped terrace keeps its pergola clear of the kitchen behind the terrace wall', () => {
+    expect(mainIssues(DEFAULT_PIECES)).not.toMatch(/Pergola/);
+    // Against the kitchen wall, with a machine pushed up to that wall, the pergola would stand on it.
+    const machine = swapped((q) => q.kind === 'vending', p('vending', 21, 5));
+    const againstWall = machine.map((q) => (q.kind === 'pergola' ? p('pergola', 23, 4) : q));
+    expect(mainIssues(againstWall)).toMatch(/Pergola at 23,4 .*Snack machine at 21,5/);
   });
 });
 

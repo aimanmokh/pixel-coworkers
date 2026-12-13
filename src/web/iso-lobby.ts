@@ -1,5 +1,5 @@
 import type { FloorPlan } from '../core/floorplan';
-import { TILE, type Furniture } from '../core/office';
+import { ROWS, TILE, WALL_ROWS, type Furniture } from '../core/office';
 import type { Tile } from '../core/path';
 import { blinking } from '../core/mood';
 import { drawSprite, hasSprite, type DrawOptions } from './atlas';
@@ -384,22 +384,22 @@ export function receptionistItems(plan: FloorPlan, w: WorldState): Item[] {
 
 /* ------------------------------------------------------------------ daylight */
 
-/** Window bays on the lounge's left wall: two tiles glazed in every four (iso-facade's bay grid). */
-const LOUNGE_BAYS: readonly number[] = [19, 23, 27];
-
-/** Sun through the game lounge's left windows, falling toward +x like every shadow; softer when cloudy, none in rain or at night. */
-export function drawDaylight(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState): void {
+/**
+ * Sun through the windows of the tall left wall, falling toward +x like every shadow; softer when
+ * cloudy, none in rain or at night. Each window (one or two panes on the left wall's bay grid,
+ * iso-shell leftWindowAt) throws one patch onto the floor of an indoor room.
+ */
+export function drawDaylight(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState, windowAt: (y: number) => boolean): void {
   if (isNight(w.hour) || w.weather === 'rain' || w.weather === 'snow') return;
-  const room = plan.rooms.find((r) => r.name === 'Game lounge');
-  if (!room) return;
   const strength = w.weather === 'cloudy' ? 0.05 : 0.11;
   const reach = 2.6;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (const y of LOUNGE_BAYS) {
-    if (y + 2 > room.rect.y + room.rect.h) continue;
-    const x0 = room.rect.x;
-    const pts = [isoPoint(x0, y), isoPoint(x0, y + 2), isoPoint(x0 + reach, y + 2.5), isoPoint(x0 + reach, y + 0.5)];
+  for (let y = WALL_ROWS; y < ROWS; y++) {
+    const room = plan.rooms.find((r) => r.rect.x === 1 && y >= r.rect.y && y < r.rect.y + r.rect.h);
+    if (!windowAt(y) || windowAt(y - 1) || !room || room.outdoor) continue;
+    const len = windowAt(y + 1) ? 2 : 1;
+    const pts = [isoPoint(1, y), isoPoint(1, y + len), isoPoint(1 + reach, y + len + 0.5), isoPoint(1 + reach, y + 0.5)];
     fillFace(ctx, pts, '#ffe9a8', strength);
   }
   ctx.restore();

@@ -14,6 +14,7 @@ import { drawGroundVeil, drawHaze, HORIZON, regradeGround } from './iso-atmosphe
 import { drawLampReflections } from './ground-weather';
 import type { SceneGrade } from './scene-grade';
 import { backroomPools } from './iso-backrooms';
+import { shownPlan } from './shown-plan';
 
 /**
  * The night lighting pass (docs/JUDGE-REVIEW.md B1): a cool ambient multiply, outdoors deeper than
@@ -42,16 +43,32 @@ function layer(): [HTMLCanvasElement, CanvasRenderingContext2D] {
   return [c, c.getContext('2d')!];
 }
 
-/** Every floor tile as a column from the wall tops down to under the slab: the part of the picture that is the building. */
+/** How high the mask stands over an open-air tile: its railing, or a roof (the pergola) over it. */
+const RAIL_H = 18;
+const ROOFS: ReadonlySet<string> = new Set(['pergola']);
+
+function maskTop(plan: FloorPlan, x: number, y: number): number {
+  if (nightGrade(plan, x, y) !== 'outdoor') return WALL_H;
+  const roofed = plan.furniture.some((f) => ROOFS.has(f.kind) && x >= f.rect.x && x < f.rect.x + f.rect.w && y >= f.rect.y && y < f.rect.y + f.rect.h);
+  return roofed ? WALL_H : RAIL_H;
+}
+
+/**
+ * Every floor tile as a column from the wall tops down to under the slab: the part of the picture
+ * that is the building. An open-air tile only reaches its railing (or its roof), so the lawn seen
+ * behind a terrace keeps the outdoor grade.
+ */
 export function drawIndoorMask(g: CanvasRenderingContext2D, fill: string): void {
+  const plan = shownPlan();
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       if (!insideFloor(x, y)) continue;
+      const top = maskTop(plan, x, y);
       const a = isoPoint(x, y);
       const b = isoPoint(x + 1, y);
       const c = isoPoint(x + 1, y + 1);
       const d = isoPoint(x, y + 1);
-      pixelPoly(g, [[a[0], a[1] - WALL_H], [b[0], b[1] - WALL_H], [b[0], b[1] + SLAB_H], [c[0], c[1] + SLAB_H], [d[0], d[1] + SLAB_H], [d[0], d[1] - WALL_H]], fill);
+      pixelPoly(g, [[a[0], a[1] - top], [b[0], b[1] - top], [b[0], b[1] + SLAB_H], [c[0], c[1] + SLAB_H], [d[0], d[1] + SLAB_H], [d[0], d[1] - top]], fill);
     }
   }
 }

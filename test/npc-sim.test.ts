@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.setConfig({ testTimeout: 60_000 });
 import { Civilians } from '../src/web/npc/civilians';
+import { SCENE_FROM, SCENE_TO } from '../src/web/npc/pavement';
 import { BUS_STOP_KERB, CROSSING, PAVEMENT, ROAD, SHELTER } from '../src/web/street-layout';
 import type { StreetInput, StreetView, VehicleView } from '../src/web/npc/types';
 import { crowdFor, MAX_CIVILIANS } from '../src/web/npc/schedule';
@@ -72,7 +73,7 @@ describe('civilian population', () => {
       for (const p of sim.people) {
         if (seen.has(p.id)) continue;
         seen.add(p.id);
-        if (p.x > -8 && p.x < 50) popped.push(p.x);
+        if (p.x > SCENE_FROM + 1 && p.x < SCENE_TO - 1) popped.push(p.x);
       }
     }, 50);
     expect(popped).toEqual([]);

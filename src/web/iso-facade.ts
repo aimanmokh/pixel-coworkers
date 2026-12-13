@@ -21,6 +21,11 @@ export interface FacadeOptions {
   paint(x: number, y: number): string;
   /** Where an interior wall runs into the side facade (its x-axis wall tiles): the facade stays solid there. */
   junction?(x: number, y: number): boolean;
+  /**
+   * Where an interior wall runs into the front facade (its y-axis wall tiles). When given, the front
+   * is glazed like the side, one window centred in each room's stretch; without it, on the bay grid.
+   */
+  frontJunction?(x: number, y: number): boolean;
 }
 
 /** Bays are 4 tiles from the building's first tile: the middle two are windows. */
@@ -28,7 +33,15 @@ export const isBayWindow = (n: number): boolean => n % 4 === 2 || n % 4 === 3;
 
 function edgeCell(o: FacadeOptions, x: number, y: number, axis: 'x' | 'y'): WallCell {
   if (o.storefront(x, y)) return { x, y, axis, kind: 'glass', paint: o.paint(x, y) };
-  return { x, y, axis, kind: 'wall', paint: o.paint(x, y), glazed: axis === 'x' ? isBayWindow(x) : sideGlazed(o, x, y) };
+  return { x, y, axis, kind: 'wall', paint: o.paint(x, y), glazed: axis === 'x' ? frontGlazed(o, x, y) : sideGlazed(o, x, y) };
+}
+
+function frontGlazed(o: FacadeOptions, x: number, y: number): boolean {
+  if (!o.frontJunction) return isBayWindow(x);
+  const junction = (xx: number): boolean => o.frontJunction?.(xx, y) ?? false;
+  const edge = (xx: number): boolean => !o.inside(xx, y) || o.outdoor(xx, y) || o.storefront(xx, y) || o.doors.some((d) => d.x === xx && d.y === y);
+  const pane = (xx: number): boolean => !edge(xx) && !edge(xx - 1) && !edge(xx + 1) && !junction(xx) && !junction(xx - 1) && !junction(xx + 1);
+  return pane(x) && (pane(x - 1) || pane(x + 1));
 }
 
 /**

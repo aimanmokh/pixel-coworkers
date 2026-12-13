@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stopFor, Traffic, VEHICLE_SIZE } from '../src/web/traffic';
-import { BUS_STOP_KERB, BUS_STOP_X, CROSSING, NO_STOPPING } from '../src/web/street-layout';
+import { BUS_STOP_KERB, BUS_STOP_X, CROSSING, DOOR_X, NO_STOPPING } from '../src/web/street-layout';
 import { busHeadway, DEFAULT_SIGN, doorsOpen, GIVE_WAY_X, rushHour, type BusDoorEvent } from '../src/web/traffic';
 
 const run = (t: Traffic, ms: number, from = 0): number => {
@@ -12,12 +12,14 @@ const run = (t: Traffic, ms: number, from = 0): number => {
 describe('street traffic', () => {
   it('pulls a taxi over near the door, clear of the crossing and its zig-zags, waits, then drives on and away', () => {
     const t = new Traffic();
-    t.call('taxi', 20);
-    const stop = stopFor('taxi', 20);
+    const door = DOOR_X;
+    t.call('taxi', door);
+    const stop = stopFor('taxi', door);
     const half = VEHICLE_SIZE.taxi[0] / 2;
     expect(stop + half <= NO_STOPPING.from || stop - half >= NO_STOPPING.to).toBe(true);
-    expect(Math.abs(stop - 20)).toBeLessThan(10);
-    let now = run(t, 6500);
+    expect(Math.abs(stop - door)).toBeLessThan(10);
+    // Long enough to come on past the bus stop, beyond the picture's left edge, and pull in.
+    let now = run(t, 8000);
     const taxi = t.vehicles.find((v) => v.stopAt === stop)!;
     expect(taxi.x).toBeCloseTo(stop, 1);
     now = run(t, 20_000, now);
@@ -30,8 +32,8 @@ describe('street traffic', () => {
 
   it('sends one bus at a time however many hires arrive', () => {
     const t = new Traffic();
-    t.call('bus', 20);
-    t.call('bus', 20);
+    t.call('bus', DOOR_X);
+    t.call('bus', DOOR_X);
     expect(t.vehicles.filter((v) => v.kind === 'bus')).toHaveLength(1);
   });
 

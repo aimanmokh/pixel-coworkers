@@ -2,7 +2,7 @@ import { ARCHETYPES } from './archetypes';
 import { BusQueue } from './bus-queue';
 import { Civilian, type Tick } from './civilian';
 import { crossingOccupied } from './crossing';
-import { entryX, SCENE_FROM, SCENE_TO } from './pavement';
+import { entryX, IN_VIEW, SCENE_FROM, SCENE_TO } from './pavement';
 import { planErrand, planStops } from './plan';
 import { between, chance, pickWeighted, seeded, type Rng } from './rng';
 import { crowdFor, isRush, mixFor } from './schedule';
@@ -50,7 +50,7 @@ export class Civilians implements SocialWorld {
   /** Something to see in the office (confetti, a success): some passers-by stop and look up. */
   notice(now: number): void {
     for (const p of this.people) {
-      if (!p.free || p.x < 0 || p.x > 41 || !chance(this.rng, 0.6)) continue;
+      if (!p.free || p.x < IN_VIEW.from + 1 || p.x > IN_VIEW.to || !chance(this.rng, 0.6)) continue;
       p.interrupt({ kind: 'look-up', at: null, ms: between(this.rng, 2500, 4000), y: null });
       p.showIcon('bang', now, 1100);
     }

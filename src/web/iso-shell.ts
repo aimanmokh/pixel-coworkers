@@ -10,7 +10,7 @@ import { paneTintItem, runItem, runsOf, stickyNotesItem, THICK, type Run, type R
 import { briefsPinned } from './room-life';
 import { closeAtFacade, facadeCells, facadeRunsOf, isBayWindow, spillCells } from './iso-facade';
 import { artColumns, artHidden } from './wall-art';
-import { quietPlaqueFrame, quietPlaqueX } from './iso-backrooms';
+import { quietPlaqueFrame, quietPlaqueSpot } from './iso-backrooms';
 import { wallTileFloors } from '../core/floor-halves';
 import { drawPlanningWall } from './planning-wall-draw';
 import { BACK_FACE, clockFrame, hangSprite, LEFT_FACE, type WallFace } from './wall-face';
@@ -207,8 +207,14 @@ const tallAgainstWall = (x: number, y: number): boolean =>
 
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
-/** A window bay in the tall left wall at (x, y): on the bay grid and not walled off by tall furniture. */
-export const leftWindowAt = (x: number, y: number): boolean => isBayWindow(y - 1) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);
+/** One pane of a left-wall bay: on the bay grid, inside, and not walled off by tall furniture or the planning wall. */
+const leftPane = (x: number, y: number): boolean => isBayWindow(y - 1) && inside(x, y) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);
+
+/** A window bay in the tall left wall at (x, y): both panes of its bay open, in one room (never a lone pane at a corner or by a bookcase). */
+export const leftWindowAt = (x: number, y: number): boolean => {
+  const partner = isBayWindow(y - 2) ? y - 1 : y + 1;
+  return leftPane(x, y) && leftPane(x, partner) && roomAt(x, y) === roomAt(x, partner);
+};
 
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
 export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[], alerts: readonly (readonly [number, number])[] = [], t = 0, snow = false): Item[] {
@@ -266,7 +272,9 @@ export function facadeRuns(): Run[] {
 function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] } {
   const door = plan().entrance;
   const doorTiles = door ? [door, { x: door.x + 1, y: door.y }] : [];
-  const junctions = new Set(FLOOR_WALLS[0]!.filter((w) => !w.door && w.axis === 'x').map((w) => `${w.x},${w.y}`));
+  const solid = FLOOR_WALLS[0]!.filter((w) => !w.door);
+  const junctions = new Set(solid.filter((w) => w.axis === 'x').map((w) => `${w.x},${w.y}`));
+  const frontJunctions = new Set(solid.filter((w) => w.axis === 'y').map((w) => `${w.x},${w.y}`));
   const cells = facadeCells(
     {
       inside,
@@ -275,6 +283,7 @@ function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] 
       doors: doorTiles,
       paint: (x, y) => ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6',
       junction: (x, y) => junctions.has(`${x},${y}`),
+      frontJunction: (x, y) => frontJunctions.has(`${x},${y}`),
     },
     COLS,
     ROWS,
@@ -352,8 +361,8 @@ const planningOn = (side: 'back' | 'left'): PlanningWall | null => (PLANNING?.si
 export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): void {
   const wall = planningOn('back');
   if (wall) drawPlanningWall(ctx, wall, w);
-  const plaque = quietPlaqueX(plan());
-  if (plaque !== null) hang(ctx, 'iso-quiet-plaque', plaque, 40, quietPlaqueFrame(w));
+  const plaque = quietPlaqueSpot(plan());
+  if (plaque?.side === 'back') hang(ctx, 'iso-quiet-plaque', plaque.t, PLAQUE_H, quietPlaqueFrame(w));
   for (const spot of wallArtSpots(w.hour)) hang(ctx, spot.name, spot.x, spot.h, spot.frame);
   for (const counter of plan().furniture.filter((f) => f.kind === 'coffee' && f.rect.y === WALL_ROWS)) {
     hang(ctx, 'iso-menu-board', counter.rect.x + (counter.rect.w - 2) / 2, MENU_H, isLunch(w.hour) ? 1 : 0);
@@ -364,6 +373,8 @@ export function drawWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): voi
 export function drawLeftWallDecor(ctx: CanvasRenderingContext2D, w: WorldState): void {
   const wall = planningOn('left');
   if (wall) drawPlanningWall(ctx, wall, w);
+  const plaque = quietPlaqueSpot(plan());
+  if (plaque?.side === 'left') hangSprite(ctx, LEFT_FACE, 'iso-quiet-plaque', plaque.t, PLAQUE_H, { frame: quietPlaqueFrame(w) });
   for (const spot of leftWallArtSpots(w.hour)) hangSprite(ctx, LEFT_FACE, spot.name, spot.y, spot.h, { frame: spot.frame });
 }
 
@@ -371,6 +382,9 @@ export function drawLeftWallDecor(ctx: CanvasRenderingContext2D, w: WorldState):
 export function leftDecorBox(): readonly [number, number, number, number] {
   return [1, WALL_ROWS, 1, FRONT_Y];
 }
+
+/** The library's quiet plaque hangs above the books, under the wall top. */
+const PLAQUE_H = 40;
 
 /** The canteen's chalk menu hangs over the coffee counter, clear of the jars on its wall shelf (1.75 m) and under the wall top. */
 const MENU_H = 41;
@@ -401,15 +415,16 @@ function underPlanning(side: 'back' | 'left', t: number, margin = 1): boolean {
 
 /** The tile beside the file wall, away from the board, where the team looks for the time. */
 function besideFiles(wall: PlanningWall): number {
-  return wall.side === 'back' ? wall.files.from + wall.files.len : wall.files.from - 1;
+  // On the left wall the pinboard fills the file wall's half by the light, so the clock takes the far tile of the file wall itself.
+  return wall.side === 'back' ? wall.files.from + wall.files.len : wall.files.from;
 }
 
-/** The clock first, beside the file wall when that spot is free; then posters and pictures, 4 tiles apart. */
-function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, from: number, to: number): ArtSpot[] {
+/** The clock first, beside the file wall when that spot is free (`clockFree`); then posters and pictures, 4 tiles apart. */
+function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, from: number, to: number, clockFree = free): ArtSpot[] {
   const wall = planningOn(face.side);
   const beside = wall ? besideFiles(wall) : null;
   const frame = clockFrame(face, hour);
-  const spots: ArtSpot[] = beside !== null && free(beside) ? [{ name: 'iso-wall-clock', x: beside + 0.5, h: CLOCK_H, frame }] : [];
+  const spots: ArtSpot[] = beside !== null && clockFree(beside) ? [{ name: 'iso-wall-clock', x: beside + 0.5, h: CLOCK_H, frame }] : [];
   let clock = spots.length > 0;
   for (const t of artColumns(from, to, (t) => free(t) && !underPlanning(face.side, t) && (beside === null || Math.abs(t - beside) > 1), 4)) {
     const h = hashOf(t);
@@ -434,11 +449,18 @@ export function wallArtSpots(hour: number): ArtSpot[] {
   return artAlong(BACK_FACE, hour, free, 1, EDGE_X);
 }
 
+/** Whether left-wall row y is by the library's quiet plaque. */
+function nearLeftPlaque(y: number): boolean {
+  const plaque = quietPlaqueSpot(plan());
+  return plaque?.side === 'left' && Math.abs(y + 0.5 - plaque.t) < 2;
+}
+
 /** The same along the tall left wall, front to back as the wall reads on screen; `x` is the row (y) along the wall. */
 export function leftWallArtSpots(hour: number): { name: string; y: number; h: number; frame: number }[] {
-  const free = (y: number): boolean =>
-    inside(1, y) && !!roomAt(1, y) && !outdoorAt(1, y) && !leftWindowAt(1, y) && !leftWindowAt(1, y + 1) && !leftWindowAt(1, y - 1) && !artHidden(plan().furniture, y, 1, 'left') && !tallAgainstWall(1, y);
-  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, FRONT_Y).map(({ x, ...rest }) => ({ ...rest, y: x }));
+  const clear = (y: number): boolean =>
+    inside(1, y) && !!roomAt(1, y) && !outdoorAt(1, y) && !nearLeftPlaque(y) && !leftWindowAt(1, y) && !artHidden(plan().furniture, y, 1, 'left') && !tallAgainstWall(1, y);
+  const free = (y: number): boolean => clear(y) && !leftWindowAt(1, y + 1) && !leftWindowAt(1, y - 1);
+  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, FRONT_Y, clear).map(({ x, ...rest }) => ({ ...rest, y: x }));
 }
 
 /** Front railings on terraces (the revolving door is drawn by iso-lobby, in two layers round the people in it). */

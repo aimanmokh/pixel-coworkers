@@ -1,6 +1,6 @@
 import type { FloorPlan } from '../core/floorplan';
 import type { Face } from '../core/mood';
-import type { Furniture } from '../core/office';
+import { WALL_ROWS, type Furniture } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { QUIET_BACKROOMS, type BackroomsState } from './backrooms-state';
 import { isoPoint } from './iso-proj';
@@ -158,10 +158,22 @@ export function backroomPools(plan: FloorPlan, w: WorldState): { x: number; y: n
   return pools;
 }
 
-/** The library's quiet plaque hangs over the middle of its bookshelf, above the books. */
-export function quietPlaqueX(plan: FloorPlan): number | null {
-  const shelf = plan.furniture.find((f) => f.kind === 'shelf' && roomNameAt(plan, f.rect.x, f.rect.y) === 'Library');
-  return shelf ? shelf.rect.x + shelf.rect.w / 2 : null;
+/** Where something hangs on a tall wall: which wall, and the tile coordinate along it (x on the back wall, y on the left). */
+export interface WallSpot {
+  readonly side: 'back' | 'left';
+  readonly t: number;
+}
+
+/**
+ * The library's quiet plaque hangs above the books on a tall wall: over the middle of its bookshelf
+ * when that stands against the back wall, else over a bookcase against the left wall.
+ */
+export function quietPlaqueSpot(plan: FloorPlan): WallSpot | null {
+  const books = plan.furniture.filter((f) => (f.kind === 'shelf' || f.kind === 'bookcase') && roomNameAt(plan, f.rect.x, f.rect.y) === 'Library');
+  const back = books.find((f) => f.kind === 'shelf' && f.rect.y === WALL_ROWS);
+  if (back) return { side: 'back', t: back.rect.x + back.rect.w / 2 };
+  const left = books.find((f) => f.rect.x === 1 && f.rect.w === 1);
+  return left ? { side: 'left', t: left.rect.y + left.rect.h / 2 } : null;
 }
 
 /** The plaque glows when three or more people are in the library. */

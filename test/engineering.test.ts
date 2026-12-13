@@ -1,20 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { DESKS, FLOORS, GRID, SLOTS } from '../src/core/building';
+import { DESKS, FLOORS, GRID, PLANNING, SLOTS } from '../src/core/building';
 import { DEFAULT_PIECES, MAIN_SHELL } from '../src/core/floors/main';
+import type { Rect } from '../src/core/office';
 import { findPath } from '../src/core/path';
-import { pieceRect } from '../src/core/pieces';
+import { pieceRect, type PlacedPiece } from '../src/core/pieces';
 
 const MAIN = FLOORS[0]!;
-const ENG_DOOR = { x: 9, y: 13 };
-const overlaps = (a: { x: number; y: number; w: number; h: number }, b: typeof a): boolean =>
-  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const roomRect = (name: string): Rect => MAIN.rooms.find((r) => r.name === name)!.rect;
+const ENG = roomRect('Engineering');
+const SERVER = roomRect('Server room');
+const within = (r: Rect, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+const inEngineering = (p: PlacedPiece): boolean => within(ENG, p.x, p.y) && !within(SERVER, p.x, p.y);
+/** The door from the spine, on Engineering's +x wall, and the tile inside it. */
+const spineDoor = MAIN_SHELL.doorways.find((d) => d.x === ENG.x + ENG.w && d.y >= ENG.y && d.y < ENG.y + ENG.h)!;
+const ENG_DOOR = { x: spineDoor.x - 1, y: spineDoor.y };
+const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 describe('Engineering', () => {
-  it('keeps the main aisle open: every desk is a short, direct walk from the door', () => {
-    for (const d of DESKS.filter((x) => x.seat.y < 14 && x.seat.x < 17)) {
+  it('keeps the aisles open: every desk is a short, direct walk from the spine door (round the server room for the back pod)', () => {
+    for (const d of DESKS) {
       const path = findPath(GRID, ENG_DOOR, d.seat)!;
       const direct = Math.abs(d.seat.x - ENG_DOOR.x) + Math.abs(d.seat.y - ENG_DOOR.y);
-      expect(path.length - 1, `${d.seat.x},${d.seat.y}`).toBeLessThanOrEqual(direct + 4);
+      expect(path.length - 1, `${d.seat.x},${d.seat.y}`).toBeLessThanOrEqual(direct + 8);
+    }
+  });
+
+  it('puts all twelve desks in Engineering, in three pods of four', () => {
+    expect(DESKS).toHaveLength(12);
+    for (const d of DESKS) expect(within(ENG, d.seat.x, d.seat.y), `${d.seat.x},${d.seat.y}`).toBe(true);
+  });
+
+  it('stands the planning spot along the tall left wall, under the planning wall, inside Engineering', () => {
+    expect(PLANNING?.side).toBe('left');
+    for (const s of SLOTS.board) {
+      expect([s.x, s.face]).toEqual([1, 'left']);
+      expect(within(ENG, s.x, s.y)).toBe(true);
     }
   });
 
@@ -35,23 +55,22 @@ describe('Engineering', () => {
     }
   });
 
-  it('keeps the water cooler on the back wall and out from behind the library bookcases', () => {
-    const c = DEFAULT_PIECES.find((p) => p.kind === 'cooler' && p.x < 17)!;
-    expect(c.y).toBe(2);
-    expect(c.x).toBeLessThan(12);
+  it('has a water cooler, a bin and some green of its own', () => {
+    const eng = DEFAULT_PIECES.filter(inEngineering);
+    for (const kind of ['cooler', 'recycleBins', 'plant'] as const) expect(eng.some((p) => p.kind === kind), kind).toBe(true);
   });
 
-  it('has a bin and some green', () => {
-    const eng = DEFAULT_PIECES.filter((p) => p.x <= 16 && p.y <= 13);
-    expect(eng.some((p) => p.kind === 'recycleBins')).toBe(true);
-    expect(eng.some((p) => p.kind === 'plant')).toBe(true);
+  it('has a single secure door into the server room, at least four racks and the cooling', () => {
+    const doors = MAIN_SHELL.doorways.filter((d) => (d.x === SERVER.x - 1 && d.y >= SERVER.y && d.y < SERVER.y + SERVER.h) || (d.y === SERVER.y + SERVER.h && d.x >= SERVER.x - 1 && d.x < SERVER.x + SERVER.w));
+    expect(doors).toHaveLength(1);
+    const inside = MAIN.furniture.filter((f) => within(SERVER, f.rect.x, f.rect.y));
+    expect(inside.filter((f) => f.kind === 'rack').length).toBeGreaterThanOrEqual(4);
+    expect(inside.some((f) => f.kind === 'coolingCabinet')).toBe(true);
+    expect(findPath(GRID, ENG_DOOR, { x: SERVER.x, y: doors[0]!.y })).not.toBeNull();
   });
 
-  it('has a single secure door into the server room', () => {
-    const doors = MAIN_SHELL.doorways.filter((d) => d.x === 12 && d.y >= 9 && d.y <= 13);
-    expect(doors).toEqual([{ x: 12, y: 13 }]);
-    const racks = MAIN.furniture.filter((f) => f.kind === 'rack');
-    expect(findPath(GRID, ENG_DOOR, { x: 13, y: 13 })).not.toBeNull();
-    expect(racks.length).toBe(4);
+  it('sits the server room in the back corner by the spine', () => {
+    expect(SERVER.y).toBe(ENG.y);
+    expect(SERVER.x + SERVER.w).toBe(ENG.x + ENG.w);
   });
 });

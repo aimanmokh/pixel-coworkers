@@ -10,8 +10,8 @@ import type { Tile } from './path';
 
 export const TILE = 16;
 /** The plan's frame: interior tiles x 1..COLS-2, y WALL_ROWS..ROWS-2; row 0-1 and column 0 are the back walls. */
-export const COLS = 42;
-export const ROWS = 33;
+export const COLS = 30;
+export const ROWS = 48;
 export const WALL_ROWS = 2;
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

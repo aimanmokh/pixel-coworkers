@@ -5,7 +5,8 @@ import { stepMix } from './pixel-light';
 import { drawKeys, drawSnowCap } from './sprite-fx';
 import type { StreetLife } from './street-state';
 import { drawPoster, drawStopScreen, posterFor } from './street-signs';
-import { BEACONS, BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMP_TOP_PX, LAMPS, SHELTER, SIGN, STREET_PROPS, streetDepth, STRIP_Y, TREES } from './street-layout';
+import { BEACONS, BIKE_RACKS, hedgeGap, HEDGE_Y, inFrontOfBuilding, LAMP_TOP_PX, LAMPS, SHELTER, SIGN, STREET, STREET_PROPS, streetDepth, STRIP_Y, TREES } from './street-layout';
+import { SITE_PIECES } from './site-garden';
 import { vehicleItems } from './street-vehicles';
 import type { Vehicle } from './traffic';
 import type { Weather } from './weather';
@@ -79,7 +80,7 @@ function hedgeFrame(x: number): number {
 
 function hedgeItems(s: StreetScene): StreetItem[] {
   const items: StreetItem[] = [];
-  for (let x = -24; x <= 64; x++) if (!hedgeGap(x)) items.push(place('iso-hedge', x, HEDGE_Y, 1, 1, s, { frame: hedgeFrame(x) }));
+  for (let x = STREET.from; x <= STREET.to; x++) if (!hedgeGap(x)) items.push(place('iso-hedge', x, HEDGE_Y, 1, 1, s, { frame: hedgeFrame(x) }));
   return items;
 }
 
@@ -163,7 +164,12 @@ function signItem(s: StreetScene): StreetItem {
   });
 }
 
-/** Lamps, trees (with their pits), the shelter, sign, bins, bike racks, beacons, the far hedge and the traffic. */
+/** The garden beside the building: hedges, benches, beds and bushes. */
+function gardenItems(s: StreetScene): StreetItem[] {
+  return SITE_PIECES.map((g) => place(g.name, g.x, g.y, g.w, 1, s, { frame: g.frame }));
+}
+
+/** Lamps, trees (with their pits), the shelter, sign, bins, bike racks, beacons, the far hedge, the garden and the traffic. */
 export function streetItems(s: StreetScene): StreetItem[] {
   return [
     ...lampItems(s),
@@ -174,6 +180,7 @@ export function streetItems(s: StreetScene): StreetItem[] {
     ...rackItems(s),
     ...beaconItems(s),
     ...hedgeItems(s),
+    ...gardenItems(s),
     ...vehicleItems(s),
   ];
 }
