@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Timers } from '../src/core/editor/live-check';
+import { editCommand } from '../src/core/layout-doc/history';
 import { defaultDoc, planTransform, streetEdge, type LayoutDoc, type PieceDoc, type Tile } from '../src/core/layout-doc';
 import type { ToolPointer } from '../src/web/editor/api';
 import { editAction } from '../src/web/editor/edit-keys';
@@ -173,5 +174,23 @@ describe('the pointer pipeline', () => {
       expect(p.piece).toBe('b');
       expect(p.shift && p.mod).toBe(true);
     }
+  });
+});
+
+describe('the end of the undo history (QA-33 f)', () => {
+  it('says why undo stops once the oldest steps were dropped', () => {
+    const c = new EditorController(doc, { timers: syncTimers() });
+    for (let i = 0; i < 205; i += 1) c.run(editCommand('Rename', (d: LayoutDoc) => ({ ...d, name: `Step ${i}` })));
+    while (c.canUndo()) c.undo();
+    c.undo();
+    expect(c.status()).toMatch(/only the last 200 steps/);
+  });
+
+  it('says nothing special when the whole history fits', () => {
+    const c = new EditorController(doc, { timers: syncTimers() });
+    c.run(editCommand('Rename', (d: LayoutDoc) => ({ ...d, name: 'One' })));
+    c.undo();
+    c.undo();
+    expect(c.status()).not.toMatch(/200/);
   });
 });

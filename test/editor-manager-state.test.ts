@@ -3,6 +3,7 @@ import { defaultDoc, type DocIssue } from '../src/core/layout-doc';
 import { fromTemplate } from '../src/core/templates';
 import { draftStore, prefStore, type StorageLike } from '../src/web/editor-ui/drafts';
 import { isDirty, nameError, projectChoices, resolveActive, saveState, shouldOfferRestore } from '../src/web/editor-ui/manager-state';
+import { nameOutcome, savedLabel } from '../src/web/editor-ui/manager-state';
 
 function memory(): StorageLike & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -59,10 +60,22 @@ describe('local drafts', () => {
     const store = draftStore(memory(), () => 1000);
     const doc = fromTemplate('small-studio');
     expect(store.save(shop.key, doc)).toBe(true);
-    expect(store.load(shop.key)).toEqual({ doc, at: 1000 });
+    expect(store.load(shop.key)).toEqual({ doc, at: 1000, by: expect.any(String) });
     expect(store.load(app.key)).toBeNull();
     store.clear(shop.key);
     expect(store.load(shop.key)).toBeNull();
+  });
+
+  it('clears its own draft only, never another window\'s (QA-12)', () => {
+    const mem = memory();
+    const mine = draftStore(mem, () => 1, 'mine');
+    const theirs = draftStore(mem, () => 2, 'theirs');
+    theirs.save(shop.key, fromTemplate('small-studio'));
+    mine.clearOwn(shop.key);
+    expect(mine.load(shop.key)?.by).toBe('theirs');
+    mine.save(shop.key, fromTemplate('blank'));
+    mine.clearOwn(shop.key);
+    expect(mine.load(shop.key)).toBeNull();
   });
 
   it('throws away a draft that does not parse (tampered or from an older build)', () => {
@@ -102,5 +115,29 @@ describe('local drafts', () => {
     const mem = memory();
     mem.setItem('bullpen.editor.pinned', JSON.stringify({ key: '../x', name: 'x' }));
     expect(prefStore(mem).pinned()).toBeNull();
+  });
+});
+
+describe('how the rename field ends (QA-15, QA-16, QA-33 e)', () => {
+  it('commits a good name however it ends', () => {
+    for (const how of ['enter', 'blur', 'save'] as const) expect(nameOutcome('Shop floor', how)).toEqual({ kind: 'commit' });
+  });
+
+  it('keeps a bad name open to fix on Enter or Ctrl+S', () => {
+    expect(nameOutcome('  ', 'enter')).toEqual({ kind: 'fix', error: 'Give the layout a name.' });
+    expect(nameOutcome('<b>', 'save')).toMatchObject({ kind: 'fix' });
+  });
+
+  it('drops a bad name on blur, so the field never stays stuck open', () => {
+    expect(nameOutcome('', 'blur')).toEqual({ kind: 'cancel', error: 'Give the layout a name. The name was not changed.' });
+  });
+});
+
+describe('one label for a saved layout (QA-33 d)', () => {
+  it('says Saved for the layout this view saves to, and names a fallback otherwise', () => {
+    expect(savedLabel('project', true)).toBe('Saved');
+    expect(savedLabel('default', false)).toBe('Saved');
+    expect(savedLabel('default', true)).toBe('Using the default office');
+    expect(savedLabel('shipped', false)).toBe('Using the office as shipped');
   });
 });

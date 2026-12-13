@@ -1,5 +1,5 @@
 import { checkDoc } from '../core/layout-doc/validate';
-import { migrateSavedV2 } from '../core/layout-doc/migrate';
+import { migrateV2 } from '../core/layout-doc/migrate';
 import { DOC_LIMITS, DOC_VERSION, type LayoutDoc } from '../core/layout-doc/types';
 import { isOutdatedLayout, MAX_DOC_CHARS, parseLayout, readLayout, type LayoutFile } from '../core/layout-file';
 
@@ -74,11 +74,12 @@ function fromV3(raw: Record<string, unknown>): DocImport {
   return { ok: true, doc: c.doc, migrated: false, errors, note };
 }
 
+/** Version 1 and 2 files: converted even with problems (the editor lists them), unless made for another building. */
 function fromV2(raw: unknown): DocImport {
-  const doc = migrateSavedV2(raw);
-  if (doc === null) return fail('That is not a Bullpen layout.');
-  if (isOutdatedLayout(doc)) return fail('That layout was made for an older building and does not fit this one.');
-  const r = fromV3(doc as unknown as Record<string, unknown>);
+  if (isOutdatedLayout(readLayout(raw))) return fail('That layout was made for an older building and does not fit this one.');
+  const layout = parseLayout(raw);
+  if (layout === null) return fail('That is not a Bullpen layout.');
+  const r = fromV3(migrateV2(layout) as unknown as Record<string, unknown>);
   return r.ok ? { ...r, migrated: true, note: `Layout from an older Bullpen, converted. ${r.note}` } : r;
 }
 
@@ -92,7 +93,7 @@ export function importDocText(text: string): DocImport {
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail('That is not a Bullpen layout.');
   const version = (raw as { version?: unknown }).version;
-  if (version === 2) return fromV2(raw);
+  if (version === 1 || version === 2) return fromV2(raw);
   if (typeof version === 'number' && version > DOC_VERSION) return fail('That layout was made by a newer version of Bullpen. Update Bullpen to open it.');
   if (version !== DOC_VERSION) return fail('That is not a Bullpen layout.');
   return fromV3(raw as Record<string, unknown>);

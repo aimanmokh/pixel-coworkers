@@ -23,4 +23,11 @@ describe('which server messages the page accepts', () => {
     expect(isMessage({ type: 'other' })).toBe(false);
     expect(isMessage(null)).toBe(false);
   });
+
+  it('takes a saved or deleted per-project layout, so other windows hear about saves (QA-12)', () => {
+    expect(isMessage({ type: 'layout', key: 'default', doc: {} })).toBe(true);
+    expect(isMessage({ type: 'layout', key: 'shop-0k3j1abcdef', doc: null })).toBe(true);
+    expect(isMessage({ type: 'layout', key: '../etc', doc: {} })).toBe(false);
+    expect(isMessage({ type: 'layout', key: 'default' })).toBe(false);
+  });
 });

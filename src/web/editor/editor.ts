@@ -2,7 +2,7 @@ import { copyPieces, type Clip } from '../../core/editor/clipboard';
 import { deleteCommand, duplicateCommand, loadCommand, moveCommand, pasteCommand, rotateCommand } from '../../core/editor/commands';
 import { LiveCheck, pieceName, type Timers } from '../../core/editor/live-check';
 import { EMPTY_SELECTION, pruneSelection, selectAllPieces, selectedPieces, selectIds, type Selection } from '../../core/editor/selection';
-import { canRedo, canUndo, execute, newHistory, redo, seal, undo, type Command, type History } from '../../core/layout-doc/history';
+import { canRedo, canUndo, execute, MAX_UNDO, newHistory, redo, seal, undo, type Command, type History } from '../../core/layout-doc/history';
 import { planTransform, type PlanTransform } from '../../core/layout-doc/orient';
 import type { DocId, LayoutDoc, Rotation, Tile } from '../../core/layout-doc/types';
 import type { DocIssue } from '../../core/layout-doc/validate';
@@ -31,6 +31,8 @@ export class EditorController implements EditorControls {
   private sel: Selection = EMPTY_SELECTION;
   private clip: Clip | null = null;
   private message = '';
+  /** The undo history reached its cap, so its oldest steps were dropped. */
+  private historyFull = false;
   private readonly live: LiveCheck;
   private readonly tools = new Map<ToolId, Tool>();
   private active: Tool;
@@ -55,6 +57,7 @@ export class EditorController implements EditorControls {
     const before = this.h;
     this.h = execute(this.h, cmd);
     if (this.h === before) return;
+    if (this.h.undo.length >= MAX_UNDO) this.historyFull = true;
     this.afterEdit(cmd.mergeKey);
   }
 
@@ -104,6 +107,7 @@ export class EditorController implements EditorControls {
   }
 
   undo(): void {
+    if (!canUndo(this.h) && this.historyFull) return this.say(`Nothing more to undo: only the last ${MAX_UNDO} steps are kept.`);
     this.step(undo(this.h), this.undoLabel(), 'Undid');
   }
 
@@ -222,6 +226,7 @@ export class EditorController implements EditorControls {
 
   reset(doc: LayoutDoc): void {
     this.h = newHistory(doc);
+    this.historyFull = false;
     this.saved = doc;
     this.sel = EMPTY_SELECTION;
     this.clip = null;

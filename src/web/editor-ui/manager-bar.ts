@@ -5,7 +5,7 @@ import { openGallery } from './gallery';
 import type { EditorHost } from './host';
 import { icon } from './icons';
 import type { LayoutSession, SessionState } from './layout-session';
-import { saveState } from './manager-state';
+import { nameOutcome, savedLabel, saveState, type NameEnd } from './manager-state';
 import { menuItem, popover, type Popover } from './popover';
 
 /**
@@ -24,7 +24,6 @@ export interface ManagerDeps {
   focusIssues(): void;
 }
 
-const SOURCE_NOTE: Readonly<Record<SessionState['source'], string>> = { project: 'its own office', default: 'the default office', shipped: 'the office as shipped' };
 const REASON: Readonly<Record<SessionState['active']['reason'], string>> = { pinned: 'Pinned', workspace: 'Workspace', recent: 'Latest session', none: 'All projects' };
 const time = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -46,8 +45,8 @@ export class ManagerBar {
     this.projects = popover(this.project, 'Projects', () => this.projectItems(), 'ed-projects');
     this.nameInput = el('input', { className: 'ed-input ed-name-input', hidden: true, maxLength: 64, attrs: { 'aria-label': 'Layout name', autocomplete: 'off' } });
     this.name = button('Rename the layout', () => this.editName(), { className: 'ed-name', title: 'Click to rename' });
-    this.nameInput.addEventListener('keydown', (e) => (e.key === 'Enter' ? this.commitName() : e.key === 'Escape' ? (e.stopPropagation(), this.endName()) : undefined));
-    this.nameInput.addEventListener('blur', () => this.commitName());
+    this.nameInput.addEventListener('keydown', (e) => this.nameKey(e));
+    this.nameInput.addEventListener('blur', () => void this.finishName('blur'));
     this.file = el('input', { type: 'file', accept: 'application/json,.json', hidden: true, attrs: { 'aria-hidden': 'true', tabindex: '-1' } });
     this.file.addEventListener('change', () => void this.importPicked());
     const fileButton = button('File', () => undefined, { className: 'ed-btn', title: 'Import, export, revert, defaults' }, icon('save', 14), el('span', { textContent: 'File' }));
@@ -65,9 +64,7 @@ export class ManagerBar {
     const p = s.active.project;
     this.project.replaceChildren(icon(s.active.reason === 'pinned' ? 'pin' : 'building', 14), el('span', { className: 'ed-project-text' }, el('small', { textContent: REASON[s.active.reason] }), el('b', { textContent: p?.name ?? 'Default office' })), el('span', { className: 'ed-caret', attrs: { 'aria-hidden': 'true' } }));
     this.project.setAttribute('aria-label', `Project: ${p?.name ?? 'default office for all projects'}. Switch project`);
-    const doc = this.d.host.api.doc();
-    if (this.nameInput.hidden) this.name.replaceChildren(el('span', { textContent: doc.name }), el('span', { className: 'ed-pencil', textContent: '✎', attrs: { 'aria-hidden': 'true' } }));
-    this.name.setAttribute('aria-label', `Layout name: ${doc.name}. Rename`);
+    this.renderName();
     this.renderPill(s);
     const check = saveState(this.d.host.api.issues());
     const blocked = !check.canSave || s.busy;
@@ -78,9 +75,15 @@ export class ManagerBar {
     this.renderNotes(s);
   }
 
+  private renderName(): void {
+    const name = this.d.host.api.doc().name;
+    if (this.nameInput.hidden) this.name.replaceChildren(el('span', { textContent: name }), el('span', { className: 'ed-pencil', textContent: '✎', attrs: { 'aria-hidden': 'true' } }));
+    this.name.setAttribute('aria-label', `Layout name: ${name}. Rename`);
+  }
+
   private renderPill(s: SessionState): void {
     const dirty = this.d.session.dirty();
-    const text = s.busy ? 'Working…' : dirty ? (s.autosaved ? `Unsaved · draft kept ${time(s.autosaved)}` : 'Unsaved changes') : s.source === 'project' ? 'Saved' : `Using ${SOURCE_NOTE[s.source]}`;
+    const text = s.busy ? 'Working…' : dirty ? (s.autosaved ? `Unsaved · draft kept ${time(s.autosaved)}` : 'Unsaved changes') : savedLabel(s.source, s.active.project !== null);
     this.pill.textContent = text;
     this.pill.dataset.state = dirty ? 'dirty' : 'clean';
   }
@@ -147,20 +150,37 @@ export class ManagerBar {
     this.nameInput.focus();
   }
 
-  private commitName(): void {
-    if (this.nameInput.hidden) return;
-    const error = this.d.session.rename(this.nameInput.value);
-    if (error) return this.d.session.notify(error, 'error');
-    this.endName();
+  /** Enter commits (and is not passed on, so the name button does not reopen the field); Esc cancels. */
+  private nameKey(e: KeyboardEvent): void {
+    if (e.key === 'Enter') return e.preventDefault(), void this.finishName('enter');
+    if (e.key === 'Escape') return e.stopPropagation(), this.closeName(true);
   }
 
-  private endName(): void {
+  /** Commit a name still being typed (Ctrl+S saves it too). False when it must be fixed first. */
+  commitPendingName(): boolean {
+    return this.finishName('save');
+  }
+
+  private finishName(how: NameEnd): boolean {
+    if (this.nameInput.hidden) return true;
+    const outcome = nameOutcome(this.nameInput.value, how);
+    if (outcome.kind === 'commit') this.d.session.rename(this.nameInput.value);
+    else this.d.session.notify(outcome.error, 'error');
+    if (outcome.kind === 'fix') return false;
+    this.closeName(how !== 'blur');
+    return true;
+  }
+
+  /** Back to the name button, showing the current name; focus follows unless it already moved on. */
+  private closeName(focus: boolean): void {
     this.nameInput.hidden = true;
     this.name.hidden = false;
-    this.name.focus();
+    this.renderName();
+    if (focus) this.name.focus();
   }
 
   private async doSave(): Promise<void> {
+    if (!this.commitPendingName()) return;
     if (!saveState(this.d.host.api.issues()).canSave) return this.d.focusIssues();
     await this.d.session.save();
   }

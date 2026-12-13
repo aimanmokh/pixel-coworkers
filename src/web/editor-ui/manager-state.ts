@@ -74,6 +74,27 @@ export function nameError(name: string): string | null {
   return null;
 }
 
+const FALLBACK: Readonly<Record<'default' | 'shipped', string>> = { default: 'the default office', shipped: 'the office as shipped' };
+
+/** The pill for an unchanged draft: "Saved" when it is the layout this view saves to, else which fallback is in use. */
+export function savedLabel(source: 'project' | 'default' | 'shipped', hasProject: boolean): string {
+  if (source === 'project' || (source === 'default' && !hasProject)) return 'Saved';
+  return `Using ${FALLBACK[source]}`;
+}
+
+export type NameEnd = 'enter' | 'blur' | 'save';
+export type NameOutcome = { readonly kind: 'commit' } | { readonly kind: 'fix' | 'cancel'; readonly error: string };
+
+/**
+ * How the rename field ends: a good name is committed whatever ended it. A bad one stays open to
+ * fix on Enter or Ctrl+S, and is dropped on blur, so the field never stays stuck open.
+ */
+export function nameOutcome(value: string, how: NameEnd): NameOutcome {
+  const error = nameError(value);
+  if (error === null) return { kind: 'commit' };
+  return how === 'blur' ? { kind: 'cancel', error: `${error} The name was not changed.` } : { kind: 'fix', error };
+}
+
 /** A local draft is worth offering back when it is not simply the saved layout. */
 export function shouldOfferRestore(draft: LocalDraft | null, saved: LayoutDoc): boolean {
   return draft !== null && isDirty(saved, draft.doc);

@@ -33,6 +33,7 @@ export function liveProjects(live: LiveRef): ProjectSource {
   return {
     workspace: () => live()?.workspaceProject() ?? null,
     recent: () => live()?.recentProjects() ?? [],
+    shown: () => live()?.activeKey() ?? null,
   };
 }
 

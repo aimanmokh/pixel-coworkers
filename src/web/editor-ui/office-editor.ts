@@ -66,6 +66,8 @@ export function createOfficeEditor(deps: OfficeEditorDeps): OfficeEditor {
   const storage = browserStorage();
   const prefs = sharedPin(prefStore(storage));
   const session = new LayoutSession(host, draftStore(storage), prefs, () => undefined);
+  // The autosave waits a moment after the last edit: a closing or reloading page writes it now.
+  window.addEventListener('pagehide', () => session.flush());
   const editor = new EditorUi({ root: deps.root, toggle: deps.toggle, host, session, prefs });
   ui = editor;
   return {
