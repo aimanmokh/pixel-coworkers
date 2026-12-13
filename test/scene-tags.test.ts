@@ -23,3 +23,46 @@ describe('name tag layout', () => {
     expect(layoutTags([tag('Adam', 400, 300)], 'name', 1, [wall], VIEW)).toHaveLength(0);
   });
 });
+
+describe('name tags keep off furniture (PPL-10)', () => {
+  const at = (over: Partial<TagSpec>): TagSpec => ({ ...tag('Adam', 400, 300), headY: 260, ...over });
+
+  it('sits under the feet when the floor there is clear', () => {
+    const [t] = layoutTags([at({ covered: false })], 'name', 1, [], VIEW);
+    expect(t!.box.y).toBe(300);
+    expect(t!.leader).toBeNull();
+  });
+
+  it('goes above the head when the spot under the feet is covered', () => {
+    const [t] = layoutTags([at({ covered: true })], 'name', 1, [], VIEW);
+    expect(t!.box.y + t!.box.h).toBeLessThanOrEqual(260);
+    expect(t!.box.y + t!.box.h).toBeGreaterThanOrEqual(255);
+  });
+
+  it('uses the chip above the head too when zoomed out', () => {
+    const [t] = layoutTags([at({ covered: true })], 'dot', 1, [], VIEW);
+    expect(t!.kind).toBe('chip');
+    expect(t!.box.y + t!.box.h).toBeLessThanOrEqual(260);
+  });
+
+  it('draws a 1 px leader when pushed more than 16 px from the person', () => {
+    const block = { x: 300, y: 230, w: 200, h: 92 };
+    const [t] = layoutTags([at({ covered: true })], 'name', 1, [block], VIEW);
+    expect(t!.box.y).toBeGreaterThan(316);
+    expect(t!.leader).not.toBeNull();
+    const [x0, y0, x1, y1] = t!.leader!;
+    expect(x0).toBe(x1);
+    expect(Math.min(y0, y1)).toBe(300);
+    expect(Math.max(y0, y1)).toBe(t!.box.y);
+  });
+
+  it('never strays far from its person', () => {
+    const block = { x: 360, y: 200, w: 80, h: 140 };
+    for (const covered of [true, false]) {
+      for (const p of layoutTags([at({ covered })], 'name', 1, [block], VIEW)) {
+        const dist = Math.min(Math.abs(p.box.y - 300), Math.abs(260 - (p.box.y + p.box.h)));
+        expect(dist).toBeLessThanOrEqual(40);
+      }
+    }
+  });
+});
