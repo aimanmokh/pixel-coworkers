@@ -4,11 +4,14 @@ import type { Character } from './character';
 import { hasTerminal, onReach, type Editor } from './editor';
 import { toScreen, type View } from './overlay';
 import { figureHeadLift } from './people/pack-draw';
-import { blocksBossKeys, dismissTip, footerNote, openTalk, pageRoute, reachRoute, routeLabel, submitTalk, talkKey, TIP_TEXT, tipShown, typeInto, withRoute, type TalkBox } from './talk-box';
+import { blocksBossKeys, dismissTip, footerNote, forgetDraft, keepDraft, openFor, pageRoute, reachRoute, routeLabel, submitTalk, talkHeading, talkKey, talkLetGo, TIP_TEXT, tipShown, typeInto, withRoute, type Drafts, type TalkBox } from './talk-box';
+import { placeTalkBox, type Area, type Pt } from './talk-place';
+import { visibleStage } from './visible-stage';
 
 /**
- * The boss's talk box on the page (Walk as Boss, E: talk): a small text field over the agent's
- * head, kept on the screen layer like the "E: …" prompt. Enter delivers the words: the editor
+ * The boss's talk box on the page (Walk as Boss, E: talk): a small text field beside the agent,
+ * on the side away from the boss (talk-place.ts), with a tail pointing at them. If the agent walks
+ * off, the box closes and keeps what was typed as a draft for when the boss next talks to them. Enter delivers the words: the editor
  * types them into the VS Code terminal running that session (it finds the terminal itself, and
  * asks when several could be it), pastes them into the Claude Code chat panel for the user to send
  * with Enter, or copies them with a note to paste. It never presses anything in a permission prompt.
@@ -32,7 +35,7 @@ export interface TalkHost {
 export interface BossTalk {
   open(who: Character): void;
   isOpen(): boolean;
-  /** Keep the box over the agent and the agent facing the boss; close when either has left. */
+  /** Keep the box beside the agent and the agent facing the boss; close when either has left. */
   tick(now: number): void;
 }
 
@@ -40,6 +43,8 @@ export interface BossTalk {
 const HEAD_LIFT_PX = 30;
 const FACE_MS = 400;
 const TOAST_MS = 2400;
+/** The box keeps this far (CSS px) inside the visible part of the stage. */
+const EDGE = 8;
 
 interface Parts {
   readonly root: HTMLDivElement;
@@ -53,6 +58,7 @@ interface Parts {
 export function wireBossTalk(host: TalkHost): BossTalk {
   const parts = build();
   let box: TalkBox | null = null;
+  let drafts: Drafts = new Map();
   const close = (): void => {
     box = null;
     parts.root.hidden = true;
@@ -61,7 +67,15 @@ export function wireBossTalk(host: TalkHost): BossTalk {
   const send = (): void => {
     if (!box) return;
     const text = submitTalk(box);
+    drafts = forgetDraft(drafts, box.sid);
     if (text) deliver(host, box, text);
+    close();
+  };
+  /** The agent walked off: keep the words for next time and say so. */
+  const letGo = (): void => {
+    if (!box) return;
+    drafts = keepDraft(drafts, box);
+    if (drafts.has(box.sid)) toast(`${box.name} walked off. Your note is kept for next time.`);
     close();
   };
   listen(parts, () => box, (next) => (box = next), send, close);
@@ -75,13 +89,13 @@ export function wireBossTalk(host: TalkHost): BossTalk {
   }
   return {
     open(who) {
-      box = openTalk(who.sid, who.displayName(), routeFor(host, who));
+      box = openFor(who, routeFor(host, who), drafts);
       show(parts, box);
       if (box.route === 'finding') host.editor?.({ type: 'reach', sid: box.sid });
     },
     isOpen: () => blocksBossKeys(box),
     tick(now) {
-      if (box) follow(host, parts, box, now, close);
+      if (box) follow(host, parts, box, now, letGo);
     },
   };
 }
@@ -139,10 +153,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLEle
 }
 
 function show(parts: Parts, box: TalkBox): void {
-  parts.head.textContent = `You → ${box.name}`;
+  parts.head.textContent = talkHeading(box);
   parts.root.setAttribute('aria-label', `Talk to ${box.name}`);
   relabel(parts, box);
-  parts.field.value = '';
+  parts.field.value = box.text;
   parts.root.hidden = false;
   parts.field.focus();
 }
@@ -182,23 +196,38 @@ function listen(parts: Parts, get: () => TalkBox | null, set: (b: TalkBox) => vo
   parts.root.addEventListener('pointerdown', (e) => e.stopPropagation());
 }
 
-/** Over the agent's head (it follows them if they walk on), turned to the boss; closed once either has left. */
-function follow(host: TalkHost, parts: Parts, box: TalkBox, now: number, close: () => void): void {
+/** Beside the agent (it follows them as they shift about), turned to the boss; let go once either has left. */
+function follow(host: TalkHost, parts: Parts, box: TalkBox, now: number, letGo: () => void): void {
   const who = host.chars.get(box.sid);
   const boss = host.boss();
-  if (!who || !boss || who.isHidden(now)) return close();
-  who.lookAt(boss.x, boss.y, FACE_MS, now);
+  if (!who || who.isHidden(now)) return letGo();
+  const view = visibleStage(host.stage);
+  const area: Area = { left: view.left + EDGE, top: view.top + EDGE, right: view.right - EDGE, bottom: view.bottom - EDGE };
+  const head = onPage(host, who.x, who.y);
+  const seen = head.x >= view.left && head.x <= view.right && head.y >= view.top && head.y <= view.bottom;
+  if (talkLetGo(who, boss, seen)) return letGo();
+  if (boss) who.lookAt(boss.x, boss.y, FACE_MS, now);
+  const at = placeTalkBox(head, boss && onPage(host, boss.x, boss.y), { w: parts.root.offsetWidth, h: parts.root.offsetHeight }, area);
+  parts.root.style.left = `${at.left}px`;
+  parts.root.style.top = `${at.top}px`;
+  parts.root.dataset['side'] = at.side;
+  parts.root.style.setProperty('--tail', `${at.tail}px`);
+}
+
+/** A standing head over scene point (x, y), in page pixels. */
+function onPage(host: TalkHost, x: number, y: number): Pt {
   const v = host.view();
-  const [sx, sy] = toScreen(v, who.x, who.y, figureHeadLift(HEAD_LIFT_PX));
+  const [sx, sy] = toScreen(v, x, y, figureHeadLift(HEAD_LIFT_PX));
   const r = host.stage.getBoundingClientRect();
-  parts.root.style.left = `${Math.round(r.left + sx / v.dpr)}px`;
-  parts.root.style.top = `${Math.round(r.top + sy / v.dpr - 12)}px`;
+  return { x: r.left + sx / v.dpr, y: r.top + sy / v.dpr };
 }
 
 function deliver(host: TalkHost, box: TalkBox, text: string): void {
   host.say(text, box.name);
   host.chime();
-  if (box.route !== 'copy-local' && host.editor) return host.editor({ type: 'talk', sid: box.sid, text, name: box.name });
+  // The editor asks "Which terminal is … in?" by the project, which names the terminal better than a first name.
+  const name = host.chars.get(box.sid)?.displayName() ?? box.name;
+  if (box.route !== 'copy-local' && host.editor) return host.editor({ type: 'talk', sid: box.sid, text, name });
   navigator.clipboard.writeText(text).then(
     () => toast('Copied — paste it into the session'),
     () => toast('Could not copy: this page may not use the clipboard'),

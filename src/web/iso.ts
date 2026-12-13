@@ -4,7 +4,6 @@ import { FRAME } from '../core/building';
 import { drawSprite, frameCount, hasSprite, type DrawOptions, type Recolor } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
-import { petHearts } from './dog-hearts';
 import type { Vehicle } from './traffic';
 import { drawIsoPerson } from './iso-person';
 import { drawDoorPost, podDoorPosts } from './pod-door';
@@ -183,14 +182,8 @@ function dogItem(dog: OfficeDog, now: number): Item {
       const flip = dog.dir === 'left' || dog.dir === 'down';
       const name = dog.state === 'walk' ? `iso-dog-walk-${view}` : 'iso-dog-sit-se';
       drawSprite(ctx, name, Math.round(px), Math.round(py), dog.state === 'walk' ? { frame: dog.step, flip } : { t: now, flip });
-      drawDogHearts(ctx, Math.round(px) + (flip ? -4 : 4), Math.round(py) - 19, now - dog.petAt);
     },
   };
-}
-
-/** Little hearts rising from the dog's head just after the boss pets it. */
-function drawDogHearts(ctx: CanvasRenderingContext2D, x: number, y: number, age: number): void {
-  for (const h of petHearts(age)) drawSprite(ctx, 'iso-dog-heart', x + h.dx, y + h.dy, { alpha: h.alpha });
 }
 
 function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState): void {

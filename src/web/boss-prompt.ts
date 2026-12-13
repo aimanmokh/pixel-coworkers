@@ -34,6 +34,11 @@ export function promptBox(sx: number, sy: number, text: string, dpr: number): Pr
   return { x: Math.round(sx - w / 2), y: Math.round(sy - h - GAP * px), w, h, px };
 }
 
+/** No prompt while the talk box is open (the box already says what E did), or while pet hearts rise through its spot. */
+export function quietWhileTalking<T extends { readonly prompt: string | null }>(boss: T | null, talking: boolean): T | null {
+  return boss && talking && boss.prompt !== null ? { ...boss, prompt: null } : boss;
+}
+
 /** Draw the prompt over the boss, if E would do something now. */
 export function drawBossPrompt(ctx: CanvasRenderingContext2D, v: View, boss: BossView | null | undefined): void {
   if (!boss?.prompt) return;

@@ -23,6 +23,8 @@ import { displaySwatch } from './swatch';
 import { figureHeadLift } from './people/pack-draw';
 import { drawFollowMarker } from './follow-marker';
 import { drawBossPrompt } from './boss-prompt';
+import { drawSprite } from './atlas';
+import { heartMarks, type PetDog } from './dog-hearts';
 import type { BossView } from './boss-session';
 import { timed } from './frame-probe';
 
@@ -48,6 +50,8 @@ const URGENT_MS = 120_000;
 const MONITOR_FAILS = 2;
 /** Bubbles, stamps and the terminal pop-up keep this far (CSS px) from the edge of the view (PPL-05). */
 const EDGE = 12;
+/** The farthest (CSS px) a bubble may sit from its speaker's head before it shrinks to a chip (bubble-layout.ts reach). */
+const BUBBLE_REACH = 72;
 /** Height of a desk monitor's top over the floor, in scene px: diff stamps start above it (ENG-15). */
 const MONITOR_TOP = 28;
 /** How far a diff stamp rises as it fades (CSS px). */
@@ -73,6 +77,8 @@ export interface OverlayInput {
   readonly followed: string | null;
   /** The walking boss, for the "E: …" prompt drawn at screen size (boss-prompt.ts). */
   readonly boss?: BossView | null;
+  /** The office dog: hearts rise over it on this layer after a pet, above any desk or sign. */
+  readonly dog?: PetDog;
 }
 
 interface Speaker {
@@ -263,6 +269,7 @@ function drawBubbles(o: OverlayInput, avoid: readonly Box[]): Box[] {
     obstacles: avoid,
     soft: headBoxes(o),
     wide: rules.wide,
+    reach: BUBBLE_REACH * v.dpr,
     ...(rules.perGroup === undefined ? {} : { perGroup: rules.perGroup }),
   }, now);
   // A room that already has a bubble counts the rest of its talkers on it ("+N"); anyone else cut keeps a chip.
@@ -420,4 +427,17 @@ function paintOverlay(o: OverlayInput): void {
   drawStamps(o, [...hands, ...tags, ...cards, ...bubbles, ...controls]);
   waiting.forEach((c) => drawBeaconHand(ctx, ...head(v, c), v.dpr, now, (waited(c.sid, true, now) ?? 0) > URGENT_MS));
   drawBossPrompt(ctx, v, o.boss);
+  if (o.dog) drawPetHearts(ctx, v, o.dog, now);
+}
+
+/** The pet hearts, crisp at twice the screen pixel, over everything in the scene. */
+function drawPetHearts(ctx: CanvasRenderingContext2D, v: View, dog: PetDog, now: number): void {
+  for (const m of heartMarks(dog, v, now)) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(m.x, m.y);
+    ctx.scale(m.px, m.px);
+    drawSprite(ctx, 'iso-dog-heart', 0, 0, { alpha: m.alpha });
+    ctx.restore();
+  }
 }

@@ -71,6 +71,8 @@ export function sceneWetness(): number {
 }
 
 export const sceneSettings = (): SceneSettings => settings;
+/** What the page address (`?hour=`, `?weather=`, `?month=`, `?day=`) holds. */
+export const urlScene = (): UrlScene => URL_SCENE;
 /** Which settings the URL holds (the panel shows those as locked). */
 export const urlLocks = (): { readonly time: boolean; readonly weather: boolean; readonly season: boolean } => ({
   time: URL_SCENE.hour !== null,

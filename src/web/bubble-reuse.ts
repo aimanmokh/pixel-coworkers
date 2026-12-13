@@ -1,11 +1,12 @@
-import { layoutBubbles, type Box, type BubbleRequest, type LayoutOptions, type Placement, type ViewBox } from './bubble-layout';
+import { heard, layoutBubbles, withinReach, type Box, type BubbleRequest, type LayoutOptions, type Placement, type ViewBox } from './bubble-layout';
 
 /**
  * Keeps the bubble layout cheap with everyone talking: a full layout searches many spots per
  * bubble, so its result is kept and, frame to frame, each bubble just moves with its speaker. A
  * fresh layout runs when the bubbles change (someone starts or stops talking, a bubble grows while
  * typing), every RELAYOUT_MS, or as soon as a moved bubble would overlap another, an obstacle or
- * the edge of the view. It also keeps bubbles from hopping about between frames.
+ * the edge of the view, or end up out of reach of its speaker. It also keeps bubbles from hopping
+ * about between frames.
  */
 
 export const RELAYOUT_MS = 250;
@@ -40,7 +41,9 @@ function moved(kept: Kept, requests: readonly BubbleRequest[], view: ViewBox, o:
   });
   const obstacles = o.obstacles ?? [];
   // A reused bubble may close the gap a little while it moves (the next fresh layout restores it), never overlap.
-  const clear = placed.every((p, i) => inside(p, view) && !obstacles.some((b) => hit(p, b, 0)) && !placed.some((q, j) => j > i && hit(p, q, 0)));
+  // Nor stay pinned at the edge of the view while its speaker walks off it.
+  const near = (p: Placement): boolean => heard(byId.get(p.id)!, view, o.reach) && withinReach(byId.get(p.id)!, p, o.reach);
+  const clear = placed.every((p, i) => inside(p, view) && near(p) && !obstacles.some((b) => hit(p, b, 0)) && !placed.some((q, j) => j > i && hit(p, q, 0)));
   return clear ? placed : null;
 }
 

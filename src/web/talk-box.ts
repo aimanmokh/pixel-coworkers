@@ -110,3 +110,46 @@ export function talkKey(e: { readonly key: string; readonly shiftKey: boolean; r
 export function submitTalk(box: TalkBox): string | null {
   return cleanTalk(box.text);
 }
+
+/** Who the box is for: the first name the roster shows, and the session. */
+export interface TalkWho {
+  readonly sid: string;
+  firstName(): string;
+}
+
+/** Unsent words per session, kept when the agent walked off mid-sentence. */
+export type Drafts = ReadonlyMap<string, string>;
+
+/** Open the box for an agent, with any draft left for them. */
+export function openFor(who: TalkWho, route: PageRoute, drafts: Drafts): TalkBox {
+  return typeInto(openTalk(who.sid, who.firstName(), route), drafts.get(who.sid) ?? '');
+}
+
+/** "You → Haris": the agent's name as the roster says it, not their project. */
+export function talkHeading(box: TalkBox): string {
+  return `You → ${box.name}`;
+}
+
+/** The drafts with what is typed in `box` kept (or dropped when blank). */
+export function keepDraft(drafts: Drafts, box: TalkBox): Drafts {
+  if (!box.text.trim()) return forgetDraft(drafts, box.sid);
+  return new Map(drafts).set(box.sid, box.text);
+}
+
+export function forgetDraft(drafts: Drafts, sid: string): Drafts {
+  if (!drafts.has(sid)) return drafts;
+  const next = new Map(drafts);
+  next.delete(sid);
+  return next;
+}
+
+/** Scene pixels per tile (core/office.ts TILE). */
+const TILE_PX = 16;
+/** Past this many tiles from the boss, a conversation is over. */
+export const TALK_REACH_TILES = 3;
+
+/** Close the box: the agent walked more than about three tiles from the boss, off the screen, or the boss sat down. */
+export function talkLetGo(agent: { readonly x: number; readonly y: number }, boss: { readonly x: number; readonly y: number } | null, onScreen: boolean): boolean {
+  if (!boss || !onScreen) return true;
+  return Math.hypot(agent.x - boss.x, agent.y - boss.y) / TILE_PX > TALK_REACH_TILES;
+}
