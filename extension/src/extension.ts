@@ -28,7 +28,8 @@ async function boot(context: vscode.ExtensionContext): Promise<RunningServer> {
   for (let i = 0; i < PORT_TRIES; i++) {
     try {
       const source = new LiveSource(join(homedir(), '.claude', 'projects'), undefined, sessionFilter());
-      const server = await startServer({ port: base + i, webRoot, source, hookSecret, reloadSecret: () => loadSecret(false) });
+      const project = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const server = await startServer({ port: base + i, webRoot, source, hookSecret, reloadSecret: () => loadSecret(false), ...(project ? { project } : {}) });
       livePort = base + i;
       if (i > 0) {
         void vscode.window.showInformationMessage(

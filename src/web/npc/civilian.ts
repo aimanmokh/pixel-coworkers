@@ -1,3 +1,4 @@
+import { onPlanApplied } from '../../core/building';
 import { ARCHETYPES } from './archetypes';
 import { FRONT_OF_BENCH, type BusQueue, type BusSpot } from './bus-queue';
 import { lookingWay, readyToCross } from './crossing';
@@ -19,10 +20,17 @@ const FADE_MS = 600;
 const BOARD_FADE_MS = 450;
 /** Waiting this long with nowhere to go, a walker edges past at the far side. */
 const STUCK_MS = 2500;
-/** The shelter's open front (the back of the pavement), where people step in and out. */
-const FRONT_Y = SHELTER_FRONT_Y;
-/** Where the walk toward the bus stop begins: a few metres before the shelter, either way. */
-const BUS_TRIGGER: Readonly<Record<Heading, number>> = { 1: SHELTER_ZONE.from - 1, [-1]: SHELTER_ZONE.to + 1 } as Record<Heading, number>;
+/** Everything here measured from the street or the building, worked out again whenever the office is (onPlanApplied). */
+function derive() {
+  /** The shelter's open front (the back of the pavement), where people step in and out. */
+  const FRONT_Y = SHELTER_FRONT_Y;
+  /** Where the walk toward the bus stop begins: a few metres before the shelter, either way. */
+  const BUS_TRIGGER: Readonly<Record<Heading, number>> = { 1: SHELTER_ZONE.from - 1, [-1]: SHELTER_ZONE.to + 1 } as Record<Heading, number>;
+  return { FRONT_Y, BUS_TRIGGER };
+}
+
+let { FRONT_Y, BUS_TRIGGER } = derive();
+onPlanApplied(() => ({ FRONT_Y, BUS_TRIGGER } = derive()));
 
 export interface Tick {
   readonly dt: number;

@@ -1,4 +1,5 @@
 import type { Furniture, Room } from '../core/office';
+import { typeOfRoom } from '../core/room-types';
 import { drawSprite, hasSprite, type Recolor } from './atlas';
 import { binsFrame, coffeeFrame, inBloom, isLunch, microwaveOn, OUT_OF_BLOOM, parasolOpen, planterFrame, tableFrame, vendingFrame } from './canteen-life';
 import { isoPoint, type Item } from './iso-proj';
@@ -15,7 +16,10 @@ import type { WorldState } from './world';
 const roomAt = (x: number, y: number): Room | undefined =>
   shownPlan().rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h));
 
-const inCanteen = (f: Furniture): boolean => /canteen|cafe|café|kitchen/i.test(roomAt(f.rect.x, f.rect.y)?.name ?? '');
+const inCanteen = (f: Furniture): boolean => {
+  const room = roomAt(f.rect.x, f.rect.y);
+  return room !== undefined && (typeOfRoom(room) === 'canteen' || /canteen|cafe|café|kitchen/i.test(room.name));
+};
 
 /** Someone sits on a bench of this canteen table (the row just behind or in front of it). */
 function tableOccupied(f: Furniture, w: WorldState): boolean {

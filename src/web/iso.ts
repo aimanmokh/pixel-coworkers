@@ -1,5 +1,6 @@
 import type { FloorPlan } from '../core/floorplan';
-import { COLS, ROWS, TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
+import { TILE, type Dir, type Furniture, type FurnitureKind } from '../core/office';
+import { FRAME } from '../core/building';
 import { drawSprite, frameCount, hasSprite, type Recolor } from './atlas';
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
@@ -11,7 +12,7 @@ import { bossChairShift, chairDepth, chairFamily, chairPose, chairRecolor, furni
 import { drawTerraceLights, pergolaItems } from './iso-terrace';
 import { canteenFrame, canteenRecolor, drawPropExtras, parasolItems } from './iso-canteen';
 import { vendingFrame } from './canteen-life';
-import { drawBox, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
+import { drawBox, fitPicture, groundPoint, isoPoint, ISO_H, ISO_W, projectWorld, sortItems, type Block, type Item } from './iso-proj';
 import { drawGround, drawPrecipitation } from './iso-outside';
 import { groundWeatherAt } from './ground-weather';
 import { QUIET_STREET, type StreetLife } from './street-state';
@@ -43,7 +44,7 @@ import { shownPlan, shownVersion } from './shown-plan';
 import { bossWalkItems } from './iso-boss';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 import { spineSignItems } from './spine-signs';
-import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, LOBBY_ROOMS, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt } from './iso-lobby';
+import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, isLobbyRoom, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt, staffChairFace } from './iso-lobby';
 import { canShowThrough } from './iso-fade';
 import { STAND_PX } from '../core/room-sign-cover';
 import { beginXray, drawXray, markDrawn, type XrayTarget } from './iso-xray';
@@ -188,7 +189,7 @@ function drawFurniture(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldStat
     }
     const [ax, ay] = isoPoint(x, y);
     const room = roomAt(shownPlan(), x, y);
-    const ours = room !== null && LOBBY_ROOMS.has(room);
+    const ours = isLobbyRoom(room);
     const frame = (ours ? lobbyFrame(f, w, room) : undefined) ?? stateFrame(f, w);
     const name = f.kind === 'plant' ? plantVariant(x, y) : sprite;
     if (f.kind === 'plant' && ours) return drawSwayingPlant(ctx, name, ax, ay, x, y, w.t);
@@ -268,7 +269,7 @@ function chairSprite(x: number, y: number): { name: string; recolor?: Recolor } 
 function furnitureItems(f: Furniture, w: WorldState): Item[] {
   if (f.kind === 'whiteboard' || f.kind === 'podGlass' || f.kind === 'rug') return [];
   const { x, y, w: fw, h: fh } = f.rect;
-  if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, 'down', f.kind === 'bossChair' ? bossChairShift(!!w.bossWalk) : undefined)];
+  if (f.kind === 'staffChair' || f.kind === 'bossChair') return [chairItem(x, y, f.kind === 'staffChair' ? staffChairFace(shownPlan(), f.rect) : 'down', f.kind === 'bossChair' ? bossChairShift(!!w.bossWalk) : undefined)];
   if (f.kind === 'guestChair') return [chairItem(x, y, 'up')];
   if (f.kind === 'pod') return podItems(x, y, fw, fh);
   if (f.kind === 'mat') return [matItem(f, w)];
@@ -444,6 +445,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: Readonl
     backdrop.canvas.width = ISO_W;
     backdrop.canvas.height = ISO_H;
   }
+  if (fitPicture(backdrop.canvas)) backdrop.key = '';
   if (backdrop.key !== key) {
     const g = backdrop.canvas.getContext('2d')!;
     g.clearRect(0, 0, ISO_W, ISO_H);
@@ -462,6 +464,8 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: Readonl
 }
 
 export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
+  // The picture follows the building's frame: a resized or turned office resizes the canvas (onPlanApplied)
+  fitPicture(ctx.canvas);
   const here = scene.people;
   const night = isNight(w.hour);
   timed('life', () => updateLife(shownPlan(), w, here.map(({ c, pose }) => ({ x: tileOf(c)[0], y: tileOf(c)[1], seated: pose.seated })), night, scene.now));
@@ -486,7 +490,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const plan = shownPlan();
   beginXray(xrayTargets(scene), scene.now);
   const decor: Item[] = [
-    { depth: 60, box: [1, 1.85, COLS - 1, 2], draw: (g) => drawWallDecor(g, w) },
+    { depth: 60, box: [1, 1.85, FRAME.cols - 1, 2], draw: (g) => drawWallDecor(g, w) },
     { depth: 30, box: leftDecorBox(), draw: (g) => drawLeftWallDecor(g, w) },
   ];
   resetBoardOcclusion();

@@ -1,5 +1,4 @@
-import { insideFloor } from '../core/building';
-import { COLS, ROWS } from '../core/office';
+import { FRAME, insideFloor, onPlanApplied } from '../core/building';
 import type { Rect } from './camera';
 import { memoByPlan } from './plan-memo';
 import { groundPoint, HALF_H, HALF_W, isoPoint, ISO_H, ISO_W, WALL_H } from './iso-proj';
@@ -15,8 +14,8 @@ const SLAB = 10;
 /** Screen bounds of every floor tile with its wall height above and its slab below. */
 export const buildingRect = memoByPlan((): Rect => {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
+  for (let y = 0; y < FRAME.rows; y++) {
+    for (let x = 0; x < FRAME.cols; x++) {
       if (!insideFloor(x, y)) continue;
       for (const [px, py] of [isoPoint(x, y), isoPoint(x + 1, y), isoPoint(x + 1, y + 1), isoPoint(x, y + 1)]) {
         x0 = Math.min(x0, px);
@@ -41,4 +40,8 @@ export function fitRect(b: Rect = buildingRect()): Rect {
   return { x: left, y: pad.y, w: pad.x + pad.w - left, h: pad.h };
 }
 
-export const SCENE_RECT: Rect = { x: 0, y: 0, w: ISO_W, h: ISO_H };
+/** The whole picture (live: it follows the building's frame). */
+export let SCENE_RECT: Rect = { x: 0, y: 0, w: ISO_W, h: ISO_H };
+onPlanApplied(() => {
+  SCENE_RECT = { x: 0, y: 0, w: ISO_W, h: ISO_H };
+});

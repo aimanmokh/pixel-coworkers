@@ -1,4 +1,5 @@
 import type { FloorPlan } from '../core/floorplan';
+import { typeOfRoom } from '../core/room-types';
 import type { Dir, Furniture, Room } from '../core/office';
 import { BuildFlash, MeetingMemory, tvMode, type TvMode } from './meeting-life';
 import { drawCarafeLevel, drawLampLit, drawOpenLaptop, drawSketch, drawSwatches, drawTvScreen } from './room-life-draw';
@@ -34,7 +35,7 @@ let frame: LifeFrame | null = null;
 
 const inRect = (x: number, y: number, r: { x: number; y: number; w: number; h: number }): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 const roomAt = (plan: FloorPlan, x: number, y: number): Room | undefined => plan.rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => inRect(x, y, q)));
-const isMeetingRoom = (room: Room | undefined): boolean => /board/i.test(room?.name ?? '');
+const isMeetingRoom = (room: Room | undefined): boolean => room !== undefined && typeOfRoom(room) === 'meeting';
 const key = (x: number, y: number): string => `${x},${y}`;
 
 /** Take stock of the office for this frame. */

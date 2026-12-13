@@ -24,7 +24,7 @@ function fill(leads: number, hires: number): { people: Seated[]; hireSpots: Seat
 describe('seating', () => {
   it('puts the first helpers at spare engineering desks', () => {
     const { hireSpots } = fill(2, 3);
-    for (const h of hireSpots) expect(inRoom('Engineering', h.home)).toBe(true);
+    for (const h of hireSpots) expect(inRoom('work', h.home)).toBe(true);
   });
 
   it('always leaves desks for leads still to come', () => {
@@ -43,7 +43,7 @@ describe('seating', () => {
 
   it('never sets a helper to work in the lobby', () => {
     const { hireSpots } = fill(3, 60);
-    const lobby = hireSpots.filter((h) => inRoom('Lobby', h.home) && !inPod(h.home));
+    const lobby = hireSpots.filter((h) => inRoom('lobby', h.home) && !inPod(h.home));
     expect(lobby).toEqual([]);
   });
 });

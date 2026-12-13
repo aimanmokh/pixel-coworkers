@@ -3,6 +3,7 @@ import { drawSprite, hasSprite } from './atlas';
 import { doorOpen, rackFrame, type RackLoad } from './eng-detail';
 import { isoPoint, type Item } from './iso-proj';
 import { shownPlan } from './shown-plan';
+import { roomTypeAt } from '../core/room-types';
 import type { WorldState } from './world';
 
 /**
@@ -19,7 +20,7 @@ const FOLDER_MS = 45_000;
 const VERDICT_MS = 2500;
 
 const within = (x: number, y: number, r: Rect): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-const roomNameAt = (x: number, y: number): string => shownPlan().rooms.find((r) => [r.rect, ...(r.more ?? [])].some((q) => within(x, y, q)))?.name ?? '';
+const typeAt = (x: number, y: number): string => roomTypeAt(shownPlan(), x, y) ?? '';
 
 export const alarmOn = (w: WorldState): boolean => w.eng.apiErrorAt !== null && w.t - w.eng.apiErrorAt < ALARM_MS;
 
@@ -53,7 +54,7 @@ export function statusAlarm(w: WorldState): { recolor: Record<string, string>; r
 /** Doorways in walls along y that lead into a server room (the room on their +x side). */
 function serverDoors(): { x: number; y: number }[] {
   const plan = shownPlan();
-  return plan.doorways.filter((d) => roomNameAt(d.x + 1, d.y) === 'Server room' && roomNameAt(d.x - 1, d.y) !== 'Server room');
+  return plan.doorways.filter((d) => typeAt(d.x + 1, d.y) === 'server' && typeAt(d.x - 1, d.y) !== 'server');
 }
 
 /** A steel door in each server-room doorway: shut, or swung into the room while someone passes. */
@@ -71,7 +72,7 @@ export function serverDoorItems(people: readonly (readonly [number, number])[]):
 /** Crumpled paper on Engineering's bins after failed runs: one ball, two, then a pile; the cleaner empties them at night. */
 export function drawBinPapers(ctx: CanvasRenderingContext2D, f: Furniture, w: WorldState, ax: number, ay: number): void {
   const n = w.eng.binPapers;
-  if (n === 0 || roomNameAt(f.rect.x, f.rect.y) !== 'Engineering' || !hasSprite('iso-paper-balls')) return;
+  if (n === 0 || typeAt(f.rect.x, f.rect.y) !== 'work' || !hasSprite('iso-paper-balls')) return;
   drawSprite(ctx, 'iso-paper-balls', ax, ay, { frame: n >= 4 ? 2 : n >= 2 ? 1 : 0 });
 }
 

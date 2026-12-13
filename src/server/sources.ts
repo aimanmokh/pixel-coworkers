@@ -4,6 +4,7 @@ import { parseLine } from '../core/parse';
 import type { AgentEvent } from '../core/types';
 import { listSessionFiles, listSubagentFiles, projectFromText, readSessionInfo, readSlice, type SubagentFile } from './discover';
 import { cwdFromText } from './launch';
+import { sessionProjectKey } from './project-of';
 import { busiestAt, catchUp, CATCH_UP } from './replay-seed';
 import { FileTailer } from './tailer';
 
@@ -114,7 +115,8 @@ export class LiveSource implements EventSource {
 
   private async trackSession(path: string, sid: string, mtime: number, emit: Emit): Promise<void> {
     const { project, title } = await readSessionInfo(path);
-    const intro: AgentEvent = { t: 'session', sid, ts: mtime, project, lastActive: mtime, ...(title ? { title } : {}) };
+    const cwd = cwdFromText(await readSlice(path, 'head', 64 * 1024).catch(() => ''));
+    const intro: AgentEvent = { t: 'session', sid, ts: mtime, project, lastActive: mtime, projectKey: sessionProjectKey(cwd, project), ...(title ? { title } : {}) };
     const secretIds = new Set<string>();
     const onLine = (line: string): void => this.relay(path, sid, parseLine(line, { secretIds }), emit);
     const from = startFrom(this.resumeAt.get(path), !this.firstScan && mtime >= this.startedAt);

@@ -1,7 +1,9 @@
-import { FLOOR_WALLS, insideFloor, PLANNING } from '../core/building';
+import { FLOOR_WALLS, FRAME, insideFloor, PLANNING, WORLD_WINDOWS } from '../core/building';
+import type { RoomType } from '../core/layout-doc/types';
+import { typeOfRoom } from '../core/room-types';
 import { planningStretch, type PlanningWall } from '../core/planning-wall';
 import type { FloorPlan } from '../core/floorplan';
-import { COLS, ROWS, WALL_ROWS, type Rect, type WallTile } from '../core/office';
+import { WALL_ROWS, type Rect, type WallTile } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
@@ -29,8 +31,6 @@ import { cornerPiers, junctionPier, pierItem, PIER_PAINT, trimToPiers, withPiers
  * on the right facade.
  */
 
-const EDGE_X = COLS - 1;
-const FRONT_Y = ROWS - 1;
 
 const within = (x: number, y: number, r: Rect): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
@@ -58,8 +58,8 @@ const floorAt = (x: number, y: number): Finish => finishOf(roomAt(x, y));
 
 export function drawFloor(ctx: CanvasRenderingContext2D): void {
   const walls = new Map((FLOOR_WALLS[0] ?? []).map((w) => [`${w.x},${w.y}`, w] as const));
-  for (let y = WALL_ROWS; y < FRONT_Y; y++) {
-    for (let x = 1; x < EDGE_X; x++) {
+  for (let y = WALL_ROWS; y < (FRAME.rows - 1); y++) {
+    for (let x = 1; x < (FRAME.cols - 1); x++) {
       if (!inside(x, y)) continue;
       const wall = roomAt(x, y) ? undefined : walls.get(`${x},${y}`);
       if (wall) drawWallTileFloor(ctx, x, y, wall.axis);
@@ -74,7 +74,7 @@ function drawOpenAirWeather(ctx: CanvasRenderingContext2D): void {
   const look = deckWeatherLook(weatherNow() === 'snow', wetness(new Date()));
   if (!look) return;
   const tiles: [number, number][] = [];
-  for (let y = WALL_ROWS; y < FRONT_Y; y++) for (let x = 1; x < EDGE_X; x++) if (inside(x, y) && outdoorAt(x, y)) tiles.push([x, y]);
+  for (let y = WALL_ROWS; y < (FRAME.rows - 1); y++) for (let x = 1; x < (FRAME.cols - 1); x++) if (inside(x, y) && outdoorAt(x, y)) tiles.push([x, y]);
   drawDeckWeather(ctx, tiles, look);
 }
 
@@ -173,38 +173,33 @@ export function facadeNightLook(used: ReadonlySet<string>): { glazed: readonly b
   return facadeRuns().map((r) => ({ r, l: facadeLook(r, true, used) })).map(({ r, l }) => ({ glazed: r.glazed ?? [], lit: l.lit ?? [], on: l.on ?? [] }));
 }
 
-const ROOM_PAINT: Readonly<Record<string, string>> = {
-  Engineering: '#e4e7de',
-  Boss: '#e9dfd0',
-  Library: '#d5dccf',
-  Lobby: '#ede7dc',
-  Landing: '#ede7dc',
-  Hall: '#ede7dc',
-  'Lift lobby': '#ede7dc',
-  'Print room': '#dfe2e1',
-  'Server room': '#dfe2e1',
-  'Mail room': '#dfe2e1',
-  'Print & Ship': '#dfe2e1',
-  'Security & IT': '#dfe2e1',
-  Huddle: '#e3d8c6',
-  Boardroom: '#dcd9cf',
-  'Brainstorm hall': '#dcd9cf',
-  Studio: '#e9dfd0',
-  Archive: '#d5dccf',
-  Lounge: '#e4e7de',
-  Canteen: '#efe3cc',
+/**
+ * Wall paint by what the room is for (room-types), so a renamed room keeps its walls. The front
+ * band's mail room and game lounge, corridors and other rooms take the plain default.
+ */
+const PAINT_BY_TYPE: Readonly<Partial<Record<RoomType, string>>> = {
+  work: '#e4e7de',
+  boss: '#e9dfd0',
+  library: '#d5dccf',
+  lobby: '#ede7dc',
+  server: '#dfe2e1',
+  meeting: '#dcd9cf',
+  studio: '#e9dfd0',
+  archive: '#d5dccf',
+  canteen: '#efe3cc',
   /** The terrace side of a wall is outside: the warmer, darker render of the facade, not interior paint. */
-  Terrace: '#dccdb3',
-  Pantry: '#efe3cc',
-  'Café': '#efe3cc',
-  'Coat check': '#e9dfd0',
+  terrace: '#dccdb3',
 };
+const TERRACE_PAINT = PAINT_BY_TYPE.terrace!;
+
+/** The paint of a room's walls, or undefined for the default. */
+const roomPaint = (room: FloorPlan['rooms'][number] | undefined): string | undefined => (room ? PAINT_BY_TYPE[typeOfRoom(room)] : undefined);
 
 /** The paint on a wall's camera-facing side: the room in front of it (higher x or y). */
 function paintFor(w: WallTile): string {
   const [fx, fy] = w.axis === 'x' ? [w.x, w.y + 1] : [w.x + 1, w.y];
   const room = roomAt(fx, fy);
-  return (room && ROOM_PAINT[room.name]) ?? '#efe7da';
+  return roomPaint(room) ?? '#efe7da';
 }
 
 
@@ -215,11 +210,11 @@ export const outerLowRuns = memoByPlan((): Run[] => runsOf(outerLowCells(), -THI
 
 function outerLowCells(): WallCell[] {
   const low: WallCell[] = [];
-  for (let y = WALL_ROWS; y < FRONT_Y; y++) {
-    for (let x = 1; x < EDGE_X; x++) {
+  for (let y = WALL_ROWS; y < (FRAME.rows - 1); y++) {
+    for (let x = 1; x < (FRAME.cols - 1); x++) {
       if (!inside(x, y) || outdoorAt(x, y)) continue;
-      if (!inside(x, y - 1) && y !== WALL_ROWS) low.push({ x, y, axis: 'x', kind: 'wall', paint: ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6' });
-      if (!inside(x - 1, y) && x !== 1) low.push({ x, y, axis: 'y', kind: 'wall', paint: ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6' });
+      if (!inside(x, y - 1) && y !== WALL_ROWS) low.push({ x, y, axis: 'x', kind: 'wall', paint: roomPaint(roomAt(x, y)) ?? '#efe6d6' });
+      if (!inside(x - 1, y) && x !== 1) low.push({ x, y, axis: 'y', kind: 'wall', paint: roomPaint(roomAt(x, y)) ?? '#efe6d6' });
     }
   }
   return low;
@@ -232,11 +227,23 @@ const tallAgainstWall = (x: number, y: number): boolean =>
 
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
-/** One pane of a left-wall bay: on the bay grid, inside, and not walled off by tall furniture or the planning wall. */
-const leftPane = (x: number, y: number): boolean => isBayWindow(y - 1) && inside(x, y) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);
+/** The layout document's own windows in the tall left wall (world west side, column 1); none for a plain plan. */
+const docLeftWindows = (): readonly { y: number; len: number }[] => WORLD_WINDOWS.filter((w) => w.side === 'west' && w.x === 1);
 
-/** A window bay in the tall left wall at (x, y): both panes of its bay open, in one room (never a lone pane at a corner or by a bookcase). */
+/** A pane is clear of tall furniture and the planning wall. */
+const paneClear = (x: number, y: number): boolean => inside(x, y) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);
+
+/** One pane of a left-wall bay: on the bay grid, inside, and not walled off by tall furniture or the planning wall. */
+const leftPane = (x: number, y: number): boolean => isBayWindow(y - 1) && paneClear(x, y);
+
+/**
+ * A window in the tall left wall at (x, y). A layout document that puts windows on that wall gets
+ * exactly those (each pane clear of tall furniture); otherwise the wall has its bays: both panes of
+ * a bay open, in one room (never a lone pane at a corner or by a bookcase).
+ */
 export const leftWindowAt = memoByPlanAt((x: number, y: number): boolean => {
+  const own = docLeftWindows();
+  if (own.length > 0) return own.some((w) => y >= w.y && y < w.y + w.len) && paneClear(x, y);
   const partner = isBayWindow(y - 2) ? y - 1 : y + 1;
   return leftPane(x, y) && leftPane(x, partner) && roomAt(x, y) === roomAt(x, partner);
 });
@@ -258,8 +265,8 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
 /** The back-wall edges that get a wall or railing, as [x, y, axis] (a property of the plan, not of the frame). */
 const outerEdges = memoByPlan((): [number, number, 'x' | 'y'][] => {
   const edges: [number, number, 'x' | 'y'][] = [];
-  for (let y = WALL_ROWS; y < FRONT_Y; y++) {
-    for (let x = 1; x < EDGE_X; x++) {
+  for (let y = WALL_ROWS; y < (FRAME.rows - 1); y++) {
+    for (let x = 1; x < (FRAME.cols - 1); x++) {
       if (!inside(x, y)) continue;
       for (const axis of ['x', 'y'] as const) {
         const open = axis === 'x' ? !inside(x, y - 1) : !inside(x - 1, y);
@@ -274,7 +281,7 @@ const outerEdges = memoByPlan((): [number, number, 'x' | 'y'][] => {
 
 /** Piers where a tall wall ends over a low edge, and where an interior wall meets the front facade (FRONT-02, FRONT-09). */
 const shellPiers = memoByPlan((): Pier[] => {
-  const corners = cornerPiers({ inside, outdoor: outdoorAt, backRow: WALL_ROWS, cols: COLS, rows: ROWS });
+  const corners = cornerPiers({ inside, outdoor: outdoorAt, backRow: WALL_ROWS, cols: FRAME.cols, rows: FRAME.rows });
   const junctions = (FLOOR_WALLS[0] ?? []).filter((w) => !w.door && w.axis === 'y' && inside(w.x, w.y) && !inside(w.x, w.y + 1)).map((w) => junctionPier(w.x + 0.5, w.y));
   return [...corners, ...junctions];
 });
@@ -291,7 +298,7 @@ function runPiers(run: Run, piers: readonly Pier[]): Pier[] {
 function pierPaint(p: Pier): PierPaint {
   const tx = Math.floor(p.side === 'back' ? p.box[2] - 0.5 : p.box[0] + 0.3);
   const ty = Math.floor(p.side === 'back' ? p.box[1] + 0.2 : p.box[3] - 0.5);
-  const face = p.side === 'back' && outdoorAt(tx + 1, ty) ? ROOM_PAINT.Terrace! : ROOM_PAINT[roomAt(tx, ty)?.name ?? ''] ?? PIER_PAINT.face;
+  const face = p.side === 'back' && outdoorAt(tx + 1, ty) ? TERRACE_PAINT : roomPaint(roomAt(tx, ty)) ?? PIER_PAINT.face;
   return { ...PIER_PAINT, face };
 }
 
@@ -339,14 +346,14 @@ const facadeLayout = memoByPlan((): { cells: WallCell[]; doors: { x: number; y: 
     {
       inside,
       outdoor: outdoorAt,
-      storefront: (x, y) => roomAt(x, y)?.name === 'Lobby' && !inside(x, y + 1),
+      storefront: (x, y) => roomAt(x, y) !== undefined && typeOfRoom(roomAt(x, y)!) === 'lobby' && !inside(x, y + 1),
       doors: doorTiles,
-      paint: (x, y) => ROOM_PAINT[roomAt(x, y)?.name ?? ''] ?? '#efe6d6',
+      paint: (x, y) => roomPaint(roomAt(x, y)) ?? '#efe6d6',
       junction: (x, y) => junctions.has(`${x},${y}`),
       frontJunction: (x, y) => frontJunctions.has(`${x},${y}`),
     },
-    COLS,
-    ROWS,
+    FRAME.cols,
+    FRAME.rows,
   );
   return { cells, doors: doorTiles };
 });
@@ -383,8 +390,8 @@ const SLAB_H = 10;
 
 /** The floor's thick edge along the footprint's front edges (facing +y and +x), Habbo-style. */
 export function drawSlabs(ctx: CanvasRenderingContext2D): void {
-  for (let y = WALL_ROWS; y < FRONT_Y; y++) {
-    for (let x = 1; x < EDGE_X + 1; x++) {
+  for (let y = WALL_ROWS; y < (FRAME.rows - 1); y++) {
+    for (let x = 1; x < (FRAME.cols - 1) + 1; x++) {
       if (!inside(x, y)) continue;
       if (!inside(x, y + 1)) slab(ctx, x, y, 'x', !inside(x - 1, y) || inside(x - 1, y + 1));
       if (!inside(x + 1, y)) slab(ctx, x, y, 'y', !inside(x, y - 1) || inside(x + 1, y - 1));
@@ -435,7 +442,7 @@ export function drawLeftWallDecor(ctx: CanvasRenderingContext2D, w: WorldState):
 
 /** The left wall's stretch that carries decor, as a sorting box on the wall's face (people and furniture stand in front of it). */
 export function leftDecorBox(): readonly [number, number, number, number] {
-  return [1, WALL_ROWS, 1, FRONT_Y];
+  return [1, WALL_ROWS, 1, (FRAME.rows - 1)];
 }
 
 /** The library's quiet plaque hangs above the books, under the wall top. */
@@ -496,7 +503,7 @@ export function wallArtSpots(hour: number): ArtSpot[] {
   const tall = (x: number): boolean => tallAgainstWall(Math.floor(x), WALL_ROWS) || tallAgainstWall(Math.floor(x) + 1, WALL_ROWS);
   const free = (x: number): boolean =>
     !nearWindowOrWallEnd(x) && !byArchiveRow(x) && inside(x, WALL_ROWS) && !!roomAt(x, WALL_ROWS) && !outdoorAt(x, WALL_ROWS) && !artHidden(plan().furniture, x, WALL_ROWS) && !tall(x) && !hiddenBehind(x);
-  return artAlong(BACK_FACE, hour, free, 1, EDGE_X);
+  return artAlong(BACK_FACE, hour, free, 1, (FRAME.cols - 1));
 }
 
 /** Back-wall column x is a window, or a tile from one or from an interior wall meeting the back wall (BACK-11). */
@@ -520,7 +527,7 @@ export function leftWallArtSpots(hour: number): { name: string; y: number; h: nu
   const clear = (y: number): boolean =>
     inside(1, y) && !!roomAt(1, y) && !outdoorAt(1, y) && !nearLeftPlaque(y) && !leftWindowAt(1, y) && !artHidden(plan().furniture, y, 1, 'left') && !tallAgainstWall(1, y);
   const free = (y: number): boolean => clear(y) && !leftWindowAt(1, y + 1) && !leftWindowAt(1, y - 1);
-  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, FRONT_Y).map(({ x, ...rest }) => ({ ...rest, y: x }));
+  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, (FRAME.rows - 1)).map(({ x, ...rest }) => ({ ...rest, y: x }));
 }
 
 /** Front railings on terraces (the revolving door is drawn by iso-lobby, in two layers round the people in it). */
@@ -533,8 +540,8 @@ export function sillItems(snow = false): Item[] {
 
 function sillList(snow: boolean): Item[] {
   const items: Item[] = [];
-  for (let y = WALL_ROWS; y < FRONT_Y; y++) {
-    for (let x = 1; x < EDGE_X; x++) {
+  for (let y = WALL_ROWS; y < (FRAME.rows - 1); y++) {
+    for (let x = 1; x < (FRAME.cols - 1); x++) {
       if (!inside(x, y) || !outdoorAt(x, y)) continue;
       if (!inside(x, y + 1)) items.push(railAt('x', x, y, railFrame(frontRail(x - 1, y), frontRail(x + 1, y)), snow));
       if (!inside(x + 1, y)) items.push(gateAt(x, y) ? gateItem(x, y) : railAt('y', x, y, railFrame(sideRail(x, y - 1), sideRail(x, y + 1)), snow));

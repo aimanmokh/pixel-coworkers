@@ -1,4 +1,5 @@
 import { drawBaked, type Bounds } from './baked';
+import { firstRoomOfType } from '../core/room-types';
 import type { FloorPlan } from '../core/floorplan';
 import { isoPoint, poly, type Item } from './iso-proj';
 import { tinyStepped, tinyWidth } from './tiny-font';
@@ -22,9 +23,15 @@ const SHORT: Readonly<Record<string, string>> = { Engineering: 'ENG', Library: '
 
 const roomAt = (plan: FloorPlan, x: number, y: number): string | null => plan.rooms.find((r) => x >= r.rect.x && x < r.rect.x + r.rect.w && y >= r.rect.y && y < r.rect.y + r.rect.h)?.name ?? null;
 
+/** The corridor running front to back (signs hang across it); a corridor running across has none. */
+function spineOf(plan: FloorPlan): FloorPlan['rooms'][number]['rect'] | undefined {
+  const spine = firstRoomOfType(plan, 'corridor')?.rect;
+  return spine && spine.h > spine.w ? spine : undefined;
+}
+
 /** One sign per door row along the spine, back to front. */
 export function spineSigns(plan: FloorPlan): SpineSign[] {
-  const spine = plan.rooms.find((r) => r.name === 'Corridor')?.rect;
+  const spine = spineOf(plan);
   if (!spine) return [];
   const [lx, rx] = [spine.x - 1, spine.x + spine.w];
   const doorRows = plan.doorways.filter((d) => (d.x === lx || d.x === rx) && !plan.doorways.some((o) => o.x === d.x && o.y === d.y - 1));
@@ -45,7 +52,7 @@ const INK = '#fbf6ee';
 
 /** The signs as items hung over the spine at door height plus a little, so people pass under them. */
 export function spineSignItems(plan: FloorPlan): Item[] {
-  const spine = plan.rooms.find((r) => r.name === 'Corridor')?.rect;
+  const spine = spineOf(plan);
   if (!spine) return [];
   const [x0, x1] = [spine.x - 0.4, spine.x + spine.w + 0.4];
   return spineSigns(plan).map((s) => {

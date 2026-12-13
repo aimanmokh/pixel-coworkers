@@ -1,6 +1,6 @@
-import { BOSS_SEAT, DESKS, DOOR, FLOORS, GRID, noWaiting, SLOTS } from '../core/building';
+import { BOSS_SEAT, DESKS, DOOR, FLOORS, FRAME, GRID, noWaiting, SLOTS } from '../core/building';
 import { swatchesFrom } from './studio-life';
-import { ROWS, TILE, type Slot } from '../core/office';
+import { TILE, type Slot } from '../core/office';
 import { History } from '../core/history';
 import { CodeBoard } from '../core/codeboard';
 import { Crowd } from '../core/crowd';
@@ -41,7 +41,7 @@ import { validateCharacters } from '../core/sprite-pack';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
 import { freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
-import { applyLayoutDoc, showLayoutNotice } from './office-reset';
+import { wireLayouts } from './layout-live-wire';
 import { freeDeskFor, freeHireSpotFor } from './seating';
 import { LayoutEditor } from './layout-editor';
 import { ISO_PROJECTION } from './layout-projection';
@@ -58,7 +58,7 @@ import { skyTopAt } from './iso-sky';
 import { drawStageVignette } from './iso-light';
 import { isNight, type Screen, type WorldState } from './world';
 import { BackroomsTracker, personOf } from './backrooms-state';
-import { roomNameAt } from './iso-backrooms';
+import { roomTypeAt } from '../core/room-types';
 import { EngWorld } from './eng-world';
 import { wireBossMode } from './boss-mode';
 import './style.css';
@@ -163,7 +163,7 @@ const sim: SimContext = {
   partnerFor: (who, now) => [...chars.values()].find((c) => c !== who && c.canJoin(now)),
 };
 let mode: 'live' | 'replay' = 'live';
-onConfig('layout', (doc) => showLayoutNotice($('pack-notice'), applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now())));
+const layouts = wireLayouts({ chars, overflow, sim, dog, admit: (ev) => handleEvent(ev, performance.now(), false) }, $('pack-notice'));
 let archived = 0;
 /** What the Library, Archive and Boss rooms show of the agents. */
 const backrooms = new BackroomsTracker();
@@ -288,6 +288,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
 
 function onMessage(m: ServerMessage): void {
   const now = performance.now();
+  layouts.see(m);
   if (m.type === 'hello') {
     mode = m.mode;
     for (const [name, doc] of Object.entries(m.config ?? {})) if (isConfigName(name)) receiveConfig(name, doc);
@@ -298,8 +299,7 @@ function onMessage(m: ServerMessage): void {
     return;
   }
   if (m.type === 'config') return receiveConfig(m.name, m.doc);
-  if (m.type === 'layout') return; // per-project layouts: wired by the layout manager (docs/EDITOR.md)
-  handleEvent(m.event, now, true);
+  if (m.type === 'event') handleEvent(m.event, now, true);
 }
 
 /** A fresh hello (say after the server restarted) lists who is really here: everyone else leaves. */
@@ -477,7 +477,7 @@ function worldState(now: number): WorldState {
     boardTodos: boardSid ? progress.todoList(boardSid) : [],
     archived,
     bossLook: bossLook(all),
-    backrooms: backrooms.view(all.filter((c) => !c.isHidden(now)).map((c) => personOf(c, now)), now, (x, y) => roomNameAt(FLOORS[0]!, x, y)),
+    backrooms: backrooms.view(all.filter((c) => !c.isHidden(now)).map((c) => personOf(c, now)), now, (x, y) => roomTypeAt(FLOORS[0]!, x, y) ?? ''),
     coats: all.filter((c) => !c.isSubagent() && c.coatHung).map((c) => c.palette.shirt),
     deskPapers: new Map(all.filter((c) => c.desk !== null).map((c) => [c.desk!, c.failStreak()] as const)),
     busyDesks: new Set(all.filter((c) => c.desk !== null && c.act() !== null).map((c) => c.desk!)),
@@ -772,7 +772,7 @@ requestAnimationFrame(frame);
 
 /** Office people standing or walking outside the building (tiles), for passers-by to make way for. */
 function outsideTiles(now: number): (readonly [number, number])[] {
-  return [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => [c.x / TILE, (c.y - 6) / TILE] as const).filter(([, y]) => y > ROWS - 4);
+  return [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => [c.x / TILE, (c.y - 6) / TILE] as const).filter(([, y]) => y > FRAME.rows - 4);
 }
 
 /** Sessions whose todo list was all done last time we looked, so each finish is celebrated once. */

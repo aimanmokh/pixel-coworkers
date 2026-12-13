@@ -1,5 +1,8 @@
 import type { FloorPlan } from '../core/floorplan';
-import { ROWS, TILE, WALL_ROWS, type Furniture, type FurnitureKind } from '../core/office';
+import type { RoomType } from '../core/layout-doc/types';
+import { firstRoomOfType, roomTypeNamed } from '../core/room-types';
+import { TILE, WALL_ROWS, type Dir, type Furniture, type FurnitureKind, type Rect } from '../core/office';
+import { FRAME } from '../core/building';
 import type { Tile } from '../core/path';
 import { blinking } from '../core/mood';
 import { drawSprite, hasSprite, type DrawOptions } from './atlas';
@@ -22,7 +25,9 @@ import { isNight, type WorldState } from './world';
  */
 
 /** The rooms this pass looks after. */
-export const LOBBY_ROOMS: ReadonlySet<string> = new Set(['Lobby', 'Mail & print', 'Game lounge']);
+const LOBBY_TYPES: ReadonlySet<RoomType> = new Set<RoomType>(['lobby', 'mail', 'lounge']);
+/** The front band's rooms (lobby, mail room, game lounge), by type: the named room in the drawn plan. */
+export const isLobbyRoom = (name: string | null): boolean => LOBBY_TYPES.has(roomTypeNamed(shownPlan(), name) ?? 'other');
 
 const since = (at: number | null, now: number): number => (at === null ? Infinity : now - at);
 const tileHash = (x: number, y: number): number => (Math.imul(x * 73856093 ^ y * 19349663, 2654435761) >>> 0) % 1000;
@@ -89,7 +94,7 @@ export function shade(hex: string, k: number): string {
 
 /** Details drawn over a lobby piece once its sprite is down. */
 export function drawLobbyOverlay(ctx: CanvasRenderingContext2D, f: Furniture, ax: number, ay: number, w: WorldState, room: string | null): void {
-  if (!room || !LOBBY_ROOMS.has(room)) return;
+  if (!room || !isLobbyRoom(room)) return;
   switch (f.kind) {
     case 'kiosk':
       return f.rect.w === 1 ? drawKioskSite(ctx, ax, ay, w) : undefined;
@@ -114,7 +119,7 @@ export function drawLobbyOverlay(ctx: CanvasRenderingContext2D, f: Furniture, ax
     case 'pingpong':
       return drawPingpongTraces(ctx, f, w);
     case 'sofa':
-      return room === 'Lobby' ? drawSofaTraces(ctx, f, w) : undefined;
+      return roomTypeNamed(shownPlan(), room) === 'lobby' ? drawSofaTraces(ctx, f, w) : undefined;
     default:
       return;
   }
@@ -149,7 +154,7 @@ function drawKioskSite(ctx: CanvasRenderingContext2D, ax: number, ay: number, w:
 /** The lounge TV shows the last test run: a green tick or a red cross, for ten minutes, while it is on. */
 function drawTestBadge(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState, room: string): void {
   const test = w.lobby.lastTest;
-  if (room !== 'Game lounge' || !test || since(test.at, w.t) > 600_000 || !w.occupied.has(room)) return;
+  if (roomTypeNamed(shownPlan(), room) !== 'lounge' || !test || since(test.at, w.t) > 600_000 || !w.occupied.has(room)) return;
   const [cx, cy] = [ax + 8, ay - 12];
   const mark = test.ok ? ['......#', '.....#.', '#...#..', '.#.#...', '..#....'] : ['#...#', '.#.#.', '..#..', '.#.#.', '#...#'];
   ctx.fillStyle = '#1d2b3a';
@@ -373,7 +378,7 @@ export interface MailSignSpot {
  * the side wall to the lobby after it.
  */
 export function mailSignSpot(plan: FloorPlan): MailSignSpot | undefined {
-  const room = plan.rooms.find((r) => r.name === 'Mail & print')?.rect;
+  const room = firstRoomOfType(plan, 'mail')?.rect;
   if (!room) return undefined;
   const alongY = (x: number) => plan.doorways.filter((d) => d.x === x && d.y >= room.y && d.y < room.y + room.h);
   const side = [room.x + room.w, room.x - 1].map(alongY).find((ds) => ds.length > 0);
@@ -412,7 +417,27 @@ const LOOKS = new Map(STAFF.map((s) => [s.sid, lookFor(s.sid)] as const));
 export function staffChair(plan: FloorPlan, kind: FurnitureKind = 'reception'): FloorPlan['furniture'][number] | undefined {
   const desk = plan.furniture.find((f) => f.kind === kind);
   if (!desk) return undefined;
-  return plan.furniture.find((f) => f.kind === 'staffChair' && f.rect.y === desk.rect.y - 1 && f.rect.x >= desk.rect.x && f.rect.x < desk.rect.x + desk.rect.w);
+  return plan.furniture.find((f) => f.kind === 'staffChair' && besideDesk(desk.rect, f.rect));
+}
+
+/** A one-tile chair touching a desk's long or short side (the desk may be turned any way). */
+function besideDesk(d: Rect, c: Rect): boolean {
+  const alongX = c.x >= d.x && c.x < d.x + d.w && (c.y === d.y - 1 || c.y === d.y + d.h);
+  const alongY = c.y >= d.y && c.y < d.y + d.h && (c.x === d.x - 1 || c.x === d.x + d.w);
+  return alongX || alongY;
+}
+
+/** The way a staff chair faces: toward the staffed desk beside it ('down' when none is). */
+export function staffChairFace(plan: FloorPlan, chair: Rect): Dir {
+  const desk = plan.furniture.find((f) => STAFF.some((s) => s.desk === f.kind) && besideDesk(f.rect, chair));
+  return desk ? staffFacing(desk.rect, chair) : 'down';
+}
+
+/** Which way someone in the chair faces: toward the desk. */
+export function staffFacing(desk: Rect, chair: Rect): Dir {
+  if (chair.y < desk.y) return 'down';
+  if (chair.y >= desk.y + desk.h) return 'up';
+  return chair.x < desk.x ? 'right' : 'left';
 }
 
 export const receptionChair = (plan: FloorPlan): FloorPlan['furniture'][number] | undefined => staffChair(plan, 'reception');
@@ -422,14 +447,15 @@ export function receptionistItems(plan: FloorPlan, w: WorldState): Item[] {
   if (w.hour < 8 || w.hour >= 18) return [];
   return STAFF.flatMap((s) => {
     const chair = staffChair(plan, s.desk);
-    return chair ? [staffItem(s, chair.rect.x, chair.rect.y, w)] : [];
+    const desk = plan.furniture.find((f) => f.kind === s.desk);
+    return chair && desk ? [staffItem(s, chair.rect.x, chair.rect.y, w, staffFacing(desk.rect, chair.rect))] : [];
   });
 }
 
-function staffItem(s: Staff, bx: number, by: number, w: WorldState): Item {
+function staffItem(s: Staff, bx: number, by: number, w: WorldState, dir: Dir): Item {
   const who = { sid: s.sid, look: LOOKS.get(s.sid)!, palette: s.palette, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
   const pose: Pose = {
-    dir: 'down',
+    dir,
     step: 0,
     seated: true,
     arms: s.desk === 'reception' && since(w.lobby.bellAt, w.t) < 1_200 ? 'raise' : 'type',
@@ -455,7 +481,7 @@ export function drawDaylight(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: 
   const reach = 2.6;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (let y = WALL_ROWS; y < ROWS; y++) {
+  for (let y = WALL_ROWS; y < FRAME.rows; y++) {
     const room = plan.rooms.find((r) => r.rect.x === 1 && y >= r.rect.y && y < r.rect.y + r.rect.h);
     if (!windowAt(y) || windowAt(y - 1) || !room || room.outdoor) continue;
     const len = windowAt(y + 1) ? 2 : 1;

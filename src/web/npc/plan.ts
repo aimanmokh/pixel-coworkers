@@ -11,16 +11,14 @@ import type { Archetype, Errand, Heading, Prop, Side, Stop, StopKind, Weather } 
  */
 
 /** Where stops may happen: in view, but never at the door, the crossing, the shelter or its queue. */
-const VIEW = IN_VIEW;
-
 function stopSpotOk(side: Side, x: number): boolean {
-  if (x < VIEW.from || x > VIEW.to || inKeepClear(x)) return false;
+  if (x < IN_VIEW.from || x > IN_VIEW.to || inKeepClear(x)) return false;
   return side === 'far' || !inShelterZone(x);
 }
 
 function randomSpot(r: Rng, side: Side): number | null {
   for (let i = 0; i < 8; i++) {
-    const x = between(r, VIEW.from, VIEW.to);
+    const x = between(r, IN_VIEW.from, IN_VIEW.to);
     if (stopSpotOk(side, x)) return x;
   }
   return null;

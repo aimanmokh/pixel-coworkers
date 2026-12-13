@@ -1,3 +1,4 @@
+import { onPlanApplied } from '../../core/building';
 import { frameSpan } from '../iso-proj';
 import { CROSSING, FAR_PAVEMENT, KEEP_CLEAR, LAMPS, PAVEMENT, ROAD, SHELTER, STREET_PROPS } from '../street-layout';
 import type { Heading, Side } from './types';
@@ -11,12 +12,6 @@ import type { Heading, Side } from './types';
 /** Keep left: walking +x, your left hand is toward -y (the building). */
 export const KEEP: 'left' | 'right' = 'left';
 
-/** Where civilians appear and leave: just beyond the picture's edges along the pavement, so nobody pops in. */
-const EDGES = frameSpan(PAVEMENT.from + 1);
-export const SCENE_FROM = Math.floor(EDGES.from) - 1;
-export const SCENE_TO = Math.ceil(EDGES.to);
-/** The stretch of pavement in full view, where people may stop, chat or look up (not where they walk in from). */
-export const IN_VIEW = { from: SCENE_FROM + 8, to: SCENE_TO - 10 } as const;
 
 /** Room a person needs across the pavement, centre to centre, to pass another. */
 export const PASS_GAP = 0.55;
@@ -26,16 +21,6 @@ interface Band {
   readonly max: number;
 }
 
-const NEAR_BAND: Band = { min: PAVEMENT.from + 0.3, max: PAVEMENT.to + 1 - 0.25 };
-const FAR_BAND: Band = { min: FAR_PAVEMENT.from + 0.3, max: FAR_PAVEMENT.to + 1 - 0.3 };
-
-/**
- * The bus shelter stands on its own pad behind the pavement, open toward the road: people step in
- * and out across its front edge, the back of the pavement.
- */
-export const SHELTER_FRONT_Y = PAVEMENT.from + 0.25;
-/** The stretch of pavement in front of the shelter and its queue, where nobody stops for anything else. */
-export const SHELTER_ZONE = { from: SHELTER.x - 2, to: SHELTER.x + SHELTER.w + 3 } as const;
 export const inShelterZone = (x: number): boolean => x > SHELTER_ZONE.from && x < SHELTER_ZONE.to;
 
 /** The walkable band across the pavement (the same all along: nothing narrows it). */
@@ -59,16 +44,42 @@ export function laneY(side: Side, heading: Heading, x: number): number {
 export { KEEP_CLEAR };
 export const inKeepClear = (x: number): boolean => x > KEEP_CLEAR.from && x < KEEP_CLEAR.to;
 
-/** Crossing lanes: out (near to far) on one half of the zebra, back on the other (keep left). */
-export const CROSS_X = { out: CROSSING.from + 1.4, back: CROSSING.to + 1 - 1.4 } as const;
-/** Kerb edges where people wait to cross, either side of the road. */
-export const KERB_WAIT_Y: Readonly<Record<Side, number>> = { near: ROAD.from - 0.45, far: ROAD.to + 1 + 0.3 };
+/**
+ * Everything here that is measured from the street (street-layout), worked out again whenever the
+ * office is, so a moved or resized building has its pavement, shelter and crossing where they are.
+ */
+function derive() {
+  /** Where civilians appear and leave: just beyond the picture's edges along the pavement, so nobody pops in. */
+  const edges = frameSpan(PAVEMENT.from + 1);
+  const SCENE_FROM = Math.floor(edges.from) - 1;
+  const SCENE_TO = Math.ceil(edges.to);
+  return {
+    SCENE_FROM,
+    SCENE_TO,
+    /** The stretch of pavement in full view, where people may stop, chat or look up (not where they walk in from). */
+    IN_VIEW: { from: SCENE_FROM + 8, to: SCENE_TO - 10 } as const,
+    NEAR_BAND: { min: PAVEMENT.from + 0.3, max: PAVEMENT.to + 1 - 0.25 } as Band,
+    FAR_BAND: { min: FAR_PAVEMENT.from + 0.3, max: FAR_PAVEMENT.to + 1 - 0.3 } as Band,
+    /** The bus shelter stands on its own pad behind the pavement, open toward the road: people step in and out across its front edge. */
+    SHELTER_FRONT_Y: PAVEMENT.from + 0.25,
+    /** The stretch of pavement in front of the shelter and its queue, where nobody stops for anything else. */
+    SHELTER_ZONE: { from: SHELTER.x - 2, to: SHELTER.x + SHELTER.w + 3 } as const,
+    /** Crossing lanes: out (near to far) on one half of the zebra, back on the other (keep left). */
+    CROSS_X: { out: CROSSING.from + 1.4, back: CROSSING.to + 1 - 1.4 } as const,
+    /** Kerb edges where people wait to cross, either side of the road. */
+    KERB_WAIT_Y: { near: ROAD.from - 0.45, far: ROAD.to + 1 + 0.3 } as Readonly<Record<Side, number>>,
+    /** Lamps a night lingerer can stand under (not at the crossing or door). */
+    LINGER_LAMPS: LAMPS.map(([x]) => x + 0.5).filter((x) => !inKeepClear(x) && x > SCENE_FROM + 7 && x < SCENE_TO - 7) as readonly number[],
+    /** Street bins (tile x), for finished coffee cups. */
+    BINS: STREET_PROPS.filter(([name]) => name === 'iso-bin-street').map(([, x]) => x + 0.5) as readonly number[],
+  };
+}
 
-/** Lamps a night lingerer can stand under (not at the crossing or door). */
-export const LINGER_LAMPS: readonly number[] = LAMPS.map(([x]) => x + 0.5).filter((x) => !inKeepClear(x) && x > SCENE_FROM + 7 && x < SCENE_TO - 7);
-
-/** Street bins (tile x), for finished coffee cups. */
-export const BINS: readonly number[] = STREET_PROPS.filter(([name]) => name === 'iso-bin-street').map(([, x]) => x + 0.5);
+let NEAR_BAND: Band;
+let FAR_BAND: Band;
+export let { SCENE_FROM, SCENE_TO, IN_VIEW, SHELTER_FRONT_Y, SHELTER_ZONE, CROSS_X, KERB_WAIT_Y, LINGER_LAMPS, BINS } = derive();
+({ NEAR_BAND, FAR_BAND } = derive());
+onPlanApplied(() => ({ SCENE_FROM, SCENE_TO, IN_VIEW, SHELTER_FRONT_Y, SHELTER_ZONE, CROSS_X, KERB_WAIT_Y, LINGER_LAMPS, BINS, NEAR_BAND, FAR_BAND } = derive()));
 
 /** Off the scene, in the direction of travel. */
 export const offScene = (x: number, heading: Heading): boolean => (heading === 1 ? x > SCENE_TO : x < SCENE_FROM);

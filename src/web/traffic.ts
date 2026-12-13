@@ -1,4 +1,4 @@
-import { COLS } from '../core/office';
+import { FRAME, onPlanApplied } from '../core/building';
 import { STREET_SIZE } from './scale-spec';
 import { BUS_STOP_KERB, BUS_STOP_X, CROSSING, FAR_LANE_Y as FAR, NEAR_LANE_Y as NEAR, NO_STOPPING } from './street-layout';
 
@@ -59,14 +59,9 @@ export interface BusDoorEvent {
 
 /** Footprint along x and across y, in tiles (1 tile = 1 m: the scale sheet in scale-spec). */
 export const VEHICLE_SIZE: Readonly<Record<VehicleKind, readonly [number, number]>> = STREET_SIZE;
-/** The middle of each 3 m lane (street-layout). */
-export const NEAR_LANE_Y = NEAR;
-export const FAR_LANE_Y = FAR;
 /** The bus's sign when it carries nobody's helpers. */
 export const DEFAULT_SIGN: BusSign = { text: 'BULLPEN', colour: '#ffcf73' };
 
-/** Where vehicles wait while someone is on the zebra (tile x of their front). */
-export const GIVE_WAY_X = CROSSING.from - 0.6;
 /** Ms after the bus stops before its doors open, and before it leaves that they shut. */
 export const DOOR_MS = 400;
 const STOP_MS = 2600;
@@ -83,11 +78,24 @@ export function stopFor(kind: VehicleKind, x: number): number {
   return blocked ? NO_STOPPING.to + 0.5 + half : x;
 }
 
-/** Vehicles come on well before the bus stop (past the picture's left edge, which reaches just past the stop) and leave past the right. */
-const START_X = BUS_STOP_X - 23.5;
-/** Where the street comes into view at the picture's left edge. */
-const VIEW_FROM = START_X + 14;
-const END_X = COLS + 18;
+/** Everything here measured from the street or the building, worked out again whenever the office is (onPlanApplied). */
+function derive() {
+  /** The middle of each 3 m lane (street-layout). */
+  const NEAR_LANE_Y = NEAR;
+  const FAR_LANE_Y = FAR;
+  /** Where vehicles wait while someone is on the zebra (tile x of their front). */
+  const GIVE_WAY_X = CROSSING.from - 0.6;
+  /** Vehicles come on well before the bus stop (past the picture's left edge, which reaches just past the stop) and leave past the right. */
+  const START_X = BUS_STOP_X - 23.5;
+  /** Where the street comes into view at the picture's left edge. */
+  const VIEW_FROM = START_X + 14;
+  const END_X = FRAME.cols + 18;
+  return { NEAR_LANE_Y, FAR_LANE_Y, GIVE_WAY_X, START_X, VIEW_FROM, END_X };
+}
+
+export let { NEAR_LANE_Y, FAR_LANE_Y, GIVE_WAY_X } = derive();
+let { START_X, VIEW_FROM, END_X } = derive();
+onPlanApplied(() => ({ NEAR_LANE_Y, FAR_LANE_Y, GIVE_WAY_X, START_X, VIEW_FROM, END_X } = derive()));
 const SPEED: Readonly<Record<VehicleKind, number>> = { taxi: 9, van: 10, bus: 6, sweeper: 3.5, bike: 5.5 };
 /** Tiles over which a vehicle slows to its stop. */
 const BRAKING = 6;
@@ -146,6 +154,11 @@ export class Traffic {
   private ids = 0;
   private readonly listeners = new Set<(e: BusDoorEvent) => void>();
 
+  constructor() {
+    // A moved or resized building moves the road: vehicles on the old lanes would stand in the office
+    onPlanApplied(() => void this.vehicles.splice(0));
+  }
+
   /** Something happened in the office worth a vehicle. `sign` is the bus's destination. */
   call(kind: VehicleKind, stopAt: number | null, sign: BusSign | null = null): void {
     // One of each at a time: a burst of events sends one vehicle, never a convoy (a van per web fetch queued up at night).
@@ -183,7 +196,7 @@ export class Traffic {
 
   /** Flash a vehicle's hazards for `ms`: one standing at a stop first, else the one nearest the door. */
   hazard(now: number, ms = 3000): Vehicle | null {
-    const onScreen = this.vehicles.filter((v) => v.x > VIEW_FROM && v.x < COLS);
+    const onScreen = this.vehicles.filter((v) => v.x > VIEW_FROM && v.x < FRAME.cols);
     const pick = onScreen.find(isStopped) ?? [...onScreen].sort((a, b) => Math.abs(a.x - CROSSING.from) - Math.abs(b.x - CROSSING.from))[0];
     if (!pick) return null;
     pick.hazardUntil = now + ms;

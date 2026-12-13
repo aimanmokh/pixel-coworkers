@@ -1,3 +1,4 @@
+import { onPlanApplied } from '../../core/building';
 import { BUS_STOP_WAIT, PAVEMENT, SHELTER } from '../street-layout';
 
 /**
@@ -16,19 +17,27 @@ export type BusSpot =
   | { readonly kind: 'seat'; readonly x: number; readonly y: number }
   | { readonly kind: 'line'; readonly x: number; readonly y: number };
 
-export const BENCH: readonly (readonly [number, number])[] = [
-  [SHELTER.x + 0.85, SHELTER.y + 0.55],
-  [SHELTER.x + 1.75, SHELTER.y + 0.55],
-];
-/** The plan's two waiting spots right in front of the bench: kept clear so the seated can get out (rain huddles use them). */
-export const FRONT_OF_BENCH: readonly (readonly [number, number])[] = BUS_STOP_WAIT.slice(0, 2);
-/** Standing places in order: the plan's other waiting spots, then two along the pavement's building edge. */
-const STANDS: readonly (readonly [number, number])[] = [
-  ...BUS_STOP_WAIT.slice(2),
-  [SHELTER.x + SHELTER.w + 1.3, PAVEMENT.from + 0.35],
-  [SHELTER.x + SHELTER.w + 2.0, PAVEMENT.from + 0.35],
-];
-export const MAX_LINE = STANDS.length;
+/** Everything here measured from the street or the building, worked out again whenever the office is (onPlanApplied). */
+function derive() {
+  const BENCH: readonly (readonly [number, number])[] = [
+    [SHELTER.x + 0.85, SHELTER.y + 0.55],
+    [SHELTER.x + 1.75, SHELTER.y + 0.55],
+  ];
+  /** The plan's two waiting spots right in front of the bench: kept clear so the seated can get out (rain huddles use them). */
+  const FRONT_OF_BENCH: readonly (readonly [number, number])[] = BUS_STOP_WAIT.slice(0, 2);
+  /** Standing places in order: the plan's other waiting spots, then two along the pavement's building edge. */
+  const STANDS: readonly (readonly [number, number])[] = [
+    ...BUS_STOP_WAIT.slice(2),
+    [SHELTER.x + SHELTER.w + 1.3, PAVEMENT.from + 0.35],
+    [SHELTER.x + SHELTER.w + 2.0, PAVEMENT.from + 0.35],
+  ];
+  const MAX_LINE = STANDS.length;
+  return { BENCH, FRONT_OF_BENCH, MAX_LINE, STANDS };
+}
+
+export let { BENCH, FRONT_OF_BENCH, MAX_LINE } = derive();
+let { STANDS } = derive();
+onPlanApplied(() => ({ BENCH, FRONT_OF_BENCH, MAX_LINE, STANDS } = derive()));
 /** Time between two passengers stepping onto the bus. */
 export const BOARD_GAP_MS = 650;
 
@@ -43,6 +52,15 @@ export class BusQueue {
 
   get size(): number {
     return this.order.length;
+  }
+
+  /** Nobody waiting any more (the street was moved). */
+  clear(): void {
+    this.seats.fill(null);
+    this.line.length = 0;
+    this.order.length = 0;
+    this.boarding.clear();
+    this.nextBoardAt = 0;
   }
 
   hasRoom(): boolean {

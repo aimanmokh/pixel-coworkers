@@ -1,4 +1,5 @@
-import { applyPlan, DESKS, GRID, HIRE_SEATS, noWaiting, SLOTS } from '../core/building';
+import { applyDoc, applyPlan, DESKS, GRID, HIRE_SEATS, noWaiting, SLOTS } from '../core/building';
+import type { LayoutDoc } from '../core/layout-doc/types';
 import { MAIN } from '../core/floors/main';
 import { layoutNotice, layoutPlan, validateLayout } from '../core/layout-file';
 import type { Slot } from '../core/office';
@@ -22,6 +23,8 @@ export interface LiveOffice {
   readonly overflow: Map<string, AgentEvent>;
   readonly sim: SimContext;
   readonly dog: OfficeDog;
+  /** Let someone waiting outside try again (the page's own arrival path); a roomier office lets them in. */
+  readonly admit?: (ev: AgentEvent) => void;
 }
 
 /** Hire seats first, then standing room. */
@@ -36,10 +39,34 @@ export function hireSpots(): Slot[] {
 export function applyLayoutDoc(doc: unknown, office: LiveOffice, now: number): string | null {
   const layout = doc === null ? null : validateLayout(doc);
   applyPlan(layout ? layoutPlan(layout) : MAIN);
+  resettle(office, now);
+  return layoutNotice(doc);
+}
+
+/**
+ * Switch the live office to a version 3 layout document (any footprint, orientation, rooms and
+ * furniture): applyDoc re-derives the plan, the street, the garden and the picture, then everyone
+ * is re-seated as for any layout change. The entry point for saved per-project layouts, the
+ * `layout` broadcast and the editor's test mode.
+ */
+export function applyOfficeDoc(doc: LayoutDoc, office: LiveOffice, now: number): void {
+  applyDoc(doc);
+  resettle(office, now);
+}
+
+/** Fresh bookings for the new plan, everyone to a place in it, the dog to its bed. */
+function resettle(office: LiveOffice, now: number): void {
   office.sim.res = new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), noWaiting);
   reseatEveryone(office);
+  admitWaiting(office);
   office.dog.reset(now);
-  return layoutNotice(doc);
+}
+
+/** Leads first, then helpers: everyone waiting outside tries the new office (those still left out wait on). */
+function admitWaiting({ overflow, admit }: LiveOffice): void {
+  if (!admit) return;
+  const waiting = [...overflow.values()].sort((a, b) => Number(a.t !== 'session') - Number(b.t !== 'session'));
+  for (const ev of waiting) admit(ev);
 }
 
 /** Show the layout notice, if there is one, in the page's status line (shared with sprite-pack notices). */

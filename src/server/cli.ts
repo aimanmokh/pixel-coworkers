@@ -12,6 +12,8 @@ interface Args {
   readonly speed: number;
   readonly root: string;
   readonly open: boolean;
+  /** The project whose office layout is shown first (--project <dir>). */
+  readonly project: string | null;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -33,6 +35,7 @@ function parseArgs(argv: readonly string[]): Args {
     replay: value('--replay') ?? demo,
     root: value('--root') ?? join(homedir(), '.claude', 'projects'),
     open: !argv.includes('--no-open'),
+    project: value('--project') ? resolve(value('--project')!) : null,
   };
 }
 
@@ -69,7 +72,7 @@ Usage:
   bullpen install-hooks      opt in: instant "needs you" and "session closed" (notice-only hooks)
   bullpen uninstall-hooks    remove that hook again
 
-Options: --port <n> (default 4317)  --speed <x>  --root <dir>  --no-open
+Options: --port <n> (default 4317)  --speed <x>  --root <dir>  --project <dir>  --no-open
 `;
 
 async function main(): Promise<void> {
@@ -81,7 +84,7 @@ async function main(): Promise<void> {
   const source: EventSource = args.replay ? new ReplaySource(resolve(args.replay), args.speed) : new LiveSource(args.root);
   const hookSecret = await loadSecret(false);
   const server = await startOnFreePort(args.port, (port) =>
-    startServer({ port, webRoot: join(projectDir, 'dist', 'web'), source, hookSecret, reloadSecret: () => loadSecret(false) }),
+    startServer({ port, webRoot: join(projectDir, 'dist', 'web'), source, hookSecret, reloadSecret: () => loadSecret(false), ...(args.project ? { project: args.project } : {}) }),
   );
   const what = args.replay ? `replaying ${args.replay}` : `watching ${args.root}`;
   process.stderr.write(`\n  Bullpen is open (${what})\n  ${server.url}\n\n`);

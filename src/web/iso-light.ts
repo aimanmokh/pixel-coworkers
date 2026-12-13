@@ -1,11 +1,11 @@
-import { insideFloor } from '../core/building';
+import { FRAME, insideFloor } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
-import { COLS, ROWS, WALL_ROWS, type Rect } from '../core/office';
+import { WALL_ROWS, type Rect } from '../core/office';
 import { LAMPS } from './street-layout';
 import { GARDEN_LIGHTS } from './site-garden';
 import { facadeSpill } from './iso-shell';
 import { deskLampOn, tvOn } from './room-life';
-import { groundPoint, isoPoint, ISO_H, ISO_W, WALL_H, type Item } from './iso-proj';
+import { fitPicture, groundPoint, isoPoint, ISO_H, ISO_W, WALL_H, type Item } from './iso-proj';
 import { pixelPoly } from './iso-pixel';
 import { softPool, staticPool } from './pixel-draw';
 import { stepMix } from './pixel-light';
@@ -62,8 +62,8 @@ function maskTop(plan: FloorPlan, x: number, y: number): number {
  */
 export function drawIndoorMask(g: CanvasRenderingContext2D, fill: string): void {
   const plan = shownPlan();
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
+  for (let y = 0; y < FRAME.rows; y++) {
+    for (let x = 0; x < FRAME.cols; x++) {
       if (!insideFloor(x, y)) continue;
       const top = maskTop(plan, x, y);
       const a = isoPoint(x, y);
@@ -83,8 +83,8 @@ export function drawIndoorMask(g: CanvasRenderingContext2D, fill: string): void 
 export function gradeOpenAirFloor(g: CanvasRenderingContext2D, plan: FloorPlan): void {
   g.save();
   g.globalCompositeOperation = 'multiply';
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
+  for (let y = 0; y < FRAME.rows; y++) {
+    for (let x = 0; x < FRAME.cols; x++) {
       if (nightGrade(plan, x, y) !== 'outdoor') continue;
       pixelPoly(g, [isoPoint(x, y), isoPoint(x + 1, y), isoPoint(x + 1, y + 1), isoPoint(x, y + 1)], OUTDOOR_MULT);
     }
@@ -96,7 +96,7 @@ const indoor = { canvas: null as HTMLCanvasElement | null, key: '' };
 
 /** The building lit from inside: a light cool multiply over the office (the outdoors was graded when drawn). */
 export function drawIndoorAmbient(ctx: CanvasRenderingContext2D, key: string): void {
-  if (!indoor.canvas || indoor.key !== key) {
+  if (!indoor.canvas || indoor.key !== key || indoor.canvas.width !== ISO_W || indoor.canvas.height !== ISO_H) {
     const [c, g] = layer();
     drawIndoorMask(g, INDOOR_MULT);
     indoor.canvas = c;
@@ -127,6 +127,7 @@ let outLayers: { items: Layer; mask: Layer; glow: Layer } | null = null;
 export function drawOutside(ctx: CanvasRenderingContext2D, items: readonly Item[], night: boolean): void {
   if (!night) return items.forEach((i) => i.draw(ctx));
   outLayers ??= { items: layer(), mask: layer(), glow: layer() };
+  for (const [c] of [outLayers.items, outLayers.mask, outLayers.glow]) fitPicture(c);
   const [c, g] = outLayers.items;
   const [m, mg] = outLayers.mask;
   const [gc, gg] = outLayers.glow;

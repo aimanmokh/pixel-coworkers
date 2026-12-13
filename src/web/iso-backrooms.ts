@@ -1,4 +1,5 @@
 import { drawInteriorGlow, interiorPools } from './interior-light';
+import { roomTypeAt } from '../core/room-types';
 import type { FloorPlan } from '../core/floorplan';
 import type { Face } from '../core/mood';
 import { WALL_ROWS, type Furniture } from '../core/office';
@@ -33,7 +34,7 @@ const LEATHER = { A: '#a0563f', B: '#7e3f2e', C: '#5f2e22' } as const;
 export function armchairLook(f: Furniture, plan: FloorPlan): Look {
   const { x, y } = f.rect;
   const flip = plan.furniture.some((o) => o.kind === 'coffeeTable' && o.rect.x === x + 1 && y >= o.rect.y && y < o.rect.y + o.rect.h);
-  const leather = roomNameAt(plan, x, y) === 'Library';
+  const leather = roomTypeAt(plan, x, y) === 'library';
   return { ...(flip ? { flip } : {}), ...(leather ? { recolor: LEATHER, recolorKey: 'leather-armchair' } : {}) };
 }
 
@@ -42,12 +43,12 @@ const BURGUNDY = { B: '#8e3b3b', C: '#6a2a2a' } as const;
 
 /** Each room its own rug, so no two rooms share one; other rooms keep the old alternation. */
 export function rugLook(f: Furniture, plan: FloorPlan, has: (name: string) => boolean): Look {
-  const room = roomNameAt(plan, f.rect.x, f.rect.y);
+  const room = roomTypeAt(plan, f.rect.x, f.rect.y);
   const pick = (name: string, more: Look = {}): Look => (has(name) ? { name, ...more } : { name: 'iso-rug' });
-  if (room === 'Library') return pick('iso-rug-3');
-  if (room === 'Boss') return pick('iso-rug-2', { recolor: BURGUNDY, recolorKey: 'boss-rug' });
-  if (room === 'Lobby') return f.rect.h > f.rect.w && has('iso-rug-lobby-y') ? { name: 'iso-rug-lobby-y' } : pick('iso-rug-2');
-  if (room === 'Game lounge') return { name: 'iso-rug' };
+  if (room === 'library') return pick('iso-rug-3');
+  if (room === 'boss') return pick('iso-rug-2', { recolor: BURGUNDY, recolorKey: 'boss-rug' });
+  if (room === 'lobby') return f.rect.h > f.rect.w && has('iso-rug-lobby-y') ? { name: 'iso-rug-lobby-y' } : pick('iso-rug-2');
+  if (room === 'lounge') return { name: 'iso-rug' };
   return (f.rect.x + f.rect.y) % 2 === 0 ? { name: 'iso-rug' } : pick('iso-rug-2');
 }
 
@@ -137,7 +138,7 @@ export function drawBackroomProps(ctx: CanvasRenderingContext2D, f: Furniture, a
       return;
     }
     case 'coffeeTable': {
-      const frame = roomNameAt(plan, f.rect.x, f.rect.y) === 'Library' ? bookFrame(b.booksRead) : null;
+      const frame = roomTypeAt(plan, f.rect.x, f.rect.y) === 'library' ? bookFrame(b.booksRead) : null;
       if (frame !== null) put('iso-table-books', ax + 14, ay + 2, frame);
       return;
     }
@@ -197,7 +198,7 @@ export interface WallSpot {
  * when that stands against the back wall, else over a bookcase against the left wall.
  */
 export function quietPlaqueSpot(plan: FloorPlan): WallSpot | null {
-  const books = plan.furniture.filter((f) => (f.kind === 'shelf' || f.kind === 'bookcase') && roomNameAt(plan, f.rect.x, f.rect.y) === 'Library');
+  const books = plan.furniture.filter((f) => (f.kind === 'shelf' || f.kind === 'bookcase') && roomTypeAt(plan, f.rect.x, f.rect.y) === 'library');
   const back = books.find((f) => f.kind === 'shelf' && f.rect.y === WALL_ROWS);
   if (back) return { side: 'back', t: back.rect.x + back.rect.w / 2 };
   const left = books.find((f) => f.rect.x === 1 && f.rect.w === 1);
