@@ -16,7 +16,8 @@ import { wireBossTalk } from './boss-talk';
 import { forgetRecolor } from './atlas';
 import { AwayLog } from '../core/away';
 import { AwayCard } from './away-card';
-import { Character, typingMs, uniqueName, type Bubble, type Effect, type SimContext } from './character';
+import { Character, uniqueName, type Effect, type SimContext } from './character';
+import { noteFor, noteBubble, type BossNote } from './boss-note';
 import { canHighFive } from './character-types';
 import { traitsFor } from './crew';
 import { SessionDrawer } from './drawer';
@@ -175,7 +176,7 @@ let nextHireAt = 0;
 /** Reports from coworkers who have since left the office, so the boss's pile doesn't shrink. */
 let handedIn = 0;
 /** What you (the boss) last said out loud, shown over your desk for a few seconds. */
-let bossLine: { text: string; to: string; since: number; until: number } | null = null;
+let bossLine: BossNote | null = null;
 /** The boss, for speech bubbles and who they turn to (the boss chair can move with the boss desk). */
 const boss = (): { x: number; y: number; seated: boolean } => bossMode.at() ?? { x: BOSS_SEAT.x * TILE + 8, y: BOSS_SEAT.y * TILE + 13, seated: true };
 let hovered: Character | null = null;
@@ -282,7 +283,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
   }
   ch.push(ev, now);
   if (ev.t === 'prompt' && !ch.isSubagent()) {
-    bossLine = { text: ev.text, to: ch.displayName(), since: now, until: now + Math.min(9000, 2500 + ev.text.length * 45) };
+    bossLine = noteFor(ev.text, ch, now);
   }
   if (ev.t === 'compact') archived += 1;
   if (log && ev.t !== 'thinking') appendLog(ui.log, ev, ch, safe);
@@ -521,7 +522,7 @@ function render(now: number, ws: WorldState): void {
 /** The screen layer (cards, beacons, tags, bubbles) lives in scene-overlay.ts; effects stay here. */
 function drawOverlay(now: number, v: View): void {
   if (layoutEditor.isOpen()) return;
-  const bossNote = bossLine && now < bossLine.until ? bossBubble(bossLine) : null;
+  const bossNote = bossLine && now < bossLine.until ? noteBubble(bossLine) : null;
   drawSceneOverlay({
     ctx,
     view: v,
@@ -539,11 +540,6 @@ function drawOverlay(now: number, v: View): void {
   for (let i = effects.length - 1; i >= 0; i--) {
     if (!drawEffect(ctx, v, effects[i]!, now)) effects.splice(i, 1);
   }
-}
-
-function bossBubble(line: NonNullable<typeof bossLine>): Bubble {
-  const to = line.to.length > 22 ? `${line.to.slice(0, 21)}…` : line.to;
-  return { kind: 'note', text: line.text, title: `YOU → ${to.toUpperCase()}`, since: line.since, typeMs: typingMs(line.text, line.until - line.since) };
 }
 
 function step(dt: number, now: number): void {
@@ -603,7 +599,7 @@ const camera = new CameraControl({
 });
 const follow = { sid: '', until: 0 };
 const bossTalk = wireBossTalk({ stage, chars, view, editor, launched: launchedSessions(), boss: () => bossMode.at(), chime: () => playUi(audio, 'mouse-click', view()),
-  say: (text, to) => (bossLine = { text, to, since: performance.now(), until: performance.now() + Math.min(9000, 2500 + text.length * 45) }) });
+  say: (text, to) => (bossLine = noteFor(text, { firstName: () => to }, performance.now())) });
 const bossMode = wireBossMode({ stage, button: $<HTMLButtonElement>('boss-walk'), camera, drawer, chars, crowd: sim.crowd, safe: () => safe, hovered: () => hovered, toIso, editing: () => layoutEditor.isOpen(), dog, talk: bossTalk });
 
 /** How long the camera stays on someone you jumped to. */

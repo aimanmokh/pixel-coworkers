@@ -5,6 +5,7 @@ import { hasTerminal, onReach, type Editor } from './editor';
 import { toScreen, type View } from './overlay';
 import { figureHeadLift } from './people/pack-draw';
 import { blocksBossKeys, dismissTip, footerNote, forgetDraft, keepDraft, openFor, pageRoute, reachRoute, routeLabel, submitTalk, talkHeading, talkKey, talkLetGo, TIP_TEXT, tipShown, typeInto, withRoute, type Drafts, type TalkBox } from './talk-box';
+import { guardAfterLetGo, routeKey, type TypingGuard } from './talk-guard';
 import { placeTalkBox, type Area, type Pt } from './talk-place';
 import { visibleStage } from './visible-stage';
 
@@ -59,6 +60,8 @@ export function wireBossTalk(host: TalkHost): BossTalk {
   const parts = build();
   let box: TalkBox | null = null;
   let drafts: Drafts = new Map();
+  let guard: TypingGuard | null = null;
+  guardKeys(() => guard, (next) => (guard = next));
   const close = (): void => {
     box = null;
     parts.root.hidden = true;
@@ -76,6 +79,7 @@ export function wireBossTalk(host: TalkHost): BossTalk {
     if (!box) return;
     drafts = keepDraft(drafts, box);
     if (drafts.has(box.sid)) toast(`${box.name} walked off. Your note is kept for next time.`);
+    if (document.activeElement === parts.field) guard = guardAfterLetGo(performance.now());
     close();
   };
   listen(parts, () => box, (next) => (box = next), send, close);
@@ -89,6 +93,7 @@ export function wireBossTalk(host: TalkHost): BossTalk {
   }
   return {
     open(who) {
+      guard = null;
       box = openFor(who, routeFor(host, who), drafts);
       show(parts, box);
       if (box.route === 'finding') host.editor?.({ type: 'reach', sid: box.sid });
@@ -194,6 +199,26 @@ function listen(parts: Parts, get: () => TalkBox | null, set: (b: TalkBox) => vo
     if (e.key === 'Escape' && get()) close();
   });
   parts.root.addEventListener('pointerdown', (e) => e.stopPropagation());
+}
+
+/**
+ * After the box closed by itself, the keys still being typed go nowhere (talk-guard.ts). Registered
+ * before the boss's own capture listener (boss-mode.ts), so it runs first and can stop them.
+ */
+function guardKeys(get: () => TypingGuard | null, set: (g: TypingGuard | null) => void): void {
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const guard = get();
+      if (!guard) return;
+      const r = routeKey(guard, e, performance.now());
+      set(r.guard);
+      if (!r.swallow) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
 }
 
 /** Beside the agent (it follows them as they shift about), turned to the boss; let go once either has left. */
