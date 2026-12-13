@@ -2,6 +2,7 @@ import type { FloorPlan } from './floorplan';
 import type { Rect } from './office';
 import { PLATE_ADVANCE, PLATE_GLYPH, PLATE_HIGH, plateLines, plateSpot } from './room-plates';
 import { hides, near, occluders, type Box, type Occluder } from './room-sign-cover';
+import { typeOfRoom } from './room-types';
 
 /**
  * Where each room's name is painted on the floor (UI-04, PPL-03). The words lie along the room's
@@ -187,7 +188,7 @@ export function roomSigns(plan: FloorPlan, blocked: (x: number, y: number) => bo
   const taken = takenTiles(plan);
   const all = occluders(plan);
   return plan.rooms
-    .filter((r) => !/corridor/i.test(r.name) && !r.outdoor)
+    .filter((r) => typeOfRoom(r) !== 'corridor' && !r.outdoor)
     .map((r) => roomFloor(plan, r.name, taken, blocked, all))
     .filter((room) => room.own.length >= MIN_SIGN_TILES)
     .map((room) => signFor(room, () => plateFor(plan, room.name, all)));

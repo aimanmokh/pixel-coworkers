@@ -2,6 +2,7 @@ import type { UseStation } from './affordances';
 import type { StationId } from './director';
 import type { WallRun } from './floorplan';
 import type { Tile } from './path';
+import type { RoomType } from './layout-doc/types';
 
 /**
  * Shared shapes and sizes for the office plan, in 16px tiles. The floor
@@ -129,6 +130,8 @@ export interface Room {
   readonly more?: readonly Rect[];
   /** Open air (a roof terrace): decking floor, railings instead of outer walls. */
   readonly outdoor?: boolean;
+  /** What the room is for (layout documents); left out, the shipped name says (room-types.ts). */
+  readonly type?: RoomType;
   /** Floor finish: a sprite name in the iso sheet and a flat colour fallback. */
   readonly floor: string;
   readonly colour: string;

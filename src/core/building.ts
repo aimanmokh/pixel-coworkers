@@ -1,4 +1,4 @@
-import { ROWS, type Desk, type Rect, type Slot, type SlotStation, type WallTile } from './office';
+import type { Desk, Rect, Slot, SlotStation, WallTile } from './office';
 import type { FloorPlan } from './floorplan';
 import { useSlots } from './affordances';
 import { MAIN } from './floors/main';
@@ -7,6 +7,11 @@ import { planGrid, reachableFrom, type PlanGrid } from './plan-grid';
 import { roomSigns, type RoomSign } from './room-signs';
 import { podDoor } from './pieces';
 import { planningWall, type PlanningWall } from './planning-wall';
+import { boundsOf, frameFor, type WorldFrame } from './layout-doc/orient';
+import { docPlan, worldOf } from './layout-doc/world';
+import type { LayoutDoc, WindowDoc } from './layout-doc/types';
+import { withRoomTypes } from './room-types';
+import { rectTiles } from './plan-derive';
 
 /**
  * The office as one walkable grid: the main floor's footprint, minus its interior walls (doorways
@@ -30,7 +35,7 @@ export let DESKS: readonly Desk[] = [];
 export let HIRE_SEATS: readonly Slot[] = [];
 export let STANDING: readonly Slot[] = [];
 /** Where people arrive from and leave to: just inside the street door. */
-export let DOOR: Tile = { x: 20, y: ROWS - 2 };
+export let DOOR: Tile = { x: 20, y: 46 };
 /** Where the boss sits. */
 export let BOSS_SEAT: Tile = { x: 1, y: 2 };
 /** The tall-wall stretch over the planning spot: whiteboard, then the build light and the file wall (planning-wall). */
@@ -41,6 +46,16 @@ export type { RoomSign };
 export let ROOM_SIGNS: readonly RoomSign[] = [];
 
 let current: PlanGrid = planGrid(MAIN);
+/**
+ * The world frame round the current footprint (frameFor): one wall column left, two wall rows
+ * behind, one column right and four forecourt rows in front. 30 x 48 for the shipped office; read
+ * it instead of COLS / ROWS so a larger, smaller or turned building gets its own frame.
+ */
+export let FRAME: WorldFrame = frameFor(boundsOf(MAIN.outline));
+/** The layout document the office was built from (applyDoc), or null for a plan given directly. */
+export let ACTIVE_DOC: LayoutDoc | null = null;
+/** Every outer window of the active document in the world frame (all four sides); empty for a plain plan. */
+export let WORLD_WINDOWS: readonly WindowDoc[] = [];
 /** Bumped on every applyPlan, so caches (the drawn floor) know to redraw. */
 export let PLAN_VERSION = 0;
 
@@ -139,12 +154,66 @@ export function noWaiting(x: number, y: number): boolean {
   return isDoorway(x, y) || clearTiles.has(`${x},${y}`);
 }
 
+type PlanListener = (plan: FloorPlan) => void;
+const listeners: PlanListener[] = [];
+
+/**
+ * Run `fn` after every applyPlan (the street, the garden, the picture's frame re-derive themselves).
+ * Listeners run in the order they registered, which is import order, so a module's dependencies
+ * have always re-derived before it does. Returns a function that unregisters it.
+ */
+export function onPlanApplied(fn: PlanListener): () => void {
+  listeners.push(fn);
+  return () => {
+    const i = listeners.indexOf(fn);
+    if (i >= 0) listeners.splice(i, 1);
+  };
+}
+
+/** The middle of the footprint's front edge: where people arrive when a plan names no entrance. */
+function frontDoor(plan: FloorPlan): Tile {
+  const tiles = plan.outline.flatMap(rectTiles);
+  const front = Math.max(...tiles.map((t) => t.y));
+  const row = tiles.filter((t) => t.y === front).map((t) => t.x).sort((a, b) => a - b);
+  return { x: row[Math.floor(row.length / 2)] ?? 1, y: front };
+}
+
+/** The boss's chair, or failing one the first footprint tile in reading order. */
+function bossSeatOf(plan: FloorPlan): Tile {
+  const chair = plan.furniture.find((f) => f.kind === 'bossChair');
+  if (chair) return { x: chair.rect.x, y: chair.rect.y };
+  const first = plan.outline.flatMap(rectTiles).sort((a, b) => a.y - b.y || a.x - b.x)[0];
+  return first ?? { x: 1, y: 2 };
+}
+
+/**
+ * Build the office from a layout document (docs/EDITOR.md): its world plan, with every room
+ * carrying its type, and its windows on every side. Everything below re-derives as for applyPlan.
+ */
+export function applyDoc(doc: LayoutDoc): void {
+  const world = worldOf(doc);
+  const plan = withRoomTypes(docPlan(doc), doc.rooms.map((r) => r.type));
+  applyPlanFrom(plan, doc, world.windows);
+}
+
 /** Swap in a (rearranged) office and recompute everything derived from it. */
 export function applyPlan(plan: FloorPlan): void {
+  applyPlanFrom(plan, null, []);
+}
+
+function applyPlanFrom(plan: FloorPlan, doc: LayoutDoc | null, windows: readonly WindowDoc[]): void {
+  ACTIVE_DOC = doc;
+  WORLD_WINDOWS = windows;
+  derive(plan);
+  for (const fn of [...listeners]) fn(plan);
+}
+
+function derive(plan: FloorPlan): void {
   current = planGrid(plan);
+  FRAME = frameFor(boundsOf(plan.outline));
   FLOORS = [plan];
   FLOOR_WALLS = [current.walls];
-  DOOR = plan.entrance ?? { x: 20, y: ROWS - 2 };
+  DOOR = plan.entrance ?? frontDoor(plan);
   DESKS = plan.desks;
   seatTiles = new Set([...plan.seats, ...plan.desks.map((d) => d.seat)].map((s) => `${s.x},${s.y}`));
   HIRE_SEATS = farFirstByRoom(plan, plan.seats);
@@ -152,8 +221,7 @@ export function applyPlan(plan: FloorPlan): void {
   SLOTS = { ...useSlots(plan.furniture, standable(plan, reachable)), ...plan.slots } as Record<SlotStation, readonly Slot[]>;
   clearTiles = keepClearTiles(plan, SLOTS);
   STANDING = plan.standing.filter((s) => reachable.has(`${s.x},${s.y}`));
-  const chair = plan.furniture.find((f) => f.kind === 'bossChair');
-  BOSS_SEAT = chair ? { x: chair.rect.x, y: chair.rect.y } : { x: 1, y: 2 };
+  BOSS_SEAT = bossSeatOf(plan);
   PLANNING = planningWall(plan.furniture.find((f) => f.kind === 'whiteboard')?.rect ?? null);
   ROOM_SIGNS = roomSigns(plan, GRID.blocked);
   PLAN_VERSION += 1;
