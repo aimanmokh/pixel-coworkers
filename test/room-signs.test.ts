@@ -5,7 +5,9 @@ import { MAIN } from '../src/core/floors/main';
 import { PLATE_ADVANCE, PLATE_FOOT, PLATE_GLYPH, plateLines, plateSize } from '../src/core/room-plates';
 import { hides, occluders, STAND_PX, CHAIR_PX, WALL_PX } from '../src/core/room-sign-cover';
 import { GLYPH_PX, MIN_SIGN_TILES, roomAt, roomSigns, type RoomSign } from '../src/core/room-signs';
-import type { Furniture } from '../src/core/office';
+import type { Furniture, FurnitureKind } from '../src/core/office';
+import { PIECES } from '../src/core/pieces';
+import { canShowThrough, TALL_PX } from '../src/web/iso-fade';
 import { riseAbove } from '../src/web/atlas';
 import { chairFamily, furnitureSprite } from '../src/web/iso-furniture';
 import { tileAt } from '../src/web/iso-proj';
@@ -87,6 +89,26 @@ describe('room names on the floor (UI-04, PPL-03)', () => {
       expect(STAND_PX[f.kind] ?? 42, `${f.kind} (${sprite})`).toBeGreaterThanOrEqual(riseAbove(sprite));
     }
     for (const room of MAIN.rooms) expect(CHAIR_PX, room.name).toBeGreaterThanOrEqual(riseAbove(chairFamily(room)));
+  });
+
+  it('lists every catalogue piece in every size, at least as tall as its art, the bench included', () => {
+    // The front desk, feature wall, mail desk, bench, display and umbrellas of the interior pass are measured, not defaulted.
+    for (const kind of ['reception', 'logoWall', 'mailDesk', 'bench', 'tvStand', 'umbrellaStand', 'lockers'] as const) {
+      expect(STAND_PX[kind], `${kind} has no STAND_PX entry`).toBeDefined();
+    }
+    for (const [kind, spec] of Object.entries(PIECES)) {
+      for (const [w, h] of spec.sizes) {
+        const sprite = kind === 'bench' ? 'iso-bench' : furnitureSprite({ kind: kind as FurnitureKind, rect: { x: 0, y: 0, w, h } });
+        if (!sprite) continue;
+        expect(STAND_PX[kind as FurnitureKind] ?? 42, `${kind} ${w}x${h} (${sprite})`).toBeGreaterThanOrEqual(riseAbove(sprite));
+      }
+    }
+  });
+
+  it('never shows anyone through the logo wall, however tall it stands (FRONT-07)', () => {
+    expect(STAND_PX.logoWall!).toBeGreaterThanOrEqual(TALL_PX);
+    expect(canShowThrough('logoWall', STAND_PX.logoWall!)).toBe(false);
+    expect(canShowThrough('bookcase', STAND_PX.bookcase!)).toBe(true);
   });
 
   it('skips rooms under the size limit', () => {

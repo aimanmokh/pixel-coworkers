@@ -45,7 +45,7 @@ import { shownPlan, shownVersion } from './shown-plan';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 import { spineSignItems } from './spine-signs';
 import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, LOBBY_ROOMS, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt } from './iso-lobby';
-import { TALL_PX } from './iso-fade';
+import { canShowThrough } from './iso-fade';
 import { STAND_PX } from '../core/room-sign-cover';
 import { beginXray, drawXray, markDrawn, type XrayTarget } from './iso-xray';
 import { glowItem } from './iso-panes';
@@ -274,16 +274,13 @@ function furnitureItems(f: Furniture, w: WorldState): Item[] {
   return [{ depth, box, draw: showsThrough(f, w) }, ...(glow ? [glowItem(glow, depth + 0.001, box)] : []), ...parasolItems(f, w, sceneWeather)];
 }
 
-/** Never shown through: the logo wall is the lobby's face, and a terminal is desk-high but for its screen (FRONT-07, ENG-09). */
-const SOLID_ALWAYS: ReadonlySet<FurnitureKind> = new Set(['logoWall', 'terminal']);
-
 /** Draw a piece; a tall one shows whoever who matters it hides through itself (iso-fade, iso-xray). */
 function showsThrough(f: Furniture, w: WorldState): (ctx: CanvasRenderingContext2D) => void {
   const sprite = furnitureSprite(f);
   // Its standing height, not its art's reach: a desk's thin monitor never makes the desk tall.
   const rise = STAND_PX[f.kind] ?? (sprite ? riseAbove(sprite) : 0);
   const paint = (g: CanvasRenderingContext2D): void => drawFurniture(g, f, w);
-  if (rise < TALL_PX || SOLID_ALWAYS.has(f.kind)) return paint;
+  if (!canShowThrough(f.kind, rise)) return paint;
   const { x, y, w: fw, h: fh } = f.rect;
   const box = [x, y, x + fw, y + fh] as const;
   const room = roomAt(shownPlan(), x, y);

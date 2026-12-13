@@ -350,6 +350,21 @@ function plateText(word: string): (c: Canvas) => void {
   };
 }
 
+/** The same blade off a jamb in a wall along y: the plate runs along x, out from the wall at the low-x end, its face +y. */
+function plateX(c: Canvas): void {
+  const [x0, x1, z0, z1] = PLATE;
+  c.box(x0, 0, x1, 0.06, z0, z1, FACES.cream);
+  c.box(x0, 0, x0 + 0.15, 0.06, z1, z1 + 2, FACES.steel);
+}
+
+/** The word on the +y face, stepped down the face as the plate runs out along x. */
+function plateTextX(word: string): (c: Canvas) => void {
+  return (c) => {
+    const [left, top] = c.at(PLATE[0] + 0.1, 0.06, PLATE[3] - 1);
+    for (const [x, y] of tinySign(word, 1)) c.set(Math.round(left) + x, Math.round(top) + y, 'k');
+  };
+}
+
 /* ---------------------------------------------------------------- the set */
 
 const TURNS = [0, 30, 60] as const;
@@ -364,6 +379,7 @@ const SOLID: readonly Model[] = [
   { name: 'iso-umbrella-stand', w: 1, h: 1, zMax: 25, frames: [umbrellaStand(0), umbrellaStand(1), umbrellaStand(1)], overlay: [() => undefined, () => undefined, puddle], note: 'Steel umbrella stand by the door. Frame 0 empty, 1 two closed umbrellas, 2 dripping into a puddle (rain). Footprint 1x1.' },
   { name: 'iso-parcels-pile', w: 1, h: 1, zMax: 16, frames: [1, 2, 3, 4].map(parcels), note: 'Taped parcels in the mail room. Frame n holds n + 1 boxes (1..4). Footprint 1x1.' },
   { name: 'iso-sign-mail', w: 1, h: 1, zMax: 50, pad: 8, frames: [plate], overlay: [plateText('MAIL')], note: 'Blade sign off the mail-room door jamb: a cream plate on its +x face reading MAIL in sign lettering (a wide M, two clear columns between letters). Hung 1.8 to 2.35 m up, over head height and above the cut-away walls, so no wall hides its first letter. Footprint 1x1; the plate is 0.06 thick at the low-x edge and runs y -0.4..1.05.' },
+  { name: 'iso-sign-mail-x', w: 1, h: 1, zMax: 50, pad: 8, frames: [plateX], overlay: [plateTextX('MAIL')], note: 'The MAIL blade sign for a door in a wall along y: the same cream plate turned to run along x out from the jamb, MAIL on its +y face, the steel bracket at the wall (low-x) end. Footprint 1x1; the plate is 0.06 thick at the low-y edge and runs x -0.4..1.05.' },
 ];
 
 const GLASS: readonly Model[] = [

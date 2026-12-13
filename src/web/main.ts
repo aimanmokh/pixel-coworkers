@@ -619,8 +619,7 @@ const FIGURE_TOP = 30;
 function startFollowing(ch: Character): void {
   drawer.open(ch);
   drawer.refresh(safe, true);
-  follow.sid = ch.sid;
-  follow.until = Infinity;
+  Object.assign(follow, { sid: ch.sid, until: Infinity });
   camera.track(ch.firstName());
 }
 
@@ -712,8 +711,7 @@ function jumpToNextWaiting(now: number): void {
   if (waiting.length === 0) return;
   const at = waiting.findIndex((c) => c.sid === follow.sid);
   const next = waiting[(at + 1) % waiting.length]!;
-  follow.sid = next.sid;
-  follow.until = now + FOLLOW_MS;
+  Object.assign(follow, { sid: next.sid, until: now + FOLLOW_MS });
   const [fx, fy] = projectWorld(next.x, next.y);
   camera.lookAt(fx, fy - FIGURE_MID);
 }

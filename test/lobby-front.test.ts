@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAIN } from '../src/core/floors/main';
 import { SPRITES } from '../src/web/sprites';
 import { interiorPools, spinePools } from '../src/web/interior-light';
-import { receptionChair } from '../src/web/iso-lobby';
+import { mailSignSpot, receptionChair } from '../src/web/iso-lobby';
 
 const piece = (kind: string) => MAIN.furniture.find((f) => f.kind === kind)!;
 
@@ -43,5 +43,33 @@ describe('the lobby front of house (client request)', () => {
   it("seats the receptionist on the chair behind reception, not the archive clerk's (FRONT-07)", () => {
     const desk = piece('reception').rect;
     expect(receptionChair(MAIN)!.rect).toEqual({ x: desk.x + 1, y: desk.y - 1, w: 1, h: 1 });
+  });
+});
+
+describe('the MAIL blade sign (FRONT-05)', () => {
+  const mail = MAIN.rooms.find((r) => r.name === 'Mail & print')!.rect;
+  const doors = MAIN.doorways.filter((d) => (d.x === mail.x + mail.w || d.x === mail.x - 1) && d.y >= mail.y && d.y < mail.y + mail.h);
+
+  it('hangs off the jamb of the mail room\'s real door, on the side wall it moved to with the rotation', () => {
+    expect(doors.length).toBeGreaterThan(0);
+    const spot = mailSignSpot(MAIN)!;
+    expect(spot).toBeDefined();
+    expect(spot.sprite).toBe('iso-sign-mail-x');
+    expect(spot.y).toBe(Math.min(...doors.map((d) => d.y)));
+    // Off the wall's outer (lobby) face, out into the room it names the door to
+    expect(spot.x).toBeGreaterThan(doors[0]!.x + 0.5);
+    expect(spot.x).toBeLessThan(doors[0]!.x + 1.5);
+    expect(SPRITES.get('iso-sign-mail-x')).toBeDefined();
+  });
+
+  it('still hangs off a back-wall door when a plan puts the mail room\'s door there', () => {
+    const plan = { ...MAIN, doorways: [{ x: 3, y: mail.y - 1 }, { x: 4, y: mail.y - 1 }] };
+    const spot = mailSignSpot(plan)!;
+    expect(spot.sprite).toBe('iso-sign-mail');
+    expect(spot.x).toBe(5);
+  });
+
+  it('hangs no sign when the mail room has no door', () => {
+    expect(mailSignSpot({ ...MAIN, doorways: [] })).toBeUndefined();
   });
 });

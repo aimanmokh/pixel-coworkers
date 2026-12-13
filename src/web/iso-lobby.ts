@@ -359,15 +359,39 @@ export function entranceMatItem(entrance: Tile, w: WorldState): Item {
   return matAt(entrance.x, entrance.y + 1.65, w);
 }
 
-/** The mail room's blade sign, off the jamb on the far side of its corridor door. */
+export interface MailSignSpot {
+  /** Where the sprite anchors (tile units). */
+  readonly x: number;
+  readonly y: number;
+  /** 'iso-sign-mail' off a back-wall (along x) door, 'iso-sign-mail-x' off a side-wall (along y) door. */
+  readonly sprite: 'iso-sign-mail' | 'iso-sign-mail-x';
+}
+
+/**
+ * Where the mail room's blade sign hangs: off the far jamb of its door, out on the side people come
+ * from. The door is read from the plan: on the back wall (the corridor side) before the rotation, on
+ * the side wall to the lobby after it.
+ */
+export function mailSignSpot(plan: FloorPlan): MailSignSpot | undefined {
+  const room = plan.rooms.find((r) => r.name === 'Mail & print')?.rect;
+  if (!room) return undefined;
+  const alongY = (x: number) => plan.doorways.filter((d) => d.x === x && d.y >= room.y && d.y < room.y + room.h);
+  const side = [room.x + room.w, room.x - 1].map(alongY).find((ds) => ds.length > 0);
+  // Off the back jamb of a side door: the front jamb's corner is where the lobby keeps its coat rack.
+  if (side) return { x: side[0]!.x + 0.95, y: Math.min(...side.map((d) => d.y)), sprite: 'iso-sign-mail-x' };
+  const back = plan.doorways.filter((d) => d.y === room.y - 1 && d.x >= room.x && d.x < room.x + room.w);
+  if (back.length > 0) return { x: Math.max(...back.map((d) => d.x)) + 1, y: room.y - 1.6, sprite: 'iso-sign-mail' };
+  return undefined;
+}
+
+/** The mail room's blade sign, off the jamb of its door (mailSignSpot). */
 export function mailSignItems(plan: FloorPlan): Item[] {
-  const room = plan.rooms.find((r) => r.name === 'Mail & print');
-  if (!room || !hasSprite('iso-sign-mail')) return [];
-  const doors = plan.doorways.filter((d) => d.y === room.rect.y - 1 && d.x >= room.rect.x && d.x < room.rect.x + room.rect.w);
-  if (doors.length === 0) return [];
-  const jamb = Math.max(...doors.map((d) => d.x)) + 1;
-  const y = room.rect.y - 1.6;
-  return [{ depth: jamb + y + 0.6, box: [jamb, y - 0.4, jamb + 0.08, y + 1.05], draw: (ctx) => void drawSprite(ctx, 'iso-sign-mail', ...isoPoint(jamb, y)) }];
+  const spot = mailSignSpot(plan);
+  if (!spot || !hasSprite(spot.sprite)) return [];
+  const { x, y, sprite } = spot;
+  const draw = (ctx: CanvasRenderingContext2D): void => void drawSprite(ctx, sprite, ...isoPoint(x, y));
+  if (sprite === 'iso-sign-mail') return [{ depth: x + y + 0.6, box: [x, y - 0.4, x + 0.08, y + 1.05], draw }];
+  return [{ depth: x + y + 0.6, box: [x - 0.4, y, x + 1.05, y + 0.08], draw }];
 }
 
 interface Staff {

@@ -27,15 +27,15 @@ const PAD = 1 / 16;
  * these at least as tall as the art. Unknown kinds count as tall. Flat things hide nothing.
  */
 export const STAND_PX: Partial<Record<FurnitureKind, number>> = {
-  rug: 0, mat: 0, whiteboard: 0, podGlass: 0, staffChair: 18, bossChair: 18, guestChair: 18,
+  rug: 0, mat: 0, whiteboard: 0, podGlass: 0, bench: 6, staffChair: 18, bossChair: 18, guestChair: 18,
   dogbed: 4, parcels: 6, umbrellaStand: 9, bin: 11, coffeeTable: 13, credenza: 15, recycleBins: 15,
   bistroTable: 14, huddleTable: 14, canteenTable: 15, table: 17, planter: 14, pingpong: 17,
   beanbag: 17, sofaBack: 16, bookstack: 19, lounger: 19, pod: 19, bossDesk: 20, deskBack: 22,
   reception: 26, printer: 22, sofa: 23, armchair: 23, sortingCounter: 23, cooler: 26, desk: 27,
-  kiosk: 27, studyDesk: 28, archive: 29, coatrack: 29, cabinet: 31,
+  kiosk: 27, mailDesk: 27, studyDesk: 28, archive: 29, coatrack: 29, cabinet: 31,
   archiveRow: 32, floorLamp: 30, materialShelf: 33, mail: 35, plant: 35, lockers: 36, terminal: 37,
   coffee: 37, fridge: 39, rack: 40, vending: 40, coolingCabinet: 40, bookcase: 40, shelf: 40,
-  easel: 40, tvStand: 42, arcade: 42, drawingDesk: 42, logoWall: 46, pergola: 56,
+  easel: 40, tvStand: 42, arcade: 42, drawingDesk: 42, terraceTable: 45, logoWall: 46, pergola: 56,
 };
 const DEFAULT_PX = 42;
 /** A desk's or table's chair (the tallest chair art, rounded up). */

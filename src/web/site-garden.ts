@@ -26,22 +26,39 @@ const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h })
 /** The plaza, half way along the building's side. */
 export const PLAZA: Rect = r(WALK_X + 7, BACK + 22, 6, 6);
 
-/** Rows of the doorway tiles the plan cuts in the right facade: a side door out to the garden. */
-function sideDoorRows(shell: FloorShell): number[] {
-  return shell.doorways.filter((d) => d.x === RIGHT).map((d) => d.y).sort((a, b) => a - b);
+/**
+ * Rows where the building opens onto the garden: doorway tiles the plan cuts in the right facade
+ * (a side door) and the terrace's right-facing garden gates (SITE-09).
+ */
+function sideOpeningRows(shell: FloorShell): number[] {
+  const doors = shell.doorways.filter((d) => d.x === RIGHT).map((d) => d.y);
+  const gates = (shell.gates ?? []).filter((g) => g.face === 'right' && g.x === RIGHT).map((g) => g.y);
+  return [...new Set([...doors, ...gates])].sort((a, b) => a - b);
+}
+
+/** Consecutive rows grouped into [first, last] runs. */
+function rowRuns(rows: readonly number[]): [number, number][] {
+  const runs: [number, number][] = [];
+  for (const y of rows) {
+    const last = runs.at(-1);
+    if (last && y === last[1] + 1) last[1] = y;
+    else runs.push([y, y]);
+  }
+  return runs;
 }
 
 /**
  * Paved paths (ground 'paving'): the walk from the pavement to the back, the branch to the plaza,
- * the plaza, and, when the plan has a side door in the right facade, a path from it across the
- * lawn strip to the walk (SITE-09; the door's place is read from the plan, never assumed here).
+ * the plaza, and, for each side door or terrace gate in the right facade, a path from it across the
+ * lawn strip to the walk (SITE-09; their places are read from the plan, never assumed here).
  */
 export function sitePaths(shell: FloorShell): Rect[] {
-  const base = [r(WALK_X, BACK + 2, 2, FRONT + 4 - (BACK + 2)), r(WALK_X + 2, PLAZA.y + 2, PLAZA.x - (WALK_X + 2), 2), PLAZA];
-  const rows = sideDoorRows(shell);
-  if (rows.length === 0) return base;
-  const from = rows[0]!;
-  return [...base, r(RIGHT + 2, from, WALK_X - (RIGHT + 2), rows.at(-1)! - from + 1)];
+  const rows = sideOpeningRows(shell);
+  // The walk runs back at least as far as the furthest-back opening, so every link meets it.
+  const top = Math.min(BACK + 2, ...rows);
+  const base = [r(WALK_X, top, 2, FRONT + 4 - top), r(WALK_X + 2, PLAZA.y + 2, PLAZA.x - (WALK_X + 2), 2), PLAZA];
+  const links = rowRuns(rows).map(([from, to]) => r(RIGHT + 2, from, WALK_X - (RIGHT + 2), to - from + 1));
+  return [...base, ...links];
 }
 
 export const SITE_PATHS: readonly Rect[] = sitePaths(MAIN_SHELL);

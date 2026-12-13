@@ -252,7 +252,7 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
         const open = axis === 'x' ? !inside(x, y - 1) : !inside(x - 1, y);
         if (!open) continue;
         const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
-        if (backmost || outdoorAt(x, y)) items.push(edgeItem(x, y, axis, night, people, snow));
+        if (backmost || outdoorAt(x, y)) items.push(edgeItem(x, y, axis, night, snow));
       }
     }
   }
@@ -346,11 +346,9 @@ function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] 
   return { cells, doors: doorTiles };
 }
 
-function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people: readonly (readonly [number, number])[], snow: boolean): Item {
+/** A back wall tile (backmost edge) or a terrace railing: always drawn solid, nobody stands behind them. */
+function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, snow: boolean): Item {
   const outdoor = outdoorAt(x, y);
-  const near = people.some(([px, py]) => (axis === 'x' ? Math.abs(px - x - 0.5) < 2 && py > y - 0.2 && py < y + 2.4 : Math.abs(py - y - 0.5) < 2 && px > x - 0.2 && px < x + 2.4));
-  const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
-  const alpha = near && !backmost && !outdoor ? 0.35 : 1;
   const box = axis === 'x' ? ([x, y - 0.1, x + 1, y] as const) : ([x - 0.1, y, x, y + 1] as const);
   return {
     depth: x + y - 0.6,
@@ -365,8 +363,6 @@ function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people:
       }
       const windowed = axis === 'x' ? (y === WALL_ROWS ? isWindow(x) : isBayWindow(x)) : leftWindowAt(x, y);
       const sprite = axis === 'x' ? (windowed ? 'iso-window-x' : 'iso-wall-x') : windowed && hasSprite('iso-window-y') ? 'iso-window-y' : 'iso-wall-y';
-      ctx.save();
-      ctx.globalAlpha = alpha;
       const drawn = hasSprite(sprite) && drawSprite(ctx, sprite, tx, ty, { frame: night ? 1 : 0 });
       if (drawn && snow) drawSnowCap(ctx, sprite, tx, ty, night ? 1 : 0);
       if (!drawn) {
@@ -374,7 +370,6 @@ function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, people:
         const b = axis === 'x' ? isoPoint(x + 1, y) : isoPoint(x, y + 1);
         poly(ctx, [a, b, [b[0], b[1] - WALL_H], [a[0], a[1] - WALL_H]], axis === 'x' ? '#efe6d6' : '#ddd0bb');
       }
-      ctx.restore();
     },
   };
 }

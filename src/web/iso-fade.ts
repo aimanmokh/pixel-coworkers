@@ -1,3 +1,4 @@
+import type { FurnitureKind } from '../core/office';
 import { HALF_H, HALF_W } from './iso-proj';
 
 /**
@@ -10,6 +11,14 @@ import { HALF_H, HALF_W } from './iso-proj';
 
 /** Pieces that rise less than this (px above their north corner) never hide anyone enough to matter. */
 export const TALL_PX = 28;
+
+/** Never shown through: the logo wall is the lobby's face, and a terminal is desk-high but for its screen (FRONT-07, ENG-09). */
+const SOLID_ALWAYS: ReadonlySet<FurnitureKind> = new Set(['logoWall', 'terminal']);
+
+/** May a piece of this kind, standing `rise` px, show someone it hides through itself? */
+export function canShowThrough(kind: FurnitureKind, rise: number): boolean {
+  return rise >= TALL_PX && !SOLID_ALWAYS.has(kind);
+}
 /** A person's height on screen and half their width, in px. */
 const PERSON_PX = 34;
 const PERSON_HALF_W = 6;

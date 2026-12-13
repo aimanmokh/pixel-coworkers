@@ -94,13 +94,33 @@ describe('the way from the building into the garden (SITE-09)', () => {
     const { sitePaths } = await import('../src/web/site-garden');
     const { MAIN_SHELL } = await import('../src/core/floors/main');
     const right = Math.max(...MAIN_SHELL.outline.map((r) => r.x + r.w - 1));
-    const base = sitePaths({ ...MAIN_SHELL, doorways: [] });
-    const withDoor = sitePaths({ ...MAIN_SHELL, doorways: [...MAIN_SHELL.doorways, { x: right, y: 12 }, { x: right, y: 13 }] });
+    const base = sitePaths({ ...MAIN_SHELL, doorways: [], gates: [] });
+    const withDoor = sitePaths({ ...MAIN_SHELL, gates: [], doorways: [...MAIN_SHELL.doorways, { x: right, y: 12 }, { x: right, y: 13 }] });
     expect(withDoor.length).toBe(base.length + 1);
     const link = withDoor.at(-1)!;
     expect(link.x).toBe(right + 2);
     expect(link.x + link.w).toBe(base[0]!.x);
     expect([link.y, link.h]).toEqual([12, 2]);
   }, 60_000);
-});
 
+  it('paves a path from the terrace\'s garden gate in the plan to the walk', async () => {
+    const { MAIN_SHELL } = await import('../src/core/floors/main');
+    const gates = (MAIN_SHELL.gates ?? []).filter((g) => g.face === 'right');
+    expect(gates.length).toBeGreaterThan(0);
+    const walk = SITE_PATHS[0]!;
+    for (const g of gates) {
+      for (let x = g.x + 1; x < walk.x; x++) expect(groundKind(x, g.y), `gate path at ${x},${g.y}`).toBe('paving');
+      expect(walk.y <= g.y && g.y < walk.y + walk.h, 'the walk reaches the gate row').toBe(true);
+    }
+  });
+
+  it('paves one link per run of openings, so a gate and a side door far apart get two links', async () => {
+    const { sitePaths } = await import('../src/web/site-garden');
+    const { MAIN_SHELL } = await import('../src/core/floors/main');
+    const right = Math.max(...MAIN_SHELL.outline.map((r) => r.x + r.w - 1));
+    const base = sitePaths({ ...MAIN_SHELL, doorways: [], gates: [] });
+    const both = sitePaths({ ...MAIN_SHELL, doorways: [{ x: right, y: 20 }], gates: [{ x: right, y: 3, face: 'right' }] });
+    expect(both.length).toBe(base.length + 2);
+    expect(both.slice(-2).map((l) => [l.y, l.h])).toEqual([[3, 1], [20, 1]]);
+  }, 60_000);
+});
