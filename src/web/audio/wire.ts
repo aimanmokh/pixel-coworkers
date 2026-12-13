@@ -6,7 +6,7 @@ import type { View } from '../overlay';
 import { sceneHour, sceneSettings, sceneWeather, urlLocks } from '../scene-clock';
 import { SoundDirector, type DirectorHost } from './director';
 import { AudioEngine, type AudioTrace } from './engine';
-import { SOUND_IDS } from './manifest';
+import { SOUND_IDS, type SoundId } from './manifest';
 import { bindMixer } from './mixer-ui';
 import { CATEGORIES, parseMix } from './mix-rules';
 import { SampleBank } from './samples';
@@ -61,6 +61,11 @@ export function wireAudio(host: AudioHost): AudioEngine {
   setInterval(() => director.tick(performance.now()), TICK_MS);
   host.debug.addSection((now) => traceText(engine.trace(now), samples));
   return engine;
+}
+
+/** A page sound with no place in the world (the boss's talk box): played only when Sound is on. */
+export function playUi(engine: AudioEngine, id: SoundId, v: View): void {
+  engine.play(id, null, audioView(v), performance.now());
 }
 
 /** The Sound toggle: off by default, remembered; a saved "on" wakes with the first click (browsers need one). */

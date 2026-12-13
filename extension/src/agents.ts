@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import * as vscode from 'vscode';
+import { talkRoute, terminalText } from '../../src/core/talk';
 import { isSessionId, recentSessions, resolveLauncher, terminalSpec, type Platform, type RecentSession, type TerminalSpec } from '../../src/server/launch';
 
 /**
@@ -53,15 +54,45 @@ function ago(ms: number): string {
 export class AgentTerminals implements vscode.Disposable {
   private readonly terminals = new Map<string, vscode.Terminal>();
   private readonly closing: vscode.Disposable;
+  private readonly changed = new vscode.EventEmitter<void>();
+  /** A Bullpen terminal opened or closed: the office page is told which sessions it can type into. */
+  readonly onDidChange = this.changed.event;
 
   constructor() {
     this.closing = vscode.window.onDidCloseTerminal((t) => {
       for (const [sid, term] of this.terminals) if (term === t) this.terminals.delete(sid);
+      this.changed.fire();
     });
   }
 
   dispose(): void {
     this.closing.dispose();
+    this.changed.dispose();
+  }
+
+  /** Sessions whose terminal Bullpen launched and that are still running. */
+  launched(): string[] {
+    return [...this.terminals].filter(([, t]) => t.exitStatus === undefined).map(([sid]) => sid);
+  }
+
+  /**
+   * Words from the boss in the office, already cleaned (core/talk.ts). Typed into the session's
+   * terminal only when Bullpen launched it, as input to Claude Code (never a command line);
+   * otherwise copied to the clipboard for the user to paste. Nothing here answers a permission prompt.
+   */
+  async talk(sid: string, text: string): Promise<void> {
+    const term = this.terminals.get(sid);
+    if (term && talkRoute(sid, new Set(this.launched())) === 'send') {
+      term.sendText(terminalText(text), true);
+      term.show(true);
+      return;
+    }
+    try {
+      await vscode.env.clipboard.writeText(text);
+      void vscode.window.showInformationMessage('Bullpen: Copied — paste it into the session. It was not launched from Bullpen, so its terminal cannot be found.');
+    } catch {
+      void vscode.window.showErrorMessage('Bullpen: could not copy the message to the clipboard.');
+    }
   }
 
   /** Bring the session's terminal forward; false when Bullpen did not start it. */
@@ -135,6 +166,7 @@ export class AgentTerminals implements vscode.Disposable {
       iconPath: new vscode.ThemeIcon('hubot'),
     });
     this.terminals.set(sid, term);
+    this.changed.fire();
     term.show(false);
   }
 

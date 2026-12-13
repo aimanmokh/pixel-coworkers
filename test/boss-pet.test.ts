@@ -17,7 +17,7 @@ describe('E: pet dog', () => {
   it('puts people first, then the dog, then the chair, then the furniture', () => {
     const dog = { x: 10, y: 9 };
     const person = { sid: 'ada', tile: { x: 11, y: 10 }, waiting: false };
-    expect(pickAction({ ...base, dog, people: [person] })).toEqual({ kind: 'see', sid: 'ada' });
+    expect(pickAction({ ...base, dog, people: [person] })).toEqual({ kind: 'talk', sid: 'ada' });
     expect(pickAction({ ...base, dog, people: [{ ...person, waiting: true }] })).toEqual({ kind: 'answer', sid: 'ada' });
     expect(pickAction({ ...base, dog, seat: { x: 10, y: 11 } })).toEqual({ kind: 'pet' });
     expect(pickAction({ ...base, dog, slots: { coffee: [{ x: 10, y: 10, face: 'up' }] } })).toEqual({ kind: 'pet' });

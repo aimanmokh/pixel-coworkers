@@ -1,7 +1,7 @@
 import { BOSS_SEAT, FLOORS, GRID, noWaiting, SLOTS } from '../core/building';
 import type { Crowd } from '../core/crowd';
 import type { Tile } from '../core/path';
-import type { BossAction } from './boss-interact';
+import { seeWorkOf, type BossAction } from './boss-interact';
 import { BossSession, type BossView, type Coworker } from './boss-session';
 import type { BossFloor } from './boss-walk';
 import { passedThreshold } from './camera';
@@ -11,15 +11,16 @@ import { projectWorld, tileAt } from './iso-proj';
 /**
  * Walk as Boss on the page (docs: README "Walk as Boss"): the B key and the top-bar button toggle
  * the mode; in it, a click on the floor walks the boss there (straight where nothing is in the way),
- * WASD and the arrows walk them smoothly in eight directions (instead of panning), E acts on what is next to them, and the camera follows them.
- * Everything stays in the page: nothing is sent to Claude Code or the server.
+ * WASD and the arrows walk them smoothly in eight directions (instead of panning), E acts on what is next to them
+ * (next to an agent: talk, Q: see their work), and the camera follows them. Only the talk box reaches a session,
+ * through the editor and only into a terminal Bullpen launched (boss-talk.ts).
  */
 
 export interface BossHost {
   readonly stage: HTMLCanvasElement;
   readonly button: HTMLButtonElement;
   readonly camera: { track(name?: string): void; untrack(): void; isTracking(): boolean; consumeClick(): boolean };
-  readonly drawer: { open(ch: Character): void; refresh(safe: boolean, force?: boolean): void; isOpen(): boolean; focusLatest(): void };
+  readonly drawer: { open(ch: Character): void; refresh(safe: boolean, force?: boolean): void; isOpen(): boolean };
   readonly chars: ReadonlyMap<string, Character>;
   readonly crowd: Crowd;
   safe(): boolean;
@@ -31,6 +32,8 @@ export interface BossHost {
   editing(): boolean;
   /** The office dog (tiles, fractional), which the boss can pet. */
   readonly dog: { readonly x: number; readonly y: number; pet(now: number, boss: { x: number; y: number }): void };
+  /** The talk box (boss-talk.ts): E opens it next to an agent; while open the boss's keys stand down. */
+  readonly talk: { open(who: Character): void; isOpen(): boolean };
 }
 
 /** What main.ts calls each frame. */
@@ -95,20 +98,21 @@ const swallow = (e: Event): void => {
   e.stopImmediatePropagation();
 };
 
-/** B toggles; in the mode WASD / arrows walk, E acts, Esc (with no record open) leaves. Runs before the page's own keys. */
+/** B toggles; in the mode WASD / arrows walk, E acts, Q sees work, Esc (with no record open) leaves. Runs before the page's own keys. */
 function listenKeys(host: BossHost, session: BossSession, setActive: (on: boolean) => void): void {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e) || host.editing()) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e) || host.editing() || host.talk.isOpen()) return;
       const key = e.key.toLowerCase();
       const leave = e.key === 'Escape' && session.active && !host.drawer.isOpen();
-      const used = key === 'b' || leave || (session.active && (key === 'e' || session.press(e.key)));
+      const used = key === 'b' || leave || (session.active && (key === 'e' || key === 'q' || session.press(e.key)));
       if (!used) return;
       swallow(e);
       if (e.repeat) return;
       if (key === 'b' || leave) setActive(!session.active);
       else if (key === 'e') act(host, session);
+      else if (key === 'q') seeWork(host, session);
     },
     { capture: true },
   );
@@ -116,20 +120,26 @@ function listenKeys(host: BossHost, session: BossSession, setActive: (on: boolea
   window.addEventListener('blur', () => session.releaseAll());
 }
 
-/** E: the boss does their part; seeing work or answering opens the agent's record, petting reaches the dog. */
+/** E: the boss does their part; talking or answering opens the talk box, petting reaches the dog. */
 function act(host: BossHost, session: BossSession): void {
   const now = performance.now();
   const a: BossAction | null = session.act(now, [...host.chars.values()]);
   if (a?.kind === 'pet') return host.dog.pet(now, session.walker.pos());
-  if (!a || (a.kind !== 'see' && a.kind !== 'answer')) return;
-  const who = host.chars.get(a.sid);
-  if (who) openRecord(host, who, a.kind === 'answer');
+  const who = host.chars.get(seeWorkOf(a) ?? '');
+  if (!who) return;
+  session.releaseAll();
+  host.talk.open(who);
 }
 
-function openRecord(host: BossHost, who: Character, focus: boolean): void {
+/** Q: open the record of the agent E would talk to. */
+function seeWork(host: BossHost, session: BossSession): void {
+  const who = host.chars.get(seeWorkOf(session.action(performance.now(), [...host.chars.values()])) ?? '');
+  if (who) openRecord(host, who);
+}
+
+function openRecord(host: BossHost, who: Character): void {
   host.drawer.open(who);
   host.drawer.refresh(host.safe(), true);
-  if (focus) host.drawer.focusLatest();
 }
 
 /** In the mode a click on someone opens their record (the camera stays on the boss), a click on the floor walks there. */
@@ -143,7 +153,7 @@ function listenClicks(host: BossHost, session: BossSession): void {
       swallow(e);
       host.camera.consumeClick();
       const who = host.hovered();
-      if (who) return openRecord(host, who, false);
+      if (who) return openRecord(host, who);
       const [tx, ty] = tileAt(...host.toIso(e.clientX, e.clientY));
       session.click({ x: Math.floor(tx), y: Math.floor(ty) });
     },

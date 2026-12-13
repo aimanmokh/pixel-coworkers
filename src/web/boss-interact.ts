@@ -3,7 +3,7 @@ import type { Tile } from '../core/path';
 
 /**
  * What E does where the boss stands (Walk as Boss), most useful first: answer an agent waiting on
- * you, see an agent's work, pet the office dog, sit at the boss desk, or use the coffee, the
+ * you or talk to one (Q sees their work), pet the office dog, sit at the boss desk, or use the coffee, the
  * whiteboard or a sofa from one of their spots. Pure.
  */
 
@@ -13,7 +13,7 @@ export type BossStation = keyof typeof BOSS_USES;
 
 export type BossAction =
   | { readonly kind: 'answer'; readonly sid: string }
-  | { readonly kind: 'see'; readonly sid: string }
+  | { readonly kind: 'talk'; readonly sid: string }
   | { readonly kind: 'pet' }
   | { readonly kind: 'sit' }
   | { readonly kind: 'use'; readonly station: BossStation; readonly face: Dir };
@@ -63,7 +63,7 @@ function personAction(s: Surroundings): BossAction | null {
     .sort((a, b) => Number(b.waiting) - Number(a.waiting) || steps(a.tile, s.tile) - steps(b.tile, s.tile));
   const who = near[0];
   if (!who) return null;
-  return who.waiting ? { kind: 'answer', sid: who.sid } : { kind: 'see', sid: who.sid };
+  return who.waiting ? { kind: 'answer', sid: who.sid } : { kind: 'talk', sid: who.sid };
 }
 
 function useAction(s: Surroundings): BossAction | null {
@@ -74,12 +74,19 @@ function useAction(s: Surroundings): BossAction | null {
   return null;
 }
 
+const SEE_WORK = 'Q: see work';
+
+/** Q: the agent whose work to open, when E would talk to (or answer) one. */
+export function seeWorkOf(a: BossAction | null): string | null {
+  return a?.kind === 'talk' || a?.kind === 'answer' ? a.sid : null;
+}
+
 export function promptText(a: BossAction): string {
   switch (a.kind) {
     case 'answer':
-      return 'E: answer';
-    case 'see':
-      return 'E: see work';
+      return `E: answer · ${SEE_WORK}`;
+    case 'talk':
+      return `E: talk · ${SEE_WORK}`;
     case 'pet':
       return 'E: pet dog';
     case 'sit':

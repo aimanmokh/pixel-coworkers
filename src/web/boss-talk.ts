@@ -1,0 +1,166 @@
+import { MAX_TALK } from '../core/talk';
+import './boss-talk.css';
+import type { Character } from './character';
+import { hasTerminal, type Editor } from './editor';
+import { toScreen, type View } from './overlay';
+import { figureHeadLift } from './people/pack-draw';
+import { blocksBossKeys, openTalk, pageRoute, routeLabel, submitTalk, talkKey, typeInto, type TalkBox } from './talk-box';
+
+/**
+ * The boss's talk box on the page (Walk as Boss, E: talk): a small text field over the agent's
+ * head, kept on the screen layer like the "E: …" prompt. Enter delivers the words: typed into a
+ * terminal Bullpen launched for that session (the extension checks again), or copied to the
+ * clipboard with a note to paste it. It never presses anything in a permission prompt.
+ */
+
+export interface TalkHost {
+  readonly stage: HTMLCanvasElement;
+  readonly chars: ReadonlyMap<string, Character>;
+  view(): View;
+  readonly editor: Editor | null;
+  /** Sessions whose terminal Bullpen launched (editor.ts launchedSessions). */
+  launched(): ReadonlySet<string>;
+  /** The boss on foot (scene pixels), or null once seated. */
+  boss(): { readonly x: number; readonly y: number } | null;
+  /** The boss's speech bubble with the words. */
+  say(text: string, to: string): void;
+  /** A soft UI sound on sending. */
+  chime(): void;
+}
+
+export interface BossTalk {
+  open(who: Character): void;
+  isOpen(): boolean;
+  /** Keep the box over the agent and the agent facing the boss; close when either has left. */
+  tick(now: number): void;
+}
+
+/** The standing head point above the feet (as boss-prompt.ts). */
+const HEAD_LIFT_PX = 30;
+const FACE_MS = 400;
+const TOAST_MS = 2400;
+
+interface Parts {
+  readonly root: HTMLDivElement;
+  readonly head: HTMLDivElement;
+  readonly field: HTMLTextAreaElement;
+  readonly route: HTMLElement;
+}
+
+export function wireBossTalk(host: TalkHost): BossTalk {
+  const parts = build();
+  let box: TalkBox | null = null;
+  const close = (): void => {
+    box = null;
+    parts.root.hidden = true;
+    parts.field.blur();
+  };
+  const send = (): void => {
+    if (!box) return;
+    const text = submitTalk(box);
+    if (text) deliver(host, box, text);
+    close();
+  };
+  listen(parts, () => box, (next) => (box = next), send, close);
+  return {
+    open(who) {
+      box = openTalk(who.sid, who.displayName(), routeFor(host, who));
+      show(parts, box);
+    },
+    isOpen: () => blocksBossKeys(box),
+    tick(now) {
+      if (box) follow(host, parts, box, now, close);
+    },
+  };
+}
+
+function routeFor(host: TalkHost, who: Character): TalkBox['route'] {
+  return pageRoute({ sid: who.sid, editor: host.editor !== null, launched: host.launched(), terminal: hasTerminal(who.sid, who.isSubagent()) });
+}
+
+function build(): Parts {
+  const root = el('div', 'talk-box');
+  root.setAttribute('role', 'dialog');
+  root.hidden = true;
+  const head = el('div', 'talk-head');
+  const field = el('textarea', '');
+  field.maxLength = MAX_TALK;
+  field.rows = 3;
+  field.spellcheck = true;
+  const foot = el('div', 'talk-foot');
+  const route = el('strong', '');
+  foot.append(route, Object.assign(el('span', ''), { textContent: 'Shift+Enter: new line · Esc' }));
+  root.append(head, field, foot);
+  document.body.append(root);
+  return { root, head, field, route };
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  return node;
+}
+
+function show(parts: Parts, box: TalkBox): void {
+  parts.head.textContent = `You → ${box.name}`;
+  parts.root.setAttribute('aria-label', `Talk to ${box.name}`);
+  parts.field.setAttribute('aria-label', `Message for ${box.name}. ${routeLabel(box.route)}.`);
+  parts.field.placeholder = box.route === 'send' ? 'Say something to this agent…' : 'Write it here; Bullpen copies it for you…';
+  parts.route.textContent = routeLabel(box.route);
+  parts.field.value = '';
+  parts.root.hidden = false;
+  parts.field.focus();
+}
+
+/** Keys in the field stay in the field: Enter sends, Shift+Enter adds a line, Esc closes. */
+function listen(parts: Parts, get: () => TalkBox | null, set: (b: TalkBox) => void, send: () => void, close: () => void): void {
+  parts.field.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    const k = talkKey(e);
+    if (k === 'send' || k === 'close') e.preventDefault();
+    if (k === 'send') send();
+    else if (k === 'close') close();
+  });
+  parts.field.addEventListener('keyup', (e) => e.stopPropagation());
+  parts.field.addEventListener('input', () => {
+    const box = get();
+    if (box) set(typeInto(box, parts.field.value));
+  });
+  parts.field.addEventListener('blur', () => {
+    if (get() && !parts.field.value.trim()) close();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && get()) close();
+  });
+  parts.root.addEventListener('pointerdown', (e) => e.stopPropagation());
+}
+
+/** Over the agent's head (it follows them if they walk on), turned to the boss; closed once either has left. */
+function follow(host: TalkHost, parts: Parts, box: TalkBox, now: number, close: () => void): void {
+  const who = host.chars.get(box.sid);
+  const boss = host.boss();
+  if (!who || !boss || who.isHidden(now)) return close();
+  who.lookAt(boss.x, boss.y, FACE_MS, now);
+  const v = host.view();
+  const [sx, sy] = toScreen(v, who.x, who.y, figureHeadLift(HEAD_LIFT_PX));
+  const r = host.stage.getBoundingClientRect();
+  parts.root.style.left = `${Math.round(r.left + sx / v.dpr)}px`;
+  parts.root.style.top = `${Math.round(r.top + sy / v.dpr - 12)}px`;
+}
+
+function deliver(host: TalkHost, box: TalkBox, text: string): void {
+  host.say(text, box.name);
+  host.chime();
+  if (box.route !== 'copy-local' && host.editor) return host.editor({ type: 'talk', sid: box.sid, text });
+  navigator.clipboard.writeText(text).then(
+    () => toast('Copied — paste it into the session'),
+    () => toast('Could not copy: this page may not use the clipboard'),
+  );
+}
+
+function toast(text: string): void {
+  const note = Object.assign(el('div', 'talk-toast'), { textContent: text });
+  note.setAttribute('role', 'status');
+  document.body.append(note);
+  setTimeout(() => note.remove(), TOAST_MS);
+}

@@ -75,6 +75,16 @@ describe('requests from the office page', () => {
     expect(pageRequest('newAgent')).toBeNull();
     expect(pageRequest(null)).toBeNull();
   });
+
+  it('accepts talk only for a real session id with clean text within the limit', () => {
+    expect(pageRequest({ type: 'talk', sid: SID, text: ' hi\u001b[2J there ' })).toEqual({ type: 'talk', sid: SID, text: 'hi[2J there' });
+    expect(pageRequest({ type: 'talk', sid: SID, text: 'line one\nline two' })).toEqual({ type: 'talk', sid: SID, text: 'line one\nline two' });
+    expect(pageRequest({ type: 'talk', sid: 'demo-ada', text: 'hi' })).toBeNull();
+    expect(pageRequest({ type: 'talk', sid: SID, text: 7 })).toBeNull();
+    expect(pageRequest({ type: 'talk', sid: SID, text: '  ' })).toBeNull();
+    expect(pageRequest({ type: 'talk', sid: SID, text: 'x'.repeat(2001) })).toBeNull();
+    expect(pageRequest({ type: 'talk', sid: SID })).toBeNull();
+  });
 });
 
 describe('resolving the launcher', () => {

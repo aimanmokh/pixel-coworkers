@@ -89,7 +89,7 @@ function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverU
     "form-action 'none'",
   ].join('; ');
   const head = `<meta http-equiv="Content-Security-Policy" content="${csp}">
-    <script nonce="${nonce}">window.__BULLPEN__ = ${JSON.stringify({ ws, editor })};</script>`;
+    <script nonce="${nonce}">window.__BULLPEN__ = ${JSON.stringify({ ws, editor, launched: editor ? (agents?.launched() ?? []) : [] })};</script>`;
   return readFileSync(join(context.extensionPath, 'web', 'index.html'), 'utf8')
     .replace(/ crossorigin/g, '')
     .replace(/\.\/assets\//g, `${assets}/`)
@@ -103,14 +103,21 @@ function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions
 /** The office as a tab in the bottom panel, next to Terminal. */
 let agents: AgentTerminals | null = null;
 
-/** Requests from the office page: start an agent, or show a session's terminal. Anything else is dropped. */
+/**
+ * Requests from the office page: start an agent, show a session's terminal, or pass on the boss's
+ * words (typed only into a terminal Bullpen launched). Anything else is dropped. The page is kept
+ * told which sessions those are.
+ */
 function listen(webview: vscode.Webview): vscode.Disposable {
-  return webview.onDidReceiveMessage((msg: unknown) => {
+  const asked = webview.onDidReceiveMessage((msg: unknown) => {
     const req = pageRequest(msg);
     if (!req || !agents) return;
     if (req.type === 'newAgent') void agents.newAgent();
+    else if (req.type === 'talk') void agents.talk(req.sid, req.text);
     else void agents.openFor(req.sid);
   });
+  const told = agents?.onDidChange(() => void webview.postMessage({ type: 'launched', sids: agents?.launched() ?? [] }));
+  return vscode.Disposable.from(asked, ...(told ? [told] : []));
 }
 
 class OfficeViewProvider implements vscode.WebviewViewProvider {
