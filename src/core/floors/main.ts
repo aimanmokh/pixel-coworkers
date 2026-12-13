@@ -94,8 +94,7 @@ const pod = (x: number, y: number): PlacedPiece[] => [p('deskBack', x, y), p('de
  * tall left wall, all a tile off it (ENG-07): x 1 stays a clear standing strip from the library door
  * down to the planning spot under the planning wall (whiteboard, build light and file wall:
  * core/planning-wall). The server room fills the back corner by the spine, its cooling cabinet in the
- * back corner clear of the rack aisles (ENG-13), and nothing tall stands before its front wall, so the racks and
- * the people at them show (the staff lockers are in the mail room); the lead's standing terminal
+ * back corner clear of the rack aisles (ENG-13), the staff lockers back onto its front wall; the lead's standing terminal
  * stands at the end of the front pod and the file cabinet beside it, and the aisle between the
  * middle and front pods (y 27) runs clear from the planning wall to the spine side, where the
  * room's name reads.
@@ -103,7 +102,7 @@ const pod = (x: number, y: number): PlacedPiece[] => [p('deskBack', x, y), p('de
 const ENGINEERING: readonly PlacedPiece[] = [
   ...pod(2, 19), ...pod(2, 24), ...pod(2, 29),
   sized('whiteboard', 1, 27, 1, 5),
-  sized('cabinet', 11, 28, 1, 4), p('terminal', 8, 29),
+  sized('lockers', 9, 23, 4, 1), sized('cabinet', 11, 28, 1, 4), p('terminal', 8, 29),
   p('cooler', 9, 32), p('recycleBins', 8, 32), p('plant', 12, 32),
   // Server room: four racks in a row with an aisle front and back, a cooling cabinet, no desk
   p('rack', 9, 19), p('rack', 10, 19), p('rack', 11, 19), p('rack', 12, 19), p('coolingCabinet', 12, 18),
@@ -145,10 +144,6 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   // the two head chairs at the far end by the facade (SITE-18), a credenza on the back wall, plants in the
   // far corners clear of the walls (SITE-14)
   sized('tvStand', 17, 28, 1, 3), sized('table', 21, 28, 6, 2, true), p('credenza', 24, 25), p('plant', 27, 25), p('plant', 27, 32),
-  // Staff lockers in the mail room's back-left corner against its tall left wall, their doors to the room:
-  // nothing stands behind them on screen. Arrivals sign in at reception, hang the coat by the mail room
-  // door and step through to them. Listed before the parcel lockers so arrivals use these first.
-  sized('lockers', 1, 34, 1, 4),
   // Mail & print (FRONT-05): pigeonholes, copier and recycling on the back wall beside the staff lockers; the staffed service desk
   // facing the room, its clerk behind it; parcel lockers on the side wall by the door, the sorting
   // counter with the parcels on it under the window wall, a plant in the front corner

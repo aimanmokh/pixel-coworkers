@@ -71,8 +71,9 @@ describe('Engineering', () => {
   });
 
   // Seen from the +x/+y side, a tall piece hides whatever shares its screen columns behind it (ENG: the lockers once hid the racks).
-  it('stands nothing tall in front of the server room on screen, so its racks and the people at them show', () => {
-    const TALL = new Set(['lockers', 'cabinet', 'bookcase', 'shelf', 'fridge', 'vending', 'archiveRow', 'materialShelf', 'cooler']);
+  // The staff lockers back onto the server room's front wall by the owner's choice, so they are allowed.
+  it('stands nothing else tall in front of the server room on screen, so its racks and the people at them show', () => {
+    const TALL = new Set(['cabinet', 'bookcase', 'shelf', 'fridge', 'vending', 'archiveRow', 'materialShelf', 'cooler']);
     const columns = (r: Rect): [number, number] => [r.x - (r.y + r.h), r.x + r.w - r.y];
     const [s0, s1] = columns(SERVER);
     for (const p of DEFAULT_PIECES.filter((q) => TALL.has(q.kind) && inEngineering(q))) {
