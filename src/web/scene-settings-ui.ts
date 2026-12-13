@@ -1,15 +1,15 @@
 import './scene-settings.css';
 import { onSceneChange, resetScene, sceneHour, sceneSettings, setSceneSettings, urlLocks } from './scene-clock';
-import { hhmm, presetAt, SEASONS, SPEEDS, TIME_PRESETS, WEATHERS, type SceneSettings, type SpeedId, type TimePreset } from './scene-time';
+import { CHAT_BUBBLES, hhmm, presetAt, SEASONS, SPEEDS, TIME_PRESETS, WEATHERS, type SceneSettings, type SpeedId, type TimePreset } from './scene-time';
 
 /**
  * The Scene popover by the Radio toggle: time of day (Auto, four presets, an hour slider), weather,
- * season and how fast the scene day runs, plus Reset to Auto. Built like the sound mixer: the
+ * season and how fast the scene day runs, how chat bubbles show, plus Reset to Auto. Built like the sound mixer: the
  * button opens it and focuses the first control, arrows move within a group, Escape (or a click
  * outside) closes it and gives focus back. The button shows the scene time.
  */
 
-type Group = 'time' | 'weather' | 'season';
+type Group = 'time' | 'weather' | 'season' | 'bubbles';
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -18,12 +18,21 @@ export const GROUPS: Readonly<Record<Group, readonly { readonly value: string; r
   time: [{ value: 'auto', label: 'Auto' }, ...(Object.keys(TIME_PRESETS) as TimePreset[]).map((p) => ({ value: p, label: cap(p) }))],
   weather: [{ value: 'auto', label: 'Auto' }, ...WEATHERS.map((w) => ({ value: w, label: cap(w) }))],
   season: [{ value: 'auto', label: 'Auto' }, ...SEASONS.map((s) => ({ value: s, label: cap(s) }))],
+  bubbles: CHAT_BUBBLES.map((b) => ({ value: b, label: b === 'important' ? 'Important only' : cap(b) })),
 };
 
-const HINTS: Readonly<Record<Group, string>> = { time: 'Auto follows your clock', weather: 'Auto rolls it by the date', season: 'Auto follows the month' };
+const LEGENDS: Readonly<Record<Group, string>> = { time: 'Time', weather: 'Weather', season: 'Season', bubbles: 'Chat bubbles' };
+
+const HINTS: Readonly<Record<Group, string>> = {
+  time: 'Auto follows your clock',
+  weather: 'Auto rolls it by the date',
+  season: 'Auto follows the month',
+  bubbles: 'Always: everyone talks in full. Auto: chips when zoomed out. Important only: leads, people waiting on you and whoever you point at',
+};
 
 /** Which choice of a group the settings select ('' for an hour off the presets). */
 export function choiceOf(s: SceneSettings, group: Group): string {
+  if (group === 'bubbles') return s.bubbles;
   if (group !== 'time') return s[group];
   return s.time === 'auto' ? 'auto' : (presetAt(s.time) ?? '');
 }
@@ -39,7 +48,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 
 function chips(group: Group, locked: boolean): HTMLFieldSetElement {
   const set = el('fieldset', { className: 'scene-group', disabled: locked, title: locked ? 'Set by the page address (URL)' : HINTS[group] });
-  set.append(el('legend', { textContent: cap(group) }));
+  set.append(el('legend', { textContent: LEGENDS[group] }));
   const row = el('div', { className: 'scene-chips' });
   for (const c of GROUPS[group]) {
     const input = el('input', { type: 'radio', name: `scene-${group}`, value: c.value });
@@ -85,7 +94,7 @@ function build(panel: HTMLElement): void {
   const note = el('p', { className: 'scene-note', textContent: 'Lighting, street, office hours and sound follow the scene clock.' });
   const locked = locks.time || locks.weather || locks.season;
   if (locked) note.textContent = 'Some settings are held by the page address (?hour=, ?weather=, ?month=).';
-  panel.replaceChildren(head, chips('time', locks.time), hourRow(locks.time), speedRow(locks.time), chips('weather', locks.weather), chips('season', locks.season), reset, note);
+  panel.replaceChildren(head, chips('time', locks.time), hourRow(locks.time), speedRow(locks.time), chips('weather', locks.weather), chips('season', locks.season), chips('bubbles', false), reset, note);
 }
 
 /** Show the settings in the controls (the slider follows the clock unless it is being dragged). */

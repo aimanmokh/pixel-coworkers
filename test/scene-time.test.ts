@@ -200,7 +200,7 @@ describe('puddles', () => {
 
 describe('saved settings', () => {
   it('round-trips what it saves', () => {
-    const s = scene({ time: 18.5, weather: 'snow', season: 'winter', speed: 'day6' });
+    const s = scene({ time: 18.5, weather: 'snow', season: 'winter', speed: 'day6', bubbles: 'important' });
     expect(parseScene(JSON.stringify(s))).toEqual(s);
   });
 
@@ -212,6 +212,15 @@ describe('saved settings', () => {
     expect(parseScene(JSON.stringify({ time: 'noon', weather: 'rain' }))).toEqual(scene({ weather: 'rain' }));
     expect(parseScene(JSON.stringify({ time: 24 }))).toEqual(scene({ time: 0 }));
     expect(parseScene(JSON.stringify({ time: -0.5 })).time).toBe('auto');
+  });
+
+  it('keeps a saved chat-bubble mode, and falls back to Always (the default) on a bad or missing one', () => {
+    expect(AUTO_SCENE.bubbles).toBe('always');
+    expect(parseScene(JSON.stringify({ bubbles: 'important' })).bubbles).toBe('important');
+    expect(parseScene(JSON.stringify({ bubbles: 'auto' })).bubbles).toBe('auto');
+    expect(parseScene(JSON.stringify({ bubbles: 'shout' })).bubbles).toBe('always');
+    expect(parseScene(JSON.stringify({ bubbles: 3 })).bubbles).toBe('always');
+    expect(parseScene(JSON.stringify({ time: 9 })).bubbles).toBe('always');
   });
 
   it('snaps a saved hour to the slider steps', () => {

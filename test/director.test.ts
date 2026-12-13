@@ -275,6 +275,34 @@ describe('Director', () => {
     expect(step(d, 0)).toMatchObject({ act: 'report', station: 'boss', text: 'All 24 tests pass now.' });
   });
 
+  it('holds a long line, thought or teammate message long enough to read in full (bubbles no longer cut text)', () => {
+    const long = 'word '.repeat(120).trim();
+    const d = new Director();
+    d.push({ t: 'say', sid: 's', ts: 0, text: long }, 0);
+    expect(step(d, 0)?.minHold).toBeGreaterThan(40_000);
+    const t = new Director();
+    t.push({ t: 'thinking', sid: 's', ts: 0, text: long }, 0);
+    expect(step(t, 0)?.minHold).toBeGreaterThan(40_000);
+  });
+
+  it('does not rush a line being read when work backs up behind it (the text is shown in full)', () => {
+    const d = new Director();
+    d.push({ t: 'say', sid: 's', ts: 0, text: 'word '.repeat(40).trim() }, 0);
+    const said = step(d, 0)!;
+    const kinds: ToolKind[] = ['read', 'edit', 'bash', 'web', 'read', 'edit', 'bash'];
+    kinds.forEach((k, i) => d.push(start(`x${i}`, k), 0));
+    kinds.forEach((_, i) => d.push(end(`x${i}`), 0));
+    expect(d.speed()).toBeGreaterThan(1.5);
+    expect(step(d, said.minHold - 100)).toBe(said);
+    expect(step(d, said.minHold + 100)).not.toBe(said);
+  });
+
+  it('keeps the short-line hold as it was', () => {
+    const d = new Director();
+    d.push({ t: 'say', sid: 's', ts: 0, text: 'Done.' }, 0);
+    expect(step(d, 0)?.minHold).toBe(2500);
+  });
+
   it('holds a long reply long enough to read every page', () => {
     const d = new Director();
     d.push({ t: 'say', sid: 's', ts: 0, text: 'word '.repeat(600) }, 0);

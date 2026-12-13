@@ -3,10 +3,14 @@ import { TILE } from '../core/office';
 import type { ContextReading } from '../core/progress';
 import { roomAt } from '../core/room-signs';
 import { drawBeaconHand, drawBeaconRing, beaconBoxes } from './beacon';
-import { drawFrame, drawIcon, drawLeader, measureBubble, paintBubble, unitOf, type Measured, type PaintAt } from './bubble-draw';
-import { layoutBubbles, type Box, type BubbleRequest } from './bubble-layout';
+import { drawFrame, drawIcon, drawLeader, measureBubble, paintBubble, rowsFitting, unitOf, windowed, type Measured, type PaintAt } from './bubble-draw';
+import type { Box, BubbleRequest } from './bubble-layout';
+import { BubbleLayoutCache } from './bubble-reuse';
+import { windowRows } from './bubble-text';
+import { bubbleShape, layoutRules, type LayoutRules } from './chat-bubbles';
+import { sceneSettings } from './scene-clock';
 import type { Bubble, Character } from './character';
-import { bubbleMode, COMPACT_BELOW, deskAnchor, drawCard, toScreen, type Anchor, type View } from './overlay';
+import { COMPACT_BELOW, deskAnchor, drawCard, toScreen, type Anchor, type View } from './overlay';
 import { coveredBelow, placeStamp, withChipRoom } from './overlay-place';
 import { buildingTest, pageControls } from './overlay-chrome';
 import { drawTermCard } from './term-card';
@@ -18,19 +22,21 @@ import { STATUS_COLOURS, toneOf, type Tone } from './status-tone';
 import { displaySwatch } from './swatch';
 import { figureHeadLift } from './people/pack-draw';
 import { drawFollowMarker } from './follow-marker';
+import { timed } from './frame-probe';
 
 /**
  * The screen layer over the scene, in one place (moved out of main.ts): code cards, the "needs
  * you" beacons, name tags, and the speech bubbles laid out so they never overlap or leave the
- * view: at most three at once, and one per room with a "+N" for the rest of that room. While
- * anyone waits for you the other bubbles dim.
+ * view, as the "Chat bubbles" setting asks (chat-bubbles.ts): everyone in full (Always), or at most
+ * three at once and one per room with a "+N" (Auto). While anyone waits for you the other bubbles dim.
  */
 
 /** Just above the head: chibi people are 28 px tall with hair. */
 const HEAD_LIFT = 30;
-const BUBBLE_CAP = 3;
-/** Ordinary bubbles per room: a boardroom of helpers shows one card and a count, not a stack. */
-const PER_ROOM = 1;
+/** A bubble with no room for all its text may take at most this share of the view's height before it scrolls. */
+const TALL_SHARE = 0.55;
+/** Last frame's bubble spots, moved with the speakers until something changes (bubble-reuse.ts). */
+const bubbleLayout = new BubbleLayoutCache();
 /** A chibi head on screen, in world pixels: for keeping bubbles off other people's faces. */
 const HEAD_W = 14;
 const HEAD_H = 16;
@@ -38,7 +44,6 @@ const HEAD_H = 16;
 const URGENT_MS = 120_000;
 /** Failures in a row before the desk monitor shows red (UI-F10). */
 const MONITOR_FAILS = 2;
-const DIMMED = 0.45;
 /** Bubbles, stamps and the terminal pop-up keep this far (CSS px) from the edge of the view (PPL-05). */
 const EDGE = 12;
 /** Height of a desk monitor's top over the floor, in scene px: diff stamps start above it (ENG-15). */
@@ -71,6 +76,10 @@ interface Speaker {
   readonly at: Anchor;
   readonly bubble: Bubble;
   readonly focused: boolean;
+  readonly followed: boolean;
+  /** A session lead, or you: not a helper. */
+  readonly lead: boolean;
+  readonly waiting: boolean;
   /** Frame colour of the compact chip: the speaker's shirt. */
   readonly colour: string;
 }
@@ -106,10 +115,14 @@ function tagsFor(o: OverlayInput): TagSpec[] {
 
 function speakers(o: OverlayInput): Speaker[] {
   const list: Speaker[] = o.people
-    .map((c) => ({ id: c.sid, at: c as Anchor, bubble: withWaitClock(c, c.bubble(o.now), o), focused: c === o.hovered, sub: c.isSubagent(), colour: displaySwatch(c.palette.shirt) }))
-    .filter((s): s is typeof s & { bubble: Bubble } => s.bubble !== null && !(s.bubble.kind === 'tag' && s.sub && !s.focused));
-  if (o.bossNote) list.push({ id: 'boss', at: o.bossNote.at, bubble: o.bossNote.bubble, focused: false, colour: INK });
-  if (o.door) list.push({ id: 'door', at: o.door.at, bubble: { kind: 'tag', text: `+${o.door.count} waiting outside` }, focused: false, colour: INK });
+    .map((c) => {
+      const focused = c === o.hovered;
+      return { id: c.sid, at: c as Anchor, bubble: withWaitClock(c, c.bubble(o.now), o), focused, followed: c.sid === o.followed, lead: !c.isSubagent(), waiting: o.waiting(c), colour: displaySwatch(c.palette.shirt) };
+    })
+    .filter((s): s is typeof s & { bubble: Bubble } => s.bubble !== null && !(s.bubble.kind === 'tag' && !s.lead && !s.focused && !s.followed));
+  const you = { focused: false, followed: false, lead: true, waiting: false, colour: INK };
+  if (o.bossNote) list.push({ ...you, id: 'boss', at: o.bossNote.at, bubble: o.bossNote.bubble });
+  if (o.door) list.push({ ...you, id: 'door', at: o.door.at, bubble: { kind: 'tag', text: `+${o.door.count} waiting outside` } });
   return list;
 }
 
@@ -181,41 +194,51 @@ function headBoxes(o: OverlayInput): Box[] {
 }
 
 /** Rooms with more talkers than they may show: their spokesman's box makes room for the "+N" chip. */
-function crowdedRooms(requests: readonly BubbleRequest[]): Map<string, number> {
+function crowdedRooms(requests: readonly BubbleRequest[], perRoom: number | undefined): Map<string, number> {
+  if (perRoom === undefined) return new Map();
   const count = new Map<string, number>();
   for (const r of requests) if (r.group !== undefined) count.set(r.group, (count.get(r.group) ?? 0) + 1);
-  return new Map([...count].filter(([, n]) => n > PER_ROOM).map(([g, n]) => [g, n - PER_ROOM]));
+  return new Map([...count].filter(([, n]) => n > perRoom).map(([g, n]) => [g, n - perRoom]));
 }
 
-function bubbleRequests(o: OverlayInput, measured: ReadonlyMap<string, { s: Speaker; m: Measured }>): { requests: BubbleRequest[]; tops: Map<string, number> } {
+type Talk = { s: Speaker; m: Measured; windows: number[] };
+
+/** One layout request per measured bubble, with its scrolling fallback sizes and room for a "+N" chip. */
+function bubbleRequests(o: OverlayInput, measured: ReadonlyMap<string, Talk>, rules: LayoutRules): { requests: BubbleRequest[]; tops: Map<string, number> } {
   const v = o.view;
-  const base: BubbleRequest[] = [...measured.values()].map(({ s, m }) => {
+  const base: BubbleRequest[] = [...measured.values()].map(({ s, m, windows }) => {
     const [ax, ay] = bubbleAnchor(v, s);
     const group = roomOf(s.at);
-    return { id: s.id, anchorX: ax, anchorY: ay, w: m.w, h: m.h, priority: PRIORITY[s.bubble.kind] + (s.focused ? -0.5 : 0), required: s.bubble.kind === 'ask' || s.focused, ...(group ? { group } : {}) };
+    const fallbacks = windows.map((rows) => windowed(m, rows, v.dpr));
+    const required = s.bubble.kind === 'ask' || s.focused || s.followed;
+    const priority = PRIORITY[s.bubble.kind] + (s.followed ? -1 : s.focused ? -0.5 : 0);
+    return { id: s.id, anchorX: ax, anchorY: ay, w: m.w, h: m.h, priority, required, since: s.bubble.since ?? 0, fallbacks, ...(group ? { group } : {}) };
   });
-  const crowded = crowdedRooms(base);
+  const crowded = crowdedRooms(base, rules.perGroup);
   const tops = new Map<string, number>();
   const requests = base.map((r) => {
     const extra = r.group === undefined ? undefined : crowded.get(r.group);
     const more = extra === undefined ? null : moreSize(extra, v.dpr);
     const room = withChipRoom(r, more, more?.overhang ?? 0);
     tops.set(r.id, room.top);
-    return { ...r, w: room.w, h: room.h };
+    const fallbacks = (r.fallbacks ?? []).map((f) => withChipRoom(f, more, more?.overhang ?? 0));
+    return { ...r, w: room.w, h: room.h, fallbacks };
   });
   return { requests, tops };
 }
 
-function measureAll(o: OverlayInput, all: readonly Speaker[]): { measured: Map<string, { s: Speaker; m: Measured }>; dots: Speaker[] } {
+function measureAll(o: OverlayInput, all: readonly Speaker[], rules: LayoutRules): { measured: Map<string, Talk>; dots: Speaker[] } {
   const { ctx, view: v, now } = o;
-  const measured = new Map<string, { s: Speaker; m: Measured }>();
+  const mode = sceneSettings().bubbles;
+  const measured = new Map<string, Talk>();
   const dots: Speaker[] = [];
   for (const s of all) {
     if (s.bubble.kind === 'zzz') continue;
-    if (bubbleMode(v.scale / v.dpr, s.bubble.kind, s.focused) === 'dot') dots.push(s);
+    if (bubbleShape(mode, v.scale / v.dpr, { kind: s.bubble.kind, focused: s.focused, followed: s.followed, lead: s.lead, waiting: s.waiting }) === 'dot') dots.push(s);
     else {
       const m = measureBubble(ctx, s.bubble, now, o.safe, v.dpr);
-      if (m) measured.set(s.id, { s, m });
+      const windows = m && rules.compact && m.kind !== 'think' ? windowRows(m.lines.length, rowsFitting(m, v.height * TALL_SHARE)) : [];
+      if (m) measured.set(s.id, { s, m, windows });
     }
   }
   return { measured, dots };
@@ -226,20 +249,23 @@ function drawBubbles(o: OverlayInput, avoid: readonly Box[]): Box[] {
   const { ctx, view: v, now } = o;
   const all = speakers(o);
   all.filter((s) => s.bubble.kind === 'zzz').forEach((s) => drawZzz(ctx, ...head(v, s.at), now, v.dpr));
-  const { measured, dots } = measureAll(o, all);
-  const { requests, tops } = bubbleRequests(o, measured);
-  const { placed, collapsed } = layoutBubbles(requests, { width: v.width, height: v.height, margin: EDGE * v.dpr }, {
-    cap: BUBBLE_CAP,
+  const rules = layoutRules(sceneSettings().bubbles);
+  const { measured, dots } = measureAll(o, all, rules);
+  const { requests, tops } = bubbleRequests(o, measured, rules);
+  const { placed, collapsed } = bubbleLayout.layout(requests, { width: v.width, height: v.height, margin: EDGE * v.dpr }, {
+    cap: rules.cap,
     gap: 3 * v.dpr,
     tail: 4 * unitOf(v.dpr),
     obstacles: avoid,
     soft: headBoxes(o),
-    perGroup: PER_ROOM,
-  });
+    wide: rules.wide,
+    ...(rules.perGroup === undefined ? {} : { perGroup: rules.perGroup }),
+  }, now);
   // A room that already has a bubble counts the rest of its talkers on it ("+N"); anyone else cut keeps a chip.
   const groupOf = new Map(requests.map((r) => [r.id, r.group]));
   const painted = placed.map((p) => {
-    const { s, m } = measured.get(p.id)!;
+    const { s, m: full, windows } = measured.get(p.id)!;
+    const m = p.variant > 0 ? windowed(full, windows[p.variant - 1]!, v.dpr) : full;
     const [hx, hy] = bubbleAnchor(v, s);
     return { id: p.id, s, m, at: { x: p.x, y: p.y + (tops.get(p.id) ?? 0), headX: hx, headY: hy, lifted: p.lifted } };
   });
@@ -251,13 +277,14 @@ function drawBubbles(o: OverlayInput, avoid: readonly Box[]): Box[] {
     else dots.push(measured.get(id)!.s);
   }
   for (const s of dots) drawDot(ctx, ...head(v, s.at), s, v.dpr);
-  paintAll(ctx, painted, all.some((s) => s.bubble.kind === 'ask'), now, v.dpr);
+  paintAll(ctx, painted, all.some((s) => s.bubble.kind === 'ask') ? rules.dimmed : 1, now, v.dpr);
   roomCount.forEach((n, p) => drawMore(ctx, n, { x: p.at.x, y: p.at.y, w: p.m.w, h: p.m.h }, v.dpr));
   return placed;
 }
 
-function paintAll(ctx: CanvasRenderingContext2D, painted: readonly { s: Speaker; m: Measured; at: PaintAt }[], anyWaiting: boolean, now: number, dpr: number): void {
-  const alphaOf = (s: Speaker): number => (anyWaiting && s.bubble.kind !== 'ask' ? DIMMED : 1);
+/** Leaders first, then bubbles; all but "needs you" at `dim` opacity (1 when nobody waits). */
+function paintAll(ctx: CanvasRenderingContext2D, painted: readonly { s: Speaker; m: Measured; at: PaintAt }[], dim: number, now: number, dpr: number): void {
+  const alphaOf = (s: Speaker): number => (s.bubble.kind === 'ask' ? 1 : dim);
   for (const { s, m, at } of painted) {
     ctx.globalAlpha = alphaOf(s);
     drawLeader(ctx, at, m);
@@ -369,7 +396,12 @@ function drawCards(o: OverlayInput, controls: readonly Box[]): Box[] {
   return cards;
 }
 
+/** Paint the screen layer; its cost shows as "overlay" (and "bubbles") in the frame probe (?perf, Shift+D). */
 export function drawSceneOverlay(o: OverlayInput): void {
+  timed('overlay', () => paintOverlay(o));
+}
+
+function paintOverlay(o: OverlayInput): void {
   const { ctx, view: v, now } = o;
   const controls = pageControls(ctx.canvas);
   const cards = drawCards(o, controls);
@@ -380,7 +412,7 @@ export function drawSceneOverlay(o: OverlayInput): void {
   const marker = drawFollowed(o, waiting);
   const hands = [...waiting.flatMap((c) => beaconBoxes(v.dpr, ...head(v, c))), ...marker];
   const tags = drawTags(ctx, tagsFor(o), tagMode(v.scale / v.dpr), v.dpr, [...hands, ...cards, ...controls], { width: v.width, height: v.height, margin: 4 * v.dpr });
-  const bubbles = drawBubbles(o, [...hands, ...tags, ...cards, ...controls]);
+  const bubbles = timed('bubbles', () => drawBubbles(o, [...hands, ...tags, ...cards, ...controls]));
   drawStamps(o, [...hands, ...tags, ...cards, ...bubbles, ...controls]);
   waiting.forEach((c) => drawBeaconHand(ctx, ...head(v, c), v.dpr, now, (waited(c.sid, true, now) ?? 0) > URGENT_MS));
 }
