@@ -50,11 +50,14 @@ const DAY_PANE: PaneLook = { face: 'rgba(190,226,244,0.55)', side: 'rgba(150,196
 /** At night the panes show the room light: warm where someone is in, a dim warm grey where not. */
 const LIT_PANE: PaneLook = { face: 'rgba(255,214,150,0.82)', side: 'rgba(236,186,122,0.82)', glint: 'rgba(255,244,214,0.8)' };
 const DIM_PANE: PaneLook = { face: 'rgba(120,112,128,0.7)', side: 'rgba(96,90,108,0.72)', glint: '' };
+/** An empty room with its ceiling lights on (the office stays lit at night): a softer warm glow than a room in use. */
+const ON_PANE: PaneLook = { face: 'rgba(238,204,156,0.74)', side: 'rgba(214,178,130,0.76)', glint: '' };
 
-/** How a window pane looks: the sky by day; at night lit or dim by whether its room is in use. */
-export function paneLook(night: boolean, lit: boolean): PaneLook {
+/** How a window pane looks: the sky by day; at night warm where the room is in use, softer where only its lights are on, dim where dark. */
+export function paneLook(night: boolean, lit: boolean, on = false): PaneLook {
   if (!night) return DAY_PANE;
-  return lit ? LIT_PANE : DIM_PANE;
+  if (lit) return LIT_PANE;
+  return on ? ON_PANE : DIM_PANE;
 }
 
 /** What a run shows beyond its shape: night, which of its tiles' rooms are in use, a lit glass partition. */
@@ -62,6 +65,8 @@ export interface RunLook {
   readonly night: boolean;
   /** Per tile along the run: the room behind is in use (lights its window at night). */
   readonly lit?: readonly boolean[];
+  /** Per tile along the run: the room behind has its lights on (its window glows softly at night even when empty). */
+  readonly on?: readonly boolean[];
   /** Frosted glass glowing warm while the room behind it is in use. */
   readonly glassLit?: boolean;
 }
@@ -81,7 +86,8 @@ export interface WindowFrame {
 export function windowFrames(glazed: readonly boolean[]): WindowFrame[] {
   return glazed.map((g, i) => ({ start: g, end: g && !glazed[i + 1], glint: g && !glazed[i - 1] }));
 }
-const lookKey = (l: RunLook): string => `${l.night ? 'n' : 'd'}${l.glassLit ? 'g' : ''}${(l.lit ?? []).map((b) => (b ? 1 : 0)).join('')}`;
+const bits = (b: readonly boolean[] | undefined): string => (b ?? []).map((v) => (v ? 1 : 0)).join('');
+const lookKey = (l: RunLook): string => `${l.night ? 'n' : 'd'}${l.glassLit ? 'g' : ''}${bits(l.lit)}|${bits(l.on)}`;
 const MULLION = '#8c7a66';
 const GLASS_FRAME = '#6f7b89';
 const GLASS_CAP = '#cfd6de';
@@ -318,7 +324,7 @@ function drawWall(g: CanvasRenderingContext2D, run: Run, look: RunLook = DAY): v
     pixelPoly(g, [b, c, up(c, top), up(b, top)], dark);
     pixelPoly(g, [d, c, up(c, 2), up(d, 2)], shade(lit, 0.8));
     pixelPoly(g, [b, c, up(c, 2), up(b, 2)], shade(dark, 0.8));
-    if (p.glazed) drawPane(g, run, p.s0, p.s1, frames[i]!, paneLook(look.night, look.lit?.[p.tile] === true));
+    if (p.glazed) drawPane(g, run, p.s0, p.s1, frames[i]!, paneLook(look.night, look.lit?.[p.tile] === true, look.on?.[p.tile] === true));
   });
   capAndEnds(g, run, h, WALL_CAP);
 }

@@ -2,6 +2,7 @@ import { insideFloor } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
 import { COLS, ROWS, WALL_ROWS, type Rect } from '../core/office';
 import { LAMPS } from './street-layout';
+import { GARDEN_LIGHTS } from './site-garden';
 import { facadeSpill } from './iso-shell';
 import { deskLampOn, tvOn } from './room-life';
 import { groundPoint, isoPoint, ISO_H, ISO_W, WALL_H, type Item } from './iso-proj';
@@ -15,6 +16,7 @@ import { drawLampReflections } from './ground-weather';
 import type { SceneGrade } from './scene-grade';
 import { backroomPools } from './iso-backrooms';
 import { shownPlan } from './shown-plan';
+import { sceneMonth, seasonOf } from './season';
 
 /**
  * The night lighting pass (docs/JUDGE-REVIEW.md B1): a cool ambient multiply, outdoors deeper than
@@ -116,6 +118,11 @@ let outLayers: { items: Layer; mask: Layer; glow: Layer } | null = null;
  * the light pools under them stay on the ground. What gives off light (item.glow) goes on a glow
  * layer laid over the graded items: each later item first erases the glow under its own pixels, so
  * a lamp head or a headlight is hidden by whatever stands in front of it.
+ *
+ * The grade is a multiply laid over the items once they are down, weighted by their own alpha (the
+ * night tint cut to their silhouette): a solid pixel takes the full tint, a translucent contact
+ * shadow darkens the night ground under it. Tinting the item layer on its own lightened those
+ * shadows (the tint's colour bled into their transparency), so tree shadows glowed on the lawn (SITE-06).
  */
 export function drawOutside(ctx: CanvasRenderingContext2D, items: readonly Item[], night: boolean): void {
   if (!night) return items.forEach((i) => i.draw(ctx));
@@ -133,16 +140,18 @@ export function drawOutside(ctx: CanvasRenderingContext2D, items: readonly Item[
     gg.restore();
     i.glow?.(gg);
   }
+  mg.save();
   mg.clearRect(0, 0, ISO_W, ISO_H);
+  mg.fillStyle = OUTDOOR_MULT;
+  mg.fillRect(0, 0, ISO_W, ISO_H);
+  mg.globalCompositeOperation = 'destination-in';
   mg.drawImage(c, 0, 0);
-  g.save();
-  g.globalCompositeOperation = 'multiply';
-  g.fillStyle = OUTDOOR_MULT;
-  g.fillRect(0, 0, ISO_W, ISO_H);
-  g.globalCompositeOperation = 'destination-in';
-  g.drawImage(m, 0, 0);
-  g.restore();
+  mg.restore();
   ctx.drawImage(c, 0, 0);
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(m, 0, 0);
+  ctx.restore();
   ctx.drawImage(gc, 0, 0);
 }
 
@@ -159,13 +168,28 @@ export function drawSodiumPools(g: CanvasRenderingContext2D, level = 1): void {
   g.restore();
 }
 
+/** Garden lights' pools: a small warm one at each bollard, a wider one under each plaza lamp (SITE-02). */
+const GARDEN_POOL = { bollard: [1.1, 0.34], lamp: [2.3, 0.4] } as const;
+const GARDEN_LIGHT = '#ffd9a0';
+
+/** Pools under the garden's bollards and plaza lamps, baked into the backdrop like the sodium pools. */
+export function drawGardenPools(g: CanvasRenderingContext2D, level = 1): void {
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  for (const l of GARDEN_LIGHTS) {
+    const [r, strength] = GARDEN_POOL[l.kind];
+    softPool(g, ...groundPoint(l.x + 0.5, l.y + 0.5), r, GARDEN_LIGHT, strength * level);
+  }
+  g.restore();
+}
+
 /** Warm light on the ground from the lit facade at night: a flat step and a fringe in front of every tile that is glass (window bays, shop front, open door), never a pier. */
 export function drawFacadeSpill(g: CanvasRenderingContext2D, used: ReadonlySet<string>): void {
   g.save();
   g.globalCompositeOperation = 'lighter';
   g.fillStyle = SPILL;
-  for (const { x, y, axis, lit } of facadeSpill(used)) {
-    const alpha = lit ? 0.3 : 0.08;
+  for (const { x, y, axis, lit, on } of facadeSpill(used)) {
+    const alpha = lit ? 0.3 : on ? 0.16 : 0.08;
     if (axis === 'x') spill(g, [[x, y + 1.18], [x + 1, y + 1.18], [x + 1.4, y + 2.6], [x + 0.4, y + 2.6]], alpha);
     else spill(g, [[x + 1.18, y], [x + 2.6, y + 0.4], [x + 2.6, y + 1.4], [x + 1.18, y + 1]], alpha);
   }
@@ -315,15 +339,17 @@ function darkenGround(g: CanvasRenderingContext2D, colour: string): void {
 
 /** The ground once its tiles are down: re-keyed colours, wet darkening, day haze, lamp pools (fading in at dusk), and at night the facade spill and wet reflections. */
 export function lightGround(g: CanvasRenderingContext2D, night: boolean, used: ReadonlySet<string> = new Set(), grade: GroundGrade = NO_GRADE): void {
-  regradeGround(g, night);
+  regradeGround(g, night, seasonOf(sceneMonth()) === 'winter');
   if (grade.ground) darkenGround(g, grade.ground);
   drawGroundVeil(g, night);
   drawHaze(g, night);
   if (!night) {
     if (grade.lamps > 0) drawSodiumPools(g, grade.lamps);
+    if (grade.lamps > 0) drawGardenPools(g, grade.lamps);
     return;
   }
   drawFacadeSpill(g, used);
   drawSodiumPools(g);
+  drawGardenPools(g);
   if (grade.sheen > 0) drawLampReflections(g);
 }

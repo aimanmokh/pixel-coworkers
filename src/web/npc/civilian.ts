@@ -236,7 +236,9 @@ export class Civilian {
 
   /** Whether stepping sideways to y keeps clear of anyone right beside us. */
   private roomAt(bodies: readonly Body[], x: number, y: number): boolean {
-    return !bodies.some((b) => b.id !== this.id && Math.abs(b.x - x) < 0.4 && Math.abs(b.y - y) < 0.3 && Math.abs(b.y - y) < Math.abs(b.y - this.y));
+    // Never a sideways step that ends within half a metre of anyone and closer than before (a stopper drifting into a walker's line).
+    const near = (b: Body, yy: number): number => Math.hypot(b.x - x, b.y - yy);
+    return !bodies.some((b) => b.id !== this.id && ((Math.abs(b.x - x) < 0.4 && Math.abs(b.y - y) < 0.3) || near(b, y) < 0.5) && Math.abs(b.y - y) < Math.abs(b.y - this.y));
   }
 
   /** Off the pavement lanes, wait for anyone about to be walked into (but not forever). */

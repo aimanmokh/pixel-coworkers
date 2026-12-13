@@ -5,7 +5,8 @@ import { hashString } from './person';
 import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, HALF_H, HALF_W, ISO_H, ISO_W, tileAt, WALL_H } from './iso-proj';
 import { HORIZON } from './iso-atmosphere';
 import { fallingPoint, type Weather } from './weather';
-import { CENTRE_LINE_Y, CROSSING, groundKind, ROAD, type GroundKind } from './street-layout';
+import { BUS_BAY, CENTRE_LINE_Y, CROSSING, groundKind, lawnEdges, ROAD, TACTILE, type GroundKind, type TileEdge } from './street-layout';
+import { pixelEdge, pixelPoly, type Pt } from './iso-pixel';
 import { ROAD_PAINT } from './ground-palette';
 import { drawPuddles, drawSnowGround, drawStrewnLeaves, drawWetSheen, type GroundWeather } from './ground-weather';
 import type { SceneGrade } from './scene-grade';
@@ -84,6 +85,78 @@ function drawCrossingPaint(ctx: CanvasRenderingContext2D): void {
   }
 }
 
+/** Concrete edging where paving meets the lawn: a pale lit top, a grey seam on the paving side, a shaded face on edges facing us. */
+const EDGING = {
+  day: { top: '#f8f5ee', seam: '#bdb3a2', face: '#968c7b' },
+  night: { top: '#625d6b', seam: '#38343f', face: '#2b2832' },
+} as const;
+
+/** The edge of tile (x, y) as two ground points, from its left end on screen. */
+function edgeLine(x: number, y: number, e: TileEdge): [Pt, Pt] {
+  if (e === '-y') return [groundPoint(x, y), groundPoint(x + 1, y)];
+  if (e === '+y') return [groundPoint(x, y + 1), groundPoint(x + 1, y + 1)];
+  if (e === '-x') return [groundPoint(x, y + 1), groundPoint(x, y)];
+  return [groundPoint(x + 1, y + 1), groundPoint(x + 1, y)];
+}
+
+const nudge = ([a, b]: [Pt, Pt], dy: number): [Pt, Pt] => [[a[0], a[1] + dy], [b[0], b[1] + dy]];
+
+/**
+ * A concrete edging along every paved edge that meets the lawn (FRONT-03), so the apron, forecourt,
+ * shelter pad and garden paths end in a laid kerb, not a raw cut into the grass: two rows of pale
+ * top over a seam on back edges; on edges facing us a shaded face under a row of top and the seam.
+ */
+function drawLawnEdging(ctx: CanvasRenderingContext2D, tiles: readonly (readonly [number, number])[], night: boolean): void {
+  const c = night ? EDGING.night : EDGING.day;
+  for (const [x, y] of tiles) {
+    for (const e of lawnEdges(x, y)) {
+      const line = edgeLine(x, y, e);
+      const back = e === '-x' || e === '-y';
+      const rows: readonly (readonly [number, string])[] = back ? [[0, c.top], [1, c.top], [2, c.seam]] : [[0, c.face], [-1, c.top], [-2, c.seam]];
+      for (const [dy, colour] of rows) pixelEdge(ctx, ...nudge(line, dy), colour);
+    }
+  }
+}
+
+/** Buff blister paving on the dropped kerbs at the crossing, and the yellow of the bus bay (their own night colours: the night re-key only knows the tiles). */
+const TACTILE_PAINT = { day: { slab: '#d8c39a', blister: '#ae9363' }, night: { slab: '#4b4436', blister: '#383128' } } as const;
+const BAY_PAINT = { day: '#e3bd45', night: '#4f4936' } as const;
+
+/**
+ * Dropped kerbs at both ends of the crossing (FRONT-15): the kerb laid flush in buff blister paving,
+ * a grid of raised dots a blind walker feels underfoot where the pavement meets the road.
+ */
+function drawTactile(ctx: CanvasRenderingContext2D, night: boolean): void {
+  const c = night ? TACTILE_PAINT.night : TACTILE_PAINT.day;
+  for (const [x, y] of TACTILE) {
+    pixelPoly(ctx, [groundPoint(x, y), groundPoint(x + 1, y), groundPoint(x + 1, y + 1), groundPoint(x, y + 1)], c.slab);
+    ctx.fillStyle = c.blister;
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        const [px, py] = groundPoint(x + 0.2 + i * 0.3, y + 0.2 + j * 0.3);
+        ctx.fillRect(Math.round(px), Math.round(py), 2, 1);
+      }
+    }
+  }
+}
+
+/** A 2 px paint line between two tile points on the ground. */
+function paintLine(ctx: CanvasRenderingContext2D, ax: number, ay: number, bx: number, by: number): void {
+  const [sx, sy] = groundPoint(ax, ay);
+  const [ex, ey] = groundPoint(bx, by);
+  const n = Math.max(Math.abs(ex - sx), Math.abs(ey - sy));
+  for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(sx + ((ex - sx) * i) / n), Math.round(sy + ((ey - sy) * i) / n), 1, 2);
+}
+
+/** The bus bay (FRONT-15): a yellow box along the near kerb where the bus stops, tapered at both ends. */
+function drawBusBay(ctx: CanvasRenderingContext2D, night: boolean): void {
+  const [y0, y1] = [ROAD.from + 0.1, ROAD.from + 2.8];
+  ctx.fillStyle = night ? BAY_PAINT.night : BAY_PAINT.day;
+  paintLine(ctx, BUS_BAY.from + 1.5, y1, BUS_BAY.to - 1.5, y1);
+  paintLine(ctx, BUS_BAY.from, y0, BUS_BAY.from + 1.5, y1);
+  paintLine(ctx, BUS_BAY.to, y0, BUS_BAY.to - 1.5, y1);
+}
+
 /** Every outdoor ground tile on the canvas, with what lies on it in this weather and season. */
 export function drawGround(ctx: CanvasRenderingContext2D, weather: GroundWeather): void {
   ctx.save();
@@ -98,6 +171,9 @@ export function drawGround(ctx: CanvasRenderingContext2D, weather: GroundWeather
       tiles.push([x, y]);
     }
   }
+  drawLawnEdging(ctx, tiles, weather.night);
+  drawTactile(ctx, weather.night);
+  drawBusBay(ctx, weather.night);
   drawLaneLine(ctx);
   drawCrossingPaint(ctx);
   if (weather.snow) drawSnowGround(ctx, tiles, weather.night);

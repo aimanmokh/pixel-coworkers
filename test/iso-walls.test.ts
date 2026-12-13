@@ -86,6 +86,26 @@ describe('facade window panes', () => {
   });
 });
 
+describe('facade glass at night follows the room lights (FRONT-08)', () => {
+  it('glows warm, if softer, behind an empty room whose lights are on; only a dark room shows a dim pane', () => {
+    const used = paneLook(true, true, true);
+    const on = paneLook(true, false, true);
+    const off = paneLook(true, false, false);
+    expect(on.face).not.toEqual(off.face);
+    expect(on.face).not.toEqual(used.face);
+    expect(off).toEqual(paneLook(true, false));
+  });
+
+  it('lights the shell\'s front glazing wherever an indoor room is behind it', async () => {
+    const { facadeNightLook } = await import('../src/web/iso-shell');
+    const look = facadeNightLook(new Set());
+    expect(look.length).toBeGreaterThan(0);
+    const windows = look.flatMap((l) => l.on.filter((_, i) => l.glazed[i]));
+    expect(windows.length).toBeGreaterThan(8);
+    expect(windows.every(Boolean), 'every facade window has its room lit behind it at night').toBe(true);
+  }, 60_000);
+});
+
 describe('see-through wall edges (UI-18)', () => {
   it('fade in over a few columns instead of cutting a hard-edged window', () => {
     const span: [number, number][] = [[100, 122]];

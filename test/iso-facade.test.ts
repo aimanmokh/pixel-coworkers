@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BACK_WALL_T, closeAtFacade, facadeCells, facadeRunsOf, isBayWindow, spillCells, windowFrames } from '../src/web/iso-facade';
+import { BACK_WALL_T, bayLayout, closeAtFacade, facadeCells, facadeRunsOf, isBayWindow, spillCells, windowFrames } from '../src/web/iso-facade';
 import { runsOf, THICK } from '../src/web/iso-walls';
 
 /** A 12 x 6 box (x 1..12, y 2..7) with a shop front on x 5..8 and the door at (6, 7). */
@@ -92,13 +92,15 @@ describe('the facades on the main floor', () => {
   /** A room's stretch of an edge, less a pier at each end: where its one window goes. */
   const inner = (from: number, len: number): number[] => Array.from({ length: len - 2 }, (_, i) => from + 1 + i);
 
-  it('gives each room on the right side one window centred between its walls, with a pier at every junction and the corner', async () => {
+  it('glazes each room on the right side in centred two-pane windows between its walls, with a pier at every junction and the corner (SITE-15)', async () => {
     const { cells, rooms } = await mainCells();
     const edge = Math.max(...rooms.map((r) => r.rect.x + r.rect.w - 1));
     const expected = rooms.filter((r) => !r.outdoor && r.rect.x + r.rect.w - 1 === edge).flatMap((r) => {
       const terrace = rooms.find((q) => q.outdoor && q.rect.x + q.rect.w - 1 === edge && q.rect.y === r.rect.y);
       const from = terrace ? terrace.rect.y + terrace.rect.h + 1 : r.rect.y;
-      return inner(from, r.rect.y + r.rect.h - from);
+      const span = inner(from, r.rect.y + r.rect.h - from);
+      const layout = bayLayout(span.length);
+      return span.filter((_, i) => layout[i]);
     });
     expect(cells.filter((c) => c.axis === 'y' && c.glazed).map((c) => c.y)).toEqual(expected.sort((a, b) => a - b));
   });
@@ -140,3 +142,30 @@ describe('light spilling out of the facade at night', () => {
     expect(spill.filter((c) => c.axis === 'y').every((c) => cells.some((k) => k.axis === 'y' && k.y === c.y && k.glazed))).toBe(true);
   });
 });
+
+describe('a side door into the garden (SITE-09)', () => {
+  it('leaves the side facade open where the plan puts a door in it', () => {
+    const side = facadeCells({ ...opts, doors: [...opts.doors, { x: 12, y: 4 }, { x: 12, y: 5 }] }).filter((c) => c.axis === 'y');
+    expect(side.map((c) => c.y).sort((a, b) => a - b)).toEqual([2, 3, 6, 7]);
+  });
+});
+
+describe('the side facade keeps one rhythm (SITE-15)', () => {
+  const bits = (b: readonly boolean[]): string => b.map((v) => (v ? '#' : '.')).join('');
+  it('splits each room\'s glazing into two-pane windows between solid piers, centred in the room', () => {
+    expect(bits(bayLayout(5))).toBe('##.##');
+    expect(bits(bayLayout(6))).toBe('##..##');
+    expect(bits(bayLayout(8))).toBe('##.##.##');
+    expect(bits(bayLayout(4))).toBe('.##.');
+    expect(bits(bayLayout(3))).toBe('###');
+  });
+
+  it('is symmetric about the room\'s middle for any span', () => {
+    for (let n = 2; n <= 14; n++) {
+      const b = bits(bayLayout(n));
+      if (n % 3 === 1 && n > 4) continue;
+      expect(b, `span ${n}`).toBe([...b].reverse().join(''));
+    }
+  });
+});
+

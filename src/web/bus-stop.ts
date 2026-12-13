@@ -1,5 +1,5 @@
 import type { BusStop, Point } from './commute';
-import { BEACONS, BUILDING, BUS_STOP_KERB, BUS_STOP_X, DOOR_X, KERB_Y, LAMPS, PAVEMENT, SHELTER, STREET_PROPS, TREES } from './street-layout';
+import { BEACONS, BUILDING, BUS_STOP_KERB, BUS_STOP_X, DOOR_X, FORECOURT, KERB_Y, LAMPS, PAVEMENT, STREET_PROPS, TREES } from './street-layout';
 import { doorsOpen, type Traffic } from './traffic';
 
 /**
@@ -8,7 +8,7 @@ import { doorsOpen, type Traffic } from './traffic';
  * front of the shelter, from the bus's front door back past its middle door, a stride apart and
  * clear of the lamp posts, bins and tree pits on the kerb (the passers-by wait under and beside the shelter,
  * npc/bus-queue, so the two never stand on each other, and the pavement stays free for walkers).
- * They cross the pavement just past the shelter and walk the forecourt to and from the door, so
+ * They walk the pavement as far as the forecourt's corner and the forecourt to and from the door, so
  * they only share the pavement with passers-by for a few steps, and step out to their place.
  */
 
@@ -39,8 +39,8 @@ function kerbLine(): Point[] {
 
 const QUEUE: readonly Point[] = kerbLine();
 
-/** Where the walk steps up off the pavement onto the forecourt: just past the shelter's standing line. */
-const UP_X = SHELTER.x + SHELTER.w + 3.2;
+/** Where the walk steps up off the pavement onto the forecourt: just inside its corner (lawn lies between it and the shelter). */
+const UP_X = FORECOURT.from + 1.2;
 /** Along the forecourt, a stride out from the glazing. */
 const FORECOURT_Y = BUILDING.y1 + 2.5;
 

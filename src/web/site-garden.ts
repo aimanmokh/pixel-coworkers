@@ -1,4 +1,5 @@
 import { MAIN_SHELL } from '../core/floors/main';
+import type { FloorShell } from '../core/plan-derive';
 import type { Rect } from '../core/office';
 
 /**
@@ -25,12 +26,25 @@ const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h })
 /** The plaza, half way along the building's side. */
 export const PLAZA: Rect = r(WALK_X + 7, BACK + 22, 6, 6);
 
-/** Paved paths (ground 'paving'): the walk from the pavement to the back, the branch to the plaza, the plaza. */
-export const SITE_PATHS: readonly Rect[] = [
-  r(WALK_X, BACK + 2, 2, FRONT + 4 - (BACK + 2)),
-  r(WALK_X + 2, PLAZA.y + 2, PLAZA.x - (WALK_X + 2), 2),
-  PLAZA,
-];
+/** Rows of the doorway tiles the plan cuts in the right facade: a side door out to the garden. */
+function sideDoorRows(shell: FloorShell): number[] {
+  return shell.doorways.filter((d) => d.x === RIGHT).map((d) => d.y).sort((a, b) => a - b);
+}
+
+/**
+ * Paved paths (ground 'paving'): the walk from the pavement to the back, the branch to the plaza,
+ * the plaza, and, when the plan has a side door in the right facade, a path from it across the
+ * lawn strip to the walk (SITE-09; the door's place is read from the plan, never assumed here).
+ */
+export function sitePaths(shell: FloorShell): Rect[] {
+  const base = [r(WALK_X, BACK + 2, 2, FRONT + 4 - (BACK + 2)), r(WALK_X + 2, PLAZA.y + 2, PLAZA.x - (WALK_X + 2), 2), PLAZA];
+  const rows = sideDoorRows(shell);
+  if (rows.length === 0) return base;
+  const from = rows[0]!;
+  return [...base, r(RIGHT + 2, from, WALK_X - (RIGHT + 2), rows.at(-1)! - from + 1)];
+}
+
+export const SITE_PATHS: readonly Rect[] = sitePaths(MAIN_SHELL);
 
 export interface GardenPiece {
   readonly name: string;
@@ -58,10 +72,10 @@ export const SITE_PIECES: readonly GardenPiece[] = [
   // Box hedges: along the street behind the pavement (open where the walk comes in), and across the back
   ...runOf('iso-hedge-box', WALK_X + 3, FRONT + 2, 12, HEDGE_ENDS),
   ...runOf('iso-hedge-flower', WALK_X + 3, BACK + 4, 9, HEDGE_ENDS),
-  // The plaza: a bench along its back and front edges facing in, a flowering bush in each corner
-  ...runOf('iso-bench', PLAZA.x + 1, PLAZA.y + 1, 3, BENCH_ENDS),
-  ...runOf('iso-bench', PLAZA.x + 1, PLAZA.y + PLAZA.h - 2, 3, BENCH_ENDS),
-  bush(PLAZA.x, PLAZA.y, 0), bush(PLAZA.x + PLAZA.w - 1, PLAZA.y, 1), bush(PLAZA.x, PLAZA.y + PLAZA.h - 1, 2), bush(PLAZA.x + PLAZA.w - 1, PLAZA.y + PLAZA.h - 1, 0),
+  // The plaza: a 4 m bench centred along its back and front edges, facing in (its corners stay clear:
+  // bushes there cluttered the hedge ends, SITE-10/11; two lamps flank the way in from the walk)
+  ...runOf('iso-bench', PLAZA.x + 1, PLAZA.y + 1, PLAZA.w - 2, BENCH_ENDS),
+  ...runOf('iso-bench', PLAZA.x + 1, PLAZA.y + PLAZA.h - 2, PLAZA.w - 2, BENCH_ENDS),
   // A box hedge behind the plaza's back bench, so it sits in a green room
   ...runOf('iso-hedge-box', PLAZA.x, PLAZA.y - 1, PLAZA.w, HEDGE_ENDS),
   // Planting beds along the walk's far side, and bushes at the branch
@@ -71,8 +85,53 @@ export const SITE_PIECES: readonly GardenPiece[] = [
   ...clump(PLAZA.x + 9, PLAZA.y + 3), ...clump(PLAZA.x + 3, PLAZA.y + 10), ...clump(PLAZA.x + 13, PLAZA.y - 6), ...clump(PLAZA.x - 1, PLAZA.y - 12),
 ];
 
-/** A loose grove round the plaza and toward the street. */
+export interface GardenLight {
+  readonly kind: 'bollard' | 'lamp';
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Bollards stand this far apart along the walk. */
+const BOLLARD_SPAN = 6;
+
+/** Tiles along the walk's far side that a bollard may take: lawn, not a bed, bush or the branch. */
+function bollardFree(x: number, y: number): boolean {
+  const onPiece = SITE_PIECES.some((g) => g.y === y && x >= g.x && x < g.x + g.w);
+  const onPath = SITE_PATHS.some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h);
+  return !onPiece && !onPath;
+}
+
+/** Bollards down the walk's far side from the street, every BOLLARD_SPAN tiles (a tile or two off when that one is taken). */
+function bollards(): GardenLight[] {
+  const x = WALK_X + 2;
+  const out: GardenLight[] = [];
+  for (let y = FRONT + 1; y > BACK + 3; ) {
+    // Nearer the last one first, so a taken tile never stretches the gap past the span.
+    const at = [y, y + 1, y + 2, y + 3, y - 1, y - 2].find((yy) => bollardFree(x, yy));
+    if (at === undefined) break;
+    out.push({ kind: 'bollard', x, y: at });
+    y = at - BOLLARD_SPAN;
+  }
+  return out;
+}
+
+/**
+ * Lights for the garden at night (SITE-02): low bollards along the walk and two lamps flanking the
+ * plaza's way in, each with a pool of light on the ground (iso-light), so the garden never sinks
+ * into black after dark.
+ */
+export const GARDEN_LIGHTS: readonly GardenLight[] = [
+  ...bollards(),
+  { kind: 'lamp', x: PLAZA.x, y: PLAZA.y },
+  { kind: 'lamp', x: PLAZA.x, y: PLAZA.y + PLAZA.h - 1 },
+];
+
+/**
+ * A loose grove round the plaza and toward the street. No tree stands in the screen column of a
+ * clump or bed just in front of or behind it, so no canopy swallows a flower bed and no bush hides
+ * a trunk (SITE-01).
+ */
 export const SITE_TREES: readonly { readonly x: number; readonly y: number; readonly pit: false }[] = [
-  [TREE_OFF + 1, 7], [TREE_OFF + 6, 11], [TREE_OFF + 12, 18], [TREE_OFF + 16, 25], [TREE_OFF + 11, 30], [TREE_OFF + 3, 34], [TREE_OFF + 1, 40],
-  [TREE_OFF + 18, 32], [TREE_OFF + 8, 38], [TREE_OFF + 14, 36], [TREE_OFF + 20, 24],
+  [TREE_OFF + 1, 7], [TREE_OFF + 6, 11], [TREE_OFF + 12, 18], [TREE_OFF + 16, 25], [TREE_OFF + 11, 22], [TREE_OFF + 11, 42],
+  [TREE_OFF + 20, 33], [TREE_OFF + 7, 39], [TREE_OFF + 14, 36], [TREE_OFF + 20, 25],
 ].map(([dx, dy]) => ({ x: RIGHT + dx!, y: BACK + dy!, pit: false as const }));
