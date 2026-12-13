@@ -90,8 +90,9 @@ function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverU
     "base-uri 'none'",
     "form-action 'none'",
   ].join('; ');
+  const welcome = editor ? welcomeFlags() : {};
   const head = `<meta http-equiv="Content-Security-Policy" content="${csp}">
-    <script nonce="${nonce}">window.__BULLPEN__ = ${JSON.stringify({ ws, editor, launched: editor ? (agents?.launched() ?? []) : [] })};</script>`;
+    <script nonce="${nonce}">window.__BULLPEN__ = ${JSON.stringify({ ws, editor, launched: editor ? (agents?.launched() ?? []) : [], ...welcome })};</script>`;
   return readFileSync(join(context.extensionPath, 'web', 'index.html'), 'utf8')
     .replace(/ crossorigin/g, '')
     .replace(/\.\/assets\//g, `${assets}/`)
@@ -104,6 +105,26 @@ function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions
 
 /** The office as a tab in the bottom panel, next to Terminal. */
 let agents: AgentTerminals | null = null;
+/** Office pages that are open (the view, the editor tab), for "Bullpen: Show Welcome". */
+const pages = new Set<vscode.Webview>();
+/** "Show Welcome" ran before an office page was there: the next page opens with it. */
+let welcomeAsked = false;
+const WELCOME_SEEN = 'bullpen.welcomeSeen';
+
+/** What the page needs to know about the first-run welcome (kept in globalState, across windows). */
+function welcomeFlags(): { welcomeSeen: boolean; showWelcome?: true } {
+  const seen = tips?.get<boolean>(WELCOME_SEEN) === true;
+  if (!welcomeAsked) return { welcomeSeen: seen };
+  welcomeAsked = false;
+  return { welcomeSeen: seen, showWelcome: true };
+}
+
+/** Reopen the welcome in the open office pages, or in the next one to open. */
+async function showWelcome(): Promise<void> {
+  if (pages.size === 0) welcomeAsked = true;
+  await vscode.commands.executeCommand('bullpen.office.focus');
+  for (const page of pages) void page.postMessage({ type: 'showWelcome' });
+}
 /** Where the talk box's dismissed tip is remembered (the extension's globalState). */
 let tips: vscode.Memento | null = null;
 
@@ -117,7 +138,8 @@ function listen(webview: vscode.Webview): vscode.Disposable {
   const asked = webview.onDidReceiveMessage((msg: unknown) => {
     const req = pageRequest(msg);
     if (!req || !agents) return;
-    if (req.type === 'newAgent') void agents.newAgent();
+    if (req.type === 'welcomeSeen') void tips?.update(WELCOME_SEEN, true);
+    else if (req.type === 'newAgent') void agents.newAgent();
     else if (req.type === 'openSetting') openUseTerminalSetting();
     else if (req.type === 'dismissTip') {
       if (tips) dismissTip(tips);
@@ -127,7 +149,8 @@ function listen(webview: vscode.Webview): vscode.Disposable {
     else void agents.openFor(req.sid);
   });
   const told = agents?.onDidChange(() => void webview.postMessage({ type: 'launched', sids: agents?.launched() ?? [] }));
-  return vscode.Disposable.from(asked, ...(told ? [told] : []));
+  pages.add(webview);
+  return vscode.Disposable.from(asked, ...(told ? [told] : []), { dispose: () => void pages.delete(webview) });
 }
 
 /** Tell the page what Enter in the talk box will do for this session (its footer says so). */
@@ -247,6 +270,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('bullpen.openEditor', () => openPanel(context)),
     vscode.commands.registerCommand('bullpen.openInBrowser', () => openInBrowser(context)),
     vscode.commands.registerCommand('bullpen.playDemo', () => playDemo(context)),
+    vscode.commands.registerCommand('bullpen.showWelcome', () => showWelcome()),
     vscode.commands.registerCommand('bullpen.installHooks', () => hooks(context, true)),
     vscode.commands.registerCommand('bullpen.uninstallHooks', () => hooks(context, false)),
     { dispose: () => void running?.then((s) => s.close()) },

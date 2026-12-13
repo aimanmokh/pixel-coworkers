@@ -37,12 +37,20 @@ async function connectUrl(url: string): Promise<Send> {
     });
 }
 
+/** The office URL with the first-run welcome turned off (?welcome=0), so captures show the office itself. */
+export function noWelcome(url: string): string {
+  if (!/^https?:/.test(url)) return url;
+  const u = new URL(url);
+  u.searchParams.set('welcome', '0');
+  return u.toString();
+}
+
 /** Opens a fresh tab at a fixed size (headless windows cannot be resized from CDP) and closes the rest. */
 export async function openTab(port: number, width: number, height: number, url: string): Promise<void> {
   const version = (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()) as { webSocketDebuggerUrl: string };
   const send = await connectUrl(version.webSocketDebuggerUrl);
   const list = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; id: string }[];
-  const { targetId } = (await send('Target.createTarget', { url, width, height, newWindow: true })) as { targetId: string };
+  const { targetId } = (await send('Target.createTarget', { url: noWelcome(url), width, height, newWindow: true })) as { targetId: string };
   for (const t of list.filter((t) => t.type === 'page')) await send('Target.closeTarget', { targetId: t.id });
   // the window size includes (invisible) browser chrome: grow it until the viewport is exact
   const { windowId } = (await send('Browser.getWindowForTarget', { targetId })) as { windowId: number };
@@ -100,7 +108,7 @@ async function main(): Promise<void> {
       const [w, h] = size!.split('x').map(Number);
       await openTab(port, w!, h!, u.join(':'));
       process.exit(0);
-    } else if (op === 'goto') await send('Page.navigate', { url: arg });
+    } else if (op === 'goto') await send('Page.navigate', { url: noWelcome(arg) });
     else if (op === 'wait') await sleep(Number(arg));
     else if (op === 'key') await pressKey(send, arg);
     else if (op === 'click' || op === 'move') {

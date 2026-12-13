@@ -25,6 +25,17 @@ describe('connectEditor', () => {
     expect(sent).toEqual([{ type: 'newAgent' }]);
   });
 
+  it('acquires the VS Code API once however many parts of the page connect', () => {
+    const sent: unknown[] = [];
+    let acquired = 0;
+    g.window = { __BULLPEN__: { ws: 'ws://x', editor: true } };
+    g.acquireVsCodeApi = () => ((acquired += 1), { postMessage: (m: unknown) => sent.push(m) });
+    connectEditor()?.({ type: 'newAgent' });
+    connectEditor()?.({ type: 'welcomeSeen' });
+    expect(acquired).toBe(1);
+    expect(sent).toEqual([{ type: 'newAgent' }, { type: 'welcomeSeen' }]);
+  });
+
   it('stays off in a browser tab and in the demo panel', () => {
     g.window = {};
     expect(connectEditor()).toBeNull();

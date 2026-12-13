@@ -143,6 +143,8 @@ export type PageRequest =
   | { readonly type: 'openSetting' }
   /** The talk box's tip: never show it again. */
   | { readonly type: 'dismissTip' }
+  /** The first-run welcome was finished or skipped for good: remember it in globalState. */
+  | { readonly type: 'welcomeSeen' }
   | { readonly type: 'openTerminal'; readonly sid: string }
   /** Where does this session run? Asked when the talk box opens, so its footer is right. */
   | { readonly type: 'reach'; readonly sid: string }
@@ -161,7 +163,7 @@ function cleanName(raw: unknown): string | null {
 export function pageRequest(msg: unknown): PageRequest | null {
   if (typeof msg !== 'object' || msg === null) return null;
   const m = msg as Record<string, unknown>;
-  if (m.type === 'newAgent' || m.type === 'openSetting' || m.type === 'dismissTip') return { type: m.type };
+  if (m.type === 'newAgent' || m.type === 'openSetting' || m.type === 'dismissTip' || m.type === 'welcomeSeen') return { type: m.type };
   const sid = typeof m.sid === 'string' && isSessionId(m.sid) ? m.sid : null;
   if (!sid) return null;
   if (m.type === 'openTerminal' || m.type === 'reach') return { type: m.type, sid };

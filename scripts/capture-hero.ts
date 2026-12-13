@@ -13,7 +13,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { connect, openTab, pressKey, sleep, type Send } from './cdp-drive';
+import { connect, noWelcome, openTab, pressKey, sleep, type Send } from './cdp-drive';
 
 const PORT = 9333;
 const VIEW = { w: 1280, h: 800 };
@@ -78,7 +78,7 @@ async function main(): Promise<void> {
   const send = await connect(PORT);
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: SLOW_CLOCK });
-  await send('Page.navigate', { url });
+  await send('Page.navigate', { url: noWelcome(url) });
   await sleep(6000);
   process.stdout.write('waiting for a raised hand to clear\n');
   await waitFor(send, (s) => s[2]);
