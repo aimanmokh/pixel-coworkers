@@ -310,6 +310,8 @@ export class EditorController implements EditorControls {
 
   private afterEdit(mergeKey: string | undefined): void {
     this.sel = pruneSelection(this.sel, this.h.doc);
+    // The status line was about the edit before this one
+    this.message = '';
     if (mergeKey?.startsWith(DRAG_PREFIX)) this.live.dragging(this.h.doc, mergeKey.slice(DRAG_PREFIX.length).split(','));
     else this.live.schedule(this.h.doc);
     this.emit();
