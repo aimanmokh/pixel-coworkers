@@ -42,4 +42,20 @@ describe('the garden beside the building', () => {
     const trees = SITE_TREES.map((t) => `${t.x},${t.y}`);
     expect(new Set([...tiles, ...trees]).size).toBe(tiles.length + trees.length);
   });
+  it('stands no tree in the screen column of a clump or bed it would cover or crowd (SITE-01)', () => {
+    // On screen a thing stands in column x - y and sits deeper the larger x + y. A tree whose
+    // column is within 3 of a low piece's covers it with its canopy (up to 16 deeper) or has its
+    // trunk hidden behind it (up to 4 shallower).
+    const low = SITE_PIECES.filter((g) => g.name === 'iso-bush-flower' || g.name === 'iso-planter-long');
+    for (const t of SITE_TREES) {
+      for (const g of low) {
+        for (let i = 0; i < g.w; i++) {
+          const dc = t.x - t.y - (g.x + i - g.y);
+          const dd = t.x + t.y - (g.x + i + g.y);
+          expect(Math.abs(dc) >= 3 || dd >= 16 || dd <= -4, `tree ${t.x},${t.y} over ${g.name} at ${g.x + i},${g.y}`).toBe(true);
+        }
+      }
+    }
+  });
 });
+

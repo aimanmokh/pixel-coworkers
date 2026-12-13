@@ -116,6 +116,11 @@ let outLayers: { items: Layer; mask: Layer; glow: Layer } | null = null;
  * the light pools under them stay on the ground. What gives off light (item.glow) goes on a glow
  * layer laid over the graded items: each later item first erases the glow under its own pixels, so
  * a lamp head or a headlight is hidden by whatever stands in front of it.
+ *
+ * The grade is a multiply laid over the items once they are down, weighted by their own alpha (the
+ * night tint cut to their silhouette): a solid pixel takes the full tint, a translucent contact
+ * shadow darkens the night ground under it. Tinting the item layer on its own lightened those
+ * shadows (the tint's colour bled into their transparency), so tree shadows glowed on the lawn (SITE-06).
  */
 export function drawOutside(ctx: CanvasRenderingContext2D, items: readonly Item[], night: boolean): void {
   if (!night) return items.forEach((i) => i.draw(ctx));
@@ -133,16 +138,18 @@ export function drawOutside(ctx: CanvasRenderingContext2D, items: readonly Item[
     gg.restore();
     i.glow?.(gg);
   }
+  mg.save();
   mg.clearRect(0, 0, ISO_W, ISO_H);
+  mg.fillStyle = OUTDOOR_MULT;
+  mg.fillRect(0, 0, ISO_W, ISO_H);
+  mg.globalCompositeOperation = 'destination-in';
   mg.drawImage(c, 0, 0);
-  g.save();
-  g.globalCompositeOperation = 'multiply';
-  g.fillStyle = OUTDOOR_MULT;
-  g.fillRect(0, 0, ISO_W, ISO_H);
-  g.globalCompositeOperation = 'destination-in';
-  g.drawImage(m, 0, 0);
-  g.restore();
+  mg.restore();
   ctx.drawImage(c, 0, 0);
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(m, 0, 0);
+  ctx.restore();
   ctx.drawImage(gc, 0, 0);
 }
 
@@ -164,8 +171,8 @@ export function drawFacadeSpill(g: CanvasRenderingContext2D, used: ReadonlySet<s
   g.save();
   g.globalCompositeOperation = 'lighter';
   g.fillStyle = SPILL;
-  for (const { x, y, axis, lit } of facadeSpill(used)) {
-    const alpha = lit ? 0.3 : 0.08;
+  for (const { x, y, axis, lit, on } of facadeSpill(used)) {
+    const alpha = lit ? 0.3 : on ? 0.16 : 0.08;
     if (axis === 'x') spill(g, [[x, y + 1.18], [x + 1, y + 1.18], [x + 1.4, y + 2.6], [x + 0.4, y + 2.6]], alpha);
     else spill(g, [[x + 1.18, y], [x + 2.6, y + 0.4], [x + 2.6, y + 1.4], [x + 1.18, y + 1]], alpha);
   }

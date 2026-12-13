@@ -56,11 +56,13 @@ export const KEEP_CLEAR = { from: DOOR_X - 4.5, to: DOOR_X + 4.5 } as const;
 export type GroundKind = 'grass' | 'paving' | 'sidewalk' | 'kerb' | 'kerb-far' | 'road' | 'crossing';
 
 /**
- * The bus shelter at the back of the pavement just past the building's left corner, back to the
- * lawn, open to the road (tiles): clear of the glazed front, and far enough along that the first
- * lamp out from the door stands beside it on screen, not in front of it.
+ * The bus shelter at the back of the pavement past the building's left corner, back to the lawn,
+ * open to the road (tiles). Far enough out that a strip of lawn separates its paved pad from the
+ * building's apron, so the two never read as one paved blob (FRONT-04).
  */
-export const SHELTER = { x: BUILDING.x0 - 5, y: PAVEMENT.from - 1.5, w: 3, h: 1.5 } as const;
+export const SHELTER = { x: BUILDING.x0 - 9, y: PAVEMENT.from - 1.5, w: 3, h: 1.5 } as const;
+/** The shelter's paved pad, a tile wider than the shelter each side (tile x, end exclusive). */
+export const SHELTER_PAD = { from: SHELTER.x - 1, to: SHELTER.x + SHELTER.w + 1 } as const;
 
 /** The footpath from the crossing through the far hedge into the park (tile x). */
 const PARK_PATH = { from: DOOR_X, to: DOOR_X + 1 } as const;
@@ -73,7 +75,7 @@ export function hedgeGap(x: number): boolean {
 function onApron(x: number, y: number): boolean {
   const ring = x >= BUILDING.x0 - 1 && x <= BUILDING.x1 + 1 && y >= BUILDING.y0 - 1 && y <= BUILDING.y1 + 1;
   const forecourt = y > BUILDING.y1 && y < PAVEMENT.from && x >= FORECOURT.from && x <= FORECOURT.to;
-  const shelterPad = y >= Math.floor(SHELTER.y) && y < PAVEMENT.from && x >= SHELTER.x - 1 && x < SHELTER.x + SHELTER.w + 1;
+  const shelterPad = y >= Math.floor(SHELTER.y) && y < PAVEMENT.from && x >= SHELTER_PAD.from && x < SHELTER_PAD.to;
   return ring || forecourt || shelterPad || (y >= HEDGE_Y && hedgeGap(x)) || onSitePath(x, y);
 }
 
@@ -89,17 +91,34 @@ export function groundKind(x: number, y: number): GroundKind {
   return onApron(x, y) ? 'paving' : 'grass';
 }
 
+export type TileEdge = '-x' | '+x' | '-y' | '+y';
+
+const NEIGHBOUR: Readonly<Record<TileEdge, readonly [number, number]>> = { '-x': [-1, 0], '+x': [1, 0], '-y': [0, -1], '+y': [0, 1] };
+
+/** The edges of paved tile (x, y) that border the lawn, where a concrete edging is laid (FRONT-03); none for other ground. */
+export function lawnEdges(x: number, y: number): TileEdge[] {
+  if (groundKind(x, y) !== 'paving') return [];
+  return (Object.keys(NEIGHBOUR) as TileEdge[]).filter((e) => groundKind(x + NEIGHBOUR[e][0], y + NEIGHBOUR[e][1]) === 'grass');
+}
+
 /** The top of a street lamp above the ground, px (scripts/gen-street-sprites.ts draws it to this). */
 export const LAMP_TOP_PX = 80;
 /** Lamps stand this far apart along the kerb. */
 const LAMP_SPAN = 8;
 /** The bike racks and the bin beyond them, on the kerb past the crossing's far beacon. */
 const RACKS_FROM = CROSSING.to + 2;
-/** The entrance sign, beside the forecourt path to the revolving door. */
-export const SIGN = { x: DOOR_X + 4, y: BUILDING.y1 + 2 } as const;
+/**
+ * The entrance sign, beside the forecourt path to the revolving door: a tile further out than the
+ * umbrella stand inside the glazing, so on screen the two never line up into one post (FRONT-13).
+ */
+export const SIGN = { x: DOOR_X + 5, y: BUILDING.y1 + 2 } as const;
 
-/** Where the bus stops: its front door level with the shelter (tile x of the bus's middle). */
-export const BUS_STOP_X = SHELTER.x + SHELTER.w / 2 - 5;
+/**
+ * Where the bus stops (tile x of the bus's middle): its middle door by the shelter's open end, its
+ * front door out by the lawn strip. The fit view takes the bus in, so this stays where it always
+ * was: further out, the whole picture would shrink a zoom step.
+ */
+export const BUS_STOP_X = SHELTER.x + 0.5;
 /** The bus's two doors as offsets from its middle along x (the sprite: a middle door and a front door). */
 export const BUS_DOOR_OFFSETS = [0, 5.2] as const;
 /** Where people step on and off at the stop: on the kerb by each door (tile points). */
@@ -115,7 +134,7 @@ export const BUS_STOP_WAIT: readonly (readonly [number, number])[] = [
 
 /** Bins on the strip: one between the bus doors by the shelter, one past the bike racks at the forecourt's edge. */
 export const STREET_PROPS: readonly (readonly [name: string, x: number, y: number, frame: number])[] = [
-  ['iso-bin-street', SHELTER.x - 1, STRIP_Y, 0],
+  ['iso-bin-street', Math.floor(BUS_STOP_X + 2.5), STRIP_Y, 0],
   ['iso-bin-street', RACKS_FROM + 4, STRIP_Y, 0],
 ];
 /**
@@ -142,15 +161,40 @@ function kerbTaken(x: number): boolean {
  * 8 tiles out along the street both ways; a slot that falls on the bus doors, the racks, a beacon
  * or a bin is left out (a longer span there), never squeezed in.
  */
-export const LAMPS: readonly (readonly [number, number])[] = lampColumns().map((x) => [x, STRIP_Y] as const);
+/** Screen columns (x - y) a lawn edge x = X covers over rows [y0, y1), half a column wider each side. */
+const edgeColumns = (X: number, y0: number, y1: number): readonly [number, number] => [X - y1 - 0.5, X - y0 + 0.5];
 
+/**
+ * Screen columns where a pole on the kerb would stand in front of the shelter's glass, or of the
+ * edge where the shelter pad or the forecourt meets the lawn (a pole there reads as joining them).
+ */
+const POLE_BLOCKED: readonly (readonly [number, number])[] = [
+  [SHELTER.x - (SHELTER.y + SHELTER.h) - 0.5, SHELTER.x + SHELTER.w - SHELTER.y + 0.5],
+  edgeColumns(SHELTER_PAD.to, Math.floor(SHELTER.y), PAVEMENT.from),
+  edgeColumns(FORECOURT.from, BUILDING.y1 + 1, PAVEMENT.from),
+];
+
+const poleBlocked = (x: number): boolean => POLE_BLOCKED.some(([a, b]) => x - STRIP_Y >= a && x - STRIP_Y <= b);
+
+/**
+ * Lamp columns from the near end of the crossing outward: left of it each lamp LAMP_SPAN past the
+ * last, or the first free kerb tile beyond (never more than twice the span); right of it every
+ * LAMP_SPAN, leaving out the racks.
+ */
 function lampColumns(): number[] {
   const near = CROSSING.from - 1;
-  const out: number[] = [];
-  for (let x = near; x >= STREET.from; x -= LAMP_SPAN) if (!kerbTaken(x)) out.push(x);
+  const out: number[] = [near];
+  for (let last = near; ; ) {
+    const next = Array.from({ length: LAMP_SPAN + 1 }, (_, k) => last - LAMP_SPAN - k).find((x) => !kerbTaken(x) && !poleBlocked(x));
+    if (next === undefined || next < STREET.from) break;
+    out.push(next);
+    last = next;
+  }
   for (let x = near + LAMP_SPAN; x <= STREET.to; x += LAMP_SPAN) if (!kerbTaken(x) && !(x > CROSSING.to && x < RACKS_FROM + 5)) out.push(x);
   return out.sort((a, b) => a - b);
 }
+
+export const LAMPS: readonly (readonly [number, number])[] = lampColumns().map((x) => [x, STRIP_Y] as const);
 
 export interface Tree {
   readonly x: number;
@@ -163,9 +207,11 @@ export interface Tree {
 export const TREES: readonly Tree[] = [
   { x: DOOR_X - 32, y: KERB_Y, pit: true },
   { x: DOOR_X + 28, y: KERB_Y, pit: true },
-  { x: BUILDING.x0 - 4, y: BUILDING.y0 + 10, pit: false },
-  { x: BUILDING.x0 - 6, y: BUILDING.y0 + 22, pit: false },
-  { x: BUILDING.x0 - 4, y: BUILDING.y0 + 34, pit: false },
+  // Well out on the left lawn: closer in, a tree's foot hides behind the tall left wall and only its
+  // trunk shows, rising from the wall top like a pole on the roof (FRONT-01).
+  { x: BUILDING.x0 - 9, y: BUILDING.y0 + 16, pit: false },
+  { x: BUILDING.x0 - 11, y: BUILDING.y0 + 26, pit: false },
+  { x: BUILDING.x0 - 9, y: BUILDING.y0 + 34, pit: false },
   // The far tree line leaves a gap where, on screen, it would stand in front of the crossing or of the
   // traffic queueing in the far lane at the give-way line (a van then looked parked in the trees).
   ...[-36, -29, 16, 23, 30, 37].map((dx) => ({ x: DOOR_X + dx, y: HEDGE_Y + 2, pit: false })),

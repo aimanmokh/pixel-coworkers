@@ -71,8 +71,12 @@ export const SITE_PIECES: readonly GardenPiece[] = [
   ...clump(PLAZA.x + 9, PLAZA.y + 3), ...clump(PLAZA.x + 3, PLAZA.y + 10), ...clump(PLAZA.x + 13, PLAZA.y - 6), ...clump(PLAZA.x - 1, PLAZA.y - 12),
 ];
 
-/** A loose grove round the plaza and toward the street. */
+/**
+ * A loose grove round the plaza and toward the street. No tree stands in the screen column of a
+ * clump or bed just in front of or behind it, so no canopy swallows a flower bed and no bush hides
+ * a trunk (SITE-01).
+ */
 export const SITE_TREES: readonly { readonly x: number; readonly y: number; readonly pit: false }[] = [
-  [TREE_OFF + 1, 7], [TREE_OFF + 6, 11], [TREE_OFF + 12, 18], [TREE_OFF + 16, 25], [TREE_OFF + 11, 30], [TREE_OFF + 3, 34], [TREE_OFF + 1, 40],
-  [TREE_OFF + 18, 32], [TREE_OFF + 8, 38], [TREE_OFF + 14, 36], [TREE_OFF + 20, 24],
+  [TREE_OFF + 1, 7], [TREE_OFF + 6, 11], [TREE_OFF + 12, 18], [TREE_OFF + 16, 25], [TREE_OFF + 11, 22], [TREE_OFF + 11, 42],
+  [TREE_OFF + 20, 33], [TREE_OFF + 7, 39], [TREE_OFF + 14, 36], [TREE_OFF + 20, 25],
 ].map(([dx, dy]) => ({ x: RIGHT + dx!, y: BACK + dy!, pit: false as const }));

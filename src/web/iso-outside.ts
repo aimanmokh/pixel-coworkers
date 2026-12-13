@@ -5,7 +5,8 @@ import { hashString } from './person';
 import { diamond, GROUND_LEFT, GROUND_ROWS, groundPoint, HALF_H, HALF_W, ISO_H, ISO_W, tileAt, WALL_H } from './iso-proj';
 import { HORIZON } from './iso-atmosphere';
 import { fallingPoint, type Weather } from './weather';
-import { CENTRE_LINE_Y, CROSSING, groundKind, ROAD, type GroundKind } from './street-layout';
+import { CENTRE_LINE_Y, CROSSING, groundKind, lawnEdges, ROAD, type GroundKind, type TileEdge } from './street-layout';
+import { pixelEdge, type Pt } from './iso-pixel';
 import { ROAD_PAINT } from './ground-palette';
 import { drawPuddles, drawSnowGround, drawStrewnLeaves, drawWetSheen, type GroundWeather } from './ground-weather';
 import type { SceneGrade } from './scene-grade';
@@ -84,6 +85,39 @@ function drawCrossingPaint(ctx: CanvasRenderingContext2D): void {
   }
 }
 
+/** Concrete edging where paving meets the lawn: a pale lit top, a grey seam on the paving side, a shaded face on edges facing us. */
+const EDGING = {
+  day: { top: '#f8f5ee', seam: '#bdb3a2', face: '#968c7b' },
+  night: { top: '#625d6b', seam: '#38343f', face: '#2b2832' },
+} as const;
+
+/** The edge of tile (x, y) as two ground points, from its left end on screen. */
+function edgeLine(x: number, y: number, e: TileEdge): [Pt, Pt] {
+  if (e === '-y') return [groundPoint(x, y), groundPoint(x + 1, y)];
+  if (e === '+y') return [groundPoint(x, y + 1), groundPoint(x + 1, y + 1)];
+  if (e === '-x') return [groundPoint(x, y + 1), groundPoint(x, y)];
+  return [groundPoint(x + 1, y + 1), groundPoint(x + 1, y)];
+}
+
+const nudge = ([a, b]: [Pt, Pt], dy: number): [Pt, Pt] => [[a[0], a[1] + dy], [b[0], b[1] + dy]];
+
+/**
+ * A concrete edging along every paved edge that meets the lawn (FRONT-03), so the apron, forecourt,
+ * shelter pad and garden paths end in a laid kerb, not a raw cut into the grass: two rows of pale
+ * top over a seam on back edges; on edges facing us a shaded face under a row of top and the seam.
+ */
+function drawLawnEdging(ctx: CanvasRenderingContext2D, tiles: readonly (readonly [number, number])[], night: boolean): void {
+  const c = night ? EDGING.night : EDGING.day;
+  for (const [x, y] of tiles) {
+    for (const e of lawnEdges(x, y)) {
+      const line = edgeLine(x, y, e);
+      const back = e === '-x' || e === '-y';
+      const rows: readonly (readonly [number, string])[] = back ? [[0, c.top], [1, c.top], [2, c.seam]] : [[0, c.face], [-1, c.top], [-2, c.seam]];
+      for (const [dy, colour] of rows) pixelEdge(ctx, ...nudge(line, dy), colour);
+    }
+  }
+}
+
 /** Every outdoor ground tile on the canvas, with what lies on it in this weather and season. */
 export function drawGround(ctx: CanvasRenderingContext2D, weather: GroundWeather): void {
   ctx.save();
@@ -98,6 +132,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, weather: GroundWeather
       tiles.push([x, y]);
     }
   }
+  drawLawnEdging(ctx, tiles, weather.night);
   drawLaneLine(ctx);
   drawCrossingPaint(ctx);
   if (weather.snow) drawSnowGround(ctx, tiles, weather.night);

@@ -60,9 +60,9 @@ describe('the bus queue for helpers', () => {
     }
   });
 
-  it('walks between the bus and the door along the forecourt, crossing the pavement only by the shelter', () => {
+  it('walks between the bus and the door along the forecourt, leaving the pavement at the forecourt\'s corner', () => {
     const onPavement = stop.route.filter((p) => p.y >= PAVEMENT.from);
-    for (const p of onPavement) expect(p.x).toBeLessThan(SHELTER.x + SHELTER.w + 4);
+    for (const p of onPavement) expect(p.x).toBeLessThan(FORECOURT.from + 2);
     const forecourt = stop.route.filter((p) => p.y > BUILDING.y1 && p.y < PAVEMENT.from);
     expect(forecourt.length).toBeGreaterThanOrEqual(2);
     for (const p of forecourt) expect(p.x).toBeGreaterThanOrEqual(FORECOURT.from + 1);
@@ -121,7 +121,7 @@ describe('civilians around the stop and the crossing', () => {
         sim.update(t, input);
         bad.push(...standingFaults(sim, agents, lasting).map((f) => `${seed}@${t}: ${f}`));
       }
-      expect(bad.slice(0, 5)).toEqual([]);
+      expect(bad.slice(0, 5).join(" | ")).toEqual("");
     }
   });
 });

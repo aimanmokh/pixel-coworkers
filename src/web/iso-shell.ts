@@ -18,6 +18,7 @@ import { railFrame } from './iso-terrace';
 import { isLunch } from './canteen-life';
 import { withRunSnow } from './wall-snow';
 import { drawSnowCap } from './sprite-fx';
+import { cornerPiers, junctionPier, pierItem, PIER_PAINT, trimToPiers, withPiers, type Pier, type PierPaint } from './iso-pier';
 
 /**
  * The office floor's own shell: floor finishes, the back and left walls with
@@ -140,10 +141,23 @@ function facadeTiles(run: Run): { x: number; y: number }[] {
   return run.paints.map((_, i) => (run.axis === 'x' ? { x: run.from + i, y: fixed } : { x: fixed, y: run.from + i }));
 }
 
-/** Night look of a facade run: each window lit by whether its room is in use. */
+/**
+ * Night look of a facade run: each window warm where its room is in use, and softly lit where the
+ * room is empty but its ceiling lights are on (every indoor room keeps them on at night, iso-light
+ * ceilingSpots), so the glass never reads dull over a lit floor (FRONT-08).
+ */
 function facadeLook(run: Run, night: boolean, used: ReadonlySet<string>): RunLook {
   if (!night) return { night };
-  return { night, lit: facadeTiles(run).map((t) => used.has(roomAt(t.x, t.y)?.name ?? '')) };
+  const rooms = facadeTiles(run).map((t) => roomAt(t.x, t.y));
+  return { night, lit: rooms.map((r) => used.has(r?.name ?? '')), on: rooms.map(lightsOn) };
+}
+
+/** Whether a room's ceiling lights are on at night: every indoor room's are (iso-light ceilingSpots). */
+const lightsOn = (room: FloorPlan['rooms'][number] | undefined): boolean => room !== undefined && room.outdoor !== true;
+
+/** Every facade run's night look (for the tests: which windows glow). */
+export function facadeNightLook(used: ReadonlySet<string>): { glazed: readonly boolean[]; lit: readonly boolean[]; on: readonly boolean[] }[] {
+  return facadeRuns().map((r) => ({ r, l: facadeLook(r, true, used) })).map(({ r, l }) => ({ glazed: r.glazed ?? [], lit: l.lit ?? [], on: l.on ?? [] }));
 }
 
 const ROOM_PAINT: Readonly<Record<string, string>> = {
@@ -231,12 +245,37 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
     }
   }
   const used = roomsInUse(people);
+  const piers = shellPiers();
   return [
     ...items,
     ...outerLowRuns().map((r) => withRunSnow(runItem(r, shownVersion(), people), r, snow)),
-    ...facadeRuns().map((r) => withRunSnow(runItem(r, shownVersion(), people, facadeLook(r, night, used)), r, snow)),
+    ...facadeRuns().map((r) => withPiers(withRunSnow(runItem(r, shownVersion(), people, facadeLook(r, night, used)), r, snow), runPiers(r, piers), pierPaint)),
+    ...piers.filter((p) => p.side === 'back' && inside(Math.ceil(p.box[2]), WALL_ROWS)).map((p) => pierItem(p, pierPaint(p))),
     ...beaconItems(alerts, t),
   ];
+}
+
+/** Piers where a tall wall ends over a low edge, and where an interior wall meets the front facade (FRONT-02, FRONT-09). */
+function shellPiers(): Pier[] {
+  const corners = cornerPiers({ inside, outdoor: outdoorAt, backRow: WALL_ROWS, cols: COLS, rows: ROWS });
+  const junctions = (FLOOR_WALLS[0] ?? []).filter((w) => !w.door && w.axis === 'y' && inside(w.x, w.y) && !inside(w.x, w.y + 1)).map((w) => junctionPier(w.x + 0.5, w.y));
+  return [...corners, ...junctions];
+}
+
+/** The piers a facade run carries: a corner pier it starts or ends at, a junction pier on one of its own tiles. */
+function runPiers(run: Run, piers: readonly Pier[]): Pier[] {
+  const [x0, y0, x1, y1] = run.box;
+  const touches = (p: Pier): boolean => p.box[0] < x1 + 0.05 && x0 - 0.05 < p.box[2] && p.box[1] < y1 + 0.05 && y0 - 0.05 < p.box[3];
+  const own = (p: Pier): boolean => run.axis === 'x' && Math.floor(p.box[0] + 0.25) >= run.from && Math.floor(p.box[0] + 0.25) < run.from + run.paints.length;
+  return piers.filter((p) => touches(p) && (p.side !== 'junction' || own(p)));
+}
+
+/** A pier in the paint of the room behind it (the terrace's warmer render outdoors). */
+function pierPaint(p: Pier): PierPaint {
+  const tx = Math.floor(p.side === 'back' ? p.box[2] - 0.5 : p.box[0] + 0.3);
+  const ty = Math.floor(p.side === 'back' ? p.box[1] + 0.2 : p.box[3] - 0.5);
+  const face = p.side === 'back' && outdoorAt(tx + 1, ty) ? ROOM_PAINT.Terrace! : ROOM_PAINT[roomAt(tx, ty)?.name ?? ''] ?? PIER_PAINT.face;
+  return { ...PIER_PAINT, face };
 }
 
 /** Amber pulse steps for the "needs you" beacon: three flat steps, not a smooth fade. */
@@ -257,16 +296,17 @@ function beaconItems(alerts: readonly (readonly [number, number])[], t: number):
  * Facade tiles that let light out at night (window bays, the shop front, the open street door),
  * each lit if its room is in use. The shop front and door always are: the lobby keeps the lights on for the street.
  */
-export function facadeSpill(used: ReadonlySet<string>): { x: number; y: number; axis: 'x' | 'y'; lit: boolean }[] {
+export function facadeSpill(used: ReadonlySet<string>): { x: number; y: number; axis: 'x' | 'y'; lit: boolean; on: boolean }[] {
   const { cells, doors } = facadeLayout();
   const front = new Set([...cells.filter((c) => c.kind !== 'wall'), ...doors].map((c) => `${c.x},${c.y}`));
-  return spillCells(cells, doors).map((c) => ({ ...c, lit: front.has(`${c.x},${c.y}`) || used.has(roomAt(c.x, c.y)?.name ?? '') }));
+  return spillCells(cells, doors).map((c) => ({ ...c, lit: front.has(`${c.x},${c.y}`) || used.has(roomAt(c.x, c.y)?.name ?? ''), on: lightsOn(roomAt(c.x, c.y)) }));
 }
 
 /** The cut-away front and right walls: window bays on the bay grid, the lobby's glazed shop front. */
 export function facadeRuns(): Run[] {
   const { cells, doors } = facadeLayout();
-  return facadeRunsOf(cells, doors, inside);
+  const piers = shellPiers();
+  return facadeRunsOf(cells, doors, inside).map((r) => trimToPiers(r, piers));
 }
 
 function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] } {
