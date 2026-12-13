@@ -1,7 +1,8 @@
-import type { FurnitureKind, Slot } from './office';
+import type { Dir, FurnitureKind, Slot } from './office';
 import { pieceRect, PIECES, type PlacedPiece } from './pieces';
 import { rectTiles, type FloorShell } from './plan-derive';
 import type { LayoutIssue } from './layout-check';
+import { frontStrip, pieceFront } from './piece-front';
 
 /**
  * Clearances seen from the room rather than the piece (judge round 2): the main walking lines stay
@@ -44,11 +45,11 @@ export function walkwayIssues(shell: FloorShell, pieces: readonly PlacedPiece[],
   });
 }
 
-/** The strip in front of a display piece: +y of a piece long along x, +x of one long along y. */
-function frontZone(p: PlacedPiece): Box {
-  const r = pieceRect(p);
-  return r.w >= r.h ? [r.x, r.y + r.h, r.x + r.w, r.y + r.h + FRONT_DEPTH] : [r.x + r.w, r.y, r.x + r.w + FRONT_DEPTH, r.y + r.h];
-}
+/** Fronts the camera sees (+y and +x): only those can be hidden by something standing before them. */
+const FACES_CAMERA: ReadonlySet<Dir> = new Set<Dir>(['down', 'right']);
+
+/** The strip in front of a display piece, on the side its front faces after `rot` (piece-front). */
+const frontZone = (p: PlacedPiece): Box => frontStrip(p, FRONT_DEPTH);
 
 /** How much of two boxes' screen columns (x - y, where the camera looks along x + y) overlap, in tiles. */
 function sharedColumns(a: Box, b: Box): number {
@@ -57,6 +58,7 @@ function sharedColumns(a: Box, b: Box): number {
 
 /** Does a piece in front of a display stand across it on screen (not just beside its end, round a corner)? */
 const hides = (body: Box, display: PlacedPiece): boolean => {
+  if (!FACES_CAMERA.has(pieceFront(display) ?? 'up')) return false;
   const r = pieceRect(display);
   return crosses(body, frontZone(display)) && sharedColumns(body, [r.x, r.y, r.x + r.w, r.y + r.h]) > 0.5;
 };

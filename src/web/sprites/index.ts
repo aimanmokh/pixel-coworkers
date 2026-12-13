@@ -6,6 +6,8 @@ import { FURNI_ENGINEERING } from './furni-engineering';
 import { FURNI_ENGINEERING_2 } from './furni-engineering-2';
 import { FURNI_ENGINEERING_3 } from './furni-engineering-3';
 import { FURNI_ENTRANCE } from './furni-entrance';
+import { FURNI_FACING } from './furni-facing';
+import { FURNI_FACING_2 } from './furni-facing-2';
 import { FURNI_INTERIOR } from './furni-interior';
 import { FURNI_INTERIOR_2 } from './furni-interior-2';
 import { FURNI_INTERIOR_HAND } from './furni-interior-hand';
@@ -24,7 +26,7 @@ import { PEOPLE } from './people';
 import { PEOPLE_SETS } from './people/index';
 import { leftWallSprites } from '../wall-left-sprites';
 
-export const SPRITE_SETS: readonly SpriteSet[] = [PEOPLE, FURNI_SHELL, FURNI_WORK, FURNI_LOUNGE, FURNI_PROPS, FURNI_PROPS_2, FURNI_INTERIOR, FURNI_INTERIOR_2, FURNI_INTERIOR_HAND, FURNI_POD, FURNI_OUTDOOR, FURNI_STREET, FURNI_ENTRANCE, FURNI_SCALE, FURNI_DOG, FURNI_BACKROOMS, FURNI_LOBBY, FURNI_ENGINEERING, FURNI_ENGINEERING_2, FURNI_ENGINEERING_3, NPC_PROPS, FURNI_CANTEEN, ...PEOPLE_SETS];
+export const SPRITE_SETS: readonly SpriteSet[] = [PEOPLE, FURNI_SHELL, FURNI_WORK, FURNI_LOUNGE, FURNI_PROPS, FURNI_PROPS_2, FURNI_INTERIOR, FURNI_INTERIOR_2, FURNI_INTERIOR_HAND, FURNI_POD, FURNI_OUTDOOR, FURNI_STREET, FURNI_ENTRANCE, FURNI_SCALE, FURNI_DOG, FURNI_BACKROOMS, FURNI_LOBBY, FURNI_ENGINEERING, FURNI_ENGINEERING_2, FURNI_ENGINEERING_3, NPC_PROPS, FURNI_CANTEEN, FURNI_FACING, FURNI_FACING_2, ...PEOPLE_SETS];
 
 /** Every sprite by name; a later set replaces an earlier sprite of the same name. Set palettes travel with their sprites. */
 const BASE: ReadonlyMap<string, Sprite> = new Map(

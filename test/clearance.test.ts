@@ -51,3 +51,11 @@ describe('the shipped office', () => {
     expect(checkLayout(MAIN_SHELL, { furniture: DEFAULT_PIECES }).map((i) => i.message)).toEqual([]);
   });
 });
+
+describe('wall pieces crossing a wall say so plainly', () => {
+  it('reports a desk across the interior wall as standing across it, not "within 0 tile"', () => {
+    const msg = clearanceIssues(TINY_SHELL, [{ kind: 'desk', x: 10, y: 4 }]).map((i) => i.message).join('\n');
+    expect(msg).toMatch(/Desk at 10,4 stands across a wall/);
+    expect(msg).not.toMatch(/within 0 tile/);
+  });
+});

@@ -1,16 +1,16 @@
-import { addCommand, floorCommand, propsCommand } from '../core/editor/commands';
+import { floorCommand, propsCommand } from '../core/editor/commands';
 import { hasErrors } from '../core/editor/live-check';
-import { newPieceId, roomAt } from '../core/editor/ops';
-import { centredOrigin } from '../core/editor/snap';
+import { roomAt } from '../core/editor/ops';
 import { defaultDoc } from '../core/layout-doc/default-doc';
-import type { LayoutDoc, PieceDoc } from '../core/layout-doc/types';
+import type { LayoutDoc } from '../core/layout-doc/types';
 import { docPlan } from '../core/layout-doc/world';
-import { pieceSize, PIECES, type PieceKind } from '../core/pieces';
+import type { PieceKind } from '../core/pieces';
 import { LEGACY_STORE, exportDoc, importDocText, type DocImport, type DocStore } from './editor/doc-store';
 import type { ToolPointer } from './editor/api';
 import { EditorController } from './editor/editor';
 import { drawEditorOverlay, planPolygon } from './editor/overlay';
 import { toolPointer } from './editor/pointer';
+import { FurnitureTool } from './editor/tools/furniture';
 import { LayoutPanel, type PanelState } from './layout-panel';
 import type { LayoutProjection } from './layout-projection';
 import { setPreviewPlan } from './shown-plan';
@@ -38,8 +38,7 @@ const PANEL_ISSUES = (issues: ReturnType<EditorController['issues']>): PanelStat
 export class LayoutEditor {
   private open = false;
   readonly editor: EditorController;
-  private placing: PieceKind | null = null;
-  private ghost: PieceDoc | null = null;
+  readonly furniture: FurnitureTool;
   private room = '';
   private confirmCancel = false;
   private shownDoc: LayoutDoc | null = null;
@@ -48,6 +47,9 @@ export class LayoutEditor {
   constructor(private readonly host: EditorHost, private readonly store: DocStore = LEGACY_STORE) {
     this.editor = new EditorController(defaultDoc());
     this.editor.onChange(() => this.open && this.refresh());
+    this.furniture = new FurnitureTool(this.editor);
+    this.editor.register(this.furniture);
+    this.furniture.onChange(() => this.open && this.refresh());
     this.panel = new LayoutPanel(host.root, {
       pick: (kind) => this.pick(kind),
       remove: () => this.editor.remove(),
@@ -72,7 +74,8 @@ export class LayoutEditor {
 
   show(): void {
     this.editor.reset(this.store.load());
-    Object.assign(this, { open: true, placing: null, ghost: null, confirmCancel: false, shownDoc: null });
+    this.editor.setTool('select');
+    Object.assign(this, { open: true, confirmCancel: false, shownDoc: null });
     this.room = this.indoorRooms()[0]?.id ?? '';
     this.host.root.hidden = false;
     this.host.toggle.setAttribute('aria-pressed', 'true');
@@ -92,7 +95,7 @@ export class LayoutEditor {
   draw(ctx: CanvasRenderingContext2D, now: number): void {
     if (!this.open) return;
     const proj = this.host.projection;
-    drawEditorOverlay(ctx, proj, this.editor, this.ghost, now);
+    drawEditorOverlay(ctx, proj, this.editor, null, now);
     this.editor.activeTool().draw?.(ctx, this.editor, planPolygon(proj, this.editor.transform()));
   }
 
@@ -115,7 +118,7 @@ export class LayoutEditor {
     const rooms = this.indoorRooms();
     const room = rooms.find((r) => r.id === this.room);
     return {
-      placing: this.placing,
+      placing: this.furniture.armed()?.kind ?? null,
       selected: first ? { kind: first.kind, x: first.x, y: first.y, chairs: first.chairs === true } : null,
       rooms: rooms.map((r) => r.name),
       room: room?.name ?? '',
@@ -129,10 +132,8 @@ export class LayoutEditor {
   }
 
   private pick(kind: PieceKind): void {
-    this.placing = this.placing === kind ? null : kind;
-    this.ghost = null;
-    this.editor.deselect();
-    this.refresh();
+    if (this.furniture.armed()?.kind === kind) this.furniture.disarm();
+    else this.furniture.arm(kind);
   }
 
   private setChairs(on: boolean): void {
@@ -143,15 +144,8 @@ export class LayoutEditor {
   private showIssue(i: number): void {
     const issue = this.editor.issues()[i];
     if (issue?.piece === undefined) return;
-    this.placing = null;
+    this.editor.setTool('select');
     this.editor.select({ pieces: [issue.piece] }, 'replace');
-  }
-
-  private newPiece(kind: PieceKind, at: readonly [number, number]): PieceDoc {
-    const base = { id: newPieceId(this.editor.doc()), kind, x: 0, y: 0 } as const;
-    const [w, h] = pieceSize(base);
-    const o = centredOrigin(at, w, h);
-    return { ...base, x: Math.max(0, o.x), y: Math.max(0, o.y), ...(PIECES[kind].seats === 'optional' ? { chairs: true } : {}) };
   }
 
   private pointer(e: PointerEvent): ToolPointer {
@@ -159,18 +153,7 @@ export class LayoutEditor {
     return toolPointer(this.host.projection, this.editor.doc(), this.editor.transform(), px, py, e);
   }
 
-  private place(e: PointerEvent, kind: PieceKind): void {
-    const p = this.newPiece(kind, this.pointer(e).at);
-    this.editor.run(addCommand(p));
-    this.editor.select({ pieces: [p.id] }, 'replace');
-    this.room = roomAt(this.editor.doc(), p) ?? this.room;
-    this.ghost = null;
-    if (!e.shiftKey) this.placing = null;
-    this.editor.say(`${PIECES[kind].label} placed.${e.shiftKey ? '' : ' Pick another piece, or drag this one.'}`);
-  }
-
   private down(e: PointerEvent): void {
-    if (this.placing) return this.place(e, this.placing);
     const p = this.pointer(e);
     if (p.piece !== null) this.room = roomAt(this.editor.doc(), p.tile) ?? this.room;
     if (this.editor.pointerDown(p)) this.host.stage.setPointerCapture(e.pointerId);
@@ -178,16 +161,11 @@ export class LayoutEditor {
 
   private move(e: PointerEvent): void {
     const p = this.pointer(e);
-    if (this.placing) {
-      this.ghost = this.newPiece(this.placing, p.at);
-      return;
-    }
     if (!this.editor.pointerMove(p)) this.host.stage.style.cursor = p.piece !== null ? 'grab' : 'default';
   }
 
   private key(e: KeyboardEvent): boolean {
     if ((e.target as HTMLElement | null)?.closest('input, textarea, select')) return false;
-    if (e.key === 'Escape' && this.placing) return Object.assign(this, { placing: null, ghost: null }), this.refresh(), true;
     if (this.editor.keydown(e)) return true;
     if (e.key === 'Escape' || ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey)) return this.cancel(), true;
     return false;
@@ -198,7 +176,7 @@ export class LayoutEditor {
     stage.addEventListener('pointerdown', (e) => this.open && e.button === 0 && this.down(e));
     stage.addEventListener('pointermove', (e) => this.open && this.move(e));
     stage.addEventListener('pointerup', (e) => this.open && this.editor.pointerUp(this.pointer(e)));
-    stage.addEventListener('pointerleave', () => this.open && (this.ghost = null));
+    stage.addEventListener('pointerleave', () => this.open && this.furniture.clearGhost());
     window.addEventListener(
       'keydown',
       (e) => {

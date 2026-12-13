@@ -75,3 +75,23 @@ describe('the shipped office', () => {
     expect(mainIssues(DEFAULT_PIECES)).toBe('');
   });
 });
+
+describe('display fronts follow rot, not the footprint shape (EDITOR.md rotation gap)', () => {
+  // A coffee counter turned 270 is 1x4 with its front on +x, toward the camera: a fridge there hides it, one behind does not.
+  it('flags a fridge in front of a counter turned to face +x, and lets one stand behind it', () => {
+    expect(issues(TINY_SHELL, p('coffee', 15, 4, { rot: 270 }), p('fridge', 17, 5))).toMatch(/Fridge at 17,5 .*in front of the Coffee counter/);
+    expect(issues(TINY_SHELL, p('coffee', 15, 4, { rot: 270 }), p('fridge', 14, 5))).not.toMatch(/in front of/);
+  });
+
+  it('lets a fridge stand behind an unturned counter (front on +y)', () => {
+    expect(issues(TINY_SHELL, p('coffee', 14, 6), p('fridge', 15, 4))).not.toMatch(/in front of/);
+    expect(issues(TINY_SHELL, p('coffee', 14, 6), p('fridge', 15, 8))).toMatch(/in front of the Coffee counter/);
+  });
+
+  it('never flags a counter turned to face away from the camera (90: -x, 180: -y): nothing can hide a front we cannot see', () => {
+    // The old shape rule put a 1x4 counter's front on +x whatever its turn: a false "fridge in front of the coffee counter".
+    expect(issues(TINY_SHELL, p('coffee', 15, 4, { rot: 90 }), p('fridge', 17, 5))).not.toMatch(/in front of/);
+    expect(issues(TINY_SHELL, p('coffee', 15, 4, { rot: 90 }), p('fridge', 13, 5))).not.toMatch(/in front of/);
+    expect(issues(TINY_SHELL, p('coffee', 14, 6, { rot: 180 }), p('fridge', 15, 4))).not.toMatch(/in front of/);
+  });
+});
