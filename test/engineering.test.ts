@@ -70,6 +70,19 @@ describe('Engineering', () => {
     expect(findPath(GRID, ENG_DOOR, { x: SERVER.x, y: doors[0]!.y })).not.toBeNull();
   });
 
+  // Seen from the +x/+y side, a tall piece hides whatever shares its screen columns behind it (ENG: the lockers once hid the racks).
+  it('stands nothing tall in front of the server room on screen, so its racks and the people at them show', () => {
+    const TALL = new Set(['lockers', 'cabinet', 'bookcase', 'shelf', 'fridge', 'vending', 'archiveRow', 'materialShelf', 'cooler']);
+    const columns = (r: Rect): [number, number] => [r.x - (r.y + r.h), r.x + r.w - r.y];
+    const [s0, s1] = columns(SERVER);
+    for (const p of DEFAULT_PIECES.filter((q) => TALL.has(q.kind) && inEngineering(q))) {
+      const r = pieceRect(p);
+      const [c0, c1] = columns(r);
+      const inFront = r.x + r.y > SERVER.x + SERVER.y && c0 < s1 && s0 < c1;
+      expect(inFront, `${p.kind} at ${p.x},${p.y}`).toBe(false);
+    }
+  });
+
   it('sits the server room in the back corner by the spine', () => {
     expect(SERVER.y).toBe(ENG.y);
     expect(SERVER.x + SERVER.w).toBe(ENG.x + ENG.w);
