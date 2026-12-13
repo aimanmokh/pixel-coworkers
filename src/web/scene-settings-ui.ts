@@ -1,6 +1,7 @@
 import './scene-settings.css';
-import { onSceneChange, resetScene, sceneHour, sceneSettings, setSceneSettings, urlLocks } from './scene-clock';
-import { CHAT_BUBBLES, hhmm, presetAt, SEASONS, SPEEDS, TIME_PRESETS, WEATHERS, type SceneSettings, type SpeedId, type TimePreset } from './scene-time';
+import { onSceneChange, resetScene, sceneHour, sceneSettings, setSceneSettings, urlLocks, urlScene } from './scene-clock';
+import { seasonOf } from './season';
+import { CHAT_BUBBLES, hhmm, presetAt, SEASONS, SPEEDS, TIME_PRESETS, WEATHERS, type SceneSettings, type SpeedId, type TimePreset, type UrlScene } from './scene-time';
 
 /**
  * The Scene popover by the Radio toggle: time of day (Auto, four presets, an hour slider), weather,
@@ -30,11 +31,15 @@ const HINTS: Readonly<Record<Group, string>> = {
   bubbles: 'Always: everyone talks in full. Auto: chips when zoomed out. Important only: leads, people waiting on you and whoever you point at',
 };
 
-/** Which choice of a group the settings select ('' for an hour off the presets). */
-export function choiceOf(s: SceneSettings, group: Group): string {
+const NO_URL: UrlScene = { hour: null, weather: null, month: null, weekday: null };
+
+/** Which choice of a group shows as picked ('' for an hour off the presets): what the page address holds, else the settings. */
+export function choiceOf(s: SceneSettings, group: Group, url: UrlScene = NO_URL): string {
   if (group === 'bubbles') return s.bubbles;
-  if (group !== 'time') return s[group];
-  return s.time === 'auto' ? 'auto' : (presetAt(s.time) ?? '');
+  if (group === 'weather') return url.weather ?? s.weather;
+  if (group === 'season') return url.month === null ? s.season : seasonOf(url.month);
+  const time = url.hour ?? s.time;
+  return time === 'auto' ? 'auto' : (presetAt(time) ?? '');
 }
 
 /** The settings after picking `value` in `group`. */
@@ -101,7 +106,7 @@ function build(panel: HTMLElement): void {
 function sync(panel: HTMLElement): void {
   const s = sceneSettings();
   for (const group of Object.keys(GROUPS) as Group[]) {
-    const want = choiceOf(s, group);
+    const want = choiceOf(s, group, urlScene());
     panel.querySelectorAll<HTMLInputElement>(`input[name="scene-${group}"]`).forEach((i) => (i.checked = i.value === want));
   }
   const speed = panel.querySelector<HTMLSelectElement>('#scene-speed');

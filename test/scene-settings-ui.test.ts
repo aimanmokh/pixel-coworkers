@@ -28,4 +28,13 @@ describe('Scene popover', () => {
     expect(choiceOf({ ...AUTO_SCENE, time: 9.75 }, 'time')).toBe('');
     expect(choiceOf(AUTO_SCENE, 'time')).toBe('auto');
   });
+
+  it('checks the value the page address holds, not Auto, in a group the URL overrides', () => {
+    const url = { hour: TIME_PRESETS.night, weather: 'rain', month: 9, weekday: null } as const;
+    expect(choiceOf(AUTO_SCENE, 'time', url)).toBe('night');
+    expect(choiceOf(AUTO_SCENE, 'weather', url)).toBe('rain');
+    expect(choiceOf(AUTO_SCENE, 'season', url)).toBe('autumn');
+    expect(choiceOf(AUTO_SCENE, 'time', { ...url, hour: 21 })).toBe('');
+    expect(choiceOf({ ...AUTO_SCENE, weather: 'snow' }, 'weather', { ...url, weather: null })).toBe('snow');
+  });
 });
