@@ -39,7 +39,7 @@ import { validateCharacters } from '../core/sprite-pack';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
 import { freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
-import { applyLayoutDoc } from './office-reset';
+import { applyLayoutDoc, showLayoutNotice } from './office-reset';
 import { freeDeskFor, freeHireSpotFor } from './seating';
 import { LayoutEditor } from './layout-editor';
 import { ISO_PROJECTION } from './layout-projection';
@@ -168,7 +168,7 @@ const sim: SimContext = {
   partnerFor: (who, now) => [...chars.values()].find((c) => c !== who && c.canJoin(now)),
 };
 let mode: 'live' | 'replay' = 'live';
-onConfig('layout', (doc) => applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now()));
+onConfig('layout', (doc) => showLayoutNotice($('pack-notice'), applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now())));
 let archived = 0;
 /** What the Library, Archive and Boss rooms show of the agents. */
 const backrooms = new BackroomsTracker();

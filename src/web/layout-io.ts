@@ -1,4 +1,4 @@
-import { MAX_DOC_CHARS, parseLayout, type LayoutFile } from '../core/layout-file';
+import { isOutdatedLayout, MAX_DOC_CHARS, parseLayout, readLayout, type LayoutFile } from '../core/layout-file';
 
 /**
  * Layouts in and out as JSON. In a browser tab the export downloads a file; inside the editor's
@@ -39,8 +39,9 @@ export function importLayoutText(text: string): ImportResult {
   } catch {
     return { ok: false, error: 'That is not valid JSON.' };
   }
+  if (isOutdatedLayout(readLayout(doc))) return { ok: false, error: 'That layout was made for an older building and does not fit this one.' };
   const layout = parseLayout(doc);
-  return layout ? { ok: true, layout } : { ok: false, error: 'That is not a Bullpen layout (version 1).' };
+  return layout ? { ok: true, layout } : { ok: false, error: 'That is not a Bullpen layout (version 2).' };
 }
 
 export async function importLayoutFile(file: File): Promise<ImportResult> {

@@ -1,12 +1,13 @@
 import { applyPlan, DESKS, GRID, HIRE_SEATS, noWaiting, SLOTS } from '../core/building';
 import { MAIN } from '../core/floors/main';
-import { layoutPlan, validateLayout } from '../core/layout-file';
+import { layoutNotice, layoutPlan, validateLayout } from '../core/layout-file';
 import type { Slot } from '../core/office';
 import { Reservations } from '../core/reservations';
 import { reseat } from '../core/reseat';
 import type { AgentEvent } from '../core/types';
 import type { Character, SimContext } from './character';
 import type { OfficeDog } from './dog';
+import { showPackNotice } from './pack-picker';
 import { workStanding } from './seating';
 
 /**
@@ -28,13 +29,22 @@ export function hireSpots(): Slot[] {
   return [...HIRE_SEATS, ...workStanding()];
 }
 
-/** Apply a saved layout document (null or invalid means the office as shipped). */
-export function applyLayoutDoc(doc: unknown, office: LiveOffice, now: number): void {
+/**
+ * Apply a saved layout document (null, invalid or made for an older building means the office as
+ * shipped). Returns what to tell the user about it (an outdated layout), or null.
+ */
+export function applyLayoutDoc(doc: unknown, office: LiveOffice, now: number): string | null {
   const layout = doc === null ? null : validateLayout(doc);
   applyPlan(layout ? layoutPlan(layout) : MAIN);
   office.sim.res = new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), noWaiting);
   reseatEveryone(office);
   office.dog.reset(now);
+  return layoutNotice(doc);
+}
+
+/** Show the layout notice, if there is one, in the page's status line (shared with sprite-pack notices). */
+export function showLayoutNotice(node: HTMLElement, note: string | null): void {
+  if (note !== null) showPackNotice(node, note);
 }
 
 function waitOutside(c: Character, now: number): AgentEvent {

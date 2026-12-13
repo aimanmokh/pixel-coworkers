@@ -12,6 +12,8 @@ export interface FloorPlan {
   /** 0 = ground, 1 = F1, 2 = F2. */
   readonly level: number;
   readonly name: string;
+  /** Which building this is, as saved layouts name it (layout-file `buildingOf`); the name when left out. */
+  readonly building?: string;
   readonly rooms: readonly Room[];
   /**
    * The storey's footprint: the union of these rects is inside the building.

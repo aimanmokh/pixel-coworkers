@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import { CONFIG_NAMES, isConfigName, validateConfig, type ConfigName } from '../core/configs';
+import { CONFIG_NAMES, isConfigName, readConfig, validateConfig, type ConfigName } from '../core/configs';
 import '../core/layout-register';
 
 /**
@@ -19,7 +19,7 @@ export class ConfigStore {
 
   async load(name: ConfigName): Promise<unknown> {
     try {
-      return validateConfig(name, JSON.parse(await readFile(this.file(name), 'utf8')));
+      return readConfig(name, JSON.parse(await readFile(this.file(name), 'utf8')));
     } catch {
       return null;
     }

@@ -3,7 +3,7 @@ import { addPiece, canUndo, movePiece, newDraft, pieceAt, removePiece, setChairs
 import type { LayoutFile } from '../src/core/layout-file';
 import { TINY_PIECES, TINY_SHELL } from './helpers/tiny-office';
 
-const START: LayoutFile = { version: 1, furniture: TINY_PIECES, floors: {} };
+const START: LayoutFile = { version: 2, building: 'Tiny', furniture: TINY_PIECES, floors: {} };
 const coffee = TINY_PIECES.findIndex((p) => p.kind === 'coffee');
 const withPod: LayoutFile = { ...START, furniture: [...TINY_PIECES, { kind: 'pod', x: 17, y: 4 }, { kind: 'roundTable', x: 18, y: 5, chairs: true }] };
 const pod = TINY_PIECES.length;
