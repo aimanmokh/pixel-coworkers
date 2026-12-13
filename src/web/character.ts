@@ -31,7 +31,7 @@ import type { Activity } from './people/poses';
 
 import {
   COFFEE_STAY_MS, LEAVE_AFTER_MS, LUNCH_AFTER_IDLE_MS, LUNCH_LENGTH_MS,
-  STRETCH_EVERY_MS, WALK_FRAMES, WALK_PX_PER_FRAME, WALK_TILES_PER_SEC, type IdlePhase,
+  STRETCH_EVERY_MS, WALK_EASE_S, WALK_FRAMES, WALK_PX_PER_FRAME, WALK_TILES_PER_SEC, type IdlePhase,
 } from './character-pace';
 
 const SUBAGENT_LINGER_MS = 1_500;
@@ -574,7 +574,8 @@ export class Character implements Rider {
     const was = this.foot.tile;
     if (!this.foot.placed && !this.foot.stepOnto(this, sim)) return;
     if (this.foot.tile !== was) this.seated = false;
-    this.foot.walk(this, WALK_TILES_PER_SEC * this.traits.pace * TILE * this.director.speed() * dt, now, sim);
+    const pxPerSec = WALK_TILES_PER_SEC * this.traits.pace * TILE;
+    this.foot.walk(this, pxPerSec * this.director.speed() * dt, now, sim, pxPerSec * WALK_EASE_S);
   }
 
   /** Not going anywhere right now: standing at a spot, or waiting for someone to move. */

@@ -32,6 +32,14 @@ describe('making way', () => {
   });
 });
 
+describe('after a squeeze', () => {
+  it('keeps going off a tile shared with someone, even behind a walker going the same way', () => {
+    const { sim, y, me } = corridor({ x: 12, y: 15 }, false);
+    sim.crowd.place('third', { x: 10, y: 15 });
+    expect(claimNext(y, me, { x: 11, y: 15 }, 0, sim).ok).toBe(true);
+  });
+});
+
 describe('making way for the boss', () => {
   it('never squeezes past the boss standing in the way: waits (or goes round) instead', () => {
     const crowd = new Crowd();
