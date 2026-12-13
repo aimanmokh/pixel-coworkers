@@ -24,7 +24,7 @@ export interface WelcomeUiDeps {
   closed(o: { readonly remember: boolean; readonly blank: boolean }): void;
 }
 
-const TITLES: Readonly<Record<WelcomeStep, string>> = { intro: 'Welcome to Bullpen', office: 'Choose your office', keys: 'Quick start' };
+const TITLES: Readonly<Record<WelcomeStep, string>> = { intro: 'Welcome to Pixel Coworkers', office: 'Choose your office', keys: 'Quick start' };
 
 export class WelcomeDialog {
   readonly node: HTMLElement;

@@ -37,7 +37,7 @@ describe('the talk box state', () => {
 describe('what Enter will do, said up front', () => {
   const launched = new Set([SID]);
 
-  it('sends in the editor to a session Bullpen launched', () => {
+  it('sends in the editor to a session Pixel Coworkers launched', () => {
     expect(pageRoute({ sid: SID, editor: true, launched, terminal: true })).toBe('send');
   });
 

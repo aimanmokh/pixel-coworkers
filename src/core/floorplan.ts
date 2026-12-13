@@ -2,7 +2,7 @@ import type { Desk, Dir, Furniture, Rect, Room, Slot, SlotStation, WallKind } fr
 import type { Tile } from './path';
 
 /**
- * One storey of Bullpen Tower in its own local tile coordinates (x 0..COLS-1,
+ * One storey of the office building in its own local tile coordinates (x 0..COLS-1,
  * y 0..ROWS-1, same frame as F1 in office.ts): rows 0-1 back wall, x 0 left
  * wall, RIGHT_WALL the right wall with the lift doors at (RIGHT_WALL, 4) and
  * (RIGHT_WALL, 5), ROWS-1 the cut-away front wall. The building stacks the

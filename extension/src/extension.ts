@@ -13,7 +13,7 @@ import { AgentTerminals } from './agents';
 import { dismissTip, openUseTerminalSetting, tipDismissed } from './claude-panel';
 import { tipVisible } from '../../src/server/panel-paste';
 
-/** Runs the Bullpen server inside the editor and shows the office in a panel. */
+/** Runs the Pixel Coworkers server inside the editor and shows the office in a panel. */
 
 const PORT_TRIES = 5;
 let running: Promise<RunningServer> | null = null;
@@ -36,7 +36,7 @@ async function boot(context: vscode.ExtensionContext): Promise<RunningServer> {
       livePort = base + i;
       if (i > 0) {
         void vscode.window.showInformationMessage(
-          `Bullpen: port ${base} was busy, using ${base + i}. Instant "needs you" hooks only work on ${base}.`,
+          `Pixel Coworkers: port ${base} was busy, using ${base + i}. Instant "needs you" hooks only work on ${base}.`,
         );
       }
       return server;
@@ -44,7 +44,7 @@ async function boot(context: vscode.ExtensionContext): Promise<RunningServer> {
       lastError = e;
     }
   }
-  throw lastError instanceof Error ? lastError : new Error('Could not start the Bullpen server');
+  throw lastError instanceof Error ? lastError : new Error('Could not start the Pixel Coworkers server');
 }
 
 /** The folder with links resolved (symlinks, junctions), since Claude Code records the real path. */
@@ -115,7 +115,7 @@ const welcomes = new WelcomePages(() => tips);
  * Requests from the office page: start an agent, show a session's terminal, say where a session
  * runs, or pass on the boss's words (typed only into the terminal running that session, or pasted
  * into the Claude chat panel for the user to send); open Claude Code's Use Terminal setting or
- * dismiss the tip about it. Anything else is dropped. The page is kept told which sessions Bullpen launched.
+ * dismiss the tip about it. Anything else is dropped. The page is kept told which sessions Pixel Coworkers launched.
  */
 function listen(webview: vscode.Webview, isView = false): vscode.Disposable {
   const asked = webview.onDidReceiveMessage((msg: unknown) => {
@@ -154,7 +154,7 @@ class OfficeViewProvider implements vscode.WebviewViewProvider {
       const listener = listen(view.webview, true);
       view.onDidDispose(() => listener.dispose());
     } catch (e: unknown) {
-      view.webview.html = loading(`Bullpen could not start: ${e instanceof Error ? e.message : String(e)}`);
+      view.webview.html = loading(`Pixel Coworkers could not start: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 }
@@ -171,7 +171,7 @@ async function openPanel(context: vscode.ExtensionContext): Promise<void> {
       panel.reveal();
       return;
     }
-    panel = vscode.window.createWebviewPanel('bullpen', 'Bullpen', vscode.ViewColumn.Beside, {
+    panel = vscode.window.createWebviewPanel('bullpen', 'Pixel Coworkers', vscode.ViewColumn.Beside, {
       ...webviewOptions(context),
       retainContextWhenHidden: true,
     });
@@ -181,7 +181,7 @@ async function openPanel(context: vscode.ExtensionContext): Promise<void> {
     panel.onDidDispose(() => listener.dispose());
     panel.onDidDispose(() => (panel = null), null, context.subscriptions);
   } catch (e: unknown) {
-    void vscode.window.showErrorMessage(`Bullpen could not start: ${e instanceof Error ? e.message : String(e)}`);
+    void vscode.window.showErrorMessage(`Pixel Coworkers could not start: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
@@ -190,7 +190,7 @@ async function openInBrowser(context: vscode.ExtensionContext): Promise<void> {
     const server = await ensureServer(context);
     await vscode.env.openExternal(vscode.Uri.parse(server.url));
   } catch (e: unknown) {
-    void vscode.window.showErrorMessage(`Bullpen could not start: ${e instanceof Error ? e.message : String(e)}`);
+    void vscode.window.showErrorMessage(`Pixel Coworkers could not start: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
@@ -212,29 +212,29 @@ async function playDemo(context: vscode.ExtensionContext): Promise<void> {
     });
     const server = await demo;
     if (demoPanel) return demoPanel.reveal();
-    demoPanel = vscode.window.createWebviewPanel('bullpenDemo', 'Bullpen demo', vscode.ViewColumn.Active, { ...webviewOptions(context), retainContextWhenHidden: true });
+    demoPanel = vscode.window.createWebviewPanel('bullpenDemo', 'Pixel Coworkers demo', vscode.ViewColumn.Active, { ...webviewOptions(context), retainContextWhenHidden: true });
     demoPanel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'icon.png');
     demoPanel.webview.html = html(context, demoPanel.webview, server.url);
     demoPanel.onDidDispose(() => stopDemo(), null, context.subscriptions);
   } catch (e: unknown) {
     demo = null;
-    void vscode.window.showErrorMessage(`Bullpen demo could not start: ${e instanceof Error ? e.message : String(e)}`);
+    void vscode.window.showErrorMessage(`Pixel Coworkers demo could not start: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
-/** Add or remove the optional Bullpen hooks in ~/.claude/settings.json, after asking. */
+/** Add or remove the optional Pixel Coworkers hooks in ~/.claude/settings.json, after asking. */
 async function hooks(context: vscode.ExtensionContext, install: boolean): Promise<void> {
   const question = install
-    ? 'Add two notice-only hooks (Notification, SessionEnd) to ~/.claude/settings.json so Bullpen knows instantly when an agent needs you and when a session closes? They cannot approve or block anything. Your settings are backed up first.'
-    : 'Remove the Bullpen hooks from ~/.claude/settings.json?';
+    ? 'Add two notice-only hooks (Notification, SessionEnd) to ~/.claude/settings.json so Pixel Coworkers knows instantly when an agent needs you and when a session closes? They cannot approve or block anything. Your settings are backed up first.'
+    : 'Remove the Pixel Coworkers hooks from ~/.claude/settings.json?';
   const answer = await vscode.window.showWarningMessage(question, { modal: true }, install ? 'Add hooks' : 'Remove hooks');
   if (!answer) return;
   try {
     if (install) await ensureServer(context);
     const message = install ? await installHooks(livePort || vscode.workspace.getConfiguration('bullpen').get<number>('port', 4317)) : await uninstallHooks();
-    void vscode.window.showInformationMessage(`Bullpen: ${message}`);
+    void vscode.window.showInformationMessage(`Pixel Coworkers: ${message}`);
   } catch (e: unknown) {
-    void vscode.window.showErrorMessage(`Bullpen: ${e instanceof Error ? e.message : String(e)}`);
+    void vscode.window.showErrorMessage(`Pixel Coworkers: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
@@ -264,7 +264,7 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 async function offerReload(): Promise<void> {
-  const pick = await vscode.window.showInformationMessage('Bullpen: reload the window to apply the new session filter.', 'Reload');
+  const pick = await vscode.window.showInformationMessage('Pixel Coworkers: reload the window to apply the new session filter.', 'Reload');
   if (pick === 'Reload') await vscode.commands.executeCommand('workbench.action.reloadWindow');
 }
 

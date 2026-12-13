@@ -36,18 +36,18 @@ export interface LauncherEnv {
 
 /** The first word of the launcher setting as a full path, found on PATH (absolute entries only); the rest are arguments. */
 export function resolveLauncher(setting: string, env: LauncherEnv): Launcher {
-  if (!SAFE_LAUNCHER.test(setting)) throw new Error(`Bullpen: the claude command setting "${setting}" is not a plain command.`);
+  if (!SAFE_LAUNCHER.test(setting)) throw new Error(`Pixel Coworkers: the claude command setting "${setting}" is not a plain command.`);
   const [first = '', ...args] = setting.split(' ');
-  if (first.includes('=')) throw new Error(`Bullpen: the claude command setting must start with a plain command, not "${first}".`);
-  if (NETWORK_PATH.test(first)) throw new Error('Bullpen: the claude command cannot be on a network path.');
+  if (first.includes('=')) throw new Error(`Pixel Coworkers: the claude command setting must start with a plain command, not "${first}".`);
+  if (NETWORK_PATH.test(first)) throw new Error('Pixel Coworkers: the claude command cannot be on a network path.');
   const path = env.platform === 'win32' ? win32 : posix;
   if (path.isAbsolute(first)) {
-    if (!env.exists(first)) throw new Error(`Bullpen: ${first} not found.`);
+    if (!env.exists(first)) throw new Error(`Pixel Coworkers: ${first} not found.`);
     return { file: first, args };
   }
-  if (/[\\/]/.test(first)) throw new Error(`Bullpen: "${first}" is a relative path; use a command name or a full path.`);
+  if (/[\\/]/.test(first)) throw new Error(`Pixel Coworkers: "${first}" is a relative path; use a command name or a full path.`);
   const found = searchPath(first, env);
-  if (!found) throw new Error(`Bullpen: "${first}" not found on PATH. Set bullpen.claudeCommand to its full path.`);
+  if (!found) throw new Error(`Pixel Coworkers: "${first}" not found on PATH. Set bullpen.claudeCommand to its full path.`);
   return { file: found, args };
 }
 
@@ -77,10 +77,10 @@ const NO_CWD_LOOKUP = { NoDefaultCurrentDirectoryInExePath: '1' } as const;
 
 /** What the terminal runs. Windows .cmd/.bat shims need cmd.exe; everything else runs directly. */
 export function terminalSpec(launcher: Launcher, kind: LaunchKind, sid: string, platform: Platform, comspec = 'C:\\Windows\\System32\\cmd.exe'): TerminalSpec {
-  if (!isSessionId(sid)) throw new Error('Bullpen: not a valid session id.');
+  if (!isSessionId(sid)) throw new Error('Pixel Coworkers: not a valid session id.');
   const args = [...launcher.args, kind === 'new' ? '--session-id' : '--resume', sid];
   if (platform === 'win32' && /\.(cmd|bat)$/i.test(launcher.file)) {
-    if (CMD_SPECIAL.test(launcher.file)) throw new Error(`Bullpen: cmd.exe cannot safely run ${launcher.file}; set bullpen.claudeCommand to another path.`);
+    if (CMD_SPECIAL.test(launcher.file)) throw new Error(`Pixel Coworkers: cmd.exe cannot safely run ${launcher.file}; set bullpen.claudeCommand to another path.`);
     return { shellPath: comspec, shellArgs: ['/d', '/c', launcher.file, ...args], env: NO_CWD_LOOKUP };
   }
   return { shellPath: launcher.file, shellArgs: args };

@@ -77,7 +77,7 @@ export function connect(onMessage: (m: ServerMessage) => void, onState: (s: Conn
         onMessage(data);
         for (const listener of listeners) listener(data);
       } catch (err: unknown) {
-        console.warn('[bullpen] bad message', err);
+        console.warn('[pixel-coworkers] bad message', err);
       }
     };
     ws.onclose = () => {

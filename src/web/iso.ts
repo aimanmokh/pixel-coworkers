@@ -56,7 +56,7 @@ import { deskSpot, drawBinPapers, drawDeskExtras, rackFrameOf, serverDoorItems, 
 export { ISO_H, ISO_W, isoPoint, projectWorld } from './iso-proj';
 
 /**
- * Isometric view of Bullpen Tower: sky and street, the closed ground floor,
+ * Isometric view of the office building: sky and street, the closed ground floor,
  * and the open office floor above it. The grid, characters and furniture are
  * the same as the plan in core/office; only the drawing is projected 2:1.
  */

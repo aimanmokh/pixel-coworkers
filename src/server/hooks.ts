@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import type { AgentEvent } from '../core/types';
 
 /**
- * Optional Claude Code hooks: one tells Bullpen the instant an agent is waiting on you
+ * Optional Claude Code hooks: one tells Pixel Coworkers the instant an agent is waiting on you
  * (Notification), one the instant a session closes (SessionEnd). Both are notices only:
- * they cannot approve, deny, block or add context, so Bullpen can never act on your behalf.
+ * they cannot approve, deny, block or add context, so Pixel Coworkers can never act on your behalf.
  */
 
 export const HOOK_PATH = '/api/hooks/bullpen';
@@ -98,7 +98,7 @@ export function parseSettings(raw: string, path: string): Settings {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error(`${path} is not valid JSON, so Bullpen left it alone. Please fix it by hand (or restore a backup) and try again.`);
+    throw new Error(`${path} is not valid JSON, so Pixel Coworkers left it alone. Please fix it by hand (or restore a backup) and try again.`);
   }
   if (!isRecord(parsed)) throw new Error(`${path} is not a JSON object; not touching it.`);
   return parsed as Settings;
@@ -149,7 +149,7 @@ export async function installHooks(port: number): Promise<string> {
 export async function uninstallHooks(): Promise<string> {
   const current = await readSettings();
   const next = withoutHook(current);
-  if (JSON.stringify(next) === JSON.stringify(current)) return `No Bullpen hook in ${SETTINGS}; nothing changed.`;
+  if (JSON.stringify(next) === JSON.stringify(current)) return `No Pixel Coworkers hook in ${SETTINGS}; nothing changed.`;
   const backup = await writeSettings(next);
-  return `Bullpen hook removed from ${SETTINGS} (backup: ${backup}).`;
+  return `Pixel Coworkers hook removed from ${SETTINGS} (backup: ${backup}).`;
 }

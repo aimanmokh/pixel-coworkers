@@ -6,7 +6,7 @@ import type { Proc } from './proc-list';
 import { matchTerminal, type ActiveSession, type Match, type TermInfo } from './terminal-match';
 
 /**
- * Session id → terminal, in order: a terminal Bullpen launched for it; Claude Code's own record
+ * Session id → terminal, in order: a terminal Pixel Coworkers launched for it; Claude Code's own record
  * of which process is which session (pid file, command line); the user's earlier pick; one
  * Claude terminal in the session's project; failing all of those, a Claude Code chat panel in
  * this window running the session. Everything it touches is injected, so the editor
@@ -17,7 +17,7 @@ export interface ResolverDeps {
   readonly platform: Platform;
   /** This editor's extension host process: chat-panel sessions are its children. Null: no panels. */
   readonly hostPid?: number | null;
-  /** The terminal Bullpen launched for this session, still running. */
+  /** The terminal Pixel Coworkers launched for this session, still running. */
   launched(sid: string): number | null;
   /** The terminal the user picked for this session earlier in this window. */
   remembered(sid: string): number | null;

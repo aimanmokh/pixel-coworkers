@@ -29,12 +29,12 @@ type Target = () => { readonly base: string; readonly token: string } | null;
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 const MESSAGES: Readonly<Record<number, string>> = {
-  400: 'Bullpen could not read that layout.',
-  403: 'Bullpen refused the request from this page. If Bullpen was restarted, reload this page.',
+  400: 'Pixel Coworkers could not read that layout.',
+  403: 'Pixel Coworkers refused the request from this page. If Pixel Coworkers was restarted, reload this page.',
   404: 'There is no layout under that key.',
   409: 'You already have 200 saved layouts. Delete one first.',
   413: 'That layout is too big to save.',
-  422: 'Bullpen refused that layout: it is not a working office yet.',
+  422: 'Pixel Coworkers refused that layout: it is not a working office yet.',
 };
 
 function isSummary(v: unknown): v is LayoutSummary {
@@ -45,14 +45,14 @@ function isSummary(v: unknown): v is LayoutSummary {
 export function layoutsClient(target: Target = () => apiTarget(socketUrl()), fetchFn: Fetch = (u, i) => fetch(u, i)): LayoutsClient {
   async function call(path: string, init: RequestInit = {}): Promise<Response> {
     const t = target();
-    if (!t) throw new Error('Not connected to Bullpen.');
+    if (!t) throw new Error('Not connected to Pixel Coworkers.');
     let res: Response;
     try {
       res = await fetchFn(`${t.base}/api/layouts${path}`, { ...init, headers: { 'content-type': 'application/json', 'x-bullpen-token': t.token } });
     } catch {
-      throw new Error('Could not reach Bullpen. If it was restarted, reload this page.');
+      throw new Error('Could not reach Pixel Coworkers. If it was restarted, reload this page.');
     }
-    if (!res.ok) throw new Error(MESSAGES[res.status] ?? `Bullpen could not do that (${res.status}).`);
+    if (!res.ok) throw new Error(MESSAGES[res.status] ?? `Pixel Coworkers could not do that (${res.status}).`);
     return res;
   }
   const keyed = (key: string): string => {

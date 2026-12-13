@@ -22,7 +22,7 @@ export function docJson(doc: LayoutDoc): string {
 
 export function docFileName(doc: LayoutDoc): string {
   const slug = doc.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-  return `bullpen-${slug || 'layout'}.json`;
+  return `pixel-coworkers-${slug || 'layout'}.json`;
 }
 
 /** Download (or, in the editor's webview, copy) some JSON. Returns a short word for what happened. */
@@ -78,29 +78,29 @@ function fromV3(raw: Record<string, unknown>): DocImport {
 function fromV2(raw: unknown): DocImport {
   if (isOutdatedLayout(readLayout(raw))) return fail('That layout was made for an older building and does not fit this one.');
   const layout = parseLayout(raw);
-  if (layout === null) return fail('That is not a Bullpen layout.');
+  if (layout === null) return fail('That is not a Pixel Coworkers layout.');
   const r = fromV3(migrateV2(layout) as unknown as Record<string, unknown>);
-  return r.ok ? { ...r, migrated: true, note: `Layout from an older Bullpen, converted. ${r.note}` } : r;
+  return r.ok ? { ...r, migrated: true, note: `Layout from an older version of Pixel Coworkers, converted. ${r.note}` } : r;
 }
 
 export function importDocText(text: string): DocImport {
-  if (text.length > MAX_IMPORT_CHARS) return fail('That file is too big to be a Bullpen layout.');
+  if (text.length > MAX_IMPORT_CHARS) return fail('That file is too big to be a Pixel Coworkers layout.');
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
     return fail('That is not valid JSON.');
   }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail('That is not a Bullpen layout.');
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail('That is not a Pixel Coworkers layout.');
   const version = (raw as { version?: unknown }).version;
   if (version === 1 || version === 2) return fromV2(raw);
-  if (typeof version === 'number' && version > DOC_VERSION) return fail('That layout was made by a newer version of Bullpen. Update Bullpen to open it.');
-  if (version !== DOC_VERSION) return fail('That is not a Bullpen layout.');
+  if (typeof version === 'number' && version > DOC_VERSION) return fail('That layout was made by a newer version of Pixel Coworkers. Update Pixel Coworkers to open it.');
+  if (version !== DOC_VERSION) return fail('That is not a Pixel Coworkers layout.');
   return fromV3(raw as Record<string, unknown>);
 }
 
 export async function importDocFile(file: File): Promise<DocImport> {
-  if (file.size > MAX_IMPORT_CHARS) return fail('That file is too big to be a Bullpen layout.');
+  if (file.size > MAX_IMPORT_CHARS) return fail('That file is too big to be a Pixel Coworkers layout.');
   return importDocText(await file.text());
 }
 
@@ -112,13 +112,13 @@ export function layoutJson(layout: LayoutFile): string {
 
 /** Returns a short word for the button: what happened. */
 export function exportLayout(layout: LayoutFile): Promise<string> {
-  return sendOut(layoutJson(layout), 'bullpen-layout.json');
+  return sendOut(layoutJson(layout), 'pixel-coworkers-layout.json');
 }
 
 export type ImportResult = { readonly ok: true; readonly layout: LayoutFile } | { readonly ok: false; readonly error: string };
 
 export function importLayoutText(text: string): ImportResult {
-  if (text.length > MAX_DOC_CHARS) return { ok: false, error: 'That file is too big to be a Bullpen layout.' };
+  if (text.length > MAX_DOC_CHARS) return { ok: false, error: 'That file is too big to be a Pixel Coworkers layout.' };
   let doc: unknown;
   try {
     doc = JSON.parse(text);
@@ -127,10 +127,10 @@ export function importLayoutText(text: string): ImportResult {
   }
   if (isOutdatedLayout(readLayout(doc))) return { ok: false, error: 'That layout was made for an older building and does not fit this one.' };
   const layout = parseLayout(doc);
-  return layout ? { ok: true, layout } : { ok: false, error: 'That is not a Bullpen layout (version 2).' };
+  return layout ? { ok: true, layout } : { ok: false, error: 'That is not a Pixel Coworkers layout (version 2).' };
 }
 
 export async function importLayoutFile(file: File): Promise<ImportResult> {
-  if (file.size > MAX_DOC_CHARS) return { ok: false, error: 'That file is too big to be a Bullpen layout.' };
+  if (file.size > MAX_DOC_CHARS) return { ok: false, error: 'That file is too big to be a Pixel Coworkers layout.' };
   return importLayoutText(await file.text());
 }

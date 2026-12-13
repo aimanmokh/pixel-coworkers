@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
  * The first-run welcome across the office pages (the bottom-panel view and the editor tab). What
  * the user chose in it is kept in globalState: closed with "Don't show this again" ticked (seen),
  * or unticked (show it again). When one page closes its welcome the others close theirs, so it is
- * never answered twice. "Bullpen: Show Welcome" opens it in the view, which it focuses: straight
+ * never answered twice. "Pixel Coworkers: Show Welcome" opens it in the view, which it focuses: straight
  * away when the view is already there, else as the view first opens.
  */
 

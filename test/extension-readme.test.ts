@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { checkReadme, githubUrls, processReadme } from '../extension/readme.mjs';
 
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const BASE = 'https://x.example/';
-const LINKS = 'https://github.com/aimanmokh/bullpen/blob/HEAD/extension';
+const LINKS = 'https://github.com/aimanmokh/pixel-coworkers/blob/HEAD/extension';
 const files: Record<string, Buffer> = { 'media/office.png': PNG, 'media/shot.jpg': Buffer.from('jpg') };
 const readFile = (path: string): Buffer => {
   const file = files[path];
@@ -13,15 +14,15 @@ const readFile = (path: string): Buffer => {
 
 describe('the packaged README', () => {
   it('inlines relative images as data URIs only when asked to', () => {
-    const { text, inlined } = processReadme('![The office](media/office.png "Bullpen")\n<img src="./media/shot.jpg" width="600">', { readFile, linkBase: LINKS, inline: true });
-    expect(text).toContain(`<img src="data:image/png;base64,${PNG.toString('base64')}" alt="The office" title="Bullpen">`);
+    const { text, inlined } = processReadme('![The office](media/office.png "Pixel Coworkers")\n<img src="./media/shot.jpg" width="600">', { readFile, linkBase: LINKS, inline: true });
+    expect(text).toContain(`<img src="data:image/png;base64,${PNG.toString('base64')}" alt="The office" title="Pixel Coworkers">`);
     expect(text).toContain(`<img src="data:image/jpeg;base64,${Buffer.from('jpg').toString('base64')}" width="600">`);
     expect([...inlined].sort()).toEqual(['media/office.png', 'media/shot.jpg']);
   });
 
   it('points images at an https base instead when one is given', () => {
-    const { text, inlined } = processReadme('![x](media/office.png)', { readFile, linkBase: LINKS, imageBase: 'https://raw.githubusercontent.com/aimanmokh/bullpen/v0.9.0/extension' });
-    expect(text).toBe('<img src="https://raw.githubusercontent.com/aimanmokh/bullpen/v0.9.0/extension/media/office.png" alt="x">');
+    const { text, inlined } = processReadme('![x](media/office.png)', { readFile, linkBase: LINKS, imageBase: 'https://raw.githubusercontent.com/aimanmokh/pixel-coworkers/v1.0.0/extension' });
+    expect(text).toBe('<img src="https://raw.githubusercontent.com/aimanmokh/pixel-coworkers/v1.0.0/extension/media/office.png" alt="x">');
     expect(inlined).toEqual([]);
   });
 
@@ -76,13 +77,17 @@ describe('the packaged README size guard', () => {
 });
 
 describe('the GitHub image and link bases', () => {
-  const repository = { type: 'git', url: 'https://github.com/aimanmokh/bullpen.git', directory: 'extension' };
+  const repository = { type: 'git', url: 'https://github.com/aimanmokh/pixel-coworkers.git', directory: 'extension' };
   it('points images at raw files and links at blobs, inside the extension folder', () => {
     expect(githubUrls(repository, 'main')).toEqual({
-      imageBase: 'https://raw.githubusercontent.com/aimanmokh/bullpen/main/extension/',
-      linkBase: 'https://github.com/aimanmokh/bullpen/blob/main/extension/',
+      imageBase: 'https://raw.githubusercontent.com/aimanmokh/pixel-coworkers/main/extension/',
+      linkBase: 'https://github.com/aimanmokh/pixel-coworkers/blob/main/extension/',
     });
-    expect(githubUrls({ url: 'https://github.com/o/r' }, 'v0.9.0').imageBase).toBe('https://raw.githubusercontent.com/o/r/v0.9.0/');
+    expect(githubUrls({ url: 'https://github.com/o/r' }, 'v1.0.0').imageBase).toBe('https://raw.githubusercontent.com/o/r/v1.0.0/');
+  });
+  it('takes the shipped extension to the public pixel-coworkers repository', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../extension/package.json', import.meta.url), 'utf8')) as { repository: { url: string; directory?: string } };
+    expect(githubUrls(pkg.repository, 'v1.0.0').imageBase).toBe('https://raw.githubusercontent.com/aimanmokh/pixel-coworkers/v1.0.0/extension/');
   });
   it('refuses non-GitHub repositories and unsafe refs', () => {
     expect(() => githubUrls({ url: 'https://gitlab.com/o/r.git' }, 'main')).toThrow(/github/);

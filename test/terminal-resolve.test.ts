@@ -36,7 +36,7 @@ function deps(over: Partial<ResolverDeps> = {}): ResolverDeps & { readonly calls
 }
 
 describe('resolving a session to a terminal', () => {
-  it('uses a Bullpen-launched terminal first, without listing processes', async () => {
+  it('uses a Pixel Coworkers-launched terminal first, without listing processes', async () => {
     const d = deps({ launched: () => 7 });
     expect(await resolveTerminal(A, d)).toEqual({ kind: 'exact', key: 7, via: 'launched' });
     expect(d.calls).toEqual([]);
@@ -82,10 +82,10 @@ describe('resolving a session to a terminal', () => {
   it('reports a failed process listing, so the caller can copy and say why', async () => {
     const d = deps({
       processes: async () => {
-        throw new Error('Bullpen could not list processes: timed out');
+        throw new Error('Pixel Coworkers could not list processes: timed out');
       },
     });
-    expect(await resolveTerminal(A, d)).toEqual({ kind: 'none', error: 'Bullpen could not list processes: timed out' });
+    expect(await resolveTerminal(A, d)).toEqual({ kind: 'none', error: 'Pixel Coworkers could not list processes: timed out' });
   });
 
   it('survives unreadable pid files and session folders', async () => {

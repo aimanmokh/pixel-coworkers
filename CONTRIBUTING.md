@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping make Bullpen better.
+Thanks for helping make Pixel Coworkers better.
 
 - **Setup**: Node 20+, `npm install`, then `npm run demo` for a scripted replay or `npm start` to watch
   your live sessions.

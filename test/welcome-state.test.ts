@@ -153,7 +153,7 @@ describe('welcome: saved layouts', () => {
 });
 
 describe('welcome: choosing an office', () => {
-  it('offers Current Bullpen first and Blank last', () => {
+  it('offers Classic office first and Blank last', () => {
     expect(OFFICE_CHOICES.map((c) => c.id)).toEqual(['bullpen', 'small-studio', 'big-open-office', 'blank']);
     expect(OFFICE_CHOICES.filter((c) => c.recommended).map((c) => c.id)).toEqual(['bullpen']);
   });
@@ -184,7 +184,7 @@ describe('welcome: choosing an office', () => {
     expect(removed).toHaveLength(0);
   });
 
-  it('lets you change your mind: its own save is replaced, or removed for Current Bullpen or Blank', async () => {
+  it('lets you change your mind: its own save is replaced, or removed for Classic office or Blank', async () => {
     const f = client();
     const big = await applyChoice('big-open-office', f.c, null);
     if (big.kind !== 'saved') throw new Error(big.kind);
@@ -213,8 +213,8 @@ describe('welcome: choosing an office', () => {
 
   it('says why when the save or the check fails', async () => {
     const { c } = client();
-    const failing: LayoutsClient = { ...c, put: async () => { throw new Error('Bullpen refused that layout.'); } };
-    expect(await applyChoice('small-studio', failing, null)).toEqual({ kind: 'error', message: 'Bullpen refused that layout.' });
+    const failing: LayoutsClient = { ...c, put: async () => { throw new Error('Pixel Coworkers refused that layout.'); } };
+    expect(await applyChoice('small-studio', failing, null)).toEqual({ kind: 'error', message: 'Pixel Coworkers refused that layout.' });
     const down = client({ fail: true });
     expect((await applyChoice('small-studio', down.c, null)).kind).toBe('error');
     expect(down.puts).toHaveLength(0);

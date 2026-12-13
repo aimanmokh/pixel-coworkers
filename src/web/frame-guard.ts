@@ -26,7 +26,7 @@ export function guardFrame(update: (now: number) => void, report: (err: unknown)
 
 /** The page's report: the console, where the error and its stack are kept for a bug report. */
 export function reportFrameError(err: unknown): void {
-  console.error('[bullpen] a frame failed and was skipped; the office keeps running', err);
+  console.error('[pixel-coworkers] a frame failed and was skipped; the office keeps running', err);
 }
 
 /** The animation loop: `update` every frame, guarded, so the office never freezes on one bad frame. */

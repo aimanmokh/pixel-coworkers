@@ -134,7 +134,7 @@ export class LayoutSession {
       this.refreshChoices();
       return { loaded, error: null };
     } catch (err) {
-      return { loaded: { doc: this.lastSaved ?? defaultDoc(), source: 'shipped' }, error: `${messageOf(err)} You can still edit; saving needs Bullpen running.` };
+      return { loaded: { doc: this.lastSaved ?? defaultDoc(), source: 'shipped' }, error: `${messageOf(err)} You can still edit; saving needs Pixel Coworkers running.` };
     }
   }
 

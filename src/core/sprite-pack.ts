@@ -14,7 +14,7 @@ export const MAX_PACKS = 64;
 const MAX_VARIANTS = 64;
 const MAX_TEXT = { name: 60, license: 500 } as const;
 
-/** Every animation id Bullpen can ask for (people/poses.ts Anim); the tests keep this list in step. */
+/** Every animation id Pixel Coworkers can ask for (people/poses.ts Anim); the tests keep this list in step. */
 export const PACK_ANIM_IDS = [
   'idle', 'walk', 'sit', 'sit-type', 'stand-type', 'read', 'write-board', 'point', 'phone', 'drink', 'eat',
   'stretch', 'wave', 'cheer', 'facepalm', 'think', 'carry-box', 'hold-paper', 'raise-hand', 'sit-raise-hand',

@@ -25,7 +25,7 @@ describe('packAnimFor', () => {
     expect(packAnimFor(DEF, 'sit')).toBe('sit');
   });
 
-  it('follows Bullpen’s fallback chain, ending in the pack’s idle', () => {
+  it('follows Pixel Coworkers’ fallback chain, ending in the pack’s idle', () => {
     expect(packAnimFor(DEF, 'sit-type')).toBe('sit');
     expect(packAnimFor(DEF, 'carry-box')).toBe('walk');
     expect(packAnimFor(DEF, 'wave')).toBe('idle');

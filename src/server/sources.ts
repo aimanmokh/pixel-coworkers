@@ -18,7 +18,7 @@ export interface EventSource {
   sessions(): AgentEvent[];
 }
 
-const log = (msg: string): void => void process.stderr.write(`[bullpen] ${msg}\n`);
+const log = (msg: string): void => void process.stderr.write(`[pixel-coworkers] ${msg}\n`);
 
 interface Tracked {
   readonly tailer: FileTailer;

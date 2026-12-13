@@ -34,7 +34,7 @@ export interface RouteInput {
   readonly sid: string;
   /** The page runs in the editor's webview (it can post to the extension). */
   readonly editor: boolean;
-  /** Sessions whose terminal Bullpen launched, as the extension last reported them. */
+  /** Sessions whose terminal Pixel Coworkers launched, as the extension last reported them. */
   readonly launched: ReadonlySet<string>;
   /** A real Claude Code session (not a demo person or a helper), so the editor can know it. */
   readonly terminal: boolean;

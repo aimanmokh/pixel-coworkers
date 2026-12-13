@@ -1,7 +1,7 @@
 /**
  * Sprites are drawn as text: one character per pixel, each character a colour
  * from the shared palette ('.' is transparent). Every sprite can have several
- * frames for animation. All art in Bullpen is original and made this way.
+ * frames for animation. All art in Pixel Coworkers is original and made this way.
  */
 
 export type Palette = Readonly<Record<string, string>>;

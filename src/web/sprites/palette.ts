@@ -1,7 +1,7 @@
 import type { Palette } from './format';
 
 /**
- * Bullpen master palette (56 colours). One printable ASCII character per colour.
+ * Pixel Coworkers master palette (56 colours). One printable ASCII character per colour.
  * Ramps run light -> dark. Light comes from the top-left, so the first key of a
  * ramp is the lit face/edge and the last is the shadowed side or crease.
  * Never add colours ad hoc: ask the art director (see docs/ART_STYLE.md).

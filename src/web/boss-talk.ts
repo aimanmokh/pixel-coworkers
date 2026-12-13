@@ -23,7 +23,7 @@ export interface TalkHost {
   readonly chars: ReadonlyMap<string, Character>;
   view(): View;
   readonly editor: Editor | null;
-  /** Sessions whose terminal Bullpen launched (editor.ts launchedSessions). */
+  /** Sessions whose terminal Pixel Coworkers launched (editor.ts launchedSessions). */
   launched(): ReadonlySet<string>;
   /** The boss on foot (scene pixels), or null once seated. */
   boss(): { readonly x: number; readonly y: number } | null;
@@ -170,7 +170,7 @@ function show(parts: Parts, box: TalkBox): void {
 function relabel(parts: Parts, box: TalkBox): void {
   const copies = box.route === 'copy-editor' || box.route === 'copy-local';
   parts.field.setAttribute('aria-label', `Message for ${box.name}. ${routeLabel(box.route)}.`);
-  parts.field.placeholder = copies ? 'Write it here; Bullpen copies it for you…' : 'Say something to this agent…';
+  parts.field.placeholder = copies ? 'Write it here; Pixel Coworkers copies it for you…' : 'Say something to this agent…';
   parts.route.textContent = routeLabel(box.route);
   const note = footerNote(box);
   parts.note.textContent = note ?? '';

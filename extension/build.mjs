@@ -75,7 +75,7 @@ function thirdPartyNotices() {
   const ws = here('../node_modules/ws/');
   const { version } = JSON.parse(readFileSync(new URL('package.json', ws), 'utf8'));
   return [
-    'Bullpen bundles the following third-party software in dist/extension.js.',
+    'Pixel Coworkers bundles the following third-party software in dist/extension.js.',
     '',
     `ws ${version} (https://github.com/websockets/ws), MIT License:`,
     '',

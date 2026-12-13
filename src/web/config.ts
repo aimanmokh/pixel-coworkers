@@ -39,12 +39,12 @@ export function apiTarget(ws: string | null): { readonly base: string; readonly 
 /** Save a document; the server validates it and tells every open view, this one included. */
 export async function saveConfig(name: ConfigName, doc: unknown): Promise<void> {
   const target = apiTarget(socketUrl());
-  if (!target) throw new Error('Not connected to Bullpen.');
+  if (!target) throw new Error('Not connected to Pixel Coworkers.');
   const res = await fetch(`${target.base}/api/config/${name}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json', 'x-bullpen-token': target.token },
     body: JSON.stringify(doc),
   });
-  if (res.status === 422) throw new Error('Bullpen refused that: it is not a valid file.');
+  if (res.status === 422) throw new Error('Pixel Coworkers refused that: it is not a valid file.');
   if (!res.ok) throw new Error(`Saving failed (${res.status}).`);
 }

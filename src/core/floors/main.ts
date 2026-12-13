@@ -5,7 +5,7 @@ import type { PieceKind, PlacedPiece } from '../pieces';
 import { planFromPieces, type FloorShell } from '../plan-derive';
 
 /**
- * The Main floor: Bullpen's one and only storey, street level, with its short side to the street.
+ * The Main floor: Pixel Coworkers' one and only storey, street level, with its short side to the street.
  * Interior tiles x 1..28, y 2..43 (COLS 30, ROWS 48); a paved forecourt runs from the glazed front
  * (y 43) to the pavement, and the revolving door (x 14..15) is centred on that front.
  *

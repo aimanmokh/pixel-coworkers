@@ -38,7 +38,7 @@ export function connectEditor(): Editor | null {
   return (req) => api.postMessage(req);
 }
 
-/** The session ids in a "launched" note from the extension (sessions whose terminal Bullpen started), or null. */
+/** The session ids in a "launched" note from the extension (sessions whose terminal Pixel Coworkers started), or null. */
 export function launchedList(msg: unknown): string[] | null {
   if (typeof msg !== 'object' || msg === null) return null;
   const m = msg as Record<string, unknown>;
@@ -47,7 +47,7 @@ export function launchedList(msg: unknown): string[] | null {
 }
 
 /**
- * Sessions whose terminal Bullpen launched, kept up to date: the extension puts the first list in
+ * Sessions whose terminal Pixel Coworkers launched, kept up to date: the extension puts the first list in
  * the page and posts a new one whenever a terminal opens or closes. Empty outside the editor.
  */
 export function launchedSessions(): () => ReadonlySet<string> {

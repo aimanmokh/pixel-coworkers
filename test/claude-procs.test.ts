@@ -69,7 +69,7 @@ describe('walking up to a terminal', () => {
     expect(terminalAncestor(400, procs, new Set([200]))).toBe(200);
   });
 
-  it('counts the process itself (Bullpen runs claude as the terminal process)', () => {
+  it('counts the process itself (Pixel Coworkers runs claude as the terminal process)', () => {
     expect(terminalAncestor(400, procs, new Set([400]))).toBe(400);
   });
 

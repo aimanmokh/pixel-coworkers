@@ -1,10 +1,10 @@
 import type { SpriteSet } from './format';
 
 /**
- * Bullpen coworkers: one recolourable body (reserved keys S s H h T t P p B) and hair overlays.
+ * Pixel Coworkers coworkers: one recolourable body (reserved keys S s H h T t P p B) and hair overlays.
  * All frames 16x24, anchor (8, 23) on the floor between the feet. Head block at rest: x=4..11, y=3..10;
  * face area (front) x=5..10, y=6..10, (side) x=7..10, y=6..10 is plain skin for the code-drawn face.
- * Original art, drawn for Bullpen.
+ * Original art, drawn for Pixel Coworkers.
  */
 export const PEOPLE: SpriteSet = {
   title: 'People (bodies and hair overlays)',

@@ -30,7 +30,7 @@ function template(id: TemplateId, name: string, blurb: string, make: () => Layou
 
 export const TEMPLATES: readonly Template[] = [
   template('blank', 'Blank', 'An empty building with a lobby and a street door. Build it your way.', () => BLANK),
-  template('bullpen', 'Current Bullpen', 'The office as shipped: thirteen rooms (the terrace among them) and twelve desks.', () => defaultDoc()),
+  template('bullpen', 'Classic office', 'The office as shipped: thirteen rooms (the terrace among them) and twelve desks.', () => defaultDoc()),
   template('small-studio', 'Small studio', 'Compact: one studio, a boss corner, a kitchen and a lobby.', () => SMALL_STUDIO),
   template('big-open-office', 'Big open office', 'Sixteen desks on one floor, a boardroom and a big kitchen.', () => BIG_OPEN_OFFICE),
 ];

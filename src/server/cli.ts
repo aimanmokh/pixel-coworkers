@@ -53,7 +53,7 @@ async function startOnFreePort<T>(base: number, start: (port: number) => Promise
   for (let i = 0; i < PORT_TRIES; i++) {
     try {
       const running = await start(base + i);
-      if (i > 0) process.stderr.write(`[bullpen] port ${base} is busy, using ${base + i} (hooks only reach ${base})\n`);
+      if (i > 0) process.stderr.write(`[pixel-coworkers] port ${base} is busy, using ${base + i} (hooks only reach ${base})\n`);
       return running;
     } catch (e: unknown) {
       const busy = e instanceof Error && 'code' in e && e.code === 'EADDRINUSE';
@@ -63,9 +63,9 @@ async function startOnFreePort<T>(base: number, start: (port: number) => Promise
   throw new Error('unreachable');
 }
 
-const HELP = `Bullpen - a living pixel office for your Claude Code sessions
+const HELP = `Pixel Coworkers - a living pixel office for your Claude Code sessions
 
-Usage:
+Usage (the command is still called bullpen):
   bullpen                    watch your live sessions (opens the browser)
   bullpen --demo             replay the built-in demo
   bullpen --replay <file>    replay a transcript (.jsonl)
@@ -87,7 +87,7 @@ async function main(): Promise<void> {
     startServer({ port, webRoot: join(projectDir, 'dist', 'web'), source, hookSecret, reloadSecret: () => loadSecret(false), ...(args.project ? { project: args.project } : {}) }),
   );
   const what = args.replay ? `replaying ${args.replay}` : `watching ${args.root}`;
-  process.stderr.write(`\n  Bullpen is open (${what})\n  ${server.url}\n\n`);
+  process.stderr.write(`\n  Pixel Coworkers is open (${what})\n  ${server.url}\n\n`);
   if (args.open) openBrowser(server.url);
   process.on('SIGINT', () => {
     server.close();
@@ -96,6 +96,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((e: unknown) => {
-  process.stderr.write(`[bullpen] ${e instanceof Error ? e.message : String(e)}\n`);
+  process.stderr.write(`[pixel-coworkers] ${e instanceof Error ? e.message : String(e)}\n`);
   process.exit(1);
 });

@@ -339,7 +339,7 @@ function onState(s: ConnState): void {
     connecting: 'connecting…',
     open: mode === 'replay' ? 'replay' : 'live',
     closed: 'reconnecting…',
-    denied: 'cannot connect: is Bullpen running? If it restarted, open the new link it printed',
+    denied: 'cannot connect: is Pixel Coworkers running? If it restarted, open the new link it printed',
   };
   ui.mode.textContent = labels[s];
 }
@@ -668,7 +668,7 @@ function refreshPanel(now: number): void {
   drawer.refresh(safe);
   ui.empty.hidden = list.length > 0;
   const waiting = list.filter((c) => statusOf(c, now).waiting);
-  document.title = waiting.length > 0 ? `(${waiting.length}) needs you · Bullpen` : 'Bullpen';
+  document.title = waiting.length > 0 ? `(${waiting.length}) needs you · Pixel Coworkers` : 'Pixel Coworkers';
   showNeeds(waiting.map((c) => c.firstName()));
 }
 
@@ -815,7 +815,7 @@ async function snapshot(): Promise<void> {
     }
     return;
   }
-  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `bullpen-${stamp}.png` });
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `pixel-coworkers-${stamp}.png` });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
   flashButton('Saved');

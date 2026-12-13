@@ -9,7 +9,7 @@ import { ANIMS, bodyName, PEOPLE_SPRITES, type AnimId, type View } from '../src/
 import { Img, png } from './sheet-lib';
 
 /**
- * A sample character pack built from Bullpen's own people (no third-party art), for tests and for
+ * A sample character pack built from Pixel Coworkers' own people (no third-party art), for tests and for
  * trying the feature: docs/SPRITE-PACKS.md. One sheet, one row per animation and direction, one
  * column per frame; each variant is another block of rows (rowOffset).
  * Usage: npx tsx scripts/make-sample-pack.ts [outDir]   (default: <tmp>/bullpen-sample-pack)
@@ -48,8 +48,8 @@ export function samplePackJson(variants: number): Record<string, unknown> {
     SAMPLE_ANIMS.map((anim, a) => [anim, { rows: { se: a * 2, ne: a * 2 + 1 }, frames: ANIMS[anim].frames, fps: ANIMS[anim].fps }]),
   );
   return {
-    name: 'Bullpen sample',
-    license: 'Generated from Bullpen’s own MIT-licensed people. Test pack only.',
+    name: 'Pixel Coworkers sample',
+    license: 'Generated from Pixel Coworkers’ own MIT-licensed people. Test pack only.',
     frameWidth: FRAME_W,
     frameHeight: FRAME_H,
     anchor: { x: 12, y: 31 },

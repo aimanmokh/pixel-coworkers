@@ -9,7 +9,7 @@ import type { Match, TermInfo } from '../../src/server/terminal-match';
 import { ResolutionCache, resolveTerminal, type ResolverDeps } from '../../src/server/terminal-resolve';
 
 /**
- * Finds the VS Code terminal running a Claude Code session (any terminal, not only ones Bullpen
+ * Finds the VS Code terminal running a Claude Code session (any terminal, not only ones Pixel Coworkers
  * launched). The decisions live in src/server/terminal-resolve.ts; this wires them to the
  * editor's terminals, the process list (read only when asked, with a timeout) and Claude Code's
  * files. Results are cached briefly per session and dropped whenever a terminal opens, closes,

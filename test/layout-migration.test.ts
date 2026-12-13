@@ -10,7 +10,7 @@ import { ConfigStore } from '../src/server/config-api';
 import { importLayoutText } from '../src/web/layout-io';
 import { TINY_PIECES, TINY_SHELL } from './helpers/tiny-office';
 
-/** A layout saved by an older Bullpen: version 1, made for the building before the rotation. */
+/** A layout saved by an older version of Pixel Coworkers: version 1, made for the building before the rotation. */
 const OLD = { version: 1, furniture: [{ kind: 'desk', x: 3, y: 4 }, { kind: 'plant', x: 39, y: 27 }], floors: {} };
 
 describe('layout documents name the building they were made for', () => {

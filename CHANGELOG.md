@@ -1,6 +1,13 @@
 # Changelog
 
-## [UNRELEASED]
+## 1.0.0 - 2026-12-14
+
+The first stable release, under a new name: **Pixel Coworkers** (formerly Bullpen). Every Claude Code session on your computer becomes a pixel-art coworker in an isometric office you can walk around as the boss, talk to and rebuild with the office editor. Everything runs locally.
+
+- **New name and ID.** The extension is now "Pixel Coworkers: See Your Claude Code Agents", ID `aimanmokh.pixel-coworkers`, at https://github.com/aimanmokh/pixel-coworkers. It is no longer marked Preview.
+- **Nothing to migrate.** Command IDs and settings keep their `bullpen.*` names, your layouts, character packs and hook secret stay in `~/.bullpen`, and the CLI command is still `bullpen`. Because the extension ID changed, a copy installed under the old ID is a separate extension: uninstall it.
+- Everything below is new since 0.7.0.
+
 
 ### Added
 
@@ -16,13 +23,13 @@
 - **Chat bubbles setting** in Scene: Always (the default) shows everyone's words in full at every zoom, laid out clear of each other; Auto shrinks bubbles when zoomed out; Important only keeps full bubbles for leads, people waiting on you and whoever you point at. Long messages are never cut off.
 - **Roster portraits.** Every person in the side panel, leads and helpers, shows a pixel portrait with a status pip, plus a context-window meter and per-session progress.
 - **Look panel.** Choose how each project's agent appears: build, outfit, hair or tudung, skin, team colour and more, with a live preview.
-- **Office editor.** Start from a template (Blank, Current Bullpen, Small studio, Big open office) or edit the current office. Draw the building outline, rooms, walls, doorways, windows and floors, and turn the whole building on its site (`O`). Place furniture from a searchable catalog and turn each piece 4 ways (`R`). **Try it** lets the agents use the draft before you save; a problems list shows anything unreachable or missing; undo and redo; import and export as JSON. Each project keeps its own layout (in `~/.bullpen/layouts/`), with a default for the rest, and a short tour runs the first time.
-- **First-run welcome.** On first open (with no saved layout) a short, skippable welcome over the live office: what Bullpen is, a choice of office from the template gallery (hover to preview it; the choice becomes your default layout and never overwrites a saved one), and the key controls. "Bullpen: Show Welcome" brings it back; `?welcome=0` in the URL turns it off.
+- **Office editor.** Start from a template (Blank, Classic office, Small studio, Big open office) or edit the current office. Draw the building outline, rooms, walls, doorways, windows and floors, and turn the whole building on its site (`O`). Place furniture from a searchable catalog and turn each piece 4 ways (`R`). **Try it** lets the agents use the draft before you save; a problems list shows anything unreachable or missing; undo and redo; import and export as JSON. Each project keeps its own layout (in `~/.bullpen/layouts/`), with a default for the rest, and a short tour runs the first time.
+- **First-run welcome.** On first open (with no saved layout) a short, skippable welcome over the live office: what Pixel Coworkers is, a choice of office from the template gallery (hover to preview it; the choice becomes your default layout and never overwrites a saved one), and the key controls. "Pixel Coworkers: Show Welcome" brings it back; `?welcome=0` in the URL turns it off.
 - **Character sprite packs.** Draw the people with a sprite pack you own, kept in `~/.bullpen/characters/` and never uploaded.
 - **Sound** (off by default): status cues and office, street and weather sounds heard where the camera looks, with a mixer and an "Important only" mode. Plus an optional office **Radio**: a quiet chiptune loop.
-- **Start and resume agents from the editor.** **+ Agent** and **Bullpen: New Claude Code Agent…** start Claude Code in a folder you pick; **Bullpen: Resume a Recent Claude Code Session…** reopens one from the last two weeks; **Terminal** in an agent's record brings their terminal forward.
-- **Bullpen: Play Demo** plays a scripted replay, so you can see the office without a live session.
-- **Optional "needs you" hook.** **Bullpen: Install "Needs You" Hook** lets Claude Code tell Bullpen instantly when it is waiting for you and when a session closes. It is notice-only and can be removed again.
+- **Start and resume agents from the editor.** **+ Agent** and **Pixel Coworkers: New Claude Code Agent…** start Claude Code in a folder you pick; **Pixel Coworkers: Resume a Recent Claude Code Session…** reopens one from the last two weeks; **Terminal** in an agent's record brings their terminal forward.
+- **Pixel Coworkers: Play Demo** plays a scripted replay, so you can see the office without a live session.
+- **Optional "needs you" hook.** **Pixel Coworkers: Install "Needs You" Hook** lets Claude Code tell Pixel Coworkers instantly when it is waiting for you and when a session closes. It is notice-only and can be removed again.
 - **New settings:** `bullpen.sessions` (show every session, or only this window's folders) and `bullpen.claudeCommand` (how Claude Code is started).
 - **Snapshot** takes a picture of the office with prompts, replies and code hidden.
 - **While you were away**: a short card sums up what happened since you last looked.
@@ -34,7 +41,7 @@
 - The top-down office is replaced by the isometric one, with all-new original art: people, furniture, floors, walls and the street in one palette.
 - Day and night, weather and seasons now come from one scene clock, so lighting, traffic, the office routine and the sound always agree.
 - Status is kept short in the editor panels so it stays readable when the view is small.
-- Bullpen stays off in Restricted Mode (untrusted workspaces), because it can start Claude Code in a terminal.
+- Pixel Coworkers stays off in Restricted Mode (untrusted workspaces), because it can start Claude Code in a terminal.
 - Smoother drawing: the still parts of the scene are drawn once and reused.
 
 ### Fixed
@@ -42,11 +49,11 @@
 - Secrets split across two chunks of a transcript could slip past redaction; they are now caught, along with more kinds of secret.
 - Stream-safe mode now also hides names, bubble text and card titles.
 - A session that went quiet and was picked up again no longer replays from the start.
-- A restarted Bullpen server is now reported clearly, and the page catches up again.
+- A restarted Pixel Coworkers server is now reported clearly, and the page catches up again.
 - A slow view no longer builds up a backlog of messages.
 - The context-window meter reads true, and a closed session stays closed.
 - The "workspace" session filter now matches folders opened through links or junctions.
-- Settings are written safely when the hook is installed or removed, and the hook works right away without a restart of Bullpen.
+- Settings are written safely when the hook is installed or removed, and the hook works right away without a restart of Pixel Coworkers.
 
 ## 0.7.0
 

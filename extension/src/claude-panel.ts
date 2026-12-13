@@ -57,7 +57,7 @@ export async function pasteTalk(text: string): Promise<void> {
   const watch = watchFocus();
   try {
     const outcome = await pasteIntoPanel(text, pasteDeps(watch.disturbed));
-    const message = `Bullpen: ${outcomeMessage(outcome, process.platform === 'darwin')}`;
+    const message = `Pixel Coworkers: ${outcomeMessage(outcome, process.platform === 'darwin')}`;
     void (outcome === 'failed' ? vscode.window.showErrorMessage(message) : vscode.window.showInformationMessage(message));
   } finally {
     watch.dispose();

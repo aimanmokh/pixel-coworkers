@@ -10,7 +10,7 @@ import { applyChoice, hasSavedLayout, injectedMemory, previewTarget, seenStore, 
 /**
  * Puts the first-run welcome on the page: once, at the first connection, when it is due (see
  * shouldShowWelcome) and the URL has no ?welcome=0 (the store-media capture scripts add it). The
- * extension's "Bullpen: Show Welcome" reopens it, and closes it here when another office page
+ * extension's "Pixel Coworkers: Show Welcome" reopens it, and closes it here when another office page
  * closed its own. While it is open it takes every keydown first (registered before Walk as Boss and
  * the editor wire theirs), so B, E, WASD never reach the office.
  */

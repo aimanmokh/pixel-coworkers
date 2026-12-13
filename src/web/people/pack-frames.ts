@@ -9,7 +9,7 @@ import { fallbackChain, playsOnce, type Anim } from './poses';
  * pose gets, which rectangle of which sheet, mirroring, scale and where the head ends up.
  */
 
-/** Height of Bullpen's own people, which a pack fits by default. */
+/** Height of Pixel Coworkers' own people, which a pack fits by default. */
 export const BUILT_IN_HEIGHT = 32;
 
 export interface FrameRect {
@@ -26,7 +26,7 @@ export interface SheetSize {
   readonly h: number;
 }
 
-/** The first animation in Bullpen's fallback chain that the pack draws (always ends at idle). */
+/** The first animation in Pixel Coworkers' fallback chain that the pack draws (always ends at idle). */
 export function packAnimFor(def: SpritePackDef, wanted: Anim): PackAnimId {
   return fallbackChain(wanted).find((a): a is PackAnimId => def.anims[a as PackAnimId] !== undefined) ?? 'idle';
 }

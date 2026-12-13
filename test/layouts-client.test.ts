@@ -46,10 +46,10 @@ describe('the /api/layouts client', () => {
   });
 
   it('reports a network failure as a message', async () => {
-    await expect(layoutsClient(target, async () => Promise.reject(new TypeError('fetch failed'))).list()).rejects.toThrow(/reach Bullpen/);
+    await expect(layoutsClient(target, async () => Promise.reject(new TypeError('fetch failed'))).list()).rejects.toThrow(/reach Pixel Coworkers/);
   });
 
-  it('tells an old tab to reload after Bullpen restarted with a new token or port (QA-33 h)', async () => {
+  it('tells an old tab to reload after Pixel Coworkers restarted with a new token or port (QA-33 h)', async () => {
     await expect(layoutsClient(target, async () => reply(403)).put('shop-abc', defaultDoc())).rejects.toThrow(/reload this page/);
     await expect(layoutsClient(target, async () => Promise.reject(new TypeError('fetch failed'))).list()).rejects.toThrow(/reload this page/);
   });

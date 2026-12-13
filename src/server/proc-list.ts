@@ -54,7 +54,7 @@ export function parseWindowsProcs(json: string): Proc[] {
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new Error('Bullpen could not read the process list (unexpected output).');
+    throw new Error('Pixel Coworkers could not read the process list (unexpected output).');
   }
   const items = Array.isArray(parsed) ? parsed : [parsed];
   return items.map(winProc).filter((p): p is Proc => p !== null);
@@ -86,7 +86,7 @@ export async function listProcesses(env: ProcEnv, run: Runner): Promise<Proc[]> 
   try {
     out = await run(file, args, LIST_TIMEOUT_MS);
   } catch (e: unknown) {
-    throw new Error(`Bullpen could not list processes: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`Pixel Coworkers could not list processes: ${e instanceof Error ? e.message : String(e)}`);
   }
   return env.platform === 'win32' ? parseWindowsProcs(out) : parsePsProcs(out);
 }

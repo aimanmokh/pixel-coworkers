@@ -15,7 +15,7 @@ import { wantedAnim } from './poses';
 
 async function apiGet(path: string): Promise<Response> {
   const target = apiTarget(socketUrl());
-  if (!target) throw new Error('not connected to Bullpen');
+  if (!target) throw new Error('not connected to Pixel Coworkers');
   const res = await fetch(`${target.base}${path}`, { headers: { 'x-bullpen-token': target.token } });
   if (!res.ok) throw new Error(`${path.split('/').pop()} answered ${res.status}`);
   return res;

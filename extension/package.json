@@ -1,10 +1,9 @@
 {
-  "name": "bullpen",
-  "displayName": "Bullpen",
+  "name": "pixel-coworkers",
+  "displayName": "Pixel Coworkers: See Your Claude Code Agents",
   "description": "Watch your Claude Code agents work as pixel coworkers in an isometric office. Walk as the boss, talk to them, build your office. Local only.",
-  "version": "0.9.0",
-  "preview": true,
-  "publisher": "bullpen",
+  "version": "1.0.0",
+  "publisher": "aimanmokh",
   "license": "MIT",
   "pricing": "Free",
   "icon": "icon.png",
@@ -14,14 +13,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/aimanmokh/bullpen.git",
+    "url": "https://github.com/aimanmokh/pixel-coworkers.git",
     "directory": "extension"
   },
-  "homepage": "https://github.com/aimanmokh/bullpen#readme",
+  "homepage": "https://github.com/aimanmokh/pixel-coworkers#readme",
   "bugs": {
-    "url": "https://github.com/aimanmokh/bullpen/issues"
+    "url": "https://github.com/aimanmokh/pixel-coworkers/issues"
   },
-  "qna": "https://github.com/aimanmokh/bullpen/issues",
+  "qna": "https://github.com/aimanmokh/pixel-coworkers/issues",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -45,11 +44,11 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "Bullpen can start Claude Code in a terminal, so it stays off in Restricted Mode."
+      "description": "Pixel Coworkers can start Claude Code in a terminal, so it stays off in Restricted Mode."
     },
     "virtualWorkspaces": {
       "supported": false,
-      "description": "Bullpen reads Claude Code transcripts from this computer and starts local terminals."
+      "description": "Pixel Coworkers reads Claude Code transcripts from this computer and starts local terminals."
     }
   },
   "main": "./dist/extension.js",
@@ -57,49 +56,58 @@
     "commands": [
       {
         "command": "bullpen.open",
-        "title": "Bullpen: Open Office"
+        "title": "Open Office",
+        "category": "Pixel Coworkers"
       },
       {
         "command": "bullpen.openEditor",
-        "title": "Bullpen: Open Office in Editor Tab"
+        "title": "Open Office in Editor Tab",
+        "category": "Pixel Coworkers"
       },
       {
         "command": "bullpen.openInBrowser",
-        "title": "Bullpen: Open Office in Browser"
+        "title": "Open Office in Browser",
+        "category": "Pixel Coworkers"
       },
       {
         "command": "bullpen.playDemo",
-        "title": "Bullpen: Play Demo"
+        "title": "Play Demo",
+        "category": "Pixel Coworkers"
       },
       {
         "command": "bullpen.showWelcome",
-        "title": "Bullpen: Show Welcome"
+        "title": "Show Welcome",
+        "category": "Pixel Coworkers"
       },
       {
         "command": "bullpen.newAgent",
-        "title": "Bullpen: New Claude Code Agent…"
+        "title": "New Claude Code Agent…",
+        "category": "Pixel Coworkers"
       },
       {
         "command": "bullpen.resumeSession",
-        "title": "Bullpen: Resume a Recent Claude Code Session…"
+        "title": "Resume a Recent Claude Code Session…",
+        "category": "Pixel Coworkers"
       },
       {
         "command": "bullpen.installHooks",
-        "title": "Bullpen: Install \"Needs You\" Hook"
+        "title": "Install \"Needs You\" Hook",
+        "category": "Pixel Coworkers"
       },
       {
         "command": "bullpen.uninstallHooks",
-        "title": "Bullpen: Remove \"Needs You\" Hook"
+        "title": "Remove \"Needs You\" Hook",
+        "category": "Pixel Coworkers"
       }
     ],
     "configuration": {
-      "title": "Bullpen",
+      "title": "Pixel Coworkers",
       "properties": {
         "bullpen.port": {
           "type": "number",
           "scope": "machine",
           "default": 4317,
-          "description": "Local port for the Bullpen server (127.0.0.1 only)."
+          "description": "Local port for the Pixel Coworkers server (127.0.0.1 only)."
         },
         "bullpen.claudeCommand": {
           "type": "string",
@@ -126,7 +134,7 @@
       "panel": [
         {
           "id": "bullpen-panel",
-          "title": "Bullpen",
+          "title": "Pixel Coworkers",
           "icon": "icon.png"
         }
       ]
@@ -143,7 +151,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "package": "node build.mjs --stage && cd .stage && vsce package --no-dependencies --no-rewrite-relative-links --out ../bullpen.vsix",
+    "package": "node build.mjs --stage && cd .stage && vsce package --no-dependencies --no-rewrite-relative-links --out ../pixel-coworkers.vsix",
     "ls": "node build.mjs --stage && cd .stage && vsce ls --no-dependencies"
   },
   "devDependencies": {

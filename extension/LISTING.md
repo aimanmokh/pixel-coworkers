@@ -4,11 +4,8 @@ Proposals for the release owner to copy into `extension/package.json`. `descript
 
 ## displayName
 
-Pick one. The extension name stays `Bullpen`; the subtitle helps search and the tile.
-
-1. `Bullpen: Pixel Office for Claude Code` (recommended)
-2. `Bullpen - Claude Code Agents as Pixel Coworkers`
-3. `Bullpen` (current; shortest, weakest for search)
+Applied: `Pixel Coworkers: See Your Claude Code Agents`. The product name is Pixel Coworkers; the
+subtitle helps search and the tile. The extension ID is `aimanmokh.pixel-coworkers`.
 
 ## description
 
@@ -54,7 +51,7 @@ The current `#2a2233` also works; it is a step lighter than the icon.
 
 ## Social / blurb line
 
-> Bullpen turns every Claude Code session on your machine into a pixel-art coworker. Watch who is working, who is stuck and who needs you, walk over as the boss to talk to them, and build the office yourself.
+> Pixel Coworkers turns every Claude Code session on your machine into a pixel-art coworker. Watch who is working, who is stuck and who needs you, walk over as the boss to talk to them, and build the office yourself.
 
 ## Notes for release
 

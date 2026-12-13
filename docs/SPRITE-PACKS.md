@@ -1,14 +1,14 @@
 # Character sprite packs
 
-Bullpen draws its people with its own chibi library. You can swap in a character sprite pack you
+Pixel Coworkers draws its people with its own chibi library. You can swap in a character sprite pack you
 own (a free one or one you bought) without it ever leaving your machine.
 
 ## Licensing first
 
-- Packs live in your home folder (`~/.bullpen/characters/`). Bullpen reads them from there and
-  serves them only to your own Bullpen page, behind the session token.
+- Packs live in your home folder (`~/.bullpen/characters/`). Pixel Coworkers reads them from there and
+  serves them only to your own Pixel Coworkers page, behind the session token.
 - **Never commit a pack to this repository or redistribute it.** Most paid packs allow use in your
-  own projects but not redistribution. Bullpen ships no third-party art.
+  own projects but not redistribution. Pixel Coworkers ships no third-party art.
 - `pack.json` has a `license` field. Write down where the pack came from and its terms; the Look
   panel shows it next to the pack so you always know what you are using.
 
@@ -60,16 +60,16 @@ out of `~/.bullpen/characters` are refused.
 | `license` | Free text shown in the picker (500 characters max). |
 | `frameWidth`, `frameHeight` | Size of one frame in sheet pixels (1 to 512). |
 | `anchor` | The point between the feet inside a frame. This point lands on the person's floor position. |
-| `scale` | Optional. World pixels per sheet pixel (0.1 to 8). Leave it out and Bullpen picks `32 / frameHeight`, so a figure is as tall as the built-in people. Frames with a lot of empty space above the head usually want a larger value. |
+| `scale` | Optional. World pixels per sheet pixel (0.1 to 8). Leave it out and Pixel Coworkers picks `32 / frameHeight`, so a figure is as tall as the built-in people. Frames with a lot of empty space above the head usually want a larger value. |
 | `variants` | Optional list of different characters. Each session gets one by its session id, always the same one. Each entry can name its own `sheet` and shift every animation by `rowOffset` rows and `colOffset` columns. Leave the list out for a single character. At most 64. |
-| `anims` | Map from Bullpen animation id to where its frames are. |
+| `anims` | Map from Pixel Coworkers animation id to where its frames are. |
 
 Each animation:
 
 | Field | Meaning |
 | --- | --- |
 | `sheet` | Sheet for this animation when the variant does not name one. |
-| `rows` | Sheet row per direction. `se` (facing the viewer, to the right) and `ne` (facing away, to the right) are required. `sw` and `nw` are optional; when missing, Bullpen mirrors `se` and `ne`. |
+| `rows` | Sheet row per direction. `se` (facing the viewer, to the right) and `ne` (facing away, to the right) are required. `sw` and `nw` are optional; when missing, Pixel Coworkers mirrors `se` and `ne`. |
 | `col` | First column of the cycle (default 0). |
 | `frames` | Frames in the cycle, left to right (1 to 64). |
 | `fps` | Playback speed (0 to 60; 0 holds the first frame). Walking follows the person's steps instead. |
@@ -80,19 +80,19 @@ each multiplied by the frame size.
 ### Animation ids
 
 `idle` and `walk` are required. Everything else is optional: when a pose asks for an animation the
-pack does not have, Bullpen walks the same fallback chain as its own people (for example
+pack does not have, Pixel Coworkers walks the same fallback chain as its own people (for example
 `sit-type` -> `sit` -> `idle`, `carry-box` -> `walk`), so it always ends at the pack's `idle`.
 
 Useful ones: `sit`, `sit-type`, `stand-type`, `sit-talk`, `sit-sleep`, `talk`, `wave`, `cheer`,
 `think`, `phone`, `drink`, `eat`, `read`, `point`, `carry-box`, `raise-hand`, `sit-raise-hand`.
 The full list is `PACK_ANIM_IDS` in `src/core/sprite-pack.ts`. Unknown ids are ignored.
 
-## What Bullpen checks
+## What Pixel Coworkers checks
 
 - Numbers are clamped into the ranges above; the anchor is kept inside the frame.
 - Animations with broken entries, or whose frames run off their sheet, are dropped. If `idle` or
   `walk` cannot be used, the whole pack is refused.
-- If the pack cannot be loaded, Bullpen keeps the built-in people and shows a short notice at the
+- If the pack cannot be loaded, Pixel Coworkers keeps the built-in people and shows a short notice at the
   bottom of the office.
 
 ## Choosing a pack
@@ -107,5 +107,5 @@ view. You can add `"scale": 1.5` there by hand to override the pack's scale (0.2
 npx tsx scripts/make-sample-pack.ts ~/.bullpen/characters/sample
 ```
 
-writes a small two-variant pack made from Bullpen's own people (`idle`, `walk`, `sit`, `sit-type`).
+writes a small two-variant pack made from Pixel Coworkers' own people (`idle`, `walk`, `sit`, `sit-type`).
 The tests use the same generator in a temporary folder.

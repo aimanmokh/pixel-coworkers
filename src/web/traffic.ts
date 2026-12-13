@@ -60,7 +60,7 @@ export interface BusDoorEvent {
 /** Footprint along x and across y, in tiles (1 tile = 1 m: the scale sheet in scale-spec). */
 export const VEHICLE_SIZE: Readonly<Record<VehicleKind, readonly [number, number]>> = STREET_SIZE;
 /** The bus's sign when it carries nobody's helpers. */
-export const DEFAULT_SIGN: BusSign = { text: 'BULLPEN', colour: '#ffcf73' };
+export const DEFAULT_SIGN: BusSign = { text: 'COWORKERS', colour: '#ffcf73' };
 
 /** Ms after the bus stops before its doors open, and before it leaves that they shut. */
 export const DOOR_MS = 400;

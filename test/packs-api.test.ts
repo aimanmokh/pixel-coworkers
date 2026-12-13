@@ -54,7 +54,7 @@ describe('packs API', () => {
     const b = await boot();
     const res = await get(b, '/api/packs');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual([{ id: 'sample', name: 'Bullpen sample', license: expect.stringContaining('Test pack') }]);
+    expect(await res.json()).toEqual([{ id: 'sample', name: 'Pixel Coworkers sample', license: expect.stringContaining('Test pack') }]);
   });
 
   it('lists nothing (not an error) when there is no characters folder', async () => {

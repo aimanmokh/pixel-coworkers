@@ -103,7 +103,7 @@ describe('validatePack', () => {
 });
 
 describe('anim ids', () => {
-  it('knows every animation Bullpen can ask for', () => {
+  it('knows every animation Pixel Coworkers can ask for', () => {
     const wish: WishAnim[] = ['sit-think', 'sit-facepalm', 'sit-point', 'hang-coat'];
     expect([...PACK_ANIM_IDS].sort()).toEqual([...ANIM_IDS, ...wish].sort());
     for (const a of PACK_ANIM_IDS) expect(fallbackChain(a).at(-1)).toBe('idle');

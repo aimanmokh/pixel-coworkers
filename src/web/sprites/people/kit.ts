@@ -5,7 +5,7 @@
  * holds the ground shadow). At rest the head box (14x12, outline included) has its top-left at
  * (5, 5), the neck point is head + (7, 12) = (12, 17) and the hip point is (12, 24).
  *
- * Frames are TEXT pixel maps like every other Bullpen sprite, assembled from shared parts (head,
+ * Frames are TEXT pixel maps like every other Pixel Coworkers sprite, assembled from shared parts (head,
  * torso, arms, legs, props) stamped at the anchors, so a layer drawn at the same anchors is glued
  * by construction. Stamp characters: '.' = leave the pixel alone, '_' = erase it, anything else
  * is a palette key that overwrites.

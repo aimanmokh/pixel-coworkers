@@ -9,7 +9,7 @@ import { pasteTalk } from './claude-panel';
 import { folderOf, TerminalFinder } from './terminal-finder';
 
 /**
- * Claude Code sessions started from Bullpen, each in its own terminal that runs Claude Code
+ * Claude Code sessions started from Pixel Coworkers, each in its own terminal that runs Claude Code
  * directly (no shell, so nothing is typed or parsed). A new session gets an id up front
  * (--session-id), so the office knows which terminal belongs to which person. Every launch is
  * the user's own pick in a quick pick or a confirmation; the page can only ask. The terminal
@@ -51,9 +51,9 @@ const NOT_IN_TERMINAL = "This session isn't in a VS Code terminal — copied, pa
 async function copyTalk(text: string, why: string): Promise<void> {
   try {
     await vscode.env.clipboard.writeText(text);
-    void vscode.window.showInformationMessage(`Bullpen: ${why}`);
+    void vscode.window.showInformationMessage(`Pixel Coworkers: ${why}`);
   } catch {
-    void vscode.window.showErrorMessage('Bullpen: could not copy the message to the clipboard.');
+    void vscode.window.showErrorMessage('Pixel Coworkers: could not copy the message to the clipboard.');
   }
 }
 
@@ -75,7 +75,7 @@ export class AgentTerminals implements vscode.Disposable {
   private readonly closing: vscode.Disposable;
   private readonly changed = new vscode.EventEmitter<void>();
   private readonly finder = new TerminalFinder((sid) => this.terminals.get(sid) ?? null);
-  /** A Bullpen terminal opened or closed: the office page is told which sessions it can type into. */
+  /** A Pixel Coworkers terminal opened or closed: the office page is told which sessions it can type into. */
   readonly onDidChange = this.changed.event;
 
   constructor() {
@@ -91,7 +91,7 @@ export class AgentTerminals implements vscode.Disposable {
     this.finder.dispose();
   }
 
-  /** Sessions whose terminal Bullpen launched and that are still running. */
+  /** Sessions whose terminal Pixel Coworkers launched and that are still running. */
   launched(): string[] {
     return [...this.terminals].filter(([, t]) => t.exitStatus === undefined).map(([sid]) => sid);
   }
@@ -105,7 +105,7 @@ export class AgentTerminals implements vscode.Disposable {
 
   /**
    * Words from the boss in the office, already cleaned (core/talk.ts). Typed into the VS Code
-   * terminal running the session, as input to Claude Code (never a command line): one Bullpen
+   * terminal running the session, as input to Claude Code (never a command line): one Pixel Coworkers
    * launched, one Claude Code names as the session's, or one the user picks. A session in the
    * Claude Code chat panel gets the words pasted into the panel's input for the user to send
    * (claude-panel.ts). Otherwise copied to the clipboard for the user to paste. Nothing here
@@ -130,7 +130,7 @@ export class AgentTerminals implements vscode.Disposable {
     if (items.length === 0) return null;
     const pick = await vscode.window.showQuickPick(items, {
       title: `Which terminal is ${name} in?`,
-      placeHolder: 'Bullpen types the message there and remembers your choice while this window is open',
+      placeHolder: 'Pixel Coworkers types the message there and remembers your choice while this window is open',
       matchOnDescription: true,
     });
     if (!pick) return null;
@@ -138,7 +138,7 @@ export class AgentTerminals implements vscode.Disposable {
     return pick.term;
   }
 
-  /** Bring the session's terminal forward; false when Bullpen did not start it. */
+  /** Bring the session's terminal forward; false when Pixel Coworkers did not start it. */
   focus(sid: string): boolean {
     const term = this.terminals.get(sid);
     if (!term) return false;
@@ -165,7 +165,7 @@ export class AgentTerminals implements vscode.Disposable {
   async resumeRecent(): Promise<void> {
     const sessions = (await recentSessions(PROJECTS, RECENT_WINDOW_MS)).filter((s) => !this.terminals.has(s.sid));
     if (sessions.length === 0) {
-      void vscode.window.showInformationMessage('Bullpen: no Claude Code sessions from the last two weeks to resume.');
+      void vscode.window.showInformationMessage('Pixel Coworkers: no Claude Code sessions from the last two weeks to resume.');
       return;
     }
     const now = Date.now();
@@ -181,11 +181,11 @@ export class AgentTerminals implements vscode.Disposable {
     if (!isSessionId(sid) || this.focus(sid) || (await this.focusFound(sid))) return;
     const session = (await recentSessions(PROJECTS, RECENT_WINDOW_MS)).find((s) => s.sid === sid);
     if (!session) {
-      void vscode.window.showInformationMessage('Bullpen: this session is not in a VS Code terminal and is not from the last two weeks, so there is no terminal to show.');
+      void vscode.window.showInformationMessage('Pixel Coworkers: this session is not in a VS Code terminal and is not from the last two weeks, so there is no terminal to show.');
       return;
     }
     const answer = await vscode.window.showWarningMessage(
-      `Bullpen could not find this session in a VS Code terminal. Resume it in a new terminal? If it is still open somewhere else, you will have two copies.`,
+      `Pixel Coworkers could not find this session in a VS Code terminal. Resume it in a new terminal? If it is still open somewhere else, you will have two copies.`,
       { modal: true, detail: `Session: ${session.title ?? session.project}\nFolder: ${session.cwd}` },
       'Resume here',
     );
@@ -194,7 +194,7 @@ export class AgentTerminals implements vscode.Disposable {
 
   private resume(s: RecentSession): void {
     if (!isDirectory(s.cwd)) {
-      void vscode.window.showErrorMessage(`Bullpen: the session's folder no longer exists (${s.cwd}).`);
+      void vscode.window.showErrorMessage(`Pixel Coworkers: the session's folder no longer exists (${s.cwd}).`);
       return;
     }
     this.start(s.cwd, 'resume', s.sid, `Claude · ${s.title ?? s.project}`);

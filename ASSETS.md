@@ -1,6 +1,6 @@
 # Asset provenance
 
-Every visual in Bullpen is original and lives in this repository as code or as text pixel maps
+Every visual in Pixel Coworkers is original and lives in this repository as code or as text pixel maps
 (`src/web/sprites/*.ts`: one character per pixel, validated and rendered by
 `scripts/render-sprites.ts`). No third-party sprites, tilesets, fonts or sounds are bundled, and no
 existing game's assets were copied or traced.

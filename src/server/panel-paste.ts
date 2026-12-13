@@ -12,7 +12,7 @@
  * events when the active text editor or terminal changes. The paste command only reaches a
  * webview when that webview is the active editor and focused, so we require: the window is
  * focused, the active tab is the Claude panel, no text editor is active, and neither a text editor
- * nor a terminal became active while we worked. The request comes from a key press in Bullpen's
+ * nor a terminal became active while we worked. The request comes from a key press in Pixel Coworkers'
  * own webview, so focus started there, not in an editor or terminal. Anything short of that
  * (Claude in the side bar, which tabs cannot show; another tab active) stops after focusing and
  * leaves the words on the clipboard for the user to paste.

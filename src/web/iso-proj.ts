@@ -3,7 +3,7 @@ import { TILE } from '../core/office';
 import { BUS_STOP_X, NEAR_LANE_Y } from './street-layout';
 
 /**
- * 2:1 isometric projection for Bullpen Tower. Grid +x runs screen down-right,
+ * 2:1 isometric projection for the office building. Grid +x runs screen down-right,
  * +y runs down-left. The office floor (F1) sits one storey above the street;
  * `isoPoint` gives points on F1, `groundPoint` points on the street level.
  *

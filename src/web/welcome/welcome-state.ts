@@ -75,7 +75,7 @@ export function injectedMemory(page: { readonly editor?: unknown; readonly welco
   return page.welcomeSeen === true ? 'seen' : 'unset';
 }
 
-/** The extension's messages about the welcome, exactly: "Bullpen: Show Welcome", or another office page closed it. */
+/** The extension's messages about the welcome, exactly: "Pixel Coworkers: Show Welcome", or another office page closed it. */
 export function welcomeMessage(msg: unknown): 'show' | 'closed' | null {
   if (typeof msg !== 'object' || msg === null || Array.isArray(msg) || Object.keys(msg).length !== 1) return null;
   const type = (msg as { type?: unknown }).type;
@@ -141,7 +141,7 @@ async function saveTemplate(id: TemplateId, client: LayoutsClient): Promise<Choi
 
 /**
  * What choosing a card does, given the welcome's own earlier pick (`mine`, or null): a template
- * becomes the default; Current Bullpen keeps the shipped office (removing the earlier pick); Blank
+ * becomes the default; Classic office keeps the shipped office (removing the earlier pick); Blank
  * goes to the editor (also removing it). A layout saved elsewhere is never touched.
  */
 export async function applyChoice(id: TemplateId, client: LayoutsClient, mine: LayoutDoc | null): Promise<ChoiceResult> {
@@ -153,11 +153,11 @@ export async function applyChoice(id: TemplateId, client: LayoutsClient, mine: L
     if (id === 'bullpen') return { kind: by === 'mine' ? 'cleared' : 'kept' };
     return await saveTemplate(id, client);
   } catch (err) {
-    return { kind: 'error', message: err instanceof Error ? err.message : 'Bullpen could not save that office.' };
+    return { kind: 'error', message: err instanceof Error ? err.message : 'Pixel Coworkers could not save that office.' };
   }
 }
 
-/** The template to show behind the dialog for a card: Blank and, until the welcome saved another office, Current Bullpen are the office already shown. */
+/** The template to show behind the dialog for a card: Blank and, until the welcome saved another office, Classic office are the office already shown. */
 export function previewTarget(id: TemplateId | null, mineSaved: boolean): TemplateId | null {
   if (id === null || id === 'blank') return null;
   return id === 'bullpen' && !mineSaved ? null : id;

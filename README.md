@@ -1,8 +1,8 @@
-# Bullpen
+# Pixel Coworkers
 
 **A living isometric pixel office for your Claude Code sessions.** Every agent gets a cubicle. When it reads files it walks to the library cabinets, when it runs a command it goes to the server room, when it needs you it raises its hand. Subagents walk in from the street as new hires in their lead's team colour, work in the boardroom and bring their reports back.
 
-![Bullpen: a busy isometric pixel office, with agents walking between desks, the filing cabinets and the boardroom while others type at their monitors](extension/media/hero.gif)
+![Pixel Coworkers: a busy isometric pixel office, with agents walking between desks, the filing cabinets and the boardroom while others type at their monitors](extension/media/hero.gif)
 
 It is a toy first and a monitor second: pleasant to keep open on a second screen, and useful when you want to know at a glance who is working, who is stuck, and who is waiting on you.
 
@@ -48,7 +48,7 @@ In the talk box `Enter` sends, `Shift+Enter` adds a line and `Esc` closes; the b
 
 Click **Edit office** (or press `E`) to change the building and everything in it. A short tour runs the first time, and `?` lists every shortcut.
 
-- **Templates:** Blank, Current Bullpen, Small studio or Big open office, from **New layout**.
+- **Templates:** Blank, Classic office, Small studio or Big open office, from **New layout**.
 - **Building tools:** outline (`B`), rooms (`M`), walls (`W`), doorways (`D`), windows (`N`), floor paint (`F`) and the street entrance (`E`). `O` turns the whole building on its site.
 - **Furniture** (`P`): a searchable catalog; `R` / `Shift+R` turns the selected piece 4 ways. Select with `V`, drag to move, arrows nudge (`Shift`: five tiles), `Delete` removes, `Ctrl+D` / `Ctrl+C` / `Ctrl+V` duplicate, copy and paste.
 - **Try it** (`T`) lets the agents use the draft before you save.
@@ -63,7 +63,7 @@ Each project keeps its own layout in `~/.bullpen/layouts/<project-key>.json`, wi
 Requires Node 20+.
 
 ```bash
-git clone https://github.com/aimanmokh/bullpen.git && cd bullpen
+git clone https://github.com/aimanmokh/pixel-coworkers.git && cd pixel-coworkers
 npm install
 npm start          # watches your live Claude Code sessions and opens the browser
 npm run demo       # or: a scripted replay with three sessions and a 14-agent brainstorm
@@ -87,19 +87,19 @@ npm run build
 cd extension && npm install && npm run package
 ```
 
-Then install `extension/bullpen.vsix` (Extensions view → `…` → *Install from VSIX*) and run **Bullpen: Open Office** from the command palette. The extension runs the same local server inside the editor.
+Then install `extension/pixel-coworkers.vsix` (Extensions view → `…` → *Install from VSIX*) and run **Pixel Coworkers: Open Office** from the command palette. The extension runs the same local server inside the editor.
 
 ## Optional: instant "needs you"
 
-Out of the box Bullpen only **reads** your transcripts (`~/.claude/projects/**.jsonl`). It guesses that an agent is waiting for permission when a quick tool has not finished after a few seconds.
+Out of the box Pixel Coworkers only **reads** your transcripts (`~/.claude/projects/**.jsonl`). It guesses that an agent is waiting for permission when a quick tool has not finished after a few seconds.
 
-`install-hooks` adds two HTTP hooks to `~/.claude/settings.json` so Claude Code tells Bullpen when a permission prompt is open and when a session closes (its person heads home at once instead of after 30 quiet minutes). It:
+`install-hooks` adds two HTTP hooks to `~/.claude/settings.json` so Claude Code tells Pixel Coworkers when a permission prompt is open and when a session closes (its person heads home at once instead of after 30 quiet minutes). It:
 
 - listens only to `Notification` and `SessionEnd`, which cannot approve, deny, block or add context;
 - sends a random secret from `~/.bullpen/hook-secret`, and the endpoint accepts loopback requests only;
 - backs up your settings first, and `uninstall-hooks` removes exactly what it added.
 
-The hooks point at one port (4317 by default). If several editor windows each run Bullpen, only the one holding that port gets the instant signals; the others still see everything from the transcripts, a few seconds later.
+The hooks point at one port (4317 by default). If several editor windows each run Pixel Coworkers, only the one holding that port gets the instant signals; the others still see everything from the transcripts, a few seconds later.
 
 ## Privacy
 
@@ -133,7 +133,7 @@ npm run make-demo  # regenerate fixtures/demo.jsonl
 
 ## Not affiliated
 
-Bullpen is an independent project. It is not made by or affiliated with Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic and are used here only to describe compatibility.
+Pixel Coworkers is an independent project. It is not made by or affiliated with Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic and are used here only to describe compatibility.
 
 ## License
 

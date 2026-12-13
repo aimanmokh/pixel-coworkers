@@ -12,14 +12,14 @@ describe('version 3 layout export and import', () => {
   });
 
   it('names the download after the office', () => {
-    expect(docFileName({ ...defaultDoc(), name: 'Shop office #2' })).toBe('bullpen-shop-office-2.json');
-    expect(docFileName({ ...defaultDoc(), name: '!!!' })).toBe('bullpen-layout.json');
+    expect(docFileName({ ...defaultDoc(), name: 'Shop office #2' })).toBe('pixel-coworkers-shop-office-2.json');
+    expect(docFileName({ ...defaultDoc(), name: '!!!' })).toBe('pixel-coworkers-layout.json');
   });
 
   it('migrates a version 2 file and says so', () => {
     const r = importDocText(JSON.stringify(defaultLayout()));
     expect(r).toMatchObject({ ok: true, migrated: true });
-    if (r.ok) expect(r.note).toMatch(/older Bullpen/);
+    if (r.ok) expect(r.note).toMatch(/older version of Pixel Coworkers/);
   });
 
   it('converts a version 2 file that has problems, so they can be fixed in the editor (QA-33 b)', () => {
@@ -45,13 +45,13 @@ describe('version 3 layout export and import', () => {
 
   it.each([
     ['{nope', /not valid JSON/],
-    ['[1,2]', /not a Bullpen layout/],
-    ['"text"', /not a Bullpen layout/],
+    ['[1,2]', /not a Pixel Coworkers layout/],
+    ['"text"', /not a Pixel Coworkers layout/],
     ['{"version":9,"name":"x"}', /newer version/],
     ['{"version":3,"name":"x"}', /missing or broken: orientation, footprint/],
     [JSON.stringify({ ...defaultDoc(), sneaky: 1 }), /unknown field: sneaky/],
     [JSON.stringify({ ...defaultDoc(), name: '<script>' }), /name/],
-    ['{"version":2,"furniture":[]}', /not a Bullpen layout/],
+    ['{"version":2,"furniture":[]}', /not a Pixel Coworkers layout/],
   ])('explains what is wrong with %s', (text, why) => {
     const r = importDocText(text);
     expect(r.ok).toBe(false);
