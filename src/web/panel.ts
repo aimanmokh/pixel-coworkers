@@ -5,6 +5,7 @@ import { rosterRows } from './roster-groups';
 import { toneOf, type Tone } from './status-tone';
 import { statusText } from './status-text';
 import { displaySwatch } from './swatch';
+import { portraitUrl, type PortraitSubject } from './people/portrait';
 import { bindRosterHover } from './roster-hover';
 import { teamSummary, type TeamSummary } from './team-strip';
 import { tells, waited } from './tell-hub';
@@ -176,22 +177,39 @@ function agentRow(ch: Character, now: number, safe: boolean, depth: 0 | 1, conte
   li.dataset.sid = ch.sid;
   li.dataset.tone = tone;
   li.title = 'Click to read everything this agent did';
-  const chip = el('span', 'chip');
-  chip.style.setProperty('--shirt', displaySwatch(ch.palette.shirt));
   const name = document.createElement('b');
   // Stream-safe hides session titles, project names and task descriptions: first name and agent type only.
   name.textContent = safe ? [ch.firstName(), ch.role].filter(Boolean).join(' · ') : `${ch.firstName()} · ${ch.displayName()}`;
   name.title = safe ? '' : ch.title ? `${ch.title} (${ch.project})` : ch.project;
   const state = el('span', 'state');
   const words = rosterStatus(ch, now, text, waiting);
-  state.append(el('i', 'tone-dot'), el('span', 'state-text', words));
+  state.append(el('span', 'state-text', words));
   state.title = words;
   if (tells.stuck(ch.sid, now)) li.classList.add('stuck');
-  li.append(chip, name, state);
+  li.append(avatar(ch, ch.palette.shirt), name, state);
   // Every row keeps a meter slot, so the status column lines up whether or not there is a reading.
   const ctx = contextOf(ch.sid);
   li.append(ctx ? contextMeter(ctx) : el('span', 'ctx none'));
   return li;
+}
+
+/** The person's portrait (or their shirt swatch when it cannot be drawn), with the status pip on its corner. */
+export function avatar(who: PortraitSubject, shirt: string): HTMLElement {
+  const box = el('span', 'avatar');
+  box.setAttribute('aria-hidden', 'true');
+  const url = portraitUrl(who);
+  if (url) {
+    const img = el('img', 'portrait');
+    img.src = url;
+    img.alt = '';
+    box.append(img);
+  } else {
+    const chip = el('span', 'chip');
+    chip.style.setProperty('--shirt', displaySwatch(shirt));
+    box.append(chip);
+  }
+  box.append(el('i', 'tone-dot'));
+  return box;
 }
 
 function teamRow(lead: string, count: number, open: boolean, summary: TeamSummary): HTMLElement {
