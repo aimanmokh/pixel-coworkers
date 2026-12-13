@@ -98,10 +98,10 @@ describe('Walk as Boss mode', () => {
     const pos = s.walker.pos();
     expect(pos.x).toBeGreaterThan(6.75);
     expect(s.walker.tile).toEqual({ x: 6, y: 6 });
-    expect(s.prompt(4100, [ada])).toBe('E: see work');
+    expect(s.prompt(4100, [ada])).toBe('E: talk · Q: see work');
   });
 
-  it('offers and does E: sit beside the chair, and see work next to an agent', () => {
+  it('offers and does E: sit beside the chair, and answer an agent next to them', () => {
     const s = session();
     s.toggle();
     expect(s.prompt(0, [])).toBe('E: sit');
@@ -111,7 +111,7 @@ describe('Walk as Boss mode', () => {
     s.click({ x: 6, y: 6 });
     run(s, 4000);
     const ada = coworker('ada', { x: 7, y: 6 }, true);
-    expect(s.prompt(4000, [ada])).toBe('E: answer');
+    expect(s.prompt(4000, [ada])).toBe('E: answer · Q: see work');
     expect(s.act(4000, [ada])).toEqual({ kind: 'answer', sid: 'ada' });
     expect(s.walker.dir).toBe('right');
   });

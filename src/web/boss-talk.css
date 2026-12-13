@@ -1,0 +1,94 @@
+.talk-box {
+  position: fixed;
+  z-index: 40;
+  width: min(320px, 80vw);
+  transform: translate(-50%, -100%);
+  padding: 8px 10px 7px;
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-bottom: 3px solid var(--you);
+  box-shadow: 0 6px 0 rgb(0 0 0 / 0.35);
+  color: var(--text);
+  font: 12px var(--mono);
+}
+
+.talk-box::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 8px;
+  height: 8px;
+  background: var(--you);
+  transform: translateX(-50%) rotate(45deg);
+  z-index: -1;
+}
+
+.talk-head {
+  margin-bottom: 5px;
+  color: var(--you);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.talk-box textarea {
+  display: block;
+  width: 100%;
+  min-height: 3.4em;
+  max-height: 9em;
+  resize: none;
+  padding: 5px 6px;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.35;
+}
+
+.talk-box textarea:focus {
+  outline: none;
+  border-color: var(--amber);
+}
+
+.talk-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.talk-foot strong {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.talk-toast {
+  position: fixed;
+  z-index: 41;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  background: var(--panel-2);
+  border: 2px solid var(--line);
+  border-left: 4px solid var(--good);
+  color: var(--text);
+  font: 12px var(--mono);
+  pointer-events: none;
+  animation: talk-toast 2.4s ease-out forwards;
+}
+
+@keyframes talk-toast {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .talk-toast { animation: none; }
+}

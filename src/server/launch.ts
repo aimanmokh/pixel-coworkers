@@ -1,3 +1,4 @@
+import { cleanTalk } from '../core/talk';
 import { listSessionFiles, readSessionInfo, readSlice } from './discover';
 
 import { posix, win32 } from 'node:path';
@@ -136,12 +137,19 @@ export async function recentSessions(root: string, windowMs: number, now = Date.
 }
 
 /** Messages the office page (in an editor webview) may send; anything else is ignored. */
-export type PageRequest = { readonly type: 'newAgent' } | { readonly type: 'openTerminal'; readonly sid: string };
+export type PageRequest =
+  | { readonly type: 'newAgent' }
+  | { readonly type: 'openTerminal'; readonly sid: string }
+  /** Words for a session (Walk as Boss, E: talk), already cleaned: see core/talk.ts. */
+  | { readonly type: 'talk'; readonly sid: string; readonly text: string };
 
 export function pageRequest(msg: unknown): PageRequest | null {
   if (typeof msg !== 'object' || msg === null) return null;
   const m = msg as Record<string, unknown>;
   if (m.type === 'newAgent') return { type: 'newAgent' };
-  if (m.type === 'openTerminal' && typeof m.sid === 'string' && isSessionId(m.sid)) return { type: 'openTerminal', sid: m.sid };
-  return null;
+  const sid = typeof m.sid === 'string' && isSessionId(m.sid) ? m.sid : null;
+  if (!sid) return null;
+  if (m.type === 'openTerminal') return { type: 'openTerminal', sid };
+  const text = m.type === 'talk' ? cleanTalk(m.text) : null;
+  return text ? { type: 'talk', sid, text } : null;
 }

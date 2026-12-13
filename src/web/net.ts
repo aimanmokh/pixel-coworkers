@@ -13,7 +13,7 @@ export const isMessage = (v: unknown): v is ServerMessage =>
 /** Set by the editor extension, which hosts this page in a webview instead of serving it over http. */
 declare global {
   interface Window {
-    __BULLPEN__?: { readonly ws: string; readonly editor?: boolean };
+    __BULLPEN__?: { readonly ws: string; readonly editor?: boolean; readonly launched?: readonly string[] };
   }
 }
 

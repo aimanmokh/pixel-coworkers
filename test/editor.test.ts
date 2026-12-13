@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { connectEditor, hasTerminal } from '../src/web/editor';
+import { connectEditor, hasTerminal, launchedList } from '../src/web/editor';
 
 describe('editor link', () => {
   it('offers a terminal only for real top-level sessions', () => {
@@ -31,5 +31,17 @@ describe('connectEditor', () => {
     g.window = { __BULLPEN__: { ws: 'ws://x', editor: false } };
     g.acquireVsCodeApi = () => ({ postMessage: () => undefined });
     expect(connectEditor()).toBeNull();
+  });
+});
+
+describe('sessions the editor launched', () => {
+  const SID = '0f6c2a9e-4b1d-4c7e-9a2f-1234567890ab';
+
+  it('reads only a well-formed list of real session ids from the extension', () => {
+    expect(launchedList({ type: 'launched', sids: [SID] })).toEqual([SID]);
+    expect(launchedList({ type: 'launched', sids: [SID, 'demo-ada', 4] })).toEqual([SID]);
+    expect(launchedList({ type: 'launched', sids: 'all' })).toBeNull();
+    expect(launchedList({ type: 'talk', sids: [SID] })).toBeNull();
+    expect(launchedList(null)).toBeNull();
   });
 });

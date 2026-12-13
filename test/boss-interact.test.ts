@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nearTiles, pickAction, promptText, type Surroundings } from '../src/web/boss-interact';
+import { nearTiles, pickAction, promptText, seeWorkOf, type Surroundings } from '../src/web/boss-interact';
 
 const base: Surroundings = {
   tile: { x: 10, y: 10 },
@@ -13,14 +13,14 @@ describe('what E does next to the boss', () => {
     expect(pickAction(base)).toBeNull();
   });
 
-  it('sees the work of an agent next to the boss, diagonals included', () => {
+  it('talks to an agent next to the boss, diagonals included', () => {
     const near = { ...base, people: [{ sid: 'far', tile: { x: 13, y: 10 }, waiting: false }, { sid: 'ada', tile: { x: 11, y: 11 }, waiting: false }] };
-    expect(pickAction(near)).toEqual({ kind: 'see', sid: 'ada' });
+    expect(pickAction(near)).toEqual({ kind: 'talk', sid: 'ada' });
   });
 
   it('answers whoever waits on you first, and the nearest of two otherwise', () => {
     const two = { ...base, people: [{ sid: 'bo', tile: { x: 11, y: 11 }, waiting: false }, { sid: 'cy', tile: { x: 10, y: 11 }, waiting: false }] };
-    expect(pickAction(two)).toEqual({ kind: 'see', sid: 'cy' });
+    expect(pickAction(two)).toEqual({ kind: 'talk', sid: 'cy' });
     const waiting = { ...base, people: [{ sid: 'bo', tile: { x: 10, y: 11 }, waiting: false }, { sid: 'ada', tile: { x: 9, y: 9 }, waiting: true }] };
     expect(pickAction(waiting)).toEqual({ kind: 'answer', sid: 'ada' });
   });
@@ -39,16 +39,26 @@ describe('what E does next to the boss', () => {
 
   it('puts a person before the furniture', () => {
     const slots = { coffee: [{ x: 10, y: 10, face: 'up' as const }] };
-    expect(pickAction({ ...base, slots, people: [{ sid: 'ada', tile: { x: 11, y: 10 }, waiting: false }] })?.kind).toBe('see');
+    expect(pickAction({ ...base, slots, people: [{ sid: 'ada', tile: { x: 11, y: 10 }, waiting: false }] })?.kind).toBe('talk');
   });
 
   it('words the prompt for each', () => {
-    expect(promptText({ kind: 'answer', sid: 'a' })).toBe('E: answer');
-    expect(promptText({ kind: 'see', sid: 'a' })).toBe('E: see work');
+    expect(promptText({ kind: 'answer', sid: 'a' })).toBe('E: answer · Q: see work');
+    expect(promptText({ kind: 'talk', sid: 'a' })).toBe('E: talk · Q: see work');
     expect(promptText({ kind: 'sit' })).toBe('E: sit');
     expect(promptText({ kind: 'use', station: 'coffee', face: 'up' })).toBe('E: coffee');
     expect(promptText({ kind: 'use', station: 'board', face: 'up' })).toBe('E: whiteboard');
     expect(promptText({ kind: 'use', station: 'tv', face: 'up' })).toBe('E: sit on sofa');
+  });
+});
+
+describe('Q: see the work of the agent E would talk to', () => {
+  it('names the agent for talk and answer, nobody otherwise', () => {
+    expect(seeWorkOf({ kind: 'talk', sid: 'a' })).toBe('a');
+    expect(seeWorkOf({ kind: 'answer', sid: 'b' })).toBe('b');
+    expect(seeWorkOf({ kind: 'pet' })).toBeNull();
+    expect(seeWorkOf({ kind: 'sit' })).toBeNull();
+    expect(seeWorkOf(null)).toBeNull();
   });
 });
 

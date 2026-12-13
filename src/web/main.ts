@@ -11,7 +11,8 @@ import { CanteenLife } from './canteen-life';
 import { OfficeDog } from './dog';
 import { Traffic } from './traffic';
 import { StreetPopulation } from './npc/population';
-import { wireAudio } from './audio/wire';
+import { playUi, wireAudio } from './audio/wire';
+import { wireBossTalk } from './boss-talk';
 import { forgetRecolor } from './atlas';
 import { AwayLog } from '../core/away';
 import { AwayCard } from './away-card';
@@ -26,7 +27,7 @@ import { drawBoardWriting } from './whiteboard-ink';
 import { bindLogLink, tells } from './tell-hub';
 import { appendLog, createNeedsBanner, focusLeads, renderProgress, renderRoster, rosterHovered, statusOf } from './panel';
 import { DebugView } from './debug';
-import { connectEditor } from './editor';
+import { connectEditor, launchedSessions } from './editor';
 import { busSignFor, streetDay, streetEvent } from './street-state';
 import { isSceneWorkday, sceneHour, sceneWeather } from './scene-clock';
 import { bindSceneSettings } from './scene-settings-ui';
@@ -576,6 +577,7 @@ function step(dt: number, now: number): void {
     bossMode.onFoot() ?? undefined,
   );
   camera.tick(dt, bossMode.step(dt, now) ?? (layoutEditor.isOpen() ? null : followPoint(now)));
+  bossTalk.tick(now);
 }
 
 /**
@@ -599,7 +601,9 @@ const camera = new CameraControl({
   frames: () => ({ fit: fitRect(), building: buildingRect(), scene: SCENE_RECT }),
 });
 const follow = { sid: '', until: 0 };
-const bossMode = wireBossMode({ stage, button: $<HTMLButtonElement>('boss-walk'), camera, drawer, chars, crowd: sim.crowd, safe: () => safe, hovered: () => hovered, toIso, editing: () => layoutEditor.isOpen(), dog });
+const bossTalk = wireBossTalk({ stage, chars, view, editor, launched: launchedSessions(), boss: () => bossMode.at(), chime: () => playUi(audio, 'mouse-click', view()),
+  say: (text, to) => (bossLine = { text, to, since: performance.now(), until: performance.now() + Math.min(9000, 2500 + text.length * 45) }) });
+const bossMode = wireBossMode({ stage, button: $<HTMLButtonElement>('boss-walk'), camera, drawer, chars, crowd: sim.crowd, safe: () => safe, hovered: () => hovered, toIso, editing: () => layoutEditor.isOpen(), dog, talk: bossTalk });
 
 /** How long the camera stays on someone you jumped to. */
 const FOLLOW_MS = 10_000;
@@ -766,7 +770,7 @@ ui.roster.addEventListener('click', (e) => {
 
 window.addEventListener('resize', resize);
 resize();
-wireAudio({ chars, effects, traffic, dog, view, debug, followed: () => (camera.isTracking() ? follow.sid : null) });
+const audio = wireAudio({ chars, effects, traffic, dog, view, debug, followed: () => (camera.isTracking() ? follow.sid : null) });
 connect(onMessage, onState);
 requestAnimationFrame(frame);
 
