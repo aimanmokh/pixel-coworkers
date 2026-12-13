@@ -1,5 +1,6 @@
-import { clampCentre, easeTo, fitScale, FOLLOW_ZOOM, followScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
+import { clampCentre, easeTo, fitScale, fitWithin, FOLLOW_ZOOM, growBy, lowestScale, usableInsets, followScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
 import { cameraLabel } from './camera-label';
+import { editorInsets } from './camera-insets';
 
 /**
  * User control of the iso camera: wheel and pinch zoom toward the cursor, middle-drag to move the
@@ -12,6 +13,8 @@ const STORE = 'bullpen.camera';
 const KEY_STEP = 64;
 const KEY_ZOOM = 1.25;
 const FOLLOW_EASE = 1.5;
+/** Scene pixels kept round the building when the editor frames it (the street is not what you edit). */
+const EDIT_PAD = 24;
 
 export interface CameraHost {
   readonly stage: HTMLCanvasElement;
@@ -45,6 +48,8 @@ export class CameraControl {
   private trackName = '';
   /** How far in a follow is zoomed (a multiple of the fit); wheel, pinch and keys change it without ending the follow. */
   private followZoom = FOLLOW_ZOOM;
+  /** The camera as it was when the layout editor opened, put back when it closes. */
+  private beforeEditing: Cam | null = null;
 
   constructor(private readonly host: CameraHost) {
     this.cam = this.load();
@@ -65,7 +70,9 @@ export class CameraControl {
 
   /** Auto mode eases to the fit framing, or to `follow` (a scene point) while following someone; zoomed in while tracking. */
   tick(dt: number, follow: readonly [number, number] | null): void {
+    this.watchEditor();
     if (this.cam.mode !== 'auto') return;
+    if (this.beforeEditing) return this.easeToEditorFit(dt);
     const { stage } = this.host;
     const { fit } = this.host.frames();
     const base = fitScale(stage.width, stage.height, fit);
@@ -74,6 +81,31 @@ export class CameraControl {
     const k = Math.min(1, dt * FOLLOW_EASE);
     const eased = { ...this.cam, scale: easeTo(this.cam.scale, target, k), cx: easeTo(this.cam.cx, tx, k), cy: easeTo(this.cam.cy, ty, k) };
     this.cam = this.clamped(eased);
+  }
+
+  /**
+   * Opening the layout editor frames the building in the room its panels leave; closing it puts
+   * the camera back as it was, so a zoom made while editing does not stay behind.
+   */
+  private watchEditor(): void {
+    const editing = this.host.editing();
+    if (editing && !this.beforeEditing) {
+      this.beforeEditing = this.cam;
+      this.set({ ...this.cam, mode: 'auto' });
+    } else if (!editing && this.beforeEditing) {
+      const back = this.beforeEditing;
+      this.beforeEditing = null;
+      this.set(back);
+    }
+  }
+
+  private easeToEditorFit(dt: number): void {
+    const { stage } = this.host;
+    const { building: b } = this.host.frames();
+    const around = { x: b.x - EDIT_PAD, y: b.y - EDIT_PAD, w: b.w + 2 * EDIT_PAD, h: b.h + 2 * EDIT_PAD };
+    const target = fitWithin(stage.width, stage.height, editorInsets(stage), around);
+    const k = Math.min(1, dt * FOLLOW_EASE * 2);
+    this.cam = this.clamped({ ...this.cam, scale: easeTo(this.cam.scale, target.scale, k), cx: easeTo(this.cam.cx, target.cx, k), cy: easeTo(this.cam.cy, target.cy, k) });
   }
 
   /** Follow the clicked person: back to Auto, zooming in; zooming keeps the follow, a pan ends it. */
@@ -127,11 +159,12 @@ export class CameraControl {
     this.set(zoomAbout(this.cam, dir > 0 ? KEY_ZOOM : 1 / KEY_ZOOM, stage.width / 2, stage.height / 2, stage.width, stage.height));
   }
 
-  /** WASD and arrows; arrows belong to the layout editor while it is open. Returns whether the key was used. */
+  /** WASD and arrows in the normal view; none of them pan while the layout editor is open. Returns whether the key was used. */
   panKey(key: string): boolean {
     const arrows: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
     const wasd: Record<string, [number, number]> = { a: [1, 0], d: [-1, 0], w: [0, 1], s: [0, -1] };
-    const dir = wasd[key] ?? (this.host.editing() ? undefined : arrows[key]);
+    // In the editor W and D pick tools and the arrows nudge, so the keys do not pan there at all
+    const dir = this.host.editing() ? undefined : (wasd[key] ?? arrows[key]);
     if (!dir) return false;
     const step = KEY_STEP * (window.devicePixelRatio || 1);
     this.set(panBy(this.cam, dir[0] * step, dir[1] * step));
@@ -147,10 +180,17 @@ export class CameraControl {
     if (before !== this.cam.mode) this.paintIndicator();
   }
 
+  /**
+   * Keep the view on the scene and never zoom out past its width. In the editor the panels cover
+   * the stage's edges, so the scene only has to fill the part they leave free.
+   */
   private clamped(c: Cam): Cam {
     const { stage } = this.host;
-    const { building, scene } = this.host.frames();
-    return clampCentre(c, stage.width, stage.height, scene, building);
+    const { building, scene, fit } = this.host.frames();
+    const ins = this.beforeEditing ? usableInsets(stage.width, stage.height, editorInsets(stage)) : { l: 0, t: 0, r: 0, b: 0 };
+    const [w, h] = [stage.width - ins.l - ins.r, stage.height - ins.t - ins.b];
+    const scale = Math.max(c.scale, lowestScale(w, scene, fitScale(w, h, fit)));
+    return clampCentre({ ...c, scale }, stage.width, stage.height, growBy(scene, ins, scale), building);
   }
 
   private load(): Cam {

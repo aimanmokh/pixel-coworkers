@@ -17,6 +17,9 @@ import { blockedTiles } from './snap';
 
 const key = (t: Tile): string => `${t.x},${t.y}`;
 
+/** "Desk (facing the camera)" number 2 is "Desk 2 (facing the camera)". */
+const numbered = (label: string, n: number): string => label.replace(/^([^(]*?)( \(.*)?$/, (_, noun: string, rest = '') => `${noun} ${n}${rest}`);
+
 /** Every piece's display name: its label, a number when there are several of the kind, and its room. */
 export function pieceNames(doc: LayoutDoc): ReadonlyMap<DocId, string> {
   const counts = new Map<string, number>();
@@ -28,7 +31,7 @@ export function pieceNames(doc: LayoutDoc): ReadonlyMap<DocId, string> {
     seen.set(p.kind, n);
     const r = pieceRect(p);
     const room = roomAt(doc, { x: r.x + Math.floor((r.w - 1) / 2), y: r.y + Math.floor((r.h - 1) / 2) });
-    const label = counts.get(p.kind)! > 1 ? `${PIECES[p.kind].label} ${n}` : PIECES[p.kind].label;
+    const label = counts.get(p.kind)! > 1 ? numbered(PIECES[p.kind].label, n) : PIECES[p.kind].label;
     return [p.id, room ? `${label} in ${rooms.get(room)}` : label];
   }));
 }

@@ -98,10 +98,10 @@ function windowIssues(doc: LayoutDoc, inside: ReadonlySet<string>, worldSides: r
     const step = STEPS[w.side];
     const tiles = Array.from({ length: w.len }, (_, j) => (w.side === 'north' || w.side === 'south' ? { x: w.x + j, y: w.y } : { x: w.x, y: w.y + j }));
     const bad = tiles.filter((t) => !inside.has(key(t)) || inside.has(key({ x: t.x + step.x, y: t.y + step.y })));
-    if (bad.length > 0) return [err('window-not-outer', 'A window is not on an outside wall.', bad)];
+    if (bad.length > 0) return [err('window-not-outer', `The window at x ${w.x}, y ${w.y} is not on an outside wall.`, bad)];
     // Only the tall back (north) and left (west) walls are drawn; front walls are cut away to see in
     const side = worldSides[i]!;
-    return side === 'north' || side === 'west' ? [] : [{ code: 'window-hidden' as const, severity: 'warning' as const, message: 'This window is on a wall the camera looks through, so it will not show.', tiles }];
+    return side === 'north' || side === 'west' ? [] : [{ code: 'window-hidden' as const, severity: 'warning' as const, message: `The window at x ${w.x}, y ${w.y} is on the ${side === 'east' ? 'right' : 'front'} wall, which the camera looks through, so it will not show.`, tiles }];
   });
 }
 

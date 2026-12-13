@@ -41,6 +41,11 @@ interface Layoutish {
   readonly furniture: readonly PlacedPiece[];
 }
 
+/** "an easel", "a coat rack": the article English wants before a lower-case noun. */
+export function withArticle(noun: string): string {
+  return `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`;
+}
+
 const key = (t: Tile): string => `${t.x},${t.y}`;
 const tile = (t: Tile): Tile => ({ x: t.x, y: t.y });
 const where = (p: PlacedPiece): string => `${PIECES[p.kind].label} at ${p.x},${p.y}`;
@@ -143,8 +148,8 @@ function reachIssues(shell: FloorShell, pieces: readonly PlacedPiece[], parts: r
     const spots = [...(part.desk ? [part.desk.seat] : []), ...part.seats, ...Object.values(part.slots).flat()];
     const bad = spots.filter((s) => !reachable.has(key(s)));
     if (bad.length === 0) return [];
-    const what = part.desk ? 'its seat' : part.seats.length > 0 ? 'some of its chairs' : 'the spot where people use it';
-    return [{ message: `${where(pieces[i]!)}: ${what} is blocked or can't be reached from the entrance.`, tiles: bad.map(tile), piece: i }];
+    const what = part.desk ? 'its seat is' : part.seats.length > 0 ? 'some of its chairs are' : 'the spot where people use it is';
+    return [{ message: `${where(pieces[i]!)}: ${what} blocked or can't be reached from the entrance.`, tiles: bad.map(tile), piece: i }];
   });
 }
 
@@ -172,7 +177,7 @@ function officeIssues(shell: FloorShell, pieces: readonly PlacedPiece[]): Layout
   const issues: LayoutIssue[] = [];
   if (plan.desks.length < MIN_DESKS) issues.push({ message: `The office needs at least ${MIN_DESKS} desks (it has ${plan.desks.length}).`, tiles: [] });
   for (const station of REQUIRED_STATIONS) {
-    if ((plan.slots[station]?.length ?? 0) === 0) issues.push({ message: `The office needs a ${(STATION_PIECE[station] ?? station).toLowerCase()}.`, tiles: [] });
+    if ((plan.slots[station]?.length ?? 0) === 0) issues.push({ message: `The office needs ${withArticle((STATION_PIECE[station] ?? station).toLowerCase())}.`, tiles: [] });
   }
   return issues;
 }

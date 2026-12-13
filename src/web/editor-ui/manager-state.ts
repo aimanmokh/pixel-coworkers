@@ -67,8 +67,9 @@ export function isDirty(saved: LayoutDoc | null, draft: LayoutDoc): boolean {
   return saved === null || (saved !== draft && JSON.stringify(saved) !== JSON.stringify(draft));
 }
 
-export function nameError(name: string): string | null {
-  if (!name.trim()) return 'Give the layout a name.';
+/** Why a layout or room name cannot be used, or null. */
+export function nameError(name: string, what: 'layout' | 'room' = 'layout'): string | null {
+  if (!name.trim()) return `Give the ${what} a name.`;
   if (name.length > DOC_LIMITS.nameChars) return `Keep the name to ${DOC_LIMITS.nameChars} characters.`;
   if (/[<>\u0000-\u001f]/.test(name)) return 'The name cannot contain < or >.';
   return null;

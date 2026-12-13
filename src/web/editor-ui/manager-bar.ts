@@ -25,6 +25,12 @@ export interface ManagerDeps {
 }
 
 const REASON: Readonly<Record<SessionState['active']['reason'], string>> = { pinned: 'Pinned', workspace: 'Workspace', recent: 'Latest session', none: 'All projects' };
+/** What an export did, in words that do not suggest the layout was saved. */
+const EXPORTED: Readonly<Record<string, string>> = {
+  Saved: 'Exported a copy of the draft as a file. The layout itself is not saved yet.',
+  Copied: 'Copied the draft to the clipboard as JSON. The layout itself is not saved yet.',
+  'Not allowed here': 'Export is not allowed here.',
+};
 const time = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 export class ManagerBar {
@@ -119,7 +125,7 @@ export class ManagerBar {
     const project = session.state.active.project;
     return [
       menuItem('Import JSON…', 'Load a layout file', close(() => this.file.click())),
-      menuItem('Export JSON', 'Download this draft', close(() => void exportDoc(host.api.doc()).then((r) => host.api.say(`Export: ${r.toLowerCase()}.`)))),
+      menuItem('Export JSON', 'Download this draft', close(() => void exportDoc(host.api.doc()).then((r) => host.api.say(EXPORTED[r] ?? `Export: ${r.toLowerCase()}.`)))),
       el('hr'),
       menuItem('Revert to saved', 'Throw away the changes', close(() => session.revert()), { disabled: !session.dirty() }),
       menuItem('Save as default', 'For every project without its own', close(() => void session.save(true))),
