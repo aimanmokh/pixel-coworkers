@@ -1,4 +1,4 @@
-import { FLOOR_WALLS, FRAME, insideFloor, PLANNING, WORLD_WINDOWS } from '../core/building';
+import { FRAME, insideFloor, PLANNING, WORLD_WINDOWS } from '../core/building';
 import type { RoomType } from '../core/layout-doc/types';
 import { typeOfRoom } from '../core/room-types';
 import { planningStretch, type PlanningWall } from '../core/planning-wall';
@@ -7,7 +7,7 @@ import { WALL_ROWS, type Rect, type WallTile } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
-import { shownPlan, shownVersion } from './shown-plan';
+import { shownPlan, shownVersion, shownWalls } from './shown-plan';
 import { paneTintItem, runItem, runsOf, stickyNotesItem, THICK, type Run, type RunLook, type WallCell } from './iso-walls';
 import { briefsPinned } from './room-life';
 import { memoByPlan, memoByPlanAt } from './plan-memo';
@@ -57,7 +57,7 @@ function finishOf(room: FloorPlan['rooms'][number] | undefined): Finish {
 const floorAt = (x: number, y: number): Finish => finishOf(roomAt(x, y));
 
 export function drawFloor(ctx: CanvasRenderingContext2D): void {
-  const walls = new Map((FLOOR_WALLS[0] ?? []).map((w) => [`${w.x},${w.y}`, w] as const));
+  const walls = new Map(shownWalls().map((w) => [`${w.x},${w.y}`, w] as const));
   for (let y = WALL_ROWS; y < (FRAME.rows - 1); y++) {
     for (let x = 1; x < (FRAME.cols - 1); x++) {
       if (!inside(x, y)) continue;
@@ -109,7 +109,7 @@ function drawWallTileFloor(ctx: CanvasRenderingContext2D, x: number, y: number, 
 
 /** Interior walls and glass as joined runs (doorways break them and get jambs). */
 export const interiorRuns = memoByPlan((): Run[] => {
-  const walls = FLOOR_WALLS[0]!;
+  const walls = shownWalls();
   const cells = walls.filter((w) => !w.door).map((w) => ({ x: w.x, y: w.y, axis: w.axis, kind: w.kind, paint: paintFor(w) }));
   const all = new Set(walls.map((w) => `${w.x},${w.y}`));
   const doors = new Set(walls.filter((w) => w.door).map((w) => `${w.x},${w.y}`));
@@ -118,7 +118,7 @@ export const interiorRuns = memoByPlan((): Run[] => {
 
 /** Doorway tiles of the interior walls, with the direction of their wall. */
 export function doorTiles(): readonly { x: number; y: number; axis: 'x' | 'y' }[] {
-  return FLOOR_WALLS[0]!.filter((w) => w.door);
+  return shownWalls().filter((w) => w.door);
 }
 
 export function interiorWallItems(people: readonly (readonly [number, number])[]): Item[] {
@@ -282,7 +282,7 @@ const outerEdges = memoByPlan((): [number, number, 'x' | 'y'][] => {
 /** Piers where a tall wall ends over a low edge, and where an interior wall meets the front facade (FRONT-02, FRONT-09). */
 const shellPiers = memoByPlan((): Pier[] => {
   const corners = cornerPiers({ inside, outdoor: outdoorAt, backRow: WALL_ROWS, cols: FRAME.cols, rows: FRAME.rows });
-  const junctions = (FLOOR_WALLS[0] ?? []).filter((w) => !w.door && w.axis === 'y' && inside(w.x, w.y) && !inside(w.x, w.y + 1)).map((w) => junctionPier(w.x + 0.5, w.y));
+  const junctions = shownWalls().filter((w) => !w.door && w.axis === 'y' && inside(w.x, w.y) && !inside(w.x, w.y + 1)).map((w) => junctionPier(w.x + 0.5, w.y));
   return [...corners, ...junctions];
 });
 
@@ -339,7 +339,7 @@ const facadeLayout = memoByPlan((): { cells: WallCell[]; doors: { x: number; y: 
   // The street door, and any door the plan cuts in the side facade (to the garden, SITE-09).
   const sideDoors = plan().doorways.filter((d) => inside(d.x, d.y) && !inside(d.x + 1, d.y) && inside(d.x, d.y + 1));
   const doorTiles = [...(door ? [door, { x: door.x + 1, y: door.y }] : []), ...sideDoors];
-  const solid = FLOOR_WALLS[0]!.filter((w) => !w.door);
+  const solid = shownWalls().filter((w) => !w.door);
   const junctions = new Set(solid.filter((w) => w.axis === 'x').map((w) => `${w.x},${w.y}`));
   const frontJunctions = new Set(solid.filter((w) => w.axis === 'y').map((w) => `${w.x},${w.y}`));
   const cells = facadeCells(
