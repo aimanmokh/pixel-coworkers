@@ -78,7 +78,7 @@ export const SHEET: readonly SheetGroup[] = [
     rows: [
       { keys: ['R'], label: 'Rotate clockwise' },
       { keys: ['Shift', 'R'], label: 'Rotate the other way' },
-      { keys: ['←', '↑', '→', '↓'], label: 'Nudge one tile (Shift: five)' },
+      { keys: ['← ↑ → ↓'], label: 'Nudge one tile (Shift: five)' },
       { keys: ['Del'], label: 'Delete' },
       { keys: ['Ctrl', 'D'], label: 'Duplicate' },
       { keys: ['Ctrl', 'C'], label: 'Copy' },

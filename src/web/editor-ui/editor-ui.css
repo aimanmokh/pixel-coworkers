@@ -155,7 +155,7 @@
 .ed-save { min-width: 84px; justify-content: center; }
 .ed-done { margin-left: 4px; }
 
-.ed-notes { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ed-notes { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding-left: 58px; }
 .ed-notes:empty { display: none; }
 
 .ed-note {

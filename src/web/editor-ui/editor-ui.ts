@@ -163,6 +163,8 @@ export class EditorUi {
     if (e.key === 'F6') return this.cycleRegion(e);
     const save = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's';
     if (isTyping(e.target) && !save) return;
+    // Open menus and pickers handle their own keys (Esc closes them, not the editor)
+    if (e.target instanceof HTMLElement && e.target.closest('.ed-pop')) return;
     if (this.handled(e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
