@@ -1,5 +1,17 @@
+# Packaging runs in .stage/ (see build.mjs), which holds only what ships; this list is the backstop.
 src/**
 node_modules/**
+media/**
+.stage/**
 build.mjs
-*.vsix
+readme.mjs
+readme.d.mts
 tsconfig.json
+*.vsix
+**/*.map
+**/*.ts
+**/.gitkeep
+**/.DS_Store
+**/.env*
+PUBLISHING.md
+LISTING.md

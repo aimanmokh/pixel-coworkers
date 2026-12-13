@@ -62,13 +62,26 @@ function searchPath(name: string, env: LauncherEnv): string | null {
 export interface TerminalSpec {
   readonly shellPath: string;
   readonly shellArgs: readonly string[];
+  /** Extra environment for the terminal process. */
+  readonly env?: Readonly<Record<string, string>>;
 }
+
+/** Characters cmd.exe acts on even inside a quoted path. */
+const CMD_SPECIAL = /[&|<>^%"]/;
+/**
+ * npm's claude.cmd runs a bare `node`, and cmd.exe looks for bare commands in the working folder
+ * before PATH: a node.exe planted in the project would run. This turns that lookup off.
+ */
+const NO_CWD_LOOKUP = { NoDefaultCurrentDirectoryInExePath: '1' } as const;
 
 /** What the terminal runs. Windows .cmd/.bat shims need cmd.exe; everything else runs directly. */
 export function terminalSpec(launcher: Launcher, kind: LaunchKind, sid: string, platform: Platform, comspec = 'C:\\Windows\\System32\\cmd.exe'): TerminalSpec {
   if (!isSessionId(sid)) throw new Error('Bullpen: not a valid session id.');
   const args = [...launcher.args, kind === 'new' ? '--session-id' : '--resume', sid];
-  if (platform === 'win32' && /\.(cmd|bat)$/i.test(launcher.file)) return { shellPath: comspec, shellArgs: ['/d', '/c', launcher.file, ...args] };
+  if (platform === 'win32' && /\.(cmd|bat)$/i.test(launcher.file)) {
+    if (CMD_SPECIAL.test(launcher.file)) throw new Error(`Bullpen: cmd.exe cannot safely run ${launcher.file}; set bullpen.claudeCommand to another path.`);
+    return { shellPath: comspec, shellArgs: ['/d', '/c', launcher.file, ...args], env: NO_CWD_LOOKUP };
+  }
   return { shellPath: launcher.file, shellArgs: args };
 }
 
