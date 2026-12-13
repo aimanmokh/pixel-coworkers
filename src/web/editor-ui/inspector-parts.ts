@@ -7,7 +7,7 @@ import { icon } from './icons';
 /** Small controls the inspector and the tool options share. */
 
 export const ROOM_TYPE_NAMES: Readonly<Record<RoomType, string>> = {
-  work: 'Work floor', boss: 'Boss office', meeting: 'Meeting room', library: 'Library', archive: 'Archive', canteen: 'Canteen',
+  work: 'Work room', boss: 'Boss office', meeting: 'Meeting room', library: 'Library', archive: 'Archive', canteen: 'Canteen',
   studio: 'Studio', lobby: 'Lobby', mail: 'Mail and print', lounge: 'Lounge', server: 'Server room', corridor: 'Corridor', terrace: 'Terrace', other: 'Other',
 };
 

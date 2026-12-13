@@ -125,7 +125,7 @@ export class Inspector {
     const name = el('input', { id: 'ed-insp-name', className: 'ed-input', value: r.name, maxLength: 64, attrs: { 'data-fid': 'name', autocomplete: 'off' } });
     const why = el('p', { className: 'ed-field-error', attrs: { 'aria-live': 'polite' } });
     const commit = (): void => {
-      const error = nameError(name.value);
+      const error = nameError(name.value, 'room');
       why.textContent = error ?? '';
       name.setAttribute('aria-invalid', String(error !== null));
       if (!error && name.value.trim() !== r.name && !this.setRoom(r, { name: name.value }, `Rename ${r.name}`)) why.textContent = this.host.api.status();

@@ -9,9 +9,9 @@ import { floorSwatches, group, head, roomTypeSelect, segmented } from './inspect
  * finish. They change the tool (builder 2's handles), not the draft.
  */
 
-const ABOUT: Partial<Record<ToolId, string>> = {
+export const ABOUT: Partial<Record<ToolId, string>> = {
   footprint: 'Drag to add to the building, Alt-drag to cut away, drag an outer edge to resize. Shift-click corners for an outline, Enter closes it.',
-  window: 'Click an outside wall to add a window, click a window to remove it. Only the back and left walls show them.',
+  window: 'Click an outside wall to add a window, or drag along it for a longer one. Alt-click or right-click a window to remove it. Only the back and left walls show them.',
   entrance: 'Click a tile on the street side for the front door.',
 };
 

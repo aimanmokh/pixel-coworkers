@@ -45,16 +45,31 @@ export function trapTab(root: HTMLElement, e: KeyboardEvent): void {
   }
 }
 
-/** Roving focus along a row or column of buttons: arrows, Home and End move between them. */
+/**
+ * Where roving focus goes from item `at` on `key`: the next enabled item that way (wrapping),
+ * the first or last enabled one for Home and End, or null for a key off the axis.
+ */
+export function roveTarget(enabled: readonly boolean[], at: number, key: string, axis: 'x' | 'y' | 'both'): number | null {
+  const back = (axis !== 'y' && key === 'ArrowLeft') || (axis !== 'x' && key === 'ArrowUp');
+  const fwd = (axis !== 'y' && key === 'ArrowRight') || (axis !== 'x' && key === 'ArrowDown');
+  const n = enabled.length;
+  const [from, step] = key === 'Home' ? [-1, 1] : key === 'End' ? [n, -1] : back ? [at, -1] : fwd ? [at, 1] : [0, 0];
+  if (step === 0) return null;
+  for (let i = 1; i <= n; i++) {
+    const to = (((from + step * i) % n) + n) % n;
+    if (enabled[to]) return to;
+  }
+  return null;
+}
+
+/** Roving focus along a row or column of buttons: arrows, Home and End move between them, past disabled ones. */
 export function roveFocus(root: HTMLElement, selector: string, e: KeyboardEvent, axis: 'x' | 'y' | 'both'): boolean {
   const items = [...root.querySelectorAll<HTMLElement>(selector)].filter((n) => !n.hidden);
   const at = items.indexOf(document.activeElement as HTMLElement);
   if (at < 0) return false;
-  const back = (axis !== 'y' && e.key === 'ArrowLeft') || (axis !== 'x' && e.key === 'ArrowUp');
-  const fwd = (axis !== 'y' && e.key === 'ArrowRight') || (axis !== 'x' && e.key === 'ArrowDown');
-  const to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : back ? at - 1 : fwd ? at + 1 : -2;
-  if (to === -2) return false;
-  items[(to + items.length) % items.length]!.focus();
+  const to = roveTarget(items.map((n) => !(n as HTMLButtonElement).disabled), at, e.key, axis);
+  if (to === null) return false;
+  items[to]!.focus();
   return true;
 }
 
