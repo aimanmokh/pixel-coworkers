@@ -8,6 +8,7 @@ import type { WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
 import { paneTintItem, runItem, runsOf, stickyNotesItem, THICK, type Run, type RunLook, type WallCell } from './iso-walls';
 import { briefsPinned } from './room-life';
+import { memoByPlan, memoByPlanAt } from './plan-memo';
 import { closeAtFacade, facadeCells, facadeRunsOf, isBayWindow, spillCells } from './iso-facade';
 import { artColumns, artHidden } from './wall-art';
 import { quietPlaqueFrame, quietPlaqueSpot } from './iso-backrooms';
@@ -37,7 +38,7 @@ const within = (x: number, y: number, r: Rect): boolean => x >= r.x && x < r.x +
 const plan = (): FloorPlan => shownPlan();
 
 const inRoom = (x: number, y: number, room: FloorPlan['rooms'][number]): boolean => within(x, y, room.rect) || (room.more ?? []).some((m) => within(x, y, m));
-const roomAt = (x: number, y: number): FloorPlan['rooms'][number] | undefined => plan().rooms.find((z) => inRoom(x, y, z));
+const roomAt = memoByPlanAt((x: number, y: number): FloorPlan['rooms'][number] | undefined => plan().rooms.find((z) => inRoom(x, y, z)));
 /** Inside the storey being drawn. */
 const inside = (x: number, y: number): boolean => insideFloor(x, y);
 const outdoorAt = (x: number, y: number): boolean => roomAt(x, y)?.outdoor === true;
@@ -107,13 +108,13 @@ function drawWallTileFloor(ctx: CanvasRenderingContext2D, x: number, y: number, 
 }
 
 /** Interior walls and glass as joined runs (doorways break them and get jambs). */
-export function interiorRuns(): Run[] {
+export const interiorRuns = memoByPlan((): Run[] => {
   const walls = FLOOR_WALLS[0]!;
   const cells = walls.filter((w) => !w.door).map((w) => ({ x: w.x, y: w.y, axis: w.axis, kind: w.kind, paint: paintFor(w) }));
   const all = new Set(walls.map((w) => `${w.x},${w.y}`));
   const doors = new Set(walls.filter((w) => w.door).map((w) => `${w.x},${w.y}`));
   return runsOf(cells, 0.5 - THICK / 2, all, doors).map((r) => closeAtFacade(r, inside));
-}
+});
 
 /** Doorway tiles of the interior walls, with the direction of their wall. */
 export function doorTiles(): readonly { x: number; y: number; axis: 'x' | 'y' }[] {
@@ -210,9 +211,7 @@ function paintFor(w: WallTile): string {
 
 
 /** Low walls on back edges that are not the building's backmost line (notches in the footprint). */
-export function outerLowRuns(): Run[] {
-  return runsOf(outerLowCells(), -THICK);
-}
+export const outerLowRuns = memoByPlan((): Run[] => runsOf(outerLowCells(), -THICK));
 
 function outerLowCells(): WallCell[] {
   const low: WallCell[] = [];
@@ -237,25 +236,14 @@ const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && 
 const leftPane = (x: number, y: number): boolean => isBayWindow(y - 1) && inside(x, y) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);
 
 /** A window bay in the tall left wall at (x, y): both panes of its bay open, in one room (never a lone pane at a corner or by a bookcase). */
-export const leftWindowAt = (x: number, y: number): boolean => {
+export const leftWindowAt = memoByPlanAt((x: number, y: number): boolean => {
   const partner = isBayWindow(y - 2) ? y - 1 : y + 1;
   return leftPane(x, y) && leftPane(x, partner) && roomAt(x, y) === roomAt(x, partner);
-};
+});
 
 /** Back walls follow the footprint's back edges (facing -y and -x); terraces get railings instead. */
 export function outerWallItems(night: boolean, people: readonly (readonly [number, number])[], alerts: readonly (readonly [number, number])[] = [], t = 0, snow = false): Item[] {
-  const items: Item[] = [];
-  for (let y = WALL_ROWS; y < FRONT_Y; y++) {
-    for (let x = 1; x < EDGE_X; x++) {
-      if (!inside(x, y)) continue;
-      for (const axis of ['x', 'y'] as const) {
-        const open = axis === 'x' ? !inside(x, y - 1) : !inside(x - 1, y);
-        if (!open) continue;
-        const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
-        if (backmost || outdoorAt(x, y)) items.push(edgeItem(x, y, axis, night, snow));
-      }
-    }
-  }
+  const items = outerEdges().map(([x, y, axis]) => edgeItem(x, y, axis, night, snow));
   const used = roomsInUse(people);
   const piers = shellPiers();
   return [
@@ -267,12 +255,29 @@ export function outerWallItems(night: boolean, people: readonly (readonly [numbe
   ];
 }
 
+/** The back-wall edges that get a wall or railing, as [x, y, axis] (a property of the plan, not of the frame). */
+const outerEdges = memoByPlan((): [number, number, 'x' | 'y'][] => {
+  const edges: [number, number, 'x' | 'y'][] = [];
+  for (let y = WALL_ROWS; y < FRONT_Y; y++) {
+    for (let x = 1; x < EDGE_X; x++) {
+      if (!inside(x, y)) continue;
+      for (const axis of ['x', 'y'] as const) {
+        const open = axis === 'x' ? !inside(x, y - 1) : !inside(x - 1, y);
+        if (!open) continue;
+        const backmost = axis === 'x' ? y === WALL_ROWS : x === 1;
+        if (backmost || outdoorAt(x, y)) edges.push([x, y, axis]);
+      }
+    }
+  }
+  return edges;
+});
+
 /** Piers where a tall wall ends over a low edge, and where an interior wall meets the front facade (FRONT-02, FRONT-09). */
-function shellPiers(): Pier[] {
+const shellPiers = memoByPlan((): Pier[] => {
   const corners = cornerPiers({ inside, outdoor: outdoorAt, backRow: WALL_ROWS, cols: COLS, rows: ROWS });
   const junctions = (FLOOR_WALLS[0] ?? []).filter((w) => !w.door && w.axis === 'y' && inside(w.x, w.y) && !inside(w.x, w.y + 1)).map((w) => junctionPier(w.x + 0.5, w.y));
   return [...corners, ...junctions];
-}
+});
 
 /** The piers a facade run carries: a corner pier it starts or ends at, a junction pier on one of its own tiles. */
 function runPiers(run: Run, piers: readonly Pier[]): Pier[] {
@@ -316,13 +321,13 @@ export function facadeSpill(used: ReadonlySet<string>): { x: number; y: number; 
 }
 
 /** The cut-away front and right walls: window bays on the bay grid, the lobby's glazed shop front. */
-export function facadeRuns(): Run[] {
+export const facadeRuns = memoByPlan((): Run[] => {
   const { cells, doors } = facadeLayout();
   const piers = shellPiers();
   return facadeRunsOf(cells, doors, inside).map((r) => trimToPiers(r, piers));
-}
+});
 
-function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] } {
+const facadeLayout = memoByPlan((): { cells: WallCell[]; doors: { x: number; y: number }[] } => {
   const door = plan().entrance;
   // The street door, and any door the plan cuts in the side facade (to the garden, SITE-09).
   const sideDoors = plan().doorways.filter((d) => inside(d.x, d.y) && !inside(d.x + 1, d.y) && inside(d.x, d.y + 1));
@@ -344,7 +349,7 @@ function facadeLayout(): { cells: WallCell[]; doors: { x: number; y: number }[] 
     ROWS,
   );
   return { cells, doors: doorTiles };
-}
+});
 
 /** A back wall tile (backmost edge) or a terrace railing: always drawn solid, nobody stands behind them. */
 function edgeItem(x: number, y: number, axis: 'x' | 'y', night: boolean, snow: boolean): Item {
@@ -519,7 +524,14 @@ export function leftWallArtSpots(hour: number): { name: string; y: number; h: nu
 }
 
 /** Front railings on terraces (the revolving door is drawn by iso-lobby, in two layers round the people in it). */
+const sillsDry = memoByPlan(() => sillList(false));
+const sillsSnowy = memoByPlan(() => sillList(true));
+
 export function sillItems(snow = false): Item[] {
+  return snow ? sillsSnowy() : sillsDry();
+}
+
+function sillList(snow: boolean): Item[] {
   const items: Item[] = [];
   for (let y = WALL_ROWS; y < FRONT_Y; y++) {
     for (let x = 1; x < EDGE_X; x++) {

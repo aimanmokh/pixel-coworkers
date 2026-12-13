@@ -31,7 +31,7 @@ export function tintSilhouette(c: HTMLCanvasElement, colour: string): void {
   g.restore();
 }
 
-const layers = { scene: null as HTMLCanvasElement | null, overlay: null as HTMLCanvasElement | null, indoor: null as HTMLCanvasElement | null, indoorKey: '' };
+const layers = { scene: null as HTMLCanvasElement | null, overlay: null as HTMLCanvasElement | null, field: null as HTMLCanvasElement | null, fieldKey: '' };
 
 /** Where this frame's scene is drawn: the canvas itself with no grade, else a cleared layer graded by finishGrade. */
 export function gradeTarget(ctx: CanvasRenderingContext2D, grade: SceneGrade): CanvasRenderingContext2D {
@@ -44,16 +44,23 @@ export function gradeTarget(ctx: CanvasRenderingContext2D, grade: SceneGrade): C
 
 export type IndoorMask = (g: CanvasRenderingContext2D, fill: string) => void;
 
-function indoorLayer(colour: string, key: string, mask: IndoorMask): HTMLCanvasElement {
-  const k = `${key}|${colour}`;
-  if (!layers.indoor || layers.indoorKey !== k) {
-    layers.indoor ??= isoCanvas();
-    const g = layers.indoor.getContext('2d')!;
+/**
+ * The colour each pixel is multiplied by, wherever the scene has something: the outdoor grade, with the
+ * lighter indoor grade over the building. It depends on the grade and the building, not on the frame,
+ * so it is painted once and kept (it used to be rebuilt from a fill and a mask drawn every frame).
+ */
+function gradeField(outdoor: string, indoor: string | null, key: string, mask: IndoorMask): HTMLCanvasElement {
+  const k = `${key}|${outdoor}|${indoor ?? ''}`;
+  if (!layers.field || layers.fieldKey !== k) {
+    layers.field ??= isoCanvas();
+    const g = layers.field.getContext('2d')!;
     g.clearRect(0, 0, ISO_W, ISO_H);
-    mask(g, colour);
-    layers.indoorKey = k;
+    g.fillStyle = outdoor;
+    g.fillRect(0, 0, ISO_W, ISO_H);
+    if (indoor) mask(g, indoor);
+    layers.fieldKey = k;
   }
-  return layers.indoor;
+  return layers.field;
 }
 
 /** Lay the graded scene layer over the sky: the outdoor grade everywhere, the indoor grade over the building. */
@@ -66,12 +73,7 @@ export function finishGrade(ctx: CanvasRenderingContext2D, grade: SceneGrade, in
   o.clearRect(0, 0, ISO_W, ISO_H);
   o.drawImage(layers.scene, 0, 0);
   o.globalCompositeOperation = 'source-in';
-  o.fillStyle = grade.outdoor;
-  o.fillRect(0, 0, ISO_W, ISO_H);
-  if (grade.indoor) {
-    o.globalCompositeOperation = 'source-atop';
-    o.drawImage(indoorLayer(grade.indoor, indoorKey, mask), 0, 0);
-  }
+  o.drawImage(gradeField(grade.outdoor, grade.indoor, indoorKey, mask), 0, 0);
   o.restore();
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';

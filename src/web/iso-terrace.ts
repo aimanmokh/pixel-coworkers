@@ -1,7 +1,8 @@
+import { drawBaked } from './baked';
 import type { FloorPlan } from '../core/floorplan';
 import { drawSprite, hasSprite } from './atlas';
 import { isoPoint, type Item } from './iso-proj';
-import { softPool } from './pixel-draw';
+import { staticPool } from './pixel-draw';
 import { drawSnowCap } from './sprite-fx';
 
 /**
@@ -108,9 +109,18 @@ const at = (b: Bulb): [number, number] => {
 
 /** The strands: a 1 px wire with a bulb every half tile, unlit by day, lit (with a halo) at night; the wire always shows (BACK-06). */
 function drawStrands(ctx: CanvasRenderingContext2D, strands: readonly (readonly Bulb[])[], lit: boolean): void {
+  const all = strands.map((strand) => strand.map(at));
+  const flat = all.flat();
+  const xs = flat.map((p) => p[0]);
+  const ys = flat.map((p) => p[1]);
+  if (flat.length === 0) return;
+  const bounds = { x0: Math.min(...xs) - 2, y0: Math.min(...ys) - 2, x1: Math.max(...xs) + 4, y1: Math.max(...ys) + 6 };
+  drawBaked(ctx, `strands|${lit}|${flat.join(',')}`, bounds, (g) => paintStrands(g, all, lit));
+}
+
+function paintStrands(ctx: CanvasRenderingContext2D, strands: readonly (readonly (readonly [number, number])[])[], lit: boolean): void {
   ctx.save();
-  for (const strand of strands) {
-    const pts = strand.map(at);
+  for (const pts of strands) {
     drawWire(ctx, pts);
     for (const [bx, by] of pts.slice(1, -1)) {
       if (lit) {
@@ -147,7 +157,7 @@ export function drawTerraceLights(ctx: CanvasRenderingContext2D, plan: FloorPlan
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const strand of strands) {
-      for (const b of strand.filter((_, i) => i % 2 === 1)) softPool(ctx, ...isoPoint(b.x, b.y), 0.9, BULB_HALO, 0.1);
+      for (const b of strand.filter((_, i) => i % 2 === 1)) staticPool(ctx, ...isoPoint(b.x, b.y), 0.9, BULB_HALO, 0.1);
     }
     ctx.restore();
     drawStrands(ctx, strands, true);
