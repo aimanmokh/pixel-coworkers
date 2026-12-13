@@ -1,4 +1,4 @@
-import { FRAME, insideFloor, PLANNING, WORLD_WINDOWS } from '../core/building';
+import { FRAME, insideFloor, PLANNING } from '../core/building';
 import type { RoomType } from '../core/layout-doc/types';
 import { typeOfRoom } from '../core/room-types';
 import { planningStretch, type PlanningWall } from '../core/planning-wall';
@@ -7,7 +7,7 @@ import { WALL_ROWS, type Rect, type WallTile } from '../core/office';
 import { drawSprite, hasSprite } from './atlas';
 import { diamond, isoPoint, poly, WALL_H, type Item } from './iso-proj';
 import type { WorldState } from './world';
-import { shownPlan, shownVersion, shownWalls } from './shown-plan';
+import { shownPlan, shownVersion, shownWalls, shownWindows } from './shown-plan';
 import { paneTintItem, runItem, runsOf, stickyNotesItem, THICK, type Run, type RunLook, type WallCell } from './iso-walls';
 import { briefsPinned } from './room-life';
 import { memoByPlan, memoByPlanAt } from './plan-memo';
@@ -227,8 +227,8 @@ const tallAgainstWall = (x: number, y: number): boolean =>
 
 const isWindow = (x: number): boolean => plan().windows.some((w) => x >= w.x && x < w.x + w.w);
 
-/** The layout document's own windows in the tall left wall (world west side, column 1); none for a plain plan. */
-const docLeftWindows = (): readonly { y: number; len: number }[] => WORLD_WINDOWS.filter((w) => w.side === 'west' && w.x === 1);
+/** The drawn document's own windows in the tall left wall (world west side, column 1): the draft's while editing; none for a plain plan. */
+const docLeftWindows = (): readonly { y: number; len: number }[] => shownWindows().filter((w) => w.side === 'west' && w.x === 1);
 
 /** A pane is clear of tall furniture and the planning wall. */
 const paneClear = (x: number, y: number): boolean => inside(x, y) && !tallAgainstWall(x, y) && !underPlanning('left', y, 0);

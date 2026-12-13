@@ -2,7 +2,7 @@ import { drawBaked, type Bounds } from './baked';
 import { firstRoomOfType } from '../core/room-types';
 import type { FloorPlan } from '../core/floorplan';
 import { isoPoint, poly, type Item } from './iso-proj';
-import { tinyStepped, tinyWidth } from './tiny-font';
+import { TINY_ADVANCE, tinyStepped, tinyWidth } from './tiny-font';
 
 /**
  * Direction signs hung across the spine (ENG-14): at each pair of doors off it, a plate over the
@@ -37,12 +37,30 @@ export function spineSigns(plan: FloorPlan): SpineSign[] {
   const doorRows = plan.doorways.filter((d) => (d.x === lx || d.x === rx) && !plan.doorways.some((o) => o.x === d.x && o.y === d.y - 1));
   const rows = [...new Set(doorRows.map((d) => d.y))].sort((a, b) => a - b);
   return rows.map((y) => {
-    const side = (x: number): string | null => (doorRows.some((d) => d.x === x && d.y === y) ? short(roomAt(plan, x === lx ? x - 1 : x + 1, y)) : null);
-    return { y, left: side(lx), right: side(rx) };
+    const door = (x: number): string | null => (doorRows.some((d) => d.x === x && d.y === y) ? roomAt(plan, x === lx ? x - 1 : x + 1, y) : null);
+    const [left, right] = [door(lx), door(rx)];
+    const room = signRoom(spine.w, left !== null && right !== null);
+    return { y, left: short(left, room), right: short(right, room) };
   });
 }
 
-const short = (name: string | null): string | null => (name ? (SHORT[name] ?? name.toUpperCase().slice(0, 6)) : null);
+/** Letters one side of a plate has room for (an arrow takes one): half the plate when both sides are named. */
+function signRoom(spineW: number, paired: boolean): number {
+  const px = ((spineW + 0.8) * 16) / (paired ? 2 : 1);
+  return Math.max(4, Math.floor(px / TINY_ADVANCE) - 1);
+}
+
+/** A known room's short name; else its name, or its first word, or that word cut with a full stop: never a word cut silently. */
+function short(name: string | null, room: number): string | null {
+  if (!name) return null;
+  const known = SHORT[name];
+  if (known) return known;
+  const words = name.toUpperCase().split(/[^A-Z0-9&]+/).filter((w) => w.length > 0);
+  const whole = words.join(' ');
+  if (whole.length <= room) return whole;
+  const first = words[0] ?? '';
+  return first.length <= room ? first : `${first.slice(0, room - 1)}.`;
+}
 
 const PLATE_LOW = 39;
 const PLATE_HIGH = 47;

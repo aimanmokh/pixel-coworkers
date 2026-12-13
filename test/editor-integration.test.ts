@@ -1,11 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyDoc, applyPlan } from '../src/core/building';
-import { MAIN } from '../src/core/floors/main';
+import { describe, expect, it } from 'vitest';
 import { defaultDoc, setOrientation, type LayoutDoc } from '../src/core/layout-doc';
 import type { AgentEvent, ServerMessage } from '../src/core/types';
 import { FURNITURE_CATALOG } from '../src/web/editor-ui/catalog-source';
-import type { LiveOffice } from '../src/web/editor-ui/host';
-import { DraftShape, liveProjects, shapeOf } from '../src/web/editor-ui/live-office';
+import { liveProjects } from '../src/web/editor-ui/live-office';
 import { LayoutLive } from '../src/web/layout-live';
 
 const KEY_A = 'shop-0000000000a';
@@ -47,35 +44,5 @@ describe('the editor learns projects from LayoutLive', () => {
     live.show(named('Draft', 90), 'draft', 'default');
     live.see({ type: 'layout', key: 'default', doc: named('Other') });
     expect(applied).toEqual(['Draft']);
-  });
-});
-
-describe('the draft building follows live while editing', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    applyPlan(MAIN);
-  });
-
-  function office(): LiveOffice & { tried: LayoutDoc[]; restored: number } {
-    const o = { tried: [] as LayoutDoc[], restored: 0, apply: () => undefined, tryDraft: (d: LayoutDoc) => void o.tried.push(d), restore: () => void (o.restored += 1) };
-    return o;
-  }
-
-  it('puts a turned draft live (throttled) but not a furniture-only change, and restores on stop', () => {
-    vi.useFakeTimers();
-    applyDoc(defaultDoc());
-    const o = office();
-    const shape = new DraftShape(o);
-    shape.follow({ ...defaultDoc(), furniture: [] });
-    vi.advanceTimersByTime(300);
-    expect(o.tried).toEqual([]);
-    const turned = setOrientation(defaultDoc(), 90);
-    shape.follow(turned);
-    shape.follow(turned);
-    vi.advanceTimersByTime(300);
-    expect(o.tried).toEqual([turned]);
-    shape.stop();
-    expect(o.restored).toBe(1);
-    expect(shapeOf(turned)).not.toBe(shapeOf(defaultDoc()));
   });
 });

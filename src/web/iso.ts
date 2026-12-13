@@ -20,7 +20,7 @@ import { drawSkyLife } from './sky-life';
 import { streetItems } from './iso-street';
 // Stream B lighting hooks (docs/JUDGE-REVIEW.md B1): sky, ground light, night ambient and pools.
 import { drawSkyB } from './iso-sky';
-import { drawIndoorAmbient, drawIndoorLight, drawIndoorMask, drawOutside, gradeOpenAirFloor, lightGround } from './iso-light';
+import { drawIndoorAmbient, drawIndoorLight, drawIndoorMask, indoorMaskKey, drawOutside, gradeOpenAirFloor, lightGround } from './iso-light';
 import { sceneGrade, type SceneGrade } from './scene-grade';
 import { drawCachedSky, finishGrade, gradeTarget } from './grade-layer';
 import { sceneMonth } from './season';
@@ -40,7 +40,8 @@ import { BOSS_PALETTE, type Pose } from './person';
 import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
-import { shownPlan, shownVersion } from './shown-plan';
+import { shownPlan, shownVersion, signsVersion } from './shown-plan';
+import { CachedLayer, groundKey } from './ground-layer';
 import { bossWalkItems } from './iso-boss';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 import { spineSignItems } from './spine-signs';
@@ -454,27 +455,23 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
   ];
 }
 
-/** Render the office and the street into `ctx` (an ISO_W x ISO_H canvas). */
 /**
  * The parts of the scene that never move (sky, ground, floor, the floor's edge) are drawn once into
- * an offscreen canvas and reused; they are redrawn only when the minute (sky colour) changes.
+ * offscreen canvases and reused: the ground when the minute (sky colour), weather or live office
+ * changes; the floor over it also when the drawn plan does (the editor's draft).
  */
-const backdrop = { canvas: null as HTMLCanvasElement | null, key: '' };
+const groundLayer = new CachedLayer(undefined, { willReadFrequently: true });
+const backdrop = new CachedLayer();
 
 function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: ReadonlySet<string>, grade: SceneGrade, weather: Weather): void {
   // At night the facade's light on the ground follows which rooms are in use
-  const key = `${Math.floor(hour * 60)}|${weather}|${sceneMonth()}|${sceneWetness()}|${shownVersion()}|${isNight(hour) ? facadeSpill(used).map((c) => (c.lit ? 1 : 0)).join('') : ''}`;
-  if (!backdrop.canvas) {
-    backdrop.canvas = document.createElement('canvas');
-    backdrop.canvas.width = ISO_W;
-    backdrop.canvas.height = ISO_H;
-  }
-  if (fitPicture(backdrop.canvas)) backdrop.key = '';
-  if (backdrop.key !== key) {
-    const g = backdrop.canvas.getContext('2d')!;
-    g.clearRect(0, 0, ISO_W, ISO_H);
-    drawGround(g, groundWeatherAt(hour));
-    lightGround(g, isNight(hour), used, grade);
+  const spill = isNight(hour) ? facadeSpill(used).map((c) => `${c.x},${c.y}${c.axis}${c.lit ? 1 : 0}${c.on ? 1 : 0}`).join(' ') : '';
+  const scene = `${Math.floor(hour * 60)}|${weather}|${sceneMonth()}|${sceneWetness()}|${spill}`;
+  backdrop.draw(ctx, `${scene}|${shownVersion()}|${signsVersion()}`, (g) => {
+    groundLayer.draw(g, groundKey(scene), (gg) => {
+      drawGround(gg, groundWeatherAt(hour));
+      lightGround(gg, isNight(hour), used, grade);
+    });
     drawFloor(g);
     if (isNight(hour)) gradeOpenAirFloor(g, shownPlan());
     drawThresholds(g);
@@ -482,9 +479,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: Readonl
     drawRoomDecals(g);
     drawStaticShadows(g, castsShadow(shownPlan()), [...interiorRuns(), ...outerLowRuns()], doorTiles());
     drawSlabs(g);
-    backdrop.key = key;
-  }
-  ctx.drawImage(backdrop.canvas, 0, 0);
+  });
 }
 
 export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
@@ -522,7 +517,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   timed('items draw', () => drawOfficeItems(ctx, sorted, night, trackBoardOcclusion));
   if (night) {
     timed('night', () => {
-      drawIndoorAmbient(ctx, shownVersion());
+      drawIndoorAmbient(ctx, indoorMaskKey());
       drawPanes(ctx);
       drawIndoorGlow(ctx, plan, w);
       drawIndoorLight(ctx, plan, w, here.map(({ c }) => tileOf(c)));
@@ -530,7 +525,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   }
   // Street in front of the building and everything that moves, after the indoor light so it is never tinted as indoors.
   timed('street front', () => drawOutside(ctx, [...street.filter((i) => i.front), ...(scene.street?.items(scene.now) ?? [])].sort(byDepth), night));
-  timed('grade', () => finishGrade(sky, grade, shownVersion(), drawIndoorMask));
+  timed('grade', () => finishGrade(sky, grade, indoorMaskKey(), drawIndoorMask));
   timed('precip', () => drawPrecipitation(sky, weather, scene.now, ground.autumn, grade));
 }
 
