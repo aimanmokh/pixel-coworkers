@@ -43,6 +43,7 @@ import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
+import { spineSignItems } from './spine-signs';
 import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, LOBBY_ROOMS, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt } from './iso-lobby';
 import { fadeAlpha } from './iso-fade';
 import { riseAbove } from './atlas';
@@ -375,6 +376,7 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...(plan.entrance ? [...revolvingDoorItems(plan.entrance, w), entranceMatItem(plan.entrance, w)] : []),
     ...receptionistItems(plan, w),
     ...mailSignItems(plan),
+    ...spineSignItems(plan),
     ...people.map(({ c, pose }) => {
       const [x, y] = tileOf(c);
       const draw = (g: CanvasRenderingContext2D): void => {

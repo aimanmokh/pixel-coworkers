@@ -22,6 +22,7 @@ import { SessionDrawer } from './drawer';
 import { connect, type ConnState } from './net';
 import { drawEffect, type View } from './overlay';
 import { drawSceneOverlay, statusGlow } from './scene-overlay';
+import { drawBoardWriting } from './whiteboard-ink';
 import { bindLogLink, tells } from './tell-hub';
 import { appendLog, renderProgress, renderRoster, statusOf } from './panel';
 import { DebugView } from './debug';
@@ -520,6 +521,7 @@ function render(now: number, ws: WorldState): void {
   ctx.fillStyle = skyTopAt(ws.hour);
   ctx.fillRect(0, 0, stage.width, Math.max(0, v.oy + 1));
   blitScene(ctx, isoCanvas, v.scale, v.ox, v.oy, stage.width, stage.height);
+  drawBoardWriting(ctx, isoCanvas, v, safe);
   if (isNight(ws.hour)) drawStageVignette(ctx, stage.width, stage.height);
   drawOverlay(now, v);
 }

@@ -14,7 +14,7 @@ import { quietPlaqueFrame, quietPlaqueSpot } from './iso-backrooms';
 import { wallTileFloors } from '../core/floor-halves';
 import { drawPlanningWall } from './planning-wall-draw';
 import { BACK_FACE, clockFrame, hangSprite, LEFT_FACE, type WallFace } from './wall-face';
-import { railFrame } from './iso-terrace';
+import { gateItem, railFrame } from './iso-terrace';
 import { isLunch } from './canteen-life';
 import { withRunSnow } from './wall-snow';
 import { drawSnowCap } from './sprite-fx';
@@ -386,8 +386,8 @@ export function leftDecorBox(): readonly [number, number, number, number] {
 /** The library's quiet plaque hangs above the books, under the wall top. */
 const PLAQUE_H = 40;
 
-/** The canteen's chalk menu hangs over the coffee counter, clear of the jars on its wall shelf (1.75 m) and under the wall top. */
-const MENU_H = 41;
+/** The canteen's chalk menu hangs over the coffee counter, a few px clear of the jars on its wall shelf (BACK-12) and under the wall top. */
+const MENU_H = 44;
 
 /** Pieces that stand against the back wall tall enough to hide anything hung low behind them. */
 const HIDES_WALL = new Set([...TALL, 'coffee']);
@@ -413,20 +413,15 @@ function underPlanning(side: 'back' | 'left', t: number, margin = 1): boolean {
   return t >= s.from - margin && t < s.from + s.len + margin;
 }
 
-/** The tile beside the file wall, away from the board, where the team looks for the time. */
-function besideFiles(wall: PlanningWall): number {
-  // On the left wall the pinboard fills the file wall's half by the light, so the clock takes the far tile of the file wall itself.
-  return wall.side === 'back' ? wall.files.from + wall.files.len : wall.files.from;
-}
-
-/** The clock first, beside the file wall when that spot is free (`clockFree`); then posters and pictures, 4 tiles apart. */
-function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, from: number, to: number, clockFree = free): ArtSpot[] {
-  const wall = planningOn(face.side);
-  const beside = wall ? besideFiles(wall) : null;
+/**
+ * The clock first, then posters and pictures, 4 tiles apart. Where the planning wall hangs, its
+ * clock hangs over the status screen (planning-wall-draw), so this wall gets none here.
+ */
+function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, from: number, to: number): ArtSpot[] {
   const frame = clockFrame(face, hour);
-  const spots: ArtSpot[] = beside !== null && clockFree(beside) ? [{ name: 'iso-wall-clock', x: beside + 0.5, h: CLOCK_H, frame }] : [];
-  let clock = spots.length > 0;
-  for (const t of artColumns(from, to, (t) => free(t) && !underPlanning(face.side, t) && (beside === null || Math.abs(t - beside) > 1), 4)) {
+  const spots: ArtSpot[] = [];
+  let clock = planningOn(face.side) !== null;
+  for (const t of artColumns(from, to, (t) => free(t) && !underPlanning(face.side, t), 4)) {
     const h = hashOf(t);
     if (!clock) {
       spots.push({ name: 'iso-wall-clock', x: t + 0.5, h: CLOCK_H, frame });
@@ -445,9 +440,19 @@ function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, fr
 export function wallArtSpots(hour: number): ArtSpot[] {
   const tall = (x: number): boolean => tallAgainstWall(Math.floor(x), WALL_ROWS) || tallAgainstWall(Math.floor(x) + 1, WALL_ROWS);
   const free = (x: number): boolean =>
-    !isWindow(x) && inside(x, WALL_ROWS) && !!roomAt(x, WALL_ROWS) && !outdoorAt(x, WALL_ROWS) && !artHidden(plan().furniture, x, WALL_ROWS) && !tall(x) && !hiddenBehind(x);
+    !nearWindowOrWallEnd(x) && !byArchiveRow(x) && inside(x, WALL_ROWS) && !!roomAt(x, WALL_ROWS) && !outdoorAt(x, WALL_ROWS) && !artHidden(plan().furniture, x, WALL_ROWS) && !tall(x) && !hiddenBehind(x);
   return artAlong(BACK_FACE, hour, free, 1, EDGE_X);
 }
+
+/** Back-wall column x is a window, or a tile from one or from an interior wall meeting the back wall (BACK-11). */
+function nearWindowOrWallEnd(x: number): boolean {
+  const meets = (wx: number): boolean => plan().wallRuns.some((r) => r.axis === 'y' && r.y === WALL_ROWS && r.x === wx);
+  return [x - 1, x, x + 1].some((t) => isWindow(t) || meets(t));
+}
+
+/** Back-wall column x is within a tile of a filing row: boxes stacked on it would hide the art (BACK-01). */
+const byArchiveRow = (x: number): boolean =>
+  plan().furniture.some((f) => f.kind === 'archiveRow' && f.rect.y === WALL_ROWS && x >= f.rect.x - 1 && x <= f.rect.x + f.rect.w);
 
 /** Whether left-wall row y is by the library's quiet plaque. */
 function nearLeftPlaque(y: number): boolean {
@@ -460,7 +465,7 @@ export function leftWallArtSpots(hour: number): { name: string; y: number; h: nu
   const clear = (y: number): boolean =>
     inside(1, y) && !!roomAt(1, y) && !outdoorAt(1, y) && !nearLeftPlaque(y) && !leftWindowAt(1, y) && !artHidden(plan().furniture, y, 1, 'left') && !tallAgainstWall(1, y);
   const free = (y: number): boolean => clear(y) && !leftWindowAt(1, y + 1) && !leftWindowAt(1, y - 1);
-  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, FRONT_Y, clear).map(({ x, ...rest }) => ({ ...rest, y: x }));
+  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, FRONT_Y).map(({ x, ...rest }) => ({ ...rest, y: x }));
 }
 
 /** Front railings on terraces (the revolving door is drawn by iso-lobby, in two layers round the people in it). */
@@ -470,7 +475,7 @@ export function sillItems(snow = false): Item[] {
     for (let x = 1; x < EDGE_X; x++) {
       if (!inside(x, y) || !outdoorAt(x, y)) continue;
       if (!inside(x, y + 1)) items.push(railAt('x', x, y, railFrame(frontRail(x - 1, y), frontRail(x + 1, y)), snow));
-      if (!inside(x + 1, y)) items.push(railAt('y', x, y, railFrame(sideRail(x, y - 1), sideRail(x, y + 1)), snow));
+      if (!inside(x + 1, y)) items.push(gateAt(x, y) ? gateItem(x, y) : railAt('y', x, y, railFrame(sideRail(x, y - 1), sideRail(x, y + 1)), snow));
     }
   }
   return items;
@@ -479,7 +484,9 @@ export function sillItems(snow = false): Item[] {
 /** Terrace railings, by edge: along the back (y = WALL_ROWS side), the front (+y) and the right (+x). */
 const backRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x, y - 1);
 const frontRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x, y + 1);
-const sideRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x + 1, y);
+const sideRail = (x: number, y: number): boolean => inside(x, y) && outdoorAt(x, y) && !inside(x + 1, y) && !gateAt(x, y);
+/** A garden gate in the right-hand rail of tile (x, y) (SITE-09). */
+const gateAt = (x: number, y: number): boolean => (plan().gates ?? []).some((g) => g.face === 'right' && g.x === x && g.y === y);
 
 /** A front or right railing on tile (x, y)'s outer edge, sorted by a thin box along that edge (so props inside stay behind it). */
 function railAt(axis: 'x' | 'y', x: number, y: number, frame: number, snow: boolean): Item {

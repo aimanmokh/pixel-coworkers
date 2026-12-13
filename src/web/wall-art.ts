@@ -10,7 +10,7 @@ import type { Furniture, FurnitureKind } from '../core/office';
 /** Pieces tall enough to hide a picture from one row in front. */
 const TALL: ReadonlySet<FurnitureKind> = new Set(['cabinet', 'lockers', 'bookcase', 'shelf', 'fridge', 'vending', 'archiveRow', 'materialShelf', 'coolingCabinet', 'rack', 'plant', 'floorLamp', 'coatrack', 'arcade']);
 /** Flat on the floor or below a picture's frame (about desk height): never in the way. */
-const LOW: ReadonlySet<FurnitureKind> = new Set(['rug', 'whiteboard', 'desk', 'deskBack', 'terminal', 'coffee', 'sortingCounter', 'credenza', 'table', 'studyDesk', 'bossDesk', 'sofa', 'sofaBack', 'coffeeTable', 'beanbag', 'dogbed', 'parcels', 'drawingDesk', 'reception', 'mail', 'printer', 'archive']);
+const LOW: ReadonlySet<FurnitureKind> = new Set(['rug', 'whiteboard', 'desk', 'deskBack', 'terminal', 'coffee', 'sortingCounter', 'credenza', 'table', 'studyDesk', 'bossDesk', 'sofa', 'sofaBack', 'coffeeTable', 'beanbag', 'dogbed', 'parcels', 'drawingDesk', 'reception', 'mail', 'printer', 'archive', 'mailDesk']);
 
 const covers = (f: Furniture, x: number, y: number): boolean => x >= f.rect.x && x < f.rect.x + f.rect.w && y >= f.rect.y && y < f.rect.y + f.rect.h;
 

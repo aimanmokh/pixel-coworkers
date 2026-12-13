@@ -50,8 +50,10 @@ export function pergolaItems(x: number, y: number, w: number, h: number, snow = 
     };
   });
   const roof: Item = {
-    // Over everything round it (people under it, the cut-away walls beside it); only a parasol goes on top.
+    // Over everything under it (people, chairs); boxed on its footprint, so whatever stands behind it
+    // (the planters in the back corners, a chair beyond it) is drawn first and the slats cover it (BACK-05).
     depth: x + w + y + h + 20,
+    box: [x, y, x + w, y + h] as const,
     draw: (ctx) => {
       drawStrands(ctx, stringLightPoints(x, y, w, h), false);
       drawClipped(ctx, ax, ay, (l, t) => {
@@ -79,14 +81,18 @@ export interface Bulb {
   readonly h: number;
 }
 
-/** Three strands run the length of the pergola, a bulb every half tile, sagging in the middle. */
+/** The strands stop this far in from the pergola's ends, under the roof (BACK-06). */
+const STRAND_IN = 0.2;
+
+/** Three strands run the length of the pergola under its roof, a bulb every half tile, sagging in the middle. */
 export function stringLightPoints(x: number, y: number, w: number, h: number): Bulb[][] {
+  const len = w - 2 * STRAND_IN;
   return [0.25, 0.5, 0.75].map((f) => {
     const sy = y + f * h;
     const n = w * BULBS_PER_TILE;
     return Array.from({ length: n + 1 }, (_, i) => {
       const t = i / n;
-      return { x: x + t * w, y: sy, h: STRAND_H - SAG * 4 * t * (1 - t) };
+      return { x: x + STRAND_IN + t * len, y: sy, h: STRAND_H - SAG * 4 * t * (1 - t) };
     });
   });
 }
@@ -100,22 +106,12 @@ const at = (b: Bulb): [number, number] => {
   return [Math.round(sx), Math.round(sy - b.h)];
 };
 
-/** The strands: a 1 px wire with a bulb every half tile, unlit by day, lit (with a halo) at night. */
+/** The strands: a 1 px wire with a bulb every half tile, unlit by day, lit (with a halo) at night; the wire always shows (BACK-06). */
 function drawStrands(ctx: CanvasRenderingContext2D, strands: readonly (readonly Bulb[])[], lit: boolean): void {
   ctx.save();
   for (const strand of strands) {
     const pts = strand.map(at);
-    if (!lit) {
-      ctx.fillStyle = WIRE;
-      for (let i = 0; i + 1 < pts.length; i++) {
-        const [x0, y0] = pts[i]!;
-        const [x1, y1] = pts[i + 1]!;
-        for (let px = Math.min(x0, x1); px <= Math.max(x0, x1); px++) {
-          const t = x1 === x0 ? 0 : (px - x0) / (x1 - x0);
-          ctx.fillRect(px, Math.round(y0 + (y1 - y0) * t), 1, 1);
-        }
-      }
-    }
+    drawWire(ctx, pts);
     for (const [bx, by] of pts.slice(1, -1)) {
       if (lit) {
         ctx.fillStyle = BULB_HALO;
@@ -131,6 +127,18 @@ function drawStrands(ctx: CanvasRenderingContext2D, strands: readonly (readonly 
   ctx.restore();
 }
 
+function drawWire(ctx: CanvasRenderingContext2D, pts: readonly (readonly [number, number])[]): void {
+  ctx.fillStyle = WIRE;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x0, y0] = pts[i]!;
+    const [x1, y1] = pts[i + 1]!;
+    for (let px = Math.min(x0, x1); px <= Math.max(x0, x1); px++) {
+      const t = x1 === x0 ? 0 : (px - x0) / (x1 - x0);
+      ctx.fillRect(px, Math.round(y0 + (y1 - y0) * t), 1, 1);
+    }
+  }
+}
+
 /** At night the festoon lights are lit over the night grade, with a warm glow on the deck under each strand. */
 export function drawTerraceLights(ctx: CanvasRenderingContext2D, plan: FloorPlan): void {
   for (const f of plan.furniture) {
@@ -143,6 +151,41 @@ export function drawTerraceLights(ctx: CanvasRenderingContext2D, plan: FloorPlan
     }
     ctx.restore();
     drawStrands(ctx, strands, true);
+  }
+}
+
+/**
+ * An open garden gate in the right-hand rail of tile (x, y) (SITE-09): a steel leaf hinged on the
+ * rail's far post, swung in against the next segment, so the gap reads as a way out.
+ */
+export function gateItem(x: number, y: number): Item {
+  const draw = (ctx: CanvasRenderingContext2D): void => {
+    const hinge = isoPoint(x + 1, y + 1);
+    const tip = isoPoint(x + 0.35, y + 1);
+    const top = GATE_H;
+    ctx.save();
+    ctx.fillStyle = GATE_DARK;
+    for (const [px, py] of [hinge, tip]) ctx.fillRect(Math.round(px), Math.round(py) - top, 1, top);
+    for (const h of [2, top - 1]) line(ctx, hinge, tip, h);
+    ctx.fillStyle = GATE_LIGHT;
+    for (let i = 1; i < 4; i++) {
+      const [bx, by] = [hinge[0] + ((tip[0] - hinge[0]) * i) / 4, hinge[1] + ((tip[1] - hinge[1]) * i) / 4];
+      ctx.fillRect(Math.round(bx), Math.round(by) - top + 1, 1, top - 3);
+    }
+    ctx.restore();
+  };
+  return { depth: x + y + 1.9, box: [x + 0.3, y + 0.9, x + 1, y + 1] as const, draw };
+}
+
+const GATE_H = 15;
+const GATE_DARK = '#444d59';
+const GATE_LIGHT = '#8e98a5';
+
+function line(ctx: CanvasRenderingContext2D, a: readonly [number, number], b: readonly [number, number], h: number): void {
+  const steps = Math.abs(Math.round(b[0]) - Math.round(a[0]));
+  for (let i = 0; i <= steps; i++) {
+    const t = steps === 0 ? 0 : i / steps;
+    ctx.fillRect(Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t) - h, 1, 1);
   }
 }
 

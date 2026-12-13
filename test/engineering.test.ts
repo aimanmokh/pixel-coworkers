@@ -17,11 +17,12 @@ const ENG_DOOR = { x: spineDoor.x - 1, y: spineDoor.y };
 const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 describe('Engineering', () => {
+  // The pods line up a tile off the left wall (ENG-07), so the back pod is reached round its end along that strip.
   it('keeps the aisles open: every desk is a short, direct walk from the spine door (round the server room for the back pod)', () => {
     for (const d of DESKS) {
       const path = findPath(GRID, ENG_DOOR, d.seat)!;
       const direct = Math.abs(d.seat.x - ENG_DOOR.x) + Math.abs(d.seat.y - ENG_DOOR.y);
-      expect(path.length - 1, `${d.seat.x},${d.seat.y}`).toBeLessThanOrEqual(direct + 8);
+      expect(path.length - 1, `${d.seat.x},${d.seat.y}`).toBeLessThanOrEqual(direct + 10);
     }
   });
 

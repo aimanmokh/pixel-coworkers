@@ -37,6 +37,11 @@ export interface FloorPlan {
   readonly windows: readonly Rect[];
   /** Where someone arriving from the street appears (ground floor only). */
   readonly entrance?: Tile;
+  /**
+   * Ways out onto the grounds besides the entrance (SITE-09): a gate in an open-air room's rail. (x, y)
+   * is the room's tile inside the gate; `face` is the side it opens to ('right': onto x + 1).
+   */
+  readonly gates?: readonly Slot[];
   /** Main walking lines (door to door, door to counter) that furniture and chairs keep clear. */
   readonly walkways?: readonly Rect[];
 }

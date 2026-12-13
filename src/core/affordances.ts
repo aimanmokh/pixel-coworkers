@@ -76,7 +76,7 @@ export const AFFORDANCES: Readonly<Record<UseStation, Affordance>> = {
   fridge: { kinds: ['fridge'], sides: ['front', 'right'], perPiece: 1, look: 'fetch' },
   cooler: { kinds: ['cooler'], sides: ['front', 'left', 'right'], perPiece: 2, look: 'sip' },
   racks: { kinds: ['rack', 'coolingCabinet'], sides: ['front', 'back', 'left'], perPiece: 1, look: 'rack' },
-  sorting: { kinds: ['sortingCounter', 'parcels'], sides: ['front', 'back', 'right'], perPiece: 2, look: 'sort' },
+  sorting: { kinds: ['sortingCounter', 'parcels', 'mailDesk'], sides: ['front', 'back', 'right'], perPiece: 2, look: 'sort' },
   drawing: { kinds: ['drawingDesk'], sides: ['front', 'left'], perPiece: 1, look: 'sketch' },
   swatches: { kinds: ['materialShelf'], sides: ['front'], perPiece: 2, look: 'pick' },
   reception: { kinds: ['reception'], sides: ['front'], perPiece: 1, look: 'check-in' },

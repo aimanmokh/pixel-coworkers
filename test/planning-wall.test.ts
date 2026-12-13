@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkLayout } from '../src/core/layout-check';
 import { buildingOf, type LayoutFile } from '../src/core/layout-file';
 import { expandPiece, type PlacedPiece } from '../src/core/pieces';
-import { planningStretch, planningWall, spanTiles } from '../src/core/planning-wall';
+import { alongWall, planningLayout, planningStretch, planningWall, spanTiles } from '../src/core/planning-wall';
 import { TINY_PIECES, TINY_SHELL } from './helpers/tiny-office';
 
 const at = (x: number, y: number, w: number, h: number): { x: number; y: number; w: number; h: number } => ({ x, y, w, h });
@@ -46,5 +46,33 @@ describe('the whiteboard spot as a column', () => {
 
   it('needs room along the wall for the build light and file wall', () => {
     expect(messages(withBoard({ kind: 'whiteboard', x: 1, y: 3, w: 1, h: 5 }))).toMatch(/build light and file wall/);
+  });
+});
+
+describe('the planning wall laid out evenly (ENG-04, ENG-05)', () => {
+  const widths = { status: 1.5, pinboard: 2.4 };
+  const check = (spot: ReturnType<typeof at>): void => {
+    const wall = planningWall(spot)!;
+    const s = planningStretch(wall);
+    const l = planningLayout(wall, widths);
+    // In screen order: board, status screen (clock above it), pinboard; each part a [screen-left, screen-right] pair in u.
+    const parts = [l.board, [l.status - widths.status / 2, l.status + widths.status / 2], [l.pinboard - widths.pinboard / 2, l.pinboard + widths.pinboard / 2]] as const;
+    const gaps = [parts[0][0], parts[1][0] - parts[0][1], parts[2][0] - parts[1][1], s.len - parts[2][1]];
+    for (const g of gaps) expect(g).toBeGreaterThan(0.2);
+    for (const g of gaps.slice(1, 3)) expect(g).toBeCloseTo(gaps[1]!, 5);
+    expect(l.board[1] - l.board[0]).toBeGreaterThanOrEqual(s.len - 6);
+    expect(l.clock).toBe(l.status);
+  };
+
+  it('makes the board fill most of the stretch, with equal gaps between the board, the status screen and the pinboard', () => {
+    check(at(1, 26, 1, 5));
+    check(at(5, 2, 5, 1));
+  });
+
+  it('turns screen order into tile coordinates for either wall', () => {
+    const left = planningWall(at(1, 26, 1, 5))!;
+    const back = planningWall(at(5, 2, 5, 1))!;
+    expect(alongWall(left, 0)).toBe(planningStretch(left).from + planningStretch(left).len);
+    expect(alongWall(back, 0)).toBe(planningStretch(back).from);
   });
 });

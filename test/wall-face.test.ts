@@ -30,9 +30,9 @@ describe('wall faces', () => {
     expect(onWallSlope(6, 1, -1)).toEqual([6, -2]);
   });
 
-  it('mirror the clock hour on the left wall, where the clock sprite is mirrored', () => {
+  it('show the same hour on both walls, as the left wall clock is re-stepped, not mirrored (ENG-06)', () => {
     expect(clockFrame(BACK_FACE, 15.5)).toBe(3);
-    expect(clockFrame(LEFT_FACE, 15.5)).toBe(9);
+    expect(clockFrame(LEFT_FACE, 15.5)).toBe(3);
     expect(clockFrame(LEFT_FACE, 12)).toBe(0);
   });
 });

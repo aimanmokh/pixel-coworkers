@@ -136,8 +136,9 @@ describe('festoon lights on the pergola', () => {
     expect(strands).toHaveLength(3);
     for (const strand of strands) {
       for (const b of strand) {
-        expect(b.x).toBeGreaterThanOrEqual(37);
-        expect(b.x).toBeLessThanOrEqual(41);
+        // Clamped under the roof, a little in from its ends (BACK-06)
+        expect(b.x).toBeGreaterThanOrEqual(37.2);
+        expect(b.x).toBeLessThanOrEqual(40.8 + 1e-9);
         expect(b.y).toBeGreaterThan(2);
         expect(b.y).toBeLessThan(5);
         expect(b.h).toBeLessThanOrEqual(44);

@@ -74,11 +74,12 @@ describe('pieces carry their own slots', () => {
     expect(expandPiece({ kind: 'canteenTable', x: 10, y: 10, w: 3, h: 1 }).slots.snack).toHaveLength(6);
   });
 
-  it('seats a boardroom table on its long sides and two head chairs at the far end facing the screen, none at the screen end', () => {
+  it('seats a boardroom table for twelve: its long sides but the corners by the head chairs (SITE-12), and two head chairs at the far end facing the screen', () => {
     const seats = expandPiece({ kind: 'table', x: 32, y: 20, w: 6, h: 2, chairs: true }).seats;
-    expect(seats).toHaveLength(14);
+    expect(seats).toHaveLength(12);
     const sides = seats.filter((s) => (s.y === 19 && s.face === 'down') || (s.y === 22 && s.face === 'up'));
-    expect(sides).toHaveLength(12);
+    expect(sides).toHaveLength(10);
+    expect(sides.some((s) => s.x === 37)).toBe(false);
     expect(seats.filter((s) => !sides.includes(s)).map(key)).toEqual(['38,20,left', '38,21,left']);
     expect(seats.some((s) => s.x < 32 && s.y >= 20 && s.y <= 21)).toBe(false);
   });

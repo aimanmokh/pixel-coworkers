@@ -7,7 +7,7 @@ import type { Desk, Dir, Furniture, FurnitureKind, Rect, Slot, SlotStation } fro
  */
 
 /** Everything but the parts that only exist as part of something else (the boss chair) or are unused. */
-export type PieceKind = Exclude<FurnitureKind, 'bossChair' | 'guestChair' | 'glass' | 'bench' | 'staffChair' | 'podGlass'>;
+export type PieceKind = Exclude<FurnitureKind, 'bossChair' | 'guestChair' | 'glass' | 'staffChair' | 'podGlass'>;
 
 export interface PlacedPiece {
   readonly kind: PieceKind;
@@ -73,7 +73,7 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   pingpong: { label: 'Ping-pong', group: 'break', sprite: 'iso-pingpong', sizes: [[3, 2]], station: 'pingpong', slots: (w, h) => [s(-1, 0, 'right'), s(w, h - 1, 'left')] },
   arcade: { label: 'Arcade', group: 'break', sprite: 'iso-arcade', sizes: [[1, 1]], station: 'arcade', slots: front(0) },
   rack: { label: 'Server rack', group: 'decor', sprite: 'iso-server-rack-y', sizes: [[1, 2]] },
-  reception: { label: 'Reception desk', group: 'decor', sprite: 'iso-reception-desk', sizes: [[3, 1]] },
+  reception: { label: 'Reception desk', group: 'decor', sprite: 'iso-reception-desk', sizes: [[3, 1], [4, 1]] },
   sofa: { label: 'Sofa', group: 'decor', sprite: 'iso-sofa', sizes: [[3, 1], [1, 3]] },
   sofaBack: { label: 'Sofa (back view)', group: 'decor', sprite: 'iso-sofa-back', sizes: [[3, 1]] },
   coffeeTable: { label: 'Coffee table', group: 'decor', sprite: 'iso-coffee-table', sizes: [[2, 1], [1, 3]] },
@@ -81,16 +81,18 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   pergola: { label: 'Pergola', group: 'decor', sprite: 'iso-pergola', sizes: [[4, 3]] },
   lockers: { label: 'Lockers', group: 'decor', sprite: 'iso-lockers', sizes: [[4, 1], [1, 4]] },
   bookcase: { label: 'Bookcase', group: 'decor', sprite: 'iso-bookcase', sizes: [[3, 1], [1, 3]] },
-  tvStand: { label: 'TV', group: 'decor', sprite: 'iso-tv-stand-y', sizes: [[2, 1], [1, 2]] },
+  tvStand: { label: 'TV', group: 'decor', sprite: 'iso-tv-stand-y', sizes: [[2, 1], [1, 2], [1, 3]] },
   credenza: { label: 'Credenza', group: 'decor', sprite: 'iso-credenza', sizes: [[3, 1]] },
   coolingCabinet: { label: 'Cooling cabinet', group: 'decor', sprite: 'iso-cooling-cabinet', sizes: [[1, 1]] },
+  bench: { label: 'Bench', group: 'decor', sprite: 'iso-bench', sizes: [[1, 1], [2, 1]] },
+  mailDesk: { label: 'Mail service desk', group: 'decor', sprite: 'iso-checkout-desk', sizes: [[3, 1]] },
   sortingCounter: { label: 'Sorting counter', group: 'decor', sprite: 'iso-sorting-counter', sizes: [[2, 1]] },
   parcels: { label: 'Parcels', group: 'decor', sprite: 'iso-parcels-pile', sizes: [[1, 1]] },
   recycleBins: { label: 'Recycling bins', group: 'decor', sprite: 'iso-bins-recycle', sizes: [[1, 1]] },
   archiveRow: { label: 'Filing row', group: 'decor', sprite: 'iso-archive-row', sizes: [[4, 1], [1, 4]] },
   drawingDesk: { label: 'Drawing desk', group: 'decor', sprite: 'iso-drawing-desk', sizes: [[2, 1]] },
   materialShelf: { label: 'Material shelf', group: 'decor', sprite: 'iso-material-shelf', sizes: [[3, 1]] },
-  logoWall: { label: 'Logo wall', group: 'decor', sprite: 'iso-logo-wall-3', sizes: [[3, 1], [4, 1]] },
+  logoWall: { label: 'Logo wall', group: 'decor', sprite: 'iso-logo-wall-3', sizes: [[3, 1], [4, 1], [5, 1]] },
   armchair: { label: 'Armchair', group: 'decor', sprite: 'iso-armchair', sizes: [[1, 1]] },
   beanbag: { label: 'Beanbag', group: 'decor', sprite: 'iso-beanbag', sizes: [[1, 1]] },
   lounger: { label: 'Lounger', group: 'decor', sprite: 'iso-lounger', sizes: [[1, 2]] },
@@ -167,17 +169,18 @@ const BOARDROOM_W = 6;
 
 function seatsOf(spec: PieceSpec, rect: Rect): Slot[] {
   if (spec.seatSpots) return spec.seatSpots(rect.w, rect.h).map((o) => s(rect.x + o.x, rect.y + o.y, o.face));
-  // A long boardroom table seats its long sides and two head chairs at the far end, facing the screen at the near one
-  if (rect.w >= BOARDROOM_W) return [...longSides(rect), s(rect.x + rect.w, rect.y, 'left'), s(rect.x + rect.w, rect.y + rect.h - 1, 'left')];
+  // A long boardroom table seats its long sides and two head chairs at the far end, facing the screen at the near one;
+  // the side chairs stop a tile short of the head chairs, so no corner chair knocks into them (SITE-12)
+  if (rect.w >= BOARDROOM_W) return [...longSides({ ...rect, w: rect.w - 1 }), s(rect.x + rect.w, rect.y, 'left'), s(rect.x + rect.w, rect.y + rect.h - 1, 'left')];
   return rect.h === 1 && rect.w > 1 ? longSides(rect) : around(rect);
 }
 
 const one = (x: number, y: number): Rect => ({ x, y, w: 1, h: 1 });
 
-/** Furniture that comes with a piece: the boss's chair and visitor chairs, reception and archive clerk's chairs, and the glass ring of a pod. */
+/** Furniture that comes with a piece: the boss's chair and visitor chairs, the staff chairs of the staffed desks, and the glass ring of a pod. */
 function partsOf(kind: PieceKind, r: Rect): Furniture[] {
   if (kind === 'bossDesk') return [{ kind: 'bossChair', rect: one(r.x + 1, r.y - 1) }, { kind: 'guestChair', rect: one(r.x, r.y + 1) }, { kind: 'guestChair', rect: one(r.x + 2, r.y + 1) }];
-  if (kind === 'reception' || kind === 'archive') return [{ kind: 'staffChair', rect: one(r.x + 1, r.y - 1) }];
+  if (kind === 'reception' || kind === 'archive' || kind === 'mailDesk') return [{ kind: 'staffChair', rect: one(r.x + 1, r.y - 1) }];
   if (kind === 'pod') return podRing(r).map((t) => ({ kind: 'podGlass' as const, rect: one(t.x, t.y) }));
   return [];
 }

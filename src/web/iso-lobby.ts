@@ -1,5 +1,5 @@
 import type { FloorPlan } from '../core/floorplan';
-import { ROWS, TILE, WALL_ROWS, type Furniture } from '../core/office';
+import { ROWS, TILE, WALL_ROWS, type Furniture, type FurnitureKind } from '../core/office';
 import type { Tile } from '../core/path';
 import { blinking } from '../core/mood';
 import { drawSprite, hasSprite, type DrawOptions } from './atlas';
@@ -53,7 +53,7 @@ export function lobbyFrame(f: Furniture, w: WorldState, room: string | null): nu
     case 'parcels':
       return Math.min(3, Math.max(0, lobby.helpersOut - 1));
     case 'umbrellaStand':
-      return w.weather === 'rain' ? 2 : w.weather === 'clear' ? 0 : 1;
+      return w.weather === 'rain' ? 2 : 1;
     case 'mat':
       return wet(w) ? 1 : 0;
     case 'printer':
@@ -103,6 +103,8 @@ export function drawLobbyOverlay(ctx: CanvasRenderingContext2D, f: Furniture, ax
       return drawCopierLed(ctx, ax, ay, w);
     case 'recycleBins':
       return drawShredder(ctx, ax, ay, w);
+    case 'sortingCounter':
+      return drawCounterParcels(ctx, ax, ay, w);
     case 'reception':
       return drawBell(ctx, ax, ay, w);
     case 'logoWall':
@@ -207,6 +209,16 @@ function drawShredder(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: 
   if (age > 1_500) return;
   const rise = Math.floor(age / 150);
   for (const [x, y] of [[16, 9], [19, 8], [21, 9], [18, 7]] as const) dot(ctx, ...px(x + ((x + rise) % 2), y - rise), '#fbf6ee');
+}
+
+/** Counter top of the mail room's sorting counter (0.95 m). */
+const COUNTER_TOP = 19;
+
+/** Parcels waiting on the sorting counter, not the floor (FRONT-05): the pile grows as helpers are sent out. */
+function drawCounterParcels(ctx: CanvasRenderingContext2D, ax: number, ay: number, w: WorldState): void {
+  const n = w.lobby.helpersOut - 1;
+  if (n < 1 || !hasSprite('iso-parcels-pile')) return;
+  drawSprite(ctx, 'iso-parcels-pile', ax, ay - COUNTER_TOP, { frame: Math.min(2, n - 1) });
 }
 
 /** The reception bell: a ring of sparkle round it for a moment when the user writes. */
@@ -358,28 +370,52 @@ export function mailSignItems(plan: FloorPlan): Item[] {
   return [{ depth: jamb + y + 0.6, box: [jamb, y - 0.4, jamb + 0.08, y + 1.05], draw: (ctx) => void drawSprite(ctx, 'iso-sign-mail', ...isoPoint(jamb, y)) }];
 }
 
-const RECEPTION_LOOK = lookFor('front-desk-reception');
-const RECEPTION_PALETTE: PersonPalette = { skin: '#c98e68', hair: '#2b2030', shirt: '#6cc4b2', shirtDark: '#3f9a8a', pants: '#2f3557', shoe: '#231d29' };
+interface Staff {
+  readonly sid: string;
+  readonly desk: FurnitureKind;
+  readonly palette: PersonPalette;
+}
 
-/** The receptionist, at the desk in office hours (08:00 to 18:00), looking toward the door. */
+/** The people who keep a desk staffed in office hours: the receptionist, the archive clerk and the mail clerk. */
+const STAFF: readonly Staff[] = [
+  { sid: 'front-desk-reception', desk: 'reception', palette: { skin: '#c98e68', hair: '#2b2030', shirt: '#6cc4b2', shirtDark: '#3f9a8a', pants: '#2f3557', shoe: '#231d29' } },
+  { sid: 'archive-clerk', desk: 'archive', palette: { skin: '#e0b48e', hair: '#8a5a3c', shirt: '#a98bea', shirtDark: '#7458b8', pants: '#444d59', shoe: '#2b313b' } },
+  { sid: 'mail-clerk', desk: 'mailDesk', palette: { skin: '#a86a4a', hair: '#2a2233', shirt: '#f2a37a', shirtDark: '#d8693c', pants: '#2f3557', shoe: '#231d29' } },
+];
+const LOOKS = new Map(STAFF.map((s) => [s.sid, lookFor(s.sid)] as const));
+
+/** The chair behind a staffed desk of `kind` (each desk its own chair: FRONT-07). */
+export function staffChair(plan: FloorPlan, kind: FurnitureKind = 'reception'): FloorPlan['furniture'][number] | undefined {
+  const desk = plan.furniture.find((f) => f.kind === kind);
+  if (!desk) return undefined;
+  return plan.furniture.find((f) => f.kind === 'staffChair' && f.rect.y === desk.rect.y - 1 && f.rect.x >= desk.rect.x && f.rect.x < desk.rect.x + desk.rect.w);
+}
+
+export const receptionChair = (plan: FloorPlan): FloorPlan['furniture'][number] | undefined => staffChair(plan, 'reception');
+
+/** The staff, seated at their desks in office hours (08:00 to 18:00), looking out over the counter. */
 export function receptionistItems(plan: FloorPlan, w: WorldState): Item[] {
   if (w.hour < 8 || w.hour >= 18) return [];
-  const chair = plan.furniture.find((f) => f.kind === 'staffChair');
-  if (!chair) return [];
-  const { x: bx, y: by } = chair.rect;
-  const who = { sid: 'reception', look: RECEPTION_LOOK, palette: RECEPTION_PALETTE, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
+  return STAFF.flatMap((s) => {
+    const chair = staffChair(plan, s.desk);
+    return chair ? [staffItem(s, chair.rect.x, chair.rect.y, w)] : [];
+  });
+}
+
+function staffItem(s: Staff, bx: number, by: number, w: WorldState): Item {
+  const who = { sid: s.sid, look: LOOKS.get(s.sid)!, palette: s.palette, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
   const pose: Pose = {
     dir: 'down',
     step: 0,
     seated: true,
-    arms: since(w.lobby.bellAt, w.t) < 1_200 ? 'raise' : 'type',
+    arms: s.desk === 'reception' && since(w.lobby.bellAt, w.t) < 1_200 ? 'raise' : 'type',
     frame: 0,
-    headDown: !isNight(w.hour) && Math.floor(w.t / 9000) % 3 === 2,
+    headDown: !isNight(w.hour) && Math.floor((w.t + s.sid.length * 1700) / 9000) % 3 === 2,
     lift: 0,
-    blink: blinking('reception', w.t),
+    blink: blinking(s.sid, w.t),
     face: 'neutral',
   };
-  return [{ depth: bx + by + 0.8, box: [bx + 0.1, by + 0.1, bx + 0.9, by + 0.9], draw: (g) => drawIsoPerson(g, who, pose, w.t, () => undefined) }];
+  return { depth: bx + by + 0.8, box: [bx + 0.1, by + 0.1, bx + 0.9, by + 0.9], draw: (g) => drawIsoPerson(g, who, pose, w.t, () => undefined) };
 }
 
 /* ------------------------------------------------------------------ daylight */

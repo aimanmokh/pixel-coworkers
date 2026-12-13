@@ -56,3 +56,39 @@ export function spanTiles(s: WallSpan): number[] {
 
 /** Whether tile `t` along the wall lies in the span. */
 export const inSpan = (s: WallSpan, t: number): boolean => t >= s.from && t < s.from + s.len;
+
+/** Widths (tiles along the wall) of the fixed-size parts hung beside the board. */
+export interface PartWidths {
+  readonly status: number;
+  readonly pinboard: number;
+}
+
+/**
+ * Where each part hangs, in screen order along the stretch (u = 0 at its screen-left end, in tiles):
+ * the board's [left, right] and the middles of the status screen, the clock (above the status
+ * screen) and the pinboard. The board takes whatever the other parts leave, so it fills most of
+ * the stretch; the gaps between parts are equal, the ends a little tighter.
+ */
+export interface PlanningLayout {
+  readonly board: readonly [number, number];
+  readonly status: number;
+  readonly clock: number;
+  readonly pinboard: number;
+}
+
+const END_GAP = 0.35;
+const PART_GAP = 0.5;
+
+export function planningLayout(p: PlanningWall, w: PartWidths): PlanningLayout {
+  const len = planningStretch(p).len;
+  const board = len - 2 * END_GAP - 2 * PART_GAP - w.status - w.pinboard;
+  const status = END_GAP + board + PART_GAP + w.status / 2;
+  const pinboard = status + w.status / 2 + PART_GAP + w.pinboard / 2;
+  return { board: [END_GAP, END_GAP + board], status, clock: status, pinboard };
+}
+
+/** The tile coordinate along the wall of screen-order position u: x on the back wall, y (running backwards) on the left wall. */
+export function alongWall(p: PlanningWall, u: number): number {
+  const s = planningStretch(p);
+  return p.side === 'back' ? s.from + u : s.from + s.len - u;
+}
