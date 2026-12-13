@@ -7,7 +7,7 @@ import { facadeSpill } from './iso-shell';
 import { deskLampOn, tvOn } from './room-life';
 import { groundPoint, isoPoint, ISO_H, ISO_W, WALL_H, type Item } from './iso-proj';
 import { pixelPoly } from './iso-pixel';
-import { softPool } from './pixel-draw';
+import { softPool, staticPool } from './pixel-draw';
 import { stepMix } from './pixel-light';
 import type { WorldState } from './world';
 import { roomAt } from './lobby-world';
@@ -132,13 +132,19 @@ export function drawOutside(ctx: CanvasRenderingContext2D, items: readonly Item[
   const [gc, gg] = outLayers.glow;
   g.clearRect(0, 0, ISO_W, ISO_H);
   gg.clearRect(0, 0, ISO_W, ISO_H);
+  let glowing = false;
   for (const i of items) {
     i.draw(g);
-    gg.save();
-    gg.globalCompositeOperation = 'destination-out';
-    i.draw(gg);
-    gg.restore();
-    i.glow?.(gg);
+    if (glowing) {
+      gg.save();
+      gg.globalCompositeOperation = 'destination-out';
+      i.draw(gg);
+      gg.restore();
+    }
+    if (i.glow) {
+      i.glow(gg);
+      glowing = true;
+    }
   }
   mg.save();
   mg.clearRect(0, 0, ISO_W, ISO_H);
@@ -268,7 +274,7 @@ const ROOM_SWITCHED: ReadonlySet<string> = new Set(['tvStand']);
 export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, w: WorldState, people: readonly (readonly [number, number])[]): void {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (const [x, y, s] of ceilingSpots(plan, people)) softPool(ctx, ...isoPoint(x, y), 2.8, INDOOR, s);
+  for (const [x, y, s] of ceilingSpots(plan, people)) staticPool(ctx, ...isoPoint(x, y), 2.8, INDOOR, s);
   plan.desks.forEach((d, i) => {
     const mode = w.screens.get(i)?.mode ?? 'off';
     if (mode === 'off' && !w.busyDesks.has(i)) return;
@@ -276,21 +282,21 @@ export function drawIndoorLight(ctx: CanvasRenderingContext2D, plan: FloorPlan, 
     const cy = d.rect.y + d.rect.h / 2;
     // Toward the sitter: a back-row desk's sitter is on its -y side, lit by the screen they face.
     const toSeat = d.seat.y < d.rect.y ? -1 : 1;
-    softPool(ctx, ...isoPoint(cx, cy + 0.3 * toSeat), 1.8, INDOOR, 0.4);
-    if (mode !== 'off') softPool(ctx, ...isoPoint(cx, cy + 0.6 * toSeat), 1.0, SCREEN, 0.32);
+    staticPool(ctx, ...isoPoint(cx, cy + 0.3 * toSeat), 1.8, INDOOR, 0.4);
+    if (mode !== 'off') staticPool(ctx, ...isoPoint(cx, cy + 0.6 * toSeat), 1.0, SCREEN, 0.32);
   });
   for (const f of plan.furniture) {
     // A TV lights the floor in front of its screen: +x for one along y, +y for one along x
     const ahead = f.rect.h > f.rect.w ? [0.9, 0] : [0, 0.9];
-    if (tvOn(f)) softPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2 + ahead[0]!, f.rect.y + f.rect.h / 2 + ahead[1]!), 1.6, '#bfe3ff', 0.22);
-    if (deskLampOn(f)) softPool(ctx, ...isoPoint(f.rect.x + 0.6, f.rect.y + 0.5), 1.3, INDOOR, 0.36);
+    if (tvOn(f)) staticPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2 + ahead[0]!, f.rect.y + f.rect.h / 2 + ahead[1]!), 1.6, '#bfe3ff', 0.22);
+    if (deskLampOn(f)) staticPool(ctx, ...isoPoint(f.rect.x + 0.6, f.rect.y + 0.5), 1.3, INDOOR, 0.36);
     const light = FIXTURE_LIGHT[f.kind];
     if (!light || (f.kind === 'fridge' && !w.canteen.fridgeOpen)) continue;
     if (ROOM_SWITCHED.has(f.kind) && !w.occupied.has(roomAt(plan, f.rect.x, f.rect.y) ?? '')) continue;
     const [r, colour, strength] = light;
-    softPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2 + 0.2), r * 1.3, colour, strength);
+    staticPool(ctx, ...isoPoint(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2 + 0.2), r * 1.3, colour, strength);
   }
-  for (const p of backroomPools(plan, w)) softPool(ctx, ...isoPoint(p.x, p.y), p.r * 1.3, p.colour, p.strength);
+  for (const p of backroomPools(plan, w)) staticPool(ctx, ...isoPoint(p.x, p.y), p.r * 1.3, p.colour, p.strength);
   ctx.restore();
 }
 

@@ -1,11 +1,12 @@
 import { BOARD_ROWS, fitText, type BoardRow } from './whiteboard';
-import { boardBox, boardMask, takeBoardWriting, type BoardPlacement, type StageView } from './whiteboard-text';
+import { timed } from './frame-probe';
+import { boardOcclusion } from './board-occluder';
+import { boardBox, takeBoardWriting, type BoardPlacement, type Box, type StageView } from './whiteboard-text';
 
 /**
  * Writes the whiteboard's rows on the stage (see whiteboard-text): a tick box and the task in a
  * plain sans-serif, dark marker on white (done rows a shade lighter beside their tick), sheared to
- * the wall, masked to the board pixels that
- * still show. In stream-safe mode the rows are marker strokes, not words.
+ * the wall, cut out wherever something stands in front of the board (board-occluder). In stream-safe mode the rows are marker strokes, not words.
  */
 
 const FONT = 'Arial, "Helvetica Neue", Helvetica, sans-serif';
@@ -16,7 +17,6 @@ const GREEN = '#21804a';
 const FRESH = '#3fcf74';
 
 let layer: HTMLCanvasElement | null = null;
-let maskLayer: HTMLCanvasElement | null = null;
 
 function canvasOf(c: HTMLCanvasElement | null, w: number, h: number): HTMLCanvasElement {
   const out = c ?? document.createElement('canvas');
@@ -25,33 +25,37 @@ function canvasOf(c: HTMLCanvasElement | null, w: number, h: number): HTMLCanvas
 }
 
 /** Write this frame's board (if one was drawn) onto the stage, over the blitted scene. */
-export function drawBoardWriting(ctx: CanvasRenderingContext2D, scene: HTMLCanvasElement, v: StageView, safe: boolean): void {
+export function drawBoardWriting(ctx: CanvasRenderingContext2D, v: StageView, safe: boolean): void {
+  timed('board writing', () => writeBoard(ctx, v, safe));
+}
+
+function writeBoard(ctx: CanvasRenderingContext2D, v: StageView, safe: boolean): void {
   const p = takeBoardWriting();
-  const g = scene.getContext('2d');
-  if (!p || !g) return;
+  const covered = boardOcclusion();
+  if (!p || !covered) return;
   const box = boardBox(p);
-  const mask = boardMask(g.getImageData(box.x, box.y, box.w, box.h).data, box, p);
   const [w, h] = [Math.ceil(box.w * v.scale), Math.ceil(box.h * v.scale)];
   layer = canvasOf(layer, w, h);
   const l = layer.getContext('2d')!;
   l.setTransform(1, 0, 0, 1, 0, 0);
   l.clearRect(0, 0, layer.width, layer.height);
+  l.save();
   l.setTransform(v.scale, (p.slope * v.scale) / 2, 0, v.scale, (p.origin[0] - box.x) * v.scale, (p.origin[1] - box.y) * v.scale);
+  l.beginPath();
+  l.rect(0, 0, p.width, p.height);
+  l.clip();
   writeRows(l, p, safe);
-  clipToMask(l, mask, box.w, box.h, v.scale);
+  l.restore();
+  cutOut(l, covered.layer, box, v.scale);
   ctx.drawImage(layer, 0, 0, w, h, v.ox + box.x * v.scale, v.oy + box.y * v.scale, w, h);
 }
 
-function clipToMask(l: CanvasRenderingContext2D, mask: Uint8ClampedArray, w: number, h: number, scale: number): void {
-  maskLayer = canvasOf(maskLayer, w, h);
-  const m = maskLayer.getContext('2d')!;
-  const img = m.createImageData(w, h);
-  mask.forEach((a, i) => (img.data[i * 4 + 3] = a));
-  m.putImageData(img, 0, 0);
+/** Take the writing off whatever stands over the board (the occluder layer, one pixel per scene pixel). */
+function cutOut(l: CanvasRenderingContext2D, covering: HTMLCanvasElement, box: Box, scale: number): void {
   l.setTransform(1, 0, 0, 1, 0, 0);
-  l.globalCompositeOperation = 'destination-in';
+  l.globalCompositeOperation = 'destination-out';
   l.imageSmoothingEnabled = false;
-  l.drawImage(maskLayer, 0, 0, w, h, 0, 0, w * scale, h * scale);
+  l.drawImage(covering, 0, 0, box.w, box.h, 0, 0, box.w * scale, box.h * scale);
   l.globalCompositeOperation = 'source-over';
 }
 

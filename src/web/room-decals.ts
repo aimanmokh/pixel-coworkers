@@ -1,3 +1,4 @@
+import { drawBaked, type Bounds } from './baked';
 import { ROOM_SIGNS } from '../core/building';
 import { PLATE_FOOT, plateLines, plateSize } from '../core/room-plates';
 import type { RoomSign } from '../core/room-signs';
@@ -108,9 +109,20 @@ export function platePixels(name: string, fx: number, fy: number, axis: 'x' | 'y
   return { columns, ink, rods };
 }
 
-function drawPlate(g: CanvasRenderingContext2D, sign: RoomSign): void {
+function drawPlate(ctx: CanvasRenderingContext2D, sign: RoomSign): void {
   const [fx, fy] = isoPoint(sign.x, sign.y);
-  const { columns, ink, rods } = platePixels(sign.name, fx, fy, sign.axis, sign.foot);
+  const pixels = platePixels(sign.name, fx, fy, sign.axis, sign.foot);
+  drawBaked(ctx, `plate|${sign.name}|${sign.axis}|${sign.foot}`, plateBounds(pixels), (g) => paintPlate(g, pixels));
+}
+
+function plateBounds({ columns, ink, rods }: PlatePixels): Bounds {
+  const xs = [...columns.map((c) => c[0]), ...ink.map((p) => p[0]), ...rods.map((r) => r[0])];
+  const tops = [...columns.map((c) => c[1]), ...ink.map((p) => p[1]), ...rods.map((r) => r[1])];
+  const bottoms = [...columns.map((c) => c[1] + c[2] + 1), ...ink.map((p) => p[1] + 1), ...rods.map((r) => r[1] + r[2])];
+  return { x0: Math.min(...xs), y0: Math.min(...tops), x1: Math.max(...xs) + 1, y1: Math.max(...bottoms) };
+}
+
+function paintPlate(g: CanvasRenderingContext2D, { columns, ink, rods }: PlatePixels): void {
   g.fillStyle = PLATE.under;
   for (const [x, y, h] of rods) g.fillRect(x, y, 1, h);
   for (const [x, y, h] of columns) {

@@ -6,8 +6,8 @@ import type { BoardRow } from './whiteboard';
  * and scaled up, so text drawn into it would be a few blurred pixels; instead the board's place is
  * noted while the scene is drawn (placeBoardWriting) and the rows are written on the stage after
  * the scene is blitted, sheared to the wall's slope. Whatever stands in front of the board (a
- * person at the planning spot, a monitor) covers the writing: it is drawn only over pixels that
- * still show the board's white.
+ * person at the planning spot, a monitor) covers the writing: whatever is drawn over the board's
+ * patch is gathered while the scene is drawn (board-occluder) and cuts the writing out.
  */
 
 export interface BoardPlacement {
@@ -43,6 +43,11 @@ export function placeBoardWriting(p: BoardPlacement | null): void {
   placed = p;
 }
 
+/** The board noted so far this frame, left in place. */
+export function peekBoardWriting(): BoardPlacement | null {
+  return placed;
+}
+
 /** The board noted this frame, once: a frame that draws no board writes nothing. */
 export function takeBoardWriting(): BoardPlacement | null {
   const p = placed;
@@ -67,41 +72,3 @@ export function boardBox(p: BoardPlacement): Box {
   const y0 = p.slope === 1 ? p.origin[1] : p.origin[1] - rise;
   return { x: Math.floor(p.origin[0]), y: Math.floor(y0), w: Math.ceil(p.width) + 1, h: Math.ceil(p.height + rise) + 1 };
 }
-
-const key = (d: Uint8ClampedArray, i: number): number => ((d[i]! >> 3) << 10) | ((d[i + 1]! >> 3) << 5) | (d[i + 2]! >> 3);
-
-/** The board's own colour as it shows now (graded, lit): the commonest colour inside the writing area. */
-function boardColour(d: Uint8ClampedArray, box: Box, p: BoardPlacement): number {
-  const counts = new Map<number, number>();
-  let best = -1;
-  let most = 0;
-  for (let y = 0; y < box.h; y += 1) {
-    for (let x = 0; x < box.w; x += 1) {
-      if (!insideBoard(p, box.x + x, box.y + y)) continue;
-      const k = key(d, (y * box.w + x) * 4);
-      const n = (counts.get(k) ?? 0) + 1;
-      counts.set(k, n);
-      if (n > most) [most, best] = [n, (y * box.w + x) * 4];
-    }
-  }
-  return best;
-}
-
-/**
- * Per-pixel coverage for the writing (0 or 255, row by row over `box`): the board's pixels that
- * still show its white; anything else (a person, a monitor, a lamp's edge) stays unwritten.
- */
-export function boardMask(d: Uint8ClampedArray, box: Box, p: BoardPlacement, tolerance = 36): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(box.w * box.h);
-  const ref = boardColour(d, box, p);
-  if (ref < 0) return out;
-  for (let y = 0; y < box.h; y += 1) {
-    for (let x = 0; x < box.w; x += 1) {
-      const i = (y * box.w + x) * 4;
-      const near = Math.abs(d[i]! - d[ref]!) + Math.abs(d[i + 1]! - d[ref + 1]!) + Math.abs(d[i + 2]! - d[ref + 2]!) <= tolerance;
-      if (near && insideBoard(p, box.x + x, box.y + y)) out[y * box.w + x] = 255;
-    }
-  }
-  return out;
-}
-
