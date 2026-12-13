@@ -94,7 +94,8 @@ const pod = (x: number, y: number): PlacedPiece[] => [p('deskBack', x, y), p('de
  * tall left wall, all a tile off it (ENG-07): x 1 stays a clear standing strip from the library door
  * down to the planning spot under the planning wall (whiteboard, build light and file wall:
  * core/planning-wall). The server room fills the back corner by the spine, its cooling cabinet in the
- * back corner clear of the rack aisles (ENG-13); the lockers back onto its front wall, the lead's standing terminal
+ * back corner clear of the rack aisles (ENG-13), and nothing tall stands before its front wall, so the racks and
+ * the people at them show (the staff lockers are in the mail room); the lead's standing terminal
  * stands at the end of the front pod and the file cabinet beside it, and the aisle between the
  * middle and front pods (y 27) runs clear from the planning wall to the spine side, where the
  * room's name reads.
@@ -102,7 +103,7 @@ const pod = (x: number, y: number): PlacedPiece[] => [p('deskBack', x, y), p('de
 const ENGINEERING: readonly PlacedPiece[] = [
   ...pod(2, 19), ...pod(2, 24), ...pod(2, 29),
   sized('whiteboard', 1, 27, 1, 5),
-  sized('lockers', 9, 23, 4, 1), sized('cabinet', 11, 28, 1, 4), p('terminal', 8, 29),
+  sized('cabinet', 11, 28, 1, 4), p('terminal', 8, 29),
   p('cooler', 9, 32), p('recycleBins', 8, 32), p('plant', 12, 32),
   // Server room: four racks in a row with an aisle front and back, a cooling cabinet, no desk
   p('rack', 9, 19), p('rack', 10, 19), p('rack', 11, 19), p('rack', 12, 19), p('coolingCabinet', 12, 18),
@@ -122,9 +123,10 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   p('studyDesk', 3, 14), p('studyDesk', 6, 14),
   p('rug', 9, 13), p('floorLamp', 8, 13), p('armchair', 10, 13), p('armchair', 11, 13), p('coffeeTable', 10, 14), p('armchair', 9, 14),
   p('bookstack', 8, 15),
-  // Archive: two filing rows end-on to the camera with an aisle either side (x 1 from the library
-  // door, x 3 behind the clerk, x 5 by the wall), and the staffed check-out desk across their ends
-  sized('archiveRow', 2, 2, 1, 4), sized('archiveRow', 4, 2, 1, 4), p('archive', 2, 6),
+  // Archive: the two filing rows lined up against its back walls in an L (one along the back wall, one
+  // end-on along the left wall), so they hide only wall and the middle of the room stays open floor;
+  // the staffed check-out desk by the library door, its clerk facing the way in
+  sized('archiveRow', 2, 2, 4, 1), sized('archiveRow', 1, 2, 1, 4), p('archive', 3, 7),
   // Boss: the desk in the middle of the room facing the camera, the credenza under the window behind,
   // a reading lamp and the dog's bed on the left, two visitor chairs facing the desk on a rug
   p('credenza', 9, 2), p('bossDesk', 9, 4), p('plant', 7, 2), p('floorLamp', 7, 4), p('dogbed', 7, 6), p('rug', 9, 5),
@@ -143,10 +145,14 @@ export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   // the two head chairs at the far end by the facade (SITE-18), a credenza on the back wall, plants in the
   // far corners clear of the walls (SITE-14)
   sized('tvStand', 17, 28, 1, 3), sized('table', 21, 28, 6, 2, true), p('credenza', 24, 25), p('plant', 27, 25), p('plant', 27, 32),
-  // Mail & print (FRONT-05): pigeonholes, copier and recycling on the back wall; the staffed service desk
+  // Staff lockers in the mail room's back-left corner against its tall left wall, their doors to the room:
+  // nothing stands behind them on screen. Arrivals sign in at reception, hang the coat by the mail room
+  // door and step through to them. Listed before the parcel lockers so arrivals use these first.
+  sized('lockers', 1, 34, 1, 4),
+  // Mail & print (FRONT-05): pigeonholes, copier and recycling on the back wall beside the staff lockers; the staffed service desk
   // facing the room, its clerk behind it; parcel lockers on the side wall by the door, the sorting
   // counter with the parcels on it under the window wall, a plant in the front corner
-  p('mail', 1, 34), p('printer', 4, 34), p('recycleBins', 6, 34),
+  p('mail', 2, 34), p('printer', 4, 34), p('recycleBins', 6, 34),
   sized('mailDesk', 2, 38, 3, 1), sized('lockers', 6, 39, 1, 4), p('sortingCounter', 1, 41), p('plant', 1, 43),
   // Lobby: the front-of-house counter facing the door, the big feature wall behind it, a clear lane either
   // side (x 10..11 and x 16) up to the spine and an open floor before the spine's mouth; the waiting sofa
