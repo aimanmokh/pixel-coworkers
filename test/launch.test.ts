@@ -113,6 +113,8 @@ describe('requests from the office page', () => {
     expect(pageRequest({ type: 'welcomeSeen', key: 'bullpen.other', value: 1 })).toEqual({ type: 'welcomeSeen' });
     expect(pageRequest({ type: 'WelcomeSeen' })).toBeNull();
     expect(pageRequest({ type: 'welcomeUnseen' })).toBeNull();
+    expect(pageRequest({ type: 'welcomeAgain' })).toEqual({ type: 'welcomeAgain' });
+    expect(pageRequest({ type: 'welcomeAgain', value: 'x' })).toEqual({ type: 'welcomeAgain' });
     expect(pageRequest({ type: 'setState', key: 'bullpen.welcomeSeen' })).toBeNull();
   });
 });

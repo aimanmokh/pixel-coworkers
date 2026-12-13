@@ -29,10 +29,9 @@ export function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => !n.closest('[hidden]'));
 }
 
-/** Keep Tab and Shift+Tab inside `root` (a modal dialog). */
-export function trapTab(root: HTMLElement, e: KeyboardEvent): void {
+/** Keep Tab and Shift+Tab inside `root` (a modal dialog); `items` are its Tab stops, in order. */
+export function trapTab(root: HTMLElement, e: KeyboardEvent, items: readonly HTMLElement[] = focusables(root)): void {
   if (e.key !== 'Tab') return;
-  const items = focusables(root);
   if (items.length === 0) return;
   const first = items[0]!;
   const last = items.at(-1)!;

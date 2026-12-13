@@ -1,15 +1,18 @@
+import type { LayoutDoc } from '../../core/layout-doc/types';
 import { templateById, type TemplateId } from '../../core/templates';
-import { connectEditor } from '../editor';
+import { connectEditor, type Editor } from '../editor';
 import { liveLayouts } from '../layout-live-wire';
 import type { LayoutsClient } from '../layouts-client';
+import { previewGate } from './welcome-preview';
 import { WelcomeDialog } from './welcome-ui';
-import { applyChoice, hasSavedLayout, injectedSeen, seenStore, shouldShowWelcome, showWelcomeRequest, welcomeSteps, welcomeSuppressed, type SeenStore } from './welcome-state';
+import { applyChoice, hasSavedLayout, injectedMemory, previewTarget, seenStore, shouldShowWelcome, welcomeMessage, welcomeSteps, welcomeSuppressed, type ChoiceResult, type SeenStore } from './welcome-state';
 
 /**
- * Puts the first-run welcome on the page: once, at the first connection, when it was never seen,
- * no layout is saved and the URL has no ?welcome=0 (the store-media capture scripts add it). The
- * extension's "Bullpen: Show Welcome" reopens it. While it is open it takes every keydown first
- * (registered before Walk as Boss and the editor wire theirs), so B, E, WASD never reach the office.
+ * Puts the first-run welcome on the page: once, at the first connection, when it is due (see
+ * shouldShowWelcome) and the URL has no ?welcome=0 (the store-media capture scripts add it). The
+ * extension's "Bullpen: Show Welcome" reopens it, and closes it here when another office page
+ * closed its own. While it is open it takes every keydown first (registered before Walk as Boss and
+ * the editor wire theirs), so B, E, WASD never reach the office.
  */
 
 export interface WelcomeDeps {
@@ -28,54 +31,65 @@ export interface Welcome {
   isOpen(): boolean;
 }
 
-const PREVIEW_MS = 220;
+const PREVIEW_MS = 300;
+const EXISTS = 'You already have a saved office, so it was kept. Change it in the office editor.';
 
-function pageSeenStore(): SeenStore {
-  const editor = connectEditor();
+function pageSeenStore(editor: Editor | null): SeenStore {
   let storage: Storage | null = null;
   try {
     storage = globalThis.localStorage ?? null;
   } catch {
     storage = null;
   }
-  return seenStore(storage, { injected: injectedSeen(window.__BULLPEN__?.welcomeSeen), tell: editor ? () => editor({ type: 'welcomeSeen' }) : undefined });
+  const tell = editor ? (dontShow: boolean) => editor({ type: dontShow ? 'welcomeSeen' : 'welcomeAgain' }) : undefined;
+  return seenStore(storage, { injected: injectedMemory(window.__BULLPEN__), tell });
 }
 
-/** Hovered templates go live a moment later (applying a plan re-seats everyone); null puts the saved office back. */
-function previewer(): (id: TemplateId | null) => void {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let shown = false;
-  return (id) => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
+/** The live office behind the dialog: a template as a draft, or the saved office again. */
+const officePreview = previewGate({
+  show: (id) => {
     const live = liveLayouts();
-    if (!live) return;
-    if (id === null) return void (shown && ((shown = false), void live.refresh()));
-    timer = setTimeout(() => {
-      shown = true;
-      live.show(templateById(id)!.doc(), 'draft', live.activeKey());
-    }, PREVIEW_MS);
-  };
+    live?.show(templateById(id)!.doc(), 'draft', live.activeKey());
+  },
+  restore: () => void liveLayouts()?.refresh(),
+}, PREVIEW_MS);
+
+/** What the welcome saved itself: changing your mind may replace or remove only this. */
+interface Mine {
+  doc: LayoutDoc | null;
+  id: TemplateId | null;
+}
+
+function remembered(mine: Mine, id: TemplateId, r: ChoiceResult): void {
+  if (r.kind === 'saved') Object.assign(mine, { doc: r.doc, id });
+  if (r.kind === 'cleared' || (r.kind === 'edit' && r.cleared)) Object.assign(mine, { doc: null, id: null });
 }
 
 export function wireWelcome(deps: WelcomeDeps): Welcome {
-  const seen = pageSeenStore();
-  const preview = previewer();
+  const editor = connectEditor();
+  const seen = pageSeenStore(editor);
+  const mine: Mine = { doc: null, id: null };
   let dialog: WelcomeDialog | null = null;
   let checked = false;
 
   async function choose(id: TemplateId): Promise<string | null> {
-    const r = await applyChoice(id, deps.layouts);
+    if (id === mine.id) return null;
+    const r = await applyChoice(id, deps.layouts, mine.doc);
     if (r.kind === 'error') return r.message;
-    if (r.kind === 'exists') return 'You already have a saved office, so it was kept. Change it in the office editor.';
-    seen.markSeen();
-    if (r.kind === 'saved') await liveLayouts()?.refresh();
+    if (r.kind === 'exists') return EXISTS;
+    remembered(mine, id, r);
+    if (r.kind === 'saved' || r.kind === 'cleared' || (r.kind === 'edit' && r.cleared)) {
+      officePreview.settle();
+      await liveLayouts()?.refresh();
+    }
     return null;
   }
 
-  function closed(o: { readonly finished: boolean; readonly remember: boolean; readonly blank: boolean }): void {
+  const preview = (id: TemplateId | null): void => officePreview.want(id === mine.id ? null : previewTarget(id, mine.doc !== null));
+
+  function closed(o: { readonly remember: boolean; readonly blank: boolean }): void {
     dialog = null;
-    if (o.finished || o.remember) seen.markSeen();
+    seen.remember(o.remember);
     if (o.blank) deps.editBlank();
   }
 
@@ -86,31 +100,37 @@ export function wireWelcome(deps: WelcomeDeps): Welcome {
     deps.closeEditor();
     const saved = await hasSavedLayout(deps.layouts);
     opening = false;
+    Object.assign(mine, { doc: null, id: null });
     dialog = new WelcomeDialog({ steps: welcomeSteps(saved), choose, preview, closed });
   }
 
-  listen(() => dialog, show);
+  listen(() => dialog, show, () => (dialog?.close(true), (dialog = null)), editor !== null);
   const asked = window.__BULLPEN__?.showWelcome === true;
   return {
     connected: () => {
       if (checked) return;
       checked = true;
       if (asked) return void show();
-      if (welcomeSuppressed(location.search) || seen.seen()) return;
-      void hasSavedLayout(deps.layouts).then((saved) => (shouldShowWelcome({ suppressed: false, seen: seen.seen(), saved }) ? show() : undefined));
+      if (welcomeSuppressed(location.search) || seen.memory() === 'seen') return;
+      void hasSavedLayout(deps.layouts).then((saved) => (shouldShowWelcome({ suppressed: false, memory: seen.memory(), saved }) ? show() : undefined));
     },
     show,
     isOpen: () => dialog !== null,
   };
 }
 
-/** Keys go to the open dialog only; the extension's showWelcome reopens it. */
-function listen(current: () => WelcomeDialog | null, show: () => Promise<void>): void {
+/** Keys go to the open dialog only; in an editor view, the extension can open it or close it quietly. */
+function listen(current: () => WelcomeDialog | null, show: () => Promise<void>, dismiss: () => void, inEditor: boolean): void {
   window.addEventListener('keydown', (e) => {
     const d = current();
     if (!d) return;
     d.key(e);
     e.stopImmediatePropagation();
   }, { capture: true });
-  window.addEventListener('message', (e: MessageEvent<unknown>) => void (showWelcomeRequest(e.data) && show()));
+  if (!inEditor) return;
+  window.addEventListener('message', (e: MessageEvent<unknown>) => {
+    const m = welcomeMessage(e.data);
+    if (m === 'show') void show();
+    else if (m === 'closed') dismiss();
+  });
 }

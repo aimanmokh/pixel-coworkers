@@ -10,9 +10,10 @@ import { planThumb } from './plan-thumb';
  */
 
 /** One template card: the plan thumbnail, name, blurb and a meta line (shared with the first-run welcome). */
-export function galleryCard(title: string, blurb: string, meta: string, doc: LayoutDoc, onPick: () => void, badge?: string): HTMLButtonElement {
+export function galleryCard(title: string, blurb: string, meta: string, doc: LayoutDoc, onPick: () => void, extra: { readonly badge?: string; readonly thumb?: readonly [number, number] } = {}): HTMLButtonElement {
+  const { badge, thumb = [168, 104] } = extra;
   const b = el('button', { type: 'button', className: 'ed-gallery-card' },
-    el('span', { className: 'ed-gallery-art' }, planThumb(doc, 168, 104)),
+    el('span', { className: 'ed-gallery-art' }, planThumb(doc, thumb[0], thumb[1])),
     el('b', { textContent: title }, badge ? el('span', { className: 'ed-gallery-badge', textContent: badge }) : null),
     el('span', { className: 'ed-gallery-blurb', textContent: blurb }), el('span', { className: 'ed-gallery-meta', textContent: meta }));
   b.addEventListener('click', onPick);

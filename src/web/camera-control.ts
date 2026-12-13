@@ -1,5 +1,6 @@
-import { clampCentre, easeTo, fitScale, FOLLOW_ZOOM, followScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Rect } from './camera';
+import { clampCentre, coveredFit, easeTo, fitScale, FOLLOW_ZOOM, followScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, wheelFactor, zoomAbout, type Cam, type Cover, type Rect } from './camera';
 import { cameraLabel } from './camera-label';
+import { stageCover } from './stage-cover';
 
 /**
  * User control of the iso camera: wheel and pinch zoom toward the cursor, middle-drag to move the
@@ -68,12 +69,15 @@ export class CameraControl {
     if (this.cam.mode !== 'auto') return;
     const { stage } = this.host;
     const { fit } = this.host.frames();
-    const base = fitScale(stage.width, stage.height, fit);
+    const cover = this.coverPx();
+    const framed = coveredFit(stage.width, stage.height, fit, cover);
+    const base = follow ? fitScale(stage.width, stage.height, fit) : framed.scale;
     const target = this.tracking && follow ? followScale(base, this.followZoom) : base;
-    const [tx, ty] = follow ?? centreOf(fit);
+    const [tx, ty] = follow ?? [framed.cx, framed.cy];
     const k = Math.min(1, dt * FOLLOW_EASE);
     const eased = { ...this.cam, scale: easeTo(this.cam.scale, target, k), cx: easeTo(this.cam.cx, tx, k), cy: easeTo(this.cam.cy, ty, k) };
-    this.cam = this.clamped(eased);
+    // framing around an overlay may look past the scene's edge, which the clamp would undo
+    this.cam = cover && !follow ? eased : this.clamped(eased);
   }
 
   /** Follow the clicked person: back to Auto, zooming in; zooming keeps the follow, a pan ends it. */
@@ -145,6 +149,15 @@ export class CameraControl {
     localStorage.setItem(STORE, JSON.stringify(this.cam));
     localStorage.setItem('bullpen.zoom', this.cam.mode === 'auto' ? '0' : String(this.cam.scale));
     if (before !== this.cam.mode) this.paintIndicator();
+  }
+
+  /** The stage cover (a page overlay such as the welcome) in device pixels of the stage. */
+  private coverPx(): Cover | null {
+    const c = stageCover();
+    const { stage } = this.host;
+    if (!c || stage.clientWidth === 0) return null;
+    const k = stage.width / stage.clientWidth;
+    return { top: c.top * k, right: c.right * k, bottom: c.bottom * k, left: c.left * k };
   }
 
   private clamped(c: Cam): Cam {

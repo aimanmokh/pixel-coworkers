@@ -36,6 +36,27 @@ export function fitScale(stageW: number, stageH: number, frame: Rect): number {
   return clampScale(Math.min(stageW / frame.w, stageH / frame.h));
 }
 
+/** Stage pixels hidden behind a page overlay, from each edge. */
+export interface Cover {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/** Below this share of the stage left free, a cover is ignored (the office would be a speck). */
+const MIN_FREE = 0.25;
+
+/** The fit framing inside the part of the stage a cover leaves free: its scale and the camera centre for it. */
+export function coveredFit(stageW: number, stageH: number, frame: Rect, cover: Cover | null): { scale: number; cx: number; cy: number } {
+  const fw = stageW - (cover?.left ?? 0) - (cover?.right ?? 0);
+  const fh = stageH - (cover?.top ?? 0) - (cover?.bottom ?? 0);
+  const centre = { cx: frame.x + frame.w / 2, cy: frame.y + frame.h / 2 };
+  if (!cover || fw < stageW * MIN_FREE || fh < stageH * MIN_FREE) return { scale: fitScale(stageW, stageH, frame), ...centre };
+  const scale = fitScale(fw, fh, frame);
+  return { scale, cx: centre.cx + (cover.right - cover.left) / 2 / scale, cy: centre.cy + (cover.bottom - cover.top) / 2 / scale };
+}
+
 /** Where the scene's top-left lands on the stage, on whole pixels. */
 export function offsetOf(c: Cam, stageW: number, stageH: number): { ox: number; oy: number } {
   return { ox: Math.round(stageW / 2 - c.cx * c.scale), oy: Math.round(stageH / 2 - c.cy * c.scale) };

@@ -13,6 +13,7 @@ export type EditorRequest =
   | { readonly type: 'openSetting' }
   | { readonly type: 'dismissTip' }
   | { readonly type: 'welcomeSeen' }
+  | { readonly type: 'welcomeAgain' }
   | { readonly type: 'openTerminal'; readonly sid: string }
   | { readonly type: 'reach'; readonly sid: string }
   | { readonly type: 'talk'; readonly sid: string; readonly text: string; readonly name: string };

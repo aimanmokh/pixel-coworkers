@@ -8,6 +8,7 @@ import { startServer, type RunningServer } from '../../src/server/server';
 import { LiveSource, ReplaySource } from '../../src/server/sources';
 import { workspaceFilter } from '../../src/server/workspace';
 import { pageRequest } from '../../src/server/launch';
+import { WelcomePages } from './welcome-pages';
 import { AgentTerminals } from './agents';
 import { dismissTip, openUseTerminalSetting, tipDismissed } from './claude-panel';
 import { tipVisible } from '../../src/server/panel-paste';
@@ -75,7 +76,7 @@ function ensureServer(context: vscode.ExtensionContext): Promise<RunningServer> 
  * which frame ancestors they use). Assets come from the extension folder and the
  * page talks to the local server over a token-protected WebSocket.
  */
-function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverUrl: string, editor = false): string {
+function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverUrl: string, editor = false, isView = false): string {
   const url = new URL(serverUrl);
   const ws = `ws://${url.host}/ws?token=${url.searchParams.get('token') ?? ''}`;
   const nonce = randomBytes(16).toString('base64');
@@ -90,7 +91,7 @@ function html(context: vscode.ExtensionContext, webview: vscode.Webview, serverU
     "base-uri 'none'",
     "form-action 'none'",
   ].join('; ');
-  const welcome = editor ? welcomeFlags() : {};
+  const welcome = editor ? welcomes.flags(isView) : {};
   const head = `<meta http-equiv="Content-Security-Policy" content="${csp}">
     <script nonce="${nonce}">window.__BULLPEN__ = ${JSON.stringify({ ws, editor, launched: editor ? (agents?.launched() ?? []) : [], ...welcome })};</script>`;
   return readFileSync(join(context.extensionPath, 'web', 'index.html'), 'utf8')
@@ -105,28 +106,10 @@ function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions
 
 /** The office as a tab in the bottom panel, next to Terminal. */
 let agents: AgentTerminals | null = null;
-/** Office pages that are open (the view, the editor tab), for "Bullpen: Show Welcome". */
-const pages = new Set<vscode.Webview>();
-/** "Show Welcome" ran before an office page was there: the next page opens with it. */
-let welcomeAsked = false;
-const WELCOME_SEEN = 'bullpen.welcomeSeen';
-
-/** What the page needs to know about the first-run welcome (kept in globalState, across windows). */
-function welcomeFlags(): { welcomeSeen: boolean; showWelcome?: true } {
-  const seen = tips?.get<boolean>(WELCOME_SEEN) === true;
-  if (!welcomeAsked) return { welcomeSeen: seen };
-  welcomeAsked = false;
-  return { welcomeSeen: seen, showWelcome: true };
-}
-
-/** Reopen the welcome in the open office pages, or in the next one to open. */
-async function showWelcome(): Promise<void> {
-  if (pages.size === 0) welcomeAsked = true;
-  await vscode.commands.executeCommand('bullpen.office.focus');
-  for (const page of pages) void page.postMessage({ type: 'showWelcome' });
-}
 /** Where the talk box's dismissed tip is remembered (the extension's globalState). */
 let tips: vscode.Memento | null = null;
+/** The first-run welcome across the office pages (its choice is kept in globalState too). */
+const welcomes = new WelcomePages(() => tips);
 
 /**
  * Requests from the office page: start an agent, show a session's terminal, say where a session
@@ -134,11 +117,11 @@ let tips: vscode.Memento | null = null;
  * into the Claude chat panel for the user to send); open Claude Code's Use Terminal setting or
  * dismiss the tip about it. Anything else is dropped. The page is kept told which sessions Bullpen launched.
  */
-function listen(webview: vscode.Webview): vscode.Disposable {
+function listen(webview: vscode.Webview, isView = false): vscode.Disposable {
   const asked = webview.onDidReceiveMessage((msg: unknown) => {
     const req = pageRequest(msg);
     if (!req || !agents) return;
-    if (req.type === 'welcomeSeen') void tips?.update(WELCOME_SEEN, true);
+    if (req.type === 'welcomeSeen' || req.type === 'welcomeAgain') welcomes.closed(webview, req.type === 'welcomeSeen');
     else if (req.type === 'newAgent') void agents.newAgent();
     else if (req.type === 'openSetting') openUseTerminalSetting();
     else if (req.type === 'dismissTip') {
@@ -149,8 +132,7 @@ function listen(webview: vscode.Webview): vscode.Disposable {
     else void agents.openFor(req.sid);
   });
   const told = agents?.onDidChange(() => void webview.postMessage({ type: 'launched', sids: agents?.launched() ?? [] }));
-  pages.add(webview);
-  return vscode.Disposable.from(asked, ...(told ? [told] : []), { dispose: () => void pages.delete(webview) });
+  return vscode.Disposable.from(asked, ...(told ? [told] : []), welcomes.add(webview, isView));
 }
 
 /** Tell the page what Enter in the talk box will do for this session (its footer says so). */
@@ -168,8 +150,8 @@ class OfficeViewProvider implements vscode.WebviewViewProvider {
     view.webview.html = loading();
     try {
       const server = await ensureServer(this.context);
-      view.webview.html = html(this.context, view.webview, server.url, true);
-      const listener = listen(view.webview);
+      view.webview.html = html(this.context, view.webview, server.url, true, true);
+      const listener = listen(view.webview, true);
       view.onDidDispose(() => listener.dispose());
     } catch (e: unknown) {
       view.webview.html = loading(`Bullpen could not start: ${e instanceof Error ? e.message : String(e)}`);
@@ -270,7 +252,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('bullpen.openEditor', () => openPanel(context)),
     vscode.commands.registerCommand('bullpen.openInBrowser', () => openInBrowser(context)),
     vscode.commands.registerCommand('bullpen.playDemo', () => playDemo(context)),
-    vscode.commands.registerCommand('bullpen.showWelcome', () => showWelcome()),
+    vscode.commands.registerCommand('bullpen.showWelcome', () => welcomes.show()),
     vscode.commands.registerCommand('bullpen.installHooks', () => hooks(context, true)),
     vscode.commands.registerCommand('bullpen.uninstallHooks', () => hooks(context, false)),
     { dispose: () => void running?.then((s) => s.close()) },
