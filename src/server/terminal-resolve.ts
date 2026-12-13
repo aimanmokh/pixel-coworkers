@@ -1,18 +1,22 @@
 import type { PidRecord } from './claude-procs';
 import { isClaudeProcess } from './claude-procs';
 import type { Platform } from './launch';
+import { panelMatch } from './panel-match';
 import type { Proc } from './proc-list';
 import { matchTerminal, type ActiveSession, type Match, type TermInfo } from './terminal-match';
 
 /**
  * Session id → terminal, in order: a terminal Bullpen launched for it; Claude Code's own record
  * of which process is which session (pid file, command line); the user's earlier pick; one
- * Claude terminal in the session's project. Everything it touches is injected, so the editor
+ * Claude terminal in the session's project; failing all of those, a Claude Code chat panel in
+ * this window running the session. Everything it touches is injected, so the editor
  * glue stays thin and the order is tested.
  */
 
 export interface ResolverDeps {
   readonly platform: Platform;
+  /** This editor's extension host process: chat-panel sessions are its children. Null: no panels. */
+  readonly hostPid?: number | null;
   /** The terminal Bullpen launched for this session, still running. */
   launched(sid: string): number | null;
   /** The terminal the user picked for this session earlier in this window. */
@@ -31,19 +35,20 @@ export async function resolveTerminal(sid: string, deps: ResolverDeps): Promise<
   const launched = deps.launched(sid);
   if (launched !== null) return { kind: 'exact', key: launched, via: 'launched' };
   const terminals = await deps.terminals();
-  if (terminals.length === 0) return { kind: 'none' };
   let procs: readonly Proc[];
   try {
     procs = await deps.processes();
   } catch (e: unknown) {
     return { kind: 'none', error: e instanceof Error ? e.message : String(e) };
   }
-  const claudePids = procs.filter(isClaudeProcess).map((p) => p.pid);
-  const [records, sessionCwd, active] = await Promise.all([
-    fallback(deps.pidRecords(claudePids), new Map<number, PidRecord>()),
-    fallback(deps.sessionCwd(sid), null),
-    fallback(deps.activeSessions(), [] as readonly ActiveSession[]),
-  ]);
+  const records = await fallback(deps.pidRecords(procs.filter(isClaudeProcess).map((p) => p.pid)), new Map<number, PidRecord>());
+  const match = terminals.length === 0 ? ({ kind: 'none' } as const) : await terminalMatch(sid, deps, terminals, procs, records);
+  if (match.kind !== 'none') return match;
+  return panelMatch(sid, procs, records, deps.hostPid ?? null) ?? match;
+}
+
+async function terminalMatch(sid: string, deps: ResolverDeps, terminals: readonly TermInfo[], procs: readonly Proc[], records: ReadonlyMap<number, PidRecord>): Promise<Match> {
+  const [sessionCwd, active] = await Promise.all([fallback(deps.sessionCwd(sid), null), fallback(deps.activeSessions(), [] as readonly ActiveSession[])]);
   return matchTerminal({ sid, remembered: deps.remembered(sid), terminals, procs, records, sessionCwd, active, platform: deps.platform });
 }
 

@@ -139,6 +139,10 @@ export async function recentSessions(root: string, windowMs: number, now = Date.
 /** Messages the office page (in an editor webview) may send; anything else is ignored. */
 export type PageRequest =
   | { readonly type: 'newAgent' }
+  /** The talk box's tip: open Claude Code's Use Terminal setting (a fixed query, nothing from the page). */
+  | { readonly type: 'openSetting' }
+  /** The talk box's tip: never show it again. */
+  | { readonly type: 'dismissTip' }
   | { readonly type: 'openTerminal'; readonly sid: string }
   /** Where does this session run? Asked when the talk box opens, so its footer is right. */
   | { readonly type: 'reach'; readonly sid: string }
@@ -157,7 +161,7 @@ function cleanName(raw: unknown): string | null {
 export function pageRequest(msg: unknown): PageRequest | null {
   if (typeof msg !== 'object' || msg === null) return null;
   const m = msg as Record<string, unknown>;
-  if (m.type === 'newAgent') return { type: 'newAgent' };
+  if (m.type === 'newAgent' || m.type === 'openSetting' || m.type === 'dismissTip') return { type: m.type };
   const sid = typeof m.sid === 'string' && isSessionId(m.sid) ? m.sid : null;
   if (!sid) return null;
   if (m.type === 'openTerminal' || m.type === 'reach') return { type: m.type, sid };

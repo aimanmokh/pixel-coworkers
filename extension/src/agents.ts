@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import * as vscode from 'vscode';
 import { terminalText } from '../../src/core/talk';
 import { isSessionId, recentSessions, resolveLauncher, terminalSpec, type Platform, type RecentSession, type TerminalSpec } from '../../src/server/launch';
+import { pasteTalk } from './claude-panel';
 import { folderOf, TerminalFinder } from './terminal-finder';
 
 /**
@@ -63,6 +64,12 @@ function ago(ms: number): string {
   return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
 }
 
+export interface Reach {
+  readonly route: 'send' | 'pick' | 'copy' | 'paste';
+  /** Live Claude chat panels in this window (paste only). */
+  readonly panels: number;
+}
+
 export class AgentTerminals implements vscode.Disposable {
   private readonly terminals = new Map<string, vscode.Terminal>();
   private readonly closing: vscode.Disposable;
@@ -89,20 +96,24 @@ export class AgentTerminals implements vscode.Disposable {
     return [...this.terminals].filter(([, t]) => t.exitStatus === undefined).map(([sid]) => sid);
   }
 
-  /** What Enter in the talk box will do for this session: type into its terminal, ask which one, or copy. */
-  async reach(sid: string): Promise<'send' | 'pick' | 'copy'> {
+  /** What Enter in the talk box will do: type into its terminal, ask which one, paste into the Claude panel, or copy. */
+  async reach(sid: string): Promise<Reach> {
     const m = await this.finder.find(sid);
-    return m.kind === 'exact' ? 'send' : m.kind === 'choose' ? 'pick' : 'copy';
+    if (m.kind === 'panel') return { route: 'paste', panels: m.panels };
+    return { route: m.kind === 'exact' ? 'send' : m.kind === 'choose' ? 'pick' : 'copy', panels: 0 };
   }
 
   /**
    * Words from the boss in the office, already cleaned (core/talk.ts). Typed into the VS Code
    * terminal running the session, as input to Claude Code (never a command line): one Bullpen
-   * launched, one Claude Code names as the session's, or one the user picks. Otherwise copied to
-   * the clipboard for the user to paste. Nothing here answers a permission prompt.
+   * launched, one Claude Code names as the session's, or one the user picks. A session in the
+   * Claude Code chat panel gets the words pasted into the panel's input for the user to send
+   * (claude-panel.ts). Otherwise copied to the clipboard for the user to paste. Nothing here
+   * answers a permission prompt or presses Enter in the panel.
    */
   async talk(sid: string, text: string, name = 'this agent'): Promise<void> {
     const m = await this.finder.find(sid);
+    if (m.kind === 'panel') return pasteTalk(text);
     if (m.kind === 'none') return copyTalk(text, m.error ? `Couldn't look for the session's terminal (${m.error}) — copied, paste it there.` : NOT_IN_TERMINAL);
     const term = m.kind === 'exact' ? this.finder.terminal(m.key) : await this.pickTerminal(sid, m.keys, name);
     if (!term) return copyTalk(text, m.kind === 'exact' ? 'Its terminal just closed — copied, paste it into the session.' : 'Not sent — copied instead, paste it into the session.');

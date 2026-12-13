@@ -10,6 +10,8 @@ interface VsCodeApi {
 
 export type EditorRequest =
   | { readonly type: 'newAgent' }
+  | { readonly type: 'openSetting' }
+  | { readonly type: 'dismissTip' }
   | { readonly type: 'openTerminal'; readonly sid: string }
   | { readonly type: 'reach'; readonly sid: string }
   | { readonly type: 'talk'; readonly sid: string; readonly text: string; readonly name: string };
@@ -51,15 +53,26 @@ export function launchedSessions(): () => ReadonlySet<string> {
   return () => sids;
 }
 
-export type ReachAnswer = { readonly sid: string; readonly route: 'send' | 'pick' | 'copy' };
-const REACH_ROUTES: ReadonlySet<unknown> = new Set(['send', 'pick', 'copy']);
+/** Typed into a terminal, pick a terminal, copy, or paste into the Claude Code chat panel. */
+export type ReachRoute = 'send' | 'pick' | 'copy' | 'paste';
+export type ReachAnswer =
+  | { readonly sid: string; readonly route: Exclude<ReachRoute, 'paste'> }
+  /** panels: live chat panels in the window; tip: show the "turn on Use Terminal" tip. */
+  | { readonly sid: string; readonly route: 'paste'; readonly panels: number; readonly tip: boolean };
+const REACH_ROUTES: ReadonlySet<unknown> = new Set(['send', 'pick', 'copy', 'paste']);
+const MAX_PANELS = 99;
+
+function panelCount(v: unknown): number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? Math.min(v, MAX_PANELS) : 1;
+}
 
 /** The extension's answer to "where does this session run?" (asked when the talk box opens), or null. */
 export function reachAnswer(msg: unknown): ReachAnswer | null {
   if (typeof msg !== 'object' || msg === null) return null;
   const m = msg as Record<string, unknown>;
   if (m.type !== 'reach' || typeof m.sid !== 'string' || !SESSION_ID.test(m.sid) || !REACH_ROUTES.has(m.route)) return null;
-  return { sid: m.sid, route: m.route as ReachAnswer['route'] };
+  if (m.route === 'paste') return { sid: m.sid, route: 'paste', panels: panelCount(m.panels), tip: m.tip === true };
+  return { sid: m.sid, route: m.route as Exclude<ReachRoute, 'paste'> };
 }
 
 /** Call `on` with each answer the extension posts to the page. */

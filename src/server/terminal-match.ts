@@ -48,6 +48,8 @@ export interface MatchInput {
 export type Match =
   | { readonly kind: 'exact'; readonly key: number; readonly via: 'launched' | 'remembered' | 'process' | 'project' }
   | { readonly kind: 'choose'; readonly keys: readonly number[] }
+  /** Not in a terminal but live in a Claude Code chat panel of this window (see panel-match.ts). */
+  | { readonly kind: 'panel'; readonly panels: number }
   | { readonly kind: 'none'; readonly error?: string };
 
 export function samePath(a: string, b: string, platform: Platform): boolean {

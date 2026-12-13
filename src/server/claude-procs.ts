@@ -67,9 +67,13 @@ export interface PidRecord {
   readonly pid: number;
   readonly sid: string;
   readonly cwd: string | null;
+  /** How the session was started: "cli" in a terminal, "claude-vscode" in the editor's chat panel. */
+  readonly entrypoint?: string;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const ENTRYPOINT = /^[a-z0-9._-]{1,40}$/i;
 
 function safeFolder(v: unknown): string | null {
   if (typeof v !== 'string' || !v || v.includes('\0') || /^(\\\\|\/\/)/.test(v)) return null;
@@ -87,7 +91,8 @@ export function parsePidRecord(raw: string, filePid: number): PidRecord | null {
   if (!isRecord(r) || r.pid !== filePid) return null;
   if (typeof r.sessionId !== 'string' || !isSessionId(r.sessionId)) return null;
   if (r.kind !== undefined && r.kind !== 'interactive') return null;
-  return { pid: filePid, sid: r.sessionId, cwd: safeFolder(r.cwd) };
+  const base = { pid: filePid, sid: r.sessionId, cwd: safeFolder(r.cwd) };
+  return typeof r.entrypoint === 'string' && ENTRYPOINT.test(r.entrypoint) ? { ...base, entrypoint: r.entrypoint } : base;
 }
 
 export type ReadText = (path: string) => Promise<string>;

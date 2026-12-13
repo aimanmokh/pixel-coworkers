@@ -9,6 +9,8 @@ import { LiveSource, ReplaySource } from '../../src/server/sources';
 import { workspaceFilter } from '../../src/server/workspace';
 import { pageRequest } from '../../src/server/launch';
 import { AgentTerminals } from './agents';
+import { dismissTip, openUseTerminalSetting, tipDismissed } from './claude-panel';
+import { tipVisible } from '../../src/server/panel-paste';
 
 /** Runs the Bullpen server inside the editor and shows the office in a panel. */
 
@@ -102,17 +104,24 @@ function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions
 
 /** The office as a tab in the bottom panel, next to Terminal. */
 let agents: AgentTerminals | null = null;
+/** Where the talk box's dismissed tip is remembered (the extension's globalState). */
+let tips: vscode.Memento | null = null;
 
 /**
  * Requests from the office page: start an agent, show a session's terminal, say where a session
- * runs, or pass on the boss's words (typed only into the terminal running that session). Anything
- * else is dropped. The page is kept told which sessions Bullpen launched.
+ * runs, or pass on the boss's words (typed only into the terminal running that session, or pasted
+ * into the Claude chat panel for the user to send); open Claude Code's Use Terminal setting or
+ * dismiss the tip about it. Anything else is dropped. The page is kept told which sessions Bullpen launched.
  */
 function listen(webview: vscode.Webview): vscode.Disposable {
   const asked = webview.onDidReceiveMessage((msg: unknown) => {
     const req = pageRequest(msg);
     if (!req || !agents) return;
     if (req.type === 'newAgent') void agents.newAgent();
+    else if (req.type === 'openSetting') openUseTerminalSetting();
+    else if (req.type === 'dismissTip') {
+      if (tips) dismissTip(tips);
+    }
     else if (req.type === 'talk') void agents.talk(req.sid, req.text, req.name);
     else if (req.type === 'reach') void answerReach(webview, agents, req.sid);
     else void agents.openFor(req.sid);
@@ -123,8 +132,9 @@ function listen(webview: vscode.Webview): vscode.Disposable {
 
 /** Tell the page what Enter in the talk box will do for this session (its footer says so). */
 async function answerReach(webview: vscode.Webview, terminals: AgentTerminals, sid: string): Promise<void> {
-  const route = await terminals.reach(sid).catch(() => 'copy' as const);
-  void webview.postMessage({ type: 'reach', sid, route });
+  const { route, panels } = await terminals.reach(sid).catch(() => ({ route: 'copy' as const, panels: 0 }));
+  const tip = tipVisible(route, tips ? tipDismissed(tips) : true);
+  void webview.postMessage(route === 'paste' ? { type: 'reach', sid, route, panels, tip } : { type: 'reach', sid, route });
 }
 
 class OfficeViewProvider implements vscode.WebviewViewProvider {
@@ -225,6 +235,7 @@ async function hooks(context: vscode.ExtensionContext, install: boolean): Promis
 
 export function activate(context: vscode.ExtensionContext): void {
   agents = new AgentTerminals();
+  tips = context.globalState;
   context.subscriptions.push(
     agents,
     vscode.commands.registerCommand('bullpen.newAgent', () => agents?.newAgent()),
