@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.setConfig({ testTimeout: 60_000 });
+import { BusQueue } from '../src/web/npc/bus-queue';
+import { Civilian, type Tick } from '../src/web/npc/civilian';
 import { Civilians } from '../src/web/npc/civilians';
 import { SCENE_FROM, SCENE_TO } from '../src/web/npc/pavement';
-import { BUS_STOP_KERB, CROSSING, PAVEMENT, ROAD, SHELTER } from '../src/web/street-layout';
+import { BUS_STOP_KERB, BUS_STOP_X, CROSSING, NEAR_LANE_Y, PAVEMENT, ROAD, SHELTER } from '../src/web/street-layout';
+import { CROSS_X, band } from '../src/web/npc/pavement';
+import type { Body } from '../src/web/npc/steer';
 import type { StreetInput, StreetView, VehicleView } from '../src/web/npc/types';
 import { crowdFor, MAX_CIVILIANS } from '../src/web/npc/schedule';
 
@@ -80,7 +84,7 @@ describe('civilian population', () => {
   });
 });
 
-const speeding = (x: number): VehicleView => ({ kind: 'taxi', x, y: 39.5, len: 4.5, wide: 1.8, speed: 9 });
+const speeding = (x: number): VehicleView => ({ kind: 'taxi', x, y: NEAR_LANE_Y, len: 4.5, wide: 1.8, speed: 9 });
 
 describe('crossing at the zebra', () => {
   it('nobody steps onto the road while traffic keeps coming', () => {
@@ -117,6 +121,42 @@ describe('crossing at the zebra', () => {
   });
 });
 
+/** Someone crossing back to the near pavement, from the far kerb. */
+function crosser(): Civilian {
+  return new Civilian({
+    id: 'civ-x', archetype: 'commuter', side: 'far', heading: -1, x: CROSS_X.back + 1.5, want: 1, prop: null, umbrella: null,
+    bundled: false, errand: { kind: 'cross' }, stops: [], jitter: 0, patienceMs: 60_000, born: -1000,
+  });
+}
+
+type Sample = { readonly t: number; readonly x: number; readonly y: number; readonly w: Body | null };
+
+/** Run a crosser alone, plus anyone given; returns their positions tick by tick. */
+function crossWith(walker: (t: number) => Body | null): Sample[] {
+  const c = crosser();
+  const queue = new BusQueue();
+  const out: Sample[] = [];
+  for (let t = 0; t < 20_000; t += 50) {
+    const w = walker(t);
+    const tick: Tick = { dt: 50, now: t, street: quiet, bodies: [c.asWalker(), ...(w ? [w] : [])], queue, kerbBlocked: [], kerbTaken: [] };
+    c.update(tick);
+    out.push({ t, x: c.x, y: c.y, w });
+  }
+  return out;
+}
+
+describe('stepping off the zebra', () => {
+  it('waits at the kerb for someone walking past along the pavement, instead of stepping into them', () => {
+    const landing = crossWith(() => null).find((s) => s.y < ROAD.from - 0.2)!.t;
+    const lane = band('near', CROSS_X.back).max - 0.12;
+    // A walker heading -x along the kerb side, level with the crossing just as the crosser steps up.
+    const walker = (t: number): Body => ({ id: 'civ-w', x: CROSS_X.back + 0.8 - ((t - landing) / 1000) * 1.0, y: lane, vx: -1 });
+    const near = crossWith(walker).filter((s) => s.y < ROAD.from);
+    const closest = Math.min(...near.map((s) => Math.hypot(s.x - s.w!.x, s.y - s.w!.y)));
+    expect(closest).toBeGreaterThan(0.3);
+  });
+});
+
 describe('bus stop', () => {
   it('people queue in rush hour and board when the doors open', () => {
     const sim = new Civilians(4);
@@ -130,6 +170,21 @@ describe('bus stop', () => {
     }, 120_000);
     expect(gone.length).toBe(waiting.length);
     expect(sim.queue.size).toBeLessThan(waiting.length + 6);
+  });
+
+  it('walkers keep to the building side past a bus standing at the stop, clear of its doors', () => {
+    const bus: VehicleView = { kind: 'bus', x: BUS_STOP_X, y: NEAR_LANE_Y, len: 12, wide: 2.5, speed: 0 };
+    const sim = new Civilians(6);
+    const lane = band('near', BUS_STOP_X);
+    const byDoors: number[] = [];
+    run(sim, 120_000, () => input(12, { vehicles: [bus], bus: { doorsOpen: false, doors: BUS_STOP_KERB } }), () => {
+      for (const p of sim.people) {
+        if (p.side === 'near' && p.mode === 'walk' && Math.abs(p.x - BUS_STOP_X) < 5) byDoors.push(p.y);
+      }
+    });
+    expect(byDoors.length).toBeGreaterThan(50);
+    const kerbSide = byDoors.filter((y) => y > (lane.min + lane.max) / 2 + 0.1).length;
+    expect(kerbSide / byDoors.length).toBeLessThan(0.1);
   });
 
   it('nobody boards while the doors are shut', () => {

@@ -1,3 +1,4 @@
+import { CENTRE_LINE_Y } from '../street-layout';
 import { ARCHETYPES } from './archetypes';
 import { BusQueue } from './bus-queue';
 import { Civilian, type Tick } from './civilian';
@@ -141,5 +142,5 @@ export class Civilians implements SocialWorld {
 
 /** Near-kerb stretches with a vehicle stopped at them, where doors may open. */
 function kerbBlocked(vehicles: readonly VehicleView[]): (readonly [number, number])[] {
-  return vehicles.filter((v) => v.speed <= 0.05 && v.y < 38).map((v) => [v.x - v.len / 2, v.x + v.len / 2] as const);
+  return vehicles.filter((v) => v.speed <= 0.05 && v.y < CENTRE_LINE_Y).map((v) => [v.x - v.len / 2, v.x + v.len / 2] as const);
 }

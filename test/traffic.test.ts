@@ -37,6 +37,19 @@ describe('street traffic', () => {
     expect(t.vehicles.filter((v) => v.kind === 'bus')).toHaveLength(1);
   });
 
+  it('sends one van for a burst of web fetches, not a convoy, and another once it has gone', () => {
+    const t = new Traffic();
+    let now = 0;
+    for (let i = 0; i < 6; i++) {
+      t.call('van', null);
+      for (let k = 0; k < 10; k++) t.update(50, (now += 50), 23.5);
+    }
+    expect(t.vehicles.filter((v) => v.kind === 'van')).toHaveLength(1);
+    for (let k = 0; k < 400; k++) t.update(50, (now += 50), 23.5);
+    t.call('van', null);
+    expect(t.vehicles.filter((v) => v.kind === 'van')).toHaveLength(1);
+  });
+
   it('keeps a little ambient traffic going by day', () => {
     const t = new Traffic();
     let seen = 0;

@@ -148,7 +148,8 @@ export class Traffic {
 
   /** Something happened in the office worth a vehicle. `sign` is the bus's destination. */
   call(kind: VehicleKind, stopAt: number | null, sign: BusSign | null = null): void {
-    if (this.vehicles.some((v) => v.kind === kind && (v.stopAt !== null || kind === 'sweeper' || kind === 'bike'))) return;
+    // One of each at a time: a burst of events sends one vehicle, never a convoy (a van per web fetch queued up at night).
+    if (this.vehicles.some((v) => v.kind === kind && (v.stopAt !== null || stopAt === null))) return;
     if (this.vehicles.length >= MAX_VEHICLES) return;
     const stop = stopAt === null ? null : stopFor(kind, stopAt);
     const lane = stop !== null || kind === 'sweeper' || kind === 'bike' ? NEAR_LANE_Y : FAR_LANE_Y;

@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BOARD_GAP_MS, Commute, type BusStop, type Point, type Rider } from '../src/web/commute';
 import { trafficBusStop } from '../src/web/bus-stop';
-import { BENCH } from '../src/web/npc/bus-queue';
+import { BENCH, BusQueue } from '../src/web/npc/bus-queue';
 import { Civilians } from '../src/web/npc/civilians';
 import { TrafficView } from '../src/web/npc/street-api';
 import type { StreetInput } from '../src/web/npc/types';
-import { BUS_STOP_WAIT, CROSSING, PAVEMENT, ROAD, SHELTER } from '../src/web/street-layout';
+import { BEACONS, BUILDING, BUS_STOP_WAIT, CROSSING, FORECOURT, KERB_Y, LAMPS, PAVEMENT, ROAD, SHELTER, STREET_PROPS, TREES } from '../src/web/street-layout';
 import { Traffic, VEHICLE_SIZE } from '../src/web/traffic';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -18,6 +18,11 @@ vi.setConfig({ testTimeout: 60_000 });
 const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 const stop = trafficBusStop(new Traffic());
 const civilianSpots: Point[] = [...BENCH, ...BUS_STOP_WAIT].map(([x, y]) => ({ x, y }));
+/** Where passers-by stand in line at the shelter once the bench and the plan's spots are taken. */
+const STAND_SPOTS: Point[] = ((): Point[] => {
+  const q = new BusQueue();
+  return Array.from({ length: 12 }, (_, i) => q.join(`p${i}`)).filter((s) => s !== null).map((s) => ({ x: s!.x, y: s!.y }));
+})();
 
 /** Distance from p to the segment a-b. */
 function toSegment(p: Point, a: Point, b: Point): number {
@@ -41,11 +46,29 @@ describe('the bus queue for helpers', () => {
     expect(front.x).toBeGreaterThanOrEqual(SHELTER.x - 1);
   });
 
+  it('keeps every place clear of the lamps, bins, beacons and tree pits on the kerb', () => {
+    const onKerb = [...LAMPS, ...BEACONS, ...STREET_PROPS.map(([, x, y]) => [x, y] as const), ...TREES.filter((t) => t.pit).map((t) => [t.x, t.y] as const)]
+      .filter(([, y]) => y === KERB_Y)
+      .map(([x]) => x + 0.5);
+    for (const q of stop.queue) for (const x of onKerb) expect(Math.abs(q.x - x), `place at ${q.x.toFixed(1)}`).toBeGreaterThanOrEqual(0.6);
+  });
+
   it('walks to and from the office clear of anyone waiting in it', () => {
     const route = [...stop.route];
     for (const q of stop.queue) {
       for (let i = 0; i + 1 < route.length; i++) expect(toSegment(q, route[i]!, route[i + 1]!)).toBeGreaterThanOrEqual(0.6);
     }
+  });
+
+  it('walks between the bus and the door along the forecourt, crossing the pavement only by the shelter', () => {
+    const onPavement = stop.route.filter((p) => p.y >= PAVEMENT.from);
+    for (const p of onPavement) expect(p.x).toBeLessThan(SHELTER.x + SHELTER.w + 4);
+    const forecourt = stop.route.filter((p) => p.y > BUILDING.y1 && p.y < PAVEMENT.from);
+    expect(forecourt.length).toBeGreaterThanOrEqual(2);
+    for (const p of forecourt) expect(p.x).toBeGreaterThanOrEqual(FORECOURT.from + 1);
+    const waiting = [...civilianSpots, ...STAND_SPOTS];
+    const route = [...stop.route];
+    for (const w of waiting) for (let i = 0; i + 1 < route.length; i++) expect(toSegment(w, route[i]!, route[i + 1]!)).toBeGreaterThanOrEqual(0.6);
   });
 
   it('gives every helper waiting their own place, however many', () => {
