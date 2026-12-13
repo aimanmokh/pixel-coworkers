@@ -37,13 +37,13 @@ export function claimNext(y: Yielding, me: Walker, target: Tile, now: number, si
   const waited = now - y.blockedSince;
   const other = sim.locate(sim.crowd.blockerAt(target, me.sid) ?? '');
   if (other) me.lookAt(other.x, other.y, 300, now);
+  // Already squeezed onto someone's tile: keep going rather than stand on top of them.
+  const sharing = sim.crowd.isOccupied(me.tile, me.sid);
   // Walking behind someone going the same way: keep in step rather than dodge round them.
-  if (other && following(other, me.tile) && waited < FOLLOW_PATIENCE_MS) return { ok: false };
+  if (!sharing && other && following(other, me.tile) && waited < FOLLOW_PATIENCE_MS) return { ok: false };
   // Someone standing still or stuck themselves will not clear the way: look for another way
   // sooner, and squeeze past sooner, so one knot never jams the whole floor.
   const stuck = !other || other.isStillOrStuck();
-  // Already squeezed onto someone's tile: keep going rather than stand on top of them.
-  const sharing = sim.crowd.isOccupied(me.tile, me.sid);
   const rerouteAfter = stuck ? 600 : 1200;
   const squeezeAfter = stuck ? 1500 : 3500;
   if (!sharing && waited > rerouteAfter * (y.rerouted + 1) && waited <= squeezeAfter && y.rerouted < 3) {
