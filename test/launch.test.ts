@@ -110,7 +110,24 @@ describe('the terminal process', () => {
 
   it('runs Windows .cmd shims through cmd.exe with fixed arguments', () => {
     const spec = terminalSpec({ file: 'C:\\npm\\claude.cmd', args: [] }, 'new', SID, 'win32', 'C:\\Windows\\System32\\cmd.exe');
-    expect(spec).toEqual({ shellPath: 'C:\\Windows\\System32\\cmd.exe', shellArgs: ['/d', '/c', 'C:\\npm\\claude.cmd', '--session-id', SID] });
+    expect(spec).toEqual({
+      shellPath: 'C:\\Windows\\System32\\cmd.exe',
+      shellArgs: ['/d', '/c', 'C:\\npm\\claude.cmd', '--session-id', SID],
+      env: { NoDefaultCurrentDirectoryInExePath: '1' },
+    });
+  });
+
+  it('stops cmd.exe from running a node.exe planted in the project folder', () => {
+    // npm's claude.cmd runs plain `node`, which cmd.exe would look for in the working folder first.
+    const spec = terminalSpec({ file: 'C:\\npm\\claude.bat', args: [] }, 'resume', SID, 'win32');
+    expect(spec.env).toEqual({ NoDefaultCurrentDirectoryInExePath: '1' });
+  });
+
+  it('refuses a .cmd shim whose path cmd.exe would split or expand', () => {
+    for (const file of ['C:\\a&b\\claude.cmd', 'C:\\a|b\\claude.cmd', 'C:\\%x%\\claude.cmd', 'C:\\a^b\\claude.cmd', 'C:\\a"b\\claude.cmd', 'C:\\a<b\\claude.cmd']) {
+      expect(() => terminalSpec({ file, args: [] }, 'new', SID, 'win32')).toThrow(/cmd\.exe/);
+    }
+    expect(terminalSpec({ file: 'C:\\Program Files (x86)\\npm\\claude.cmd', args: [] }, 'new', SID, 'win32').shellArgs[2]).toBe('C:\\Program Files (x86)\\npm\\claude.cmd');
   });
 });
 

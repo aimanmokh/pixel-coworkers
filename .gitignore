@@ -7,3 +7,4 @@ extension/dist/
 extension/web/
 extension/*.vsix
 assets-preview/
+extension/.stage/

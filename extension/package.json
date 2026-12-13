@@ -2,17 +2,27 @@
   "name": "bullpen",
   "displayName": "Bullpen",
   "description": "A living pixel office: watch your Claude Code agents work, think, ask and hand in reports.",
-  "version": "0.8.0",
+  "version": "0.9.0",
+  "preview": true,
   "publisher": "bullpen",
   "license": "MIT",
+  "pricing": "Free",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#2a2233",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aimanmokh/bullpen.git"
+  },
+  "homepage": "https://github.com/aimanmokh/bullpen#readme",
+  "bugs": {
+    "url": "https://github.com/aimanmokh/bullpen/issues"
+  },
+  "qna": "https://github.com/aimanmokh/bullpen/issues",
   "engines": {
     "vscode": "^1.90.0"
-  },
-  "capabilities": {
-    "untrustedWorkspaces": {
-      "supported": false,
-      "description": "Bullpen can start Claude Code in a terminal, so it stays off in Restricted Mode."
-    }
   },
   "categories": [
     "Visualization",
@@ -24,6 +34,16 @@
     "pixel art",
     "visualizer"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Bullpen can start Claude Code in a terminal, so it stays off in Restricted Mode."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Bullpen reads Claude Code transcripts from this computer and starts local terminals."
+    }
+  },
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
@@ -77,7 +97,10 @@
         },
         "bullpen.sessions": {
           "type": "string",
-          "enum": ["all", "workspace"],
+          "enum": [
+            "all",
+            "workspace"
+          ],
           "enumDescriptions": [
             "Show every Claude Code session on this computer.",
             "Show only sessions started in the folders open in this window or below them (matched on the working folder Claude Code records)."
@@ -108,24 +131,12 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "package": "node build.mjs && vsce package --no-dependencies --out bullpen.vsix"
+    "package": "node build.mjs --stage && cd .stage && vsce package --no-dependencies --no-rewrite-relative-links --out ../bullpen.vsix",
+    "ls": "node build.mjs --stage && cd .stage && vsce ls --no-dependencies"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^3.2.1",
     "esbuild": "^0.24.0"
-  },
-  "icon": "icon.png",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/aimanmokh/bullpen.git"
-  },
-  "homepage": "https://github.com/aimanmokh/bullpen#readme",
-  "bugs": {
-    "url": "https://github.com/aimanmokh/bullpen/issues"
-  },
-  "galleryBanner": {
-    "color": "#2a2233",
-    "theme": "dark"
   }
 }

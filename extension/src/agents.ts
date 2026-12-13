@@ -131,6 +131,7 @@ export class AgentTerminals implements vscode.Disposable {
       cwd,
       shellPath: spec.shellPath,
       shellArgs: [...spec.shellArgs],
+      env: spec.env ? { ...spec.env } : undefined,
       iconPath: new vscode.ThemeIcon('hubot'),
     });
     this.terminals.set(sid, term);
