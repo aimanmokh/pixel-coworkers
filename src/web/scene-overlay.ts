@@ -48,6 +48,8 @@ const URGENT_MS = 120_000;
 const MONITOR_FAILS = 2;
 /** Bubbles, stamps and the terminal pop-up keep this far (CSS px) from the edge of the view (PPL-05). */
 const EDGE = 12;
+/** The farthest (CSS px) a bubble may sit from its speaker's head before it shrinks to a chip (bubble-layout.ts reach). */
+const BUBBLE_REACH = 72;
 /** Height of a desk monitor's top over the floor, in scene px: diff stamps start above it (ENG-15). */
 const MONITOR_TOP = 28;
 /** How far a diff stamp rises as it fades (CSS px). */
@@ -263,6 +265,7 @@ function drawBubbles(o: OverlayInput, avoid: readonly Box[]): Box[] {
     obstacles: avoid,
     soft: headBoxes(o),
     wide: rules.wide,
+    reach: BUBBLE_REACH * v.dpr,
     ...(rules.perGroup === undefined ? {} : { perGroup: rules.perGroup }),
   }, now);
   // A room that already has a bubble counts the rest of its talkers on it ("+N"); anyone else cut keeps a chip.

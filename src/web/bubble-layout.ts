@@ -1,7 +1,8 @@
 /**
  * Where speech bubbles go on screen (docs/JUDGE-REVIEW.md B3): in priority order, each tries
  * spots near its speaker's head (straight above, nudged left or right, then lifted over whatever
- * is in the way) and takes the first that stays inside the view and overlaps nothing. Only `cap`
+ * is in the way) and takes the first that stays inside the view, overlaps nothing and stays within
+ * reach of the head (a bubble farther off reads as nobody's, so it shrinks to a chip). Only `cap`
  * ordinary bubbles are shown at once; required ones ("needs you") always are. Pure: screen boxes in,
  * screen boxes out.
  */
@@ -56,6 +57,11 @@ export interface LayoutOptions {
   readonly perGroup?: number;
   /** Also try spots fully left and right of the head (with a leader line) when the column above is full. */
   readonly wide?: boolean;
+  /**
+   * The farthest a bubble may sit from its speaker's head (from the head point to the nearest edge
+   * of the bubble): past it a bubble reads as nobody's, so it shrinks to a chip instead. Unlimited when absent.
+   */
+  readonly reach?: number;
 }
 
 export interface ViewBox {
@@ -76,8 +82,26 @@ function clampX(x: number, w: number, v: ViewBox): number {
   return Math.round(Math.min(Math.max(x, v.margin), v.width - v.margin - w));
 }
 
+/** How far the box is from the point (x, y): 0 when the point is inside it. */
+export function gapToBox(x: number, y: number, b: Box): number {
+  const dx = Math.max(b.x - x, 0, x - (b.x + b.w));
+  const dy = Math.max(b.y - y, 0, y - (b.y + b.h));
+  return Math.hypot(dx, dy);
+}
+
+/** Within reach of its speaker's head (always, without a reach). */
+export function withinReach(r: { readonly anchorX: number; readonly anchorY: number }, b: Box, reach: number | undefined): boolean {
+  return reach === undefined || gapToBox(r.anchorX, r.anchorY, b) <= reach;
+}
+
+/** With a reach, a speaker off the view gets no bubble: one held at the edge would point at nobody. */
+export function heard(r: { readonly anchorX: number; readonly anchorY: number }, v: ViewBox, reach: number | undefined): boolean {
+  return reach === undefined || (r.anchorX >= 0 && r.anchorX <= v.width && r.anchorY >= 0 && r.anchorY <= v.height);
+}
+
 /** Candidate spots, best first: above the head, nudged sideways, then stepped up; wide layouts also beside it. */
 function candidates(r: BubbleRequest, size: Size, v: ViewBox, o: LayoutOptions): Box[] {
+  if (!heard(r, v, o.reach)) return [];
   const { w, h } = size;
   const baseY = r.anchorY - o.tail - h;
   const ys: number[] = [];
@@ -89,7 +113,7 @@ function candidates(r: BubbleRequest, size: Size, v: ViewBox, o: LayoutOptions):
   const xs = [...new Set((o.wide ? [...near, ...beside] : near).map((x) => clampX(x, w, v)))];
   const out: Box[] = [];
   for (const y of ys) for (const x of xs) out.push({ x, y, w, h });
-  return out.filter((b) => b.y >= v.margin && b.y + b.h <= v.height - v.margin);
+  return out.filter((b) => b.y >= v.margin && b.y + b.h <= v.height - v.margin && withinReach(r, b, o.reach));
 }
 
 /** The smallest box around every candidate (plus the gap), to drop far-off boxes before testing each spot. */

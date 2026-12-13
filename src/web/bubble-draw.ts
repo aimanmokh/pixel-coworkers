@@ -215,10 +215,16 @@ export function drawLeader(ctx: CanvasRenderingContext2D, at: PaintAt, m: Measur
   const fromX = Math.round(Math.min(Math.max(at.headX, at.x + 2 * u), at.x + m.w - 2 * u));
   const fromY = at.y + m.h;
   const steps = Math.max(1, Math.round(Math.abs(at.headY - fromY) / u));
-  ctx.fillStyle = 'rgba(28,26,38,0.7)';
+  const w = Math.max(1, u / 2);
   for (let i = 0; i < steps; i += 2) {
     const t = i / steps;
-    ctx.fillRect(Math.round(fromX + (at.headX - fromX) * t), Math.round(fromY + (at.headY - 4 * u - fromY) * t), Math.max(1, u / 2), u);
+    const x = Math.round(fromX + (at.headX - fromX) * t);
+    const y = Math.round(fromY + (at.headY - 4 * u - fromY) * t);
+    // A cream rim, so the dotted line reads on the night sky and dark lawn as well as on the floor.
+    ctx.fillStyle = 'rgba(244,239,225,0.85)';
+    ctx.fillRect(x - 1, y - 1, w + 2, u + 2);
+    ctx.fillStyle = 'rgba(28,26,38,0.85)';
+    ctx.fillRect(x, y, w, u);
   }
 }
 
