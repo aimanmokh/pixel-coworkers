@@ -10,6 +10,7 @@ import { CONFIG_PATH, ConfigStore, handleConfig, type ConfigAccess } from './con
 import { handleLayouts, LAYOUTS_PATH, LayoutStore, type LayoutsAccess } from './layouts-api';
 import { homedir } from 'node:os';
 import { handlePacks, PACKS_PATH, PackStore } from './packs-api';
+import { applyCors } from './cors';
 import type { EventSource } from './sources';
 
 const TYPES: Readonly<Record<string, string>> = {
@@ -80,6 +81,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const layoutsAccess: LayoutsAccess = { token, originOk, onLayout: (key, doc) => wss.clients.forEach((ws) => send(ws, { type: 'layout', key, doc })) };
   const http = createServer((req, res) => {
     const url = req.url ?? '';
+    const api = url.startsWith(CONFIG_PATH) || url.startsWith(LAYOUTS_PATH) || url.startsWith(PACKS_PATH);
+    if (api && applyCors(req, res, originOk)) return;
     const handled = url.startsWith(HOOK_PATH)
       ? receiveHook(req, res, currentSecret, broadcast)
       : url.startsWith(CONFIG_PATH)
