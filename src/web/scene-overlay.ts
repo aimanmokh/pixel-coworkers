@@ -23,6 +23,8 @@ import { displaySwatch } from './swatch';
 import { figureHeadLift } from './people/pack-draw';
 import { drawFollowMarker } from './follow-marker';
 import { drawBossPrompt } from './boss-prompt';
+import { drawSprite } from './atlas';
+import { heartMarks, type PetDog } from './dog-hearts';
 import type { BossView } from './boss-session';
 import { timed } from './frame-probe';
 
@@ -75,6 +77,8 @@ export interface OverlayInput {
   readonly followed: string | null;
   /** The walking boss, for the "E: …" prompt drawn at screen size (boss-prompt.ts). */
   readonly boss?: BossView | null;
+  /** The office dog: hearts rise over it on this layer after a pet, above any desk or sign. */
+  readonly dog?: PetDog;
 }
 
 interface Speaker {
@@ -423,4 +427,17 @@ function paintOverlay(o: OverlayInput): void {
   drawStamps(o, [...hands, ...tags, ...cards, ...bubbles, ...controls]);
   waiting.forEach((c) => drawBeaconHand(ctx, ...head(v, c), v.dpr, now, (waited(c.sid, true, now) ?? 0) > URGENT_MS));
   drawBossPrompt(ctx, v, o.boss);
+  if (o.dog) drawPetHearts(ctx, v, o.dog, now);
+}
+
+/** The pet hearts, crisp at twice the screen pixel, over everything in the scene. */
+function drawPetHearts(ctx: CanvasRenderingContext2D, v: View, dog: PetDog, now: number): void {
+  for (const m of heartMarks(dog, v, now)) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(m.x, m.y);
+    ctx.scale(m.px, m.px);
+    drawSprite(ctx, 'iso-dog-heart', 0, 0, { alpha: m.alpha });
+    ctx.restore();
+  }
 }

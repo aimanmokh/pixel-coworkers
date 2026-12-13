@@ -3,6 +3,7 @@ import type { Crowd } from '../core/crowd';
 import type { Tile } from '../core/path';
 import { seeWorkOf, type BossAction } from './boss-interact';
 import { quietWhileTalking } from './boss-prompt';
+import { heartsRising } from './dog-hearts';
 import { BossSession, type BossView, type Coworker } from './boss-session';
 import type { BossFloor } from './boss-walk';
 import { passedThreshold } from './camera';
@@ -32,7 +33,7 @@ export interface BossHost {
   /** The layout editor is open (the mode steps aside). */
   editing(): boolean;
   /** The office dog (tiles, fractional), which the boss can pet. */
-  readonly dog: { readonly x: number; readonly y: number; pet(now: number, boss: { x: number; y: number }): void };
+  readonly dog: { readonly x: number; readonly y: number; readonly petAt: number; pet(now: number, boss: { x: number; y: number }): void };
   /** The talk box (boss-talk.ts): E opens it next to an agent; while open the boss's keys stand down. */
   readonly talk: { open(who: Character): void; isOpen(): boolean };
 }
@@ -83,7 +84,7 @@ export function wireBossMode(host: BossHost): BossMode {
       const [fx, fy] = projectWorld(p.x, p.y);
       return [fx, fy - FIGURE_MID];
     },
-    view: (now) => quietWhileTalking(session.view(now, people()), host.talk.isOpen()),
+    view: (now) => quietWhileTalking(session.view(now, people()), host.talk.isOpen() || heartsRising(host.dog.petAt, now)),
     holds: (t) => session.holds(t),
     away: () => session.away(),
     at: () => (session.walker.seated ? null : { x: session.walker.x, y: session.walker.y, seated: false }),
