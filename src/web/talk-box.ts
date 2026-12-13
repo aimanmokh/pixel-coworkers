@@ -8,15 +8,26 @@ import { cleanTalk, MAX_TALK } from '../core/talk';
 
 /**
  * Typed into the session's terminal; the editor is still looking for it; the user picks among
- * several Claude terminals; copied by the editor (no terminal found, it says so); copied by the page.
+ * several Claude terminals; pasted into the Claude Code chat panel (the user presses Enter there);
+ * copied by the editor (no terminal found, it says so); copied by the page.
  */
-export type PageRoute = 'send' | 'finding' | 'pick' | 'copy-editor' | 'copy-local';
+export type PageRoute = 'send' | 'finding' | 'pick' | 'paste' | 'copy-editor' | 'copy-local';
 
 export interface TalkBox {
   readonly sid: string;
   readonly name: string;
   readonly text: string;
   readonly route: PageRoute;
+  /** Live Claude chat panels in the window (paste route only; 0 otherwise). */
+  readonly panels: number;
+  /** Show the "turn on Use Terminal" tip (paste route only). */
+  readonly tip: boolean;
+}
+
+/** What the editor said about a chat-panel session. */
+export interface PanelInfo {
+  readonly panels: number;
+  readonly tip: boolean;
 }
 
 export interface RouteInput {
@@ -35,20 +46,36 @@ export function pageRoute(r: RouteInput): PageRoute {
 }
 
 /** The editor's answer (editor.ts reachAnswer) as a route. */
-export function reachRoute(answer: 'send' | 'pick' | 'copy'): PageRoute {
+export function reachRoute(answer: 'send' | 'pick' | 'copy' | 'paste'): PageRoute {
   return answer === 'copy' ? 'copy-editor' : answer;
 }
 
 /** The open box with the editor's answer applied, if the answer is for it and it goes through the editor. */
-export function withRoute(box: TalkBox | null, sid: string, route: PageRoute): TalkBox | null {
+export function withRoute(box: TalkBox | null, sid: string, route: PageRoute, panel: PanelInfo = { panels: 0, tip: false }): TalkBox | null {
   if (!box || box.sid !== sid || box.route === 'copy-local') return box;
-  return { ...box, route };
+  return route === 'paste' ? { ...box, route, panels: panel.panels, tip: panel.tip } : { ...box, route, panels: 0, tip: false };
+}
+
+/** Said under the route when the panel cannot be chosen per session. */
+export function footerNote(box: TalkBox): string | null {
+  return box.route === 'paste' && box.panels > 1 ? 'Goes to the active Claude panel' : null;
+}
+
+export const TIP_TEXT = 'Tip: turn on Claude Code › Use Terminal to send directly';
+
+export function tipShown(box: TalkBox): boolean {
+  return box.route === 'paste' && box.tip;
+}
+
+export function dismissTip(box: TalkBox): TalkBox {
+  return { ...box, tip: false };
 }
 
 const LABELS: Readonly<Record<PageRoute, string>> = {
   send: 'Enter: send to terminal',
   finding: 'Enter: send (looking for its terminal…)',
   pick: 'Enter: choose its terminal, then send',
+  paste: 'Enter: paste into Claude panel (then press Enter)',
   'copy-editor': 'Enter: copy (not in a VS Code terminal)',
   'copy-local': 'Enter: copy to clipboard',
 };
@@ -58,7 +85,7 @@ export function routeLabel(route: PageRoute): string {
 }
 
 export function openTalk(sid: string, name: string, route: PageRoute): TalkBox {
-  return { sid, name, text: '', route };
+  return { sid, name, text: '', route, panels: 0, tip: false };
 }
 
 export function typeInto(box: TalkBox, text: string): TalkBox {

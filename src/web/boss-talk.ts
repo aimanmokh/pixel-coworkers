@@ -4,14 +4,14 @@ import type { Character } from './character';
 import { hasTerminal, onReach, type Editor } from './editor';
 import { toScreen, type View } from './overlay';
 import { figureHeadLift } from './people/pack-draw';
-import { blocksBossKeys, openTalk, pageRoute, reachRoute, routeLabel, submitTalk, talkKey, typeInto, withRoute, type TalkBox } from './talk-box';
+import { blocksBossKeys, dismissTip, footerNote, openTalk, pageRoute, reachRoute, routeLabel, submitTalk, talkKey, TIP_TEXT, tipShown, typeInto, withRoute, type TalkBox } from './talk-box';
 
 /**
  * The boss's talk box on the page (Walk as Boss, E: talk): a small text field over the agent's
  * head, kept on the screen layer like the "E: …" prompt. Enter delivers the words: the editor
  * types them into the VS Code terminal running that session (it finds the terminal itself, and
- * asks when several could be it), or copies them with a note to paste. It never presses anything
- * in a permission prompt.
+ * asks when several could be it), pastes them into the Claude Code chat panel for the user to send
+ * with Enter, or copies them with a note to paste. It never presses anything in a permission prompt.
  */
 
 export interface TalkHost {
@@ -46,6 +46,8 @@ interface Parts {
   readonly head: HTMLDivElement;
   readonly field: HTMLTextAreaElement;
   readonly route: HTMLElement;
+  readonly note: HTMLElement;
+  readonly tip: HTMLDivElement;
 }
 
 export function wireBossTalk(host: TalkHost): BossTalk {
@@ -64,8 +66,10 @@ export function wireBossTalk(host: TalkHost): BossTalk {
   };
   listen(parts, () => box, (next) => (box = next), send, close);
   if (host.editor) {
-    onReach(({ sid, route }) => {
-      const next = withRoute(box, sid, reachRoute(route));
+    wireTip(parts, host.editor, () => box, (next) => relabel(parts, (box = next)));
+    onReach((answer) => {
+      const { sid, route } = answer;
+      const next = withRoute(box, sid, reachRoute(route), 'panels' in answer ? answer : undefined);
       if (next !== box && next) relabel(parts, (box = next));
     });
   }
@@ -98,9 +102,34 @@ function build(): Parts {
   const foot = el('div', 'talk-foot');
   const route = el('strong', '');
   foot.append(route, Object.assign(el('span', ''), { textContent: 'Shift+Enter: new line · Esc' }));
-  root.append(head, field, foot);
+  const note = el('div', 'talk-note');
+  const tip = buildTip();
+  root.append(head, field, foot, note, tip);
   document.body.append(root);
-  return { root, head, field, route };
+  return { root, head, field, route, note, tip };
+}
+
+/** "Tip: turn on Claude Code › Use Terminal…", with Open setting and a dismiss button. */
+function buildTip(): HTMLDivElement {
+  const tip = el('div', 'talk-tip');
+  const open = Object.assign(el('button', 'talk-tip-open'), { type: 'button', textContent: 'Open setting' });
+  const dismiss = Object.assign(el('button', 'talk-tip-dismiss'), { type: 'button', textContent: '×', title: 'Don’t show this tip again' });
+  dismiss.setAttribute('aria-label', 'Don’t show this tip again');
+  tip.append(Object.assign(el('span', ''), { textContent: TIP_TEXT }), open, dismiss);
+  // Clicking must not take focus from the text field (an empty box closes on blur).
+  for (const b of [open, dismiss]) b.addEventListener('mousedown', (e) => e.preventDefault());
+  return tip;
+}
+
+/** The tip's buttons ask the editor; the setting itself is only ever changed by the user. */
+function wireTip(parts: Parts, editor: Editor, get: () => TalkBox | null, set: (b: TalkBox) => void): void {
+  parts.tip.querySelector('.talk-tip-open')?.addEventListener('click', () => editor({ type: 'openSetting' }));
+  parts.tip.querySelector('.talk-tip-dismiss')?.addEventListener('click', () => {
+    const box = get();
+    editor({ type: 'dismissTip' });
+    if (box) set(dismissTip(box));
+    parts.field.focus();
+  });
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLElementTagNameMap[K] {
@@ -124,6 +153,10 @@ function relabel(parts: Parts, box: TalkBox): void {
   parts.field.setAttribute('aria-label', `Message for ${box.name}. ${routeLabel(box.route)}.`);
   parts.field.placeholder = copies ? 'Write it here; Bullpen copies it for you…' : 'Say something to this agent…';
   parts.route.textContent = routeLabel(box.route);
+  const note = footerNote(box);
+  parts.note.textContent = note ?? '';
+  parts.note.hidden = note === null;
+  parts.tip.hidden = !tipShown(box);
 }
 
 /** Keys in the field stay in the field: Enter sends, Shift+Enter adds a line, Esc closes. */

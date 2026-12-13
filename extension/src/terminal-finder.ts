@@ -79,7 +79,9 @@ export class TerminalFinder implements vscode.Disposable {
     this.cache.clear();
   }
 
+  /** A chat-panel answer is never reused: the panel may have closed, and then the words are copied. */
   private stillOpen(m: Match): boolean {
+    if (m.kind === 'panel') return false;
     return m.kind === 'none' || (m.kind === 'exact' ? [m.key] : m.keys).every((k) => this.terminal(k) !== null);
   }
 
@@ -111,6 +113,7 @@ export class TerminalFinder implements vscode.Disposable {
     const live = (t: vscode.Terminal | null | undefined): number | null => (t && t.exitStatus === undefined ? this.keyOf(t) : null);
     return {
       platform: process.platform as Platform,
+      hostPid: process.pid,
       launched: (sid) => live(this.launched(sid)),
       remembered: (sid) => live(this.picks.get(sid)),
       terminals: () => this.terminals(),

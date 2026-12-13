@@ -48,10 +48,30 @@ describe('resolving a session to a terminal', () => {
     expect(d.calls).toContain('records:11');
   });
 
-  it('skips the process list when no terminal is open', async () => {
+  it('with no terminal open, still looks for the session in a Claude chat panel', async () => {
     const d = deps({ terminals: async () => [] });
     expect(await resolveTerminal(A, d)).toEqual({ kind: 'none' });
-    expect(d.calls).not.toContain('processes');
+    expect(d.calls).toContain('processes');
+  });
+
+  it('answers panel for a live chat-panel session in this window, with how many panels there are', async () => {
+    const panelCmd = 'claude.exe --output-format stream-json --input-format stream-json';
+    const d = deps({
+      hostPid: 500,
+      terminals: async () => [],
+      processes: async () => [proc(500, 1, 'Code.exe'), proc(21, 500, 'claude.exe', panelCmd), proc(22, 500, 'claude.exe', panelCmd)],
+      pidRecords: async () =>
+        new Map([
+          [21, { pid: 21, sid: A, cwd: null, entrypoint: 'claude-vscode' }],
+          [22, { pid: 22, sid: '11111111-2222-4333-8444-555555555555', cwd: null, entrypoint: 'claude-vscode' }],
+        ]),
+    });
+    expect(await resolveTerminal(A, d)).toEqual({ kind: 'panel', panels: 2 });
+  });
+
+  it('prefers a terminal over a panel', async () => {
+    const d = deps({ hostPid: 1 });
+    expect(await resolveTerminal(A, d)).toEqual({ kind: 'exact', key: 1, via: 'process' });
   });
 
   it('falls back to the project when no pid file names the session', async () => {

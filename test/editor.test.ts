@@ -54,6 +54,10 @@ describe('the editor\'s answer about where a session runs', () => {
     expect(reachAnswer({ type: 'reach', sid: SID, route: 'pick' })).toEqual({ sid: SID, route: 'pick' });
     expect(reachAnswer({ type: 'reach', sid: SID, route: 'copy' })).toEqual({ sid: SID, route: 'copy' });
     expect(reachAnswer({ type: 'reach', sid: SID, route: 'run' })).toBeNull();
+    expect(reachAnswer({ type: 'reach', sid: SID, route: 'paste', panels: 2, tip: true })).toEqual({ sid: SID, route: 'paste', panels: 2, tip: true });
+    expect(reachAnswer({ type: 'reach', sid: SID, route: 'paste' })).toEqual({ sid: SID, route: 'paste', panels: 1, tip: false });
+    expect(reachAnswer({ type: 'reach', sid: SID, route: 'paste', panels: -3, tip: 'yes' })).toEqual({ sid: SID, route: 'paste', panels: 1, tip: false });
+    expect(reachAnswer({ type: 'reach', sid: SID, route: 'paste', panels: 1e9, tip: true })).toEqual({ sid: SID, route: 'paste', panels: 99, tip: true });
     expect(reachAnswer({ type: 'reach', sid: 'demo-ada', route: 'send' })).toBeNull();
     expect(reachAnswer({ type: 'launched', sid: SID, route: 'send' })).toBeNull();
     expect(reachAnswer(null)).toBeNull();

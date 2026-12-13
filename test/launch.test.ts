@@ -93,6 +93,16 @@ describe('requests from the office page', () => {
     expect(pageRequest({ type: 'talk', sid: SID, text: 'hi', name: 5 })).toEqual({ type: 'talk', sid: SID, text: 'hi' });
   });
 
+  it('accepts the Use Terminal tip actions with no data, and nothing else of that kind', () => {
+    expect(pageRequest({ type: 'openSetting' })).toEqual({ type: 'openSetting' });
+    expect(pageRequest({ type: 'openSetting', query: 'terminal.integrated.shell' })).toEqual({ type: 'openSetting' });
+    expect(pageRequest({ type: 'dismissTip' })).toEqual({ type: 'dismissTip' });
+    expect(pageRequest({ type: 'dismissTip', key: 'other' })).toEqual({ type: 'dismissTip' });
+    expect(pageRequest({ type: 'openSettings' })).toBeNull();
+    expect(pageRequest({ type: 'OpenSetting' })).toBeNull();
+    expect(pageRequest({ type: 'runCommand', command: 'workbench.action.openSettings' })).toBeNull();
+  });
+
   it('accepts a question about where a real session runs', () => {
     expect(pageRequest({ type: 'reach', sid: SID })).toEqual({ type: 'reach', sid: SID });
     expect(pageRequest({ type: 'reach', sid: 'demo-ada' })).toBeNull();
