@@ -2,7 +2,7 @@
 
 **A living isometric pixel office for your Claude Code sessions.** Every agent gets a cubicle. When it reads files it walks to the library cabinets, when it runs a command it goes to the server room, when it needs you it raises its hand. Subagents walk in from the street as new hires in their lead's team colour, work in the boardroom and bring their reports back.
 
-![Bullpen: an isometric pixel office with agents at work, a boardroom brainstorm, the canteen and the street outside](docs/screenshot.jpg)
+![Bullpen: a busy isometric pixel office, with agents walking between desks, the filing cabinets and the boardroom while others type at their monitors](extension/media/hero.gif)
 
 It is a toy first and a monitor second: pleasant to keep open on a second screen, and useful when you want to know at a glance who is working, who is stuck, and who is waiting on you.
 
@@ -40,15 +40,23 @@ Camera: **middle-drag: move camera** (works everywhere, the office editor includ
 
 Press `B` (or click **Walk as Boss** in the header) to get up from the boss desk and walk the office yourself; the camera follows you (zooming keeps the follow; a pan or `1` snaps back to you while the mode is on). Click the floor to walk there through the real corridors and doorways, straight across a room when nothing is in the way and cutting clean diagonals round furniture (a small marker shows where you are headed; clicking someone still opens their record), or walk freely with WASD or the arrow keys: `W` / `↑` is straight up the screen, `D` / `→` straight right, and two keys together (`W`+`D`, `S`+`A`...) walk the screen diagonal at the same pace; walking into a wall slides you along it. In the mode these keys move you instead of the camera. You hold the tile under your feet like everyone else: you never walk through people or furniture, and agents wait or go round you rather than squeezing past; the ones you pass glance up.
 
-Stand next to something and a small `E: …` prompt appears over your head: next to an agent `E: talk` opens a small text box over their head (`E: answer` when their hand is raised) and `Q: see work` opens their record, beside the boss chair `E: sit` sits you down, and at the coffee counter, the whiteboard or a sofa `E` uses it. `B` again (or `Esc` with no record open) walks you back to sit at the desk.
+Stand next to something and a small `E: …` prompt appears over your head: next to an agent `E: talk` opens a small text box over their head (`E: answer` when their hand is raised) and `Q: see work` opens their record, beside the boss chair `E: sit` sits you down, next to the office dog `E: pet dog` gets you hearts, a happy boof and a dog that follows you for a while, and at the coffee counter, the whiteboard or a sofa `E` uses it. Agents with a report or a question walk to wherever you stand. `B` again (or `Esc` with no record open) walks you back to sit at the desk.
 
-In the talk box `Enter` sends, `Shift+Enter` adds a line and `Esc` closes; the box says up front which will happen. In the VS Code extension, for a session Bullpen started itself (Bullpen: New Claude Code Agent or Resume), the words are typed into that session's terminal as your next prompt. For any other session, and in the browser, they are copied to the clipboard for you to paste. Talking never approves or answers a permission prompt; it only types a message. Everything else in the mode stays in your browser, and you are back at your desk after a reload.
+In the talk box `Enter` sends, `Shift+Enter` adds a line and `Esc` closes; the box says up front which will happen. In the VS Code extension, for sessions running in VS Code terminals, the words go straight into that session's terminal as your next prompt. For any other session, and in the browser, they are copied to the clipboard for you to paste. Talking never approves or answers a permission prompt; it only types a message. Everything else in the mode stays in your browser, and you are back at your desk after a reload.
 
 ### Edit the office
 
-Click **Edit office** (or press `E`) to rearrange the furniture. Pick a piece from the palette and click the floor to place it; click a piece to select it, drag to move it, arrow keys nudge it, `Delete` removes it and `Ctrl+Z` undoes. Desks, chairs and stations (coffee counter, whiteboard, archive, kiosk, ping-pong and the rest) carry the spots where people sit or stand with them. You can also repaint each room's floor. The building itself (outline, walls, doorways, windows) stays as it is.
+Click **Edit office** (or press `E`) to change the building and everything in it. A short tour runs the first time, and `?` lists every shortcut.
 
-The editor checks the office still works as you go: at least 4 desks, every station the agents use, and every desk, chair and station reachable from the entrance. Problems show as red tiles and a list; **Save** waits until they are fixed. Saved layouts live in `~/.bullpen/layout.json` and every open view updates at once. **Export** and **Import** move a layout as JSON (in the editor's webview, Export copies to the clipboard).
+- **Templates:** Blank, Current Bullpen, Small studio or Big open office, from **New layout**.
+- **Building tools:** outline (`B`), rooms (`M`), walls (`W`), doorways (`D`), windows (`N`), floor paint (`F`) and the street entrance (`E`). `O` turns the whole building on its site.
+- **Furniture** (`P`): a searchable catalog; `R` / `Shift+R` turns the selected piece 4 ways. Select with `V`, drag to move, arrows nudge (`Shift`: five tiles), `Delete` removes, `Ctrl+D` / `Ctrl+C` / `Ctrl+V` duplicate, copy and paste.
+- **Try it** (`T`) lets the agents use the draft before you save.
+- **Problems list:** the editor checks as you go that the office still works (enough desks, every station the agents use, everything reachable from the entrance). Errors block Save and Try it.
+- `Ctrl+Z` / `Ctrl+Y` undo and redo, `Ctrl+S` saves, `Space`+drag pans.
+- **File:** import and export JSON, revert, save as the default, or go back to the default.
+
+Each project keeps its own layout in `~/.bullpen/layouts/<project-key>.json`, with `default.json` for the rest; every open view updates at once. See [docs/EDITOR.md](docs/EDITOR.md) for the details.
 
 ## Quick start
 

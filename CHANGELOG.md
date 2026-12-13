@@ -4,17 +4,19 @@
 
 ### Added
 
-- **An isometric office.** One irregular floor with real rooms, low walls, a terrace, a garden and the street outside, where a taxi drops off each new session and a bus brings the hires. An office dog keeps everyone company.
+- **An isometric office.** One floor with real rooms, low walls, a terrace and a garden, its narrow front on the street, where a taxi drops off each new session and a bus brings the hires. An office dog keeps everyone company.
 - **People who read at a glance.** A raised hand and a worried face when someone needs you, team colours and badges for subagents, reports handed in at their lead's desk, a high-five for a win, confetti when a team finishes its todo list, and idle breaks (ping-pong, the arcade, snacks, the terrace).
-- **The plan on the whiteboard.** Each session's todo list is written up with a progress bar.
+- **The plan on the big whiteboard.** Each session's todo list is written up in full, in a readable font, with a progress bar.
 - **Follow camera.** Click someone to open their record and have the camera follow them; minimise the record and keep following. `N` jumps to whoever needs you.
 - **Camera controls.** Wheel or pinch zoom toward the cursor, middle-drag or drag to move, WASD or arrows to pan, `+` `-` to zoom, `0` to fit the building, `1` or a double-click to go back to Auto.
-- **Walk as Boss (`B`).** Walk the office yourself by clicking the floor or with WASD / arrows, in any direction. Press `E` next to an agent to see their work or answer their question, or to sit at your desk, grab a coffee, use the whiteboard or a sofa. `Esc` takes you back to your desk.
+- **Walk as Boss (`B`).** Walk the office yourself by clicking the floor or with WASD / arrows, in 8 directions. Next to an agent, `E` talks to them (`E: answer` when their hand is up) and `Q` opens their work. `E` also sits you at the boss desk, gets a coffee, uses the whiteboard or a sofa. Agents with a report or a question walk to wherever you stand. `Esc` takes you back to your desk.
+- **Talk to agents.** In Walk as Boss, `E` opens a small text box over an agent's head. For sessions running in VS Code terminals the text goes straight into that terminal as the next prompt; otherwise it is copied for you to paste. It never answers a permission prompt.
+- **Pet the office dog.** `E` next to the dog: hearts, a happy boof, and it follows you for a while.
 - **Scene settings** (the gear by Radio): time of day (Auto, Dawn, Day, Dusk, Night or any hour), time speed (a whole day in 24, 12, 6 or 2 minutes), weather (clear, cloudy, rain, snow) and season, with Reset to Auto. Lighting, the street, the office day and the sound all follow the scene.
 - **Chat bubbles setting** in Scene: Always (the default) shows everyone's words in full at every zoom, laid out clear of each other; Auto shrinks bubbles when zoomed out; Important only keeps full bubbles for leads, people waiting on you and whoever you point at. Long messages are never cut off.
 - **Roster portraits.** Every person in the side panel, leads and helpers, shows a pixel portrait with a status pip, plus a context-window meter and per-session progress.
 - **Look panel.** Choose how each project's agent appears: build, outfit, hair or tudung, skin, team colour and more, with a live preview.
-- **Office editor.** Rearrange the furniture and repaint the floors. It checks that every desk, chair and station can still be reached before it saves, and layouts can be exported and imported.
+- **Office editor.** Start from a template (Blank, Current Bullpen, Small studio, Big open office) or edit the current office. Draw the building outline, rooms, walls, doorways, windows and floors, and turn the whole building on its site (`O`). Place furniture from a searchable catalog and turn each piece 4 ways (`R`). **Try it** lets the agents use the draft before you save; a problems list shows anything unreachable or missing; undo and redo; import and export as JSON. Each project keeps its own layout (in `~/.bullpen/layouts/`), with a default for the rest, and a short tour runs the first time.
 - **Character sprite packs.** Draw the people with a sprite pack you own, kept in `~/.bullpen/characters/` and never uploaded.
 - **Sound** (off by default): status cues and office, street and weather sounds heard where the camera looks, with a mixer and an "Important only" mode. Plus an optional office **Radio**: a quiet chiptune loop.
 - **Start and resume agents from the editor.** **+ Agent** and **Bullpen: New Claude Code Agent…** start Claude Code in a folder you pick; **Bullpen: Resume a Recent Claude Code Session…** reopens one from the last two weeks; **Terminal** in an agent's record brings their terminal forward.

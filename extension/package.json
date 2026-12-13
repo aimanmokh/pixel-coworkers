@@ -1,7 +1,7 @@
 {
   "name": "bullpen",
   "displayName": "Bullpen",
-  "description": "A living pixel office: watch your Claude Code agents work, think, ask and hand in reports.",
+  "description": "Watch your Claude Code agents work as pixel coworkers in an isometric office. Walk as the boss, talk to them, build your office. Local only.",
   "version": "0.9.0",
   "preview": true,
   "publisher": "bullpen",
@@ -30,9 +30,15 @@
   ],
   "keywords": [
     "claude",
-    "agents",
+    "claude code",
+    "anthropic",
+    "ai agents",
+    "subagents",
     "pixel art",
-    "visualizer"
+    "pixel office",
+    "isometric",
+    "visualizer",
+    "office editor"
   ],
   "capabilities": {
     "untrustedWorkspaces": {

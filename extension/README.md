@@ -1,17 +1,18 @@
 # Bullpen
 
-**Your Claude Code sessions, as coworkers in a living pixel office.**
+**Your Claude Code sessions, as coworkers in a pixel-art office.**
 
-Bullpen opens an isometric pixel-art office inside your editor. Every Claude Code session on your machine walks in as a coworker and acts out what it is really doing: it walks to the filing cabinet to read files, types the real diff at its desk, runs commands at the terminal, and raises its hand when it needs you. Subagents arrive as new hires, work in the boardroom and bring their reports back. Keep it open on the side and see at a glance who is working, who is stuck and who is waiting on you. It runs entirely on your machine.
+Bullpen opens an isometric pixel office inside VS Code. Every Claude Code session on your machine walks in as a coworker and acts out what it is doing: it reads at the filing cabinet, types the real diff at its desk, runs commands at the terminal and raises its hand when it needs you. Subagents arrive as new hires and bring their reports back. Walk the floor as the boss, talk to your agents, and build your own office. It all runs on your machine.
 
-![Bullpen: Claude Code agents at work in an isometric pixel office, with the roster panel on the right](media/hero.gif)
+![Bullpen: a busy isometric pixel office, with agents walking between desks, the filing cabinets and the boardroom while others type at their monitors](media/hero.gif)
 
 | | |
 |---|---|
-| ![The office by day: agents at their desks, a team meeting in the boardroom, the street outside](media/office-day.png) | ![The same office at night, lights on inside and street lamps lit](media/office-night.png) |
-| ![Following one agent: the camera zooms in and their record shows prompts, diffs and commands](media/follow.png) | ![Walking the office as the Boss, with an "E: see work" prompt next to an agent](media/boss.png) |
-| ![The Scene settings panel: time of day, time speed, weather, season and chat bubbles](media/scene.png) | ![Rain falling on the street and the office terrace](media/weather.png) |
-| ![The roster: each agent with a pixel portrait, status, context meter and their hired helpers](media/roster.png) | |
+| ![The office by day: agents at their desks, a meeting in the boardroom and the street outside the narrow front of the building](media/office-day.png) | ![The same office at night, with the lights on inside and the street lamps lit](media/office-night.png) |
+| ![Following one agent: the camera is zoomed in on them and their record panel lists prompts, diffs and commands](media/follow.png) | ![Walk as Boss: the boss stands next to an agent under an "E: talk · Q: see work" prompt, with the talk box open over the agent's head](media/boss-talk.png) |
+| ![The boss petting the office dog, with pixel hearts rising over the dog](media/dog.png) | ![The office editor: the furniture catalog with a search box on one side and the inspector for the selected piece on the other](media/editor.png) |
+| ![The editor's template gallery with small plans of Blank, Current Bullpen, Small studio and Big open office, or a building turned on its site](media/editor-templates.png) | ![The Scene settings panel with time of day, time speed, weather, season and chat bubbles](media/scene.png) |
+| ![Rain falling on the street in front of the office](media/weather.png) | ![The roster: each agent with a pixel portrait, a status pip, a context meter and their hired helpers](media/roster.png) |
 
 ## What you'll see
 
@@ -19,60 +20,125 @@ Bullpen opens an isometric pixel-art office inside your editor. Every Claude Cod
 |---|---|
 | gets a prompt | A note lands on the agent's desk and they read it |
 | is thinking | They swivel in their chair with a `…` bubble |
-| replies | A speech bubble with the real text |
+| replies | A chat bubble with the full text |
 | reads files (`Read`, `Grep`, `Glob`) | They walk to the filing cabinet (`×7` for seven files in a row) |
 | edits files (`Edit`, `Write`) | They type at their desk; the monitor card shows the real diff |
 | runs a command (`Bash`) | They go to the terminal; the card shows the command and its output |
 | passes or fails tests | A fist pump and a green ✓, or a facepalm and a red ✗ |
 | searches the web or uses a skill | A trip to the bookshelf |
 | calls an MCP tool | A visit to the mail room |
-| writes a todo list | The plan goes up on the whiteboard, with a progress bar |
+| writes a todo list | The plan goes up on the big whiteboard, every task in full, with a progress bar |
 | starts subagents | New hires walk in wearing their lead's team colour, work in the boardroom, hand in their reports and leave |
 | waits for your permission | Hand up, amber bubble, and the tab title reads `(1) needs you` |
 | compacts its context | Files boxed up and carried to the archive |
-| goes idle | Coffee, a game of ping-pong or a snack, then dozing at the desk. The office dog may come over |
+| goes idle | Coffee, ping-pong or a snack, then dozing at the desk. The office dog may come over |
 
-The side panel lists everyone on the floor with a pixel portrait, their status, how full their context window is, and progress per session (tasks done and left, helpers finished). Click anyone to read their full record and have the camera follow them.
+The roster on the side lists everyone on the floor with a pixel portrait, their status, how full their context window is, and progress per session. Click anyone to open their record and have the camera follow them.
 
-**Also in the office**
+## Walk as Boss
 
-- **Walk as Boss**: press `B` and walk the floor yourself. Stand next to an agent and press `E` to see their work, or answer one who is waiting on you.
-- **Scene settings** (gear button in the header): time of day, time speed (a whole day in 24, 12, 6 or 2 minutes), weather, season and how chat bubbles show. Auto follows your clock, the date and the month.
-- **Sound** and **Radio**: office sounds and status cues heard where the camera looks, with a mixer, plus a quiet chiptune radio. Both are off by default.
-- **Look**: choose how each project's agent appears (build, outfit, hair, skin, team colour and more).
-- **Edit office**: rearrange the furniture and repaint the floors. The editor checks that every desk and station can still be reached before it saves.
-- **Snapshot**: copy a picture of the office to the clipboard (in the browser, save it), drawn stream-safe.
-- **While you were away**: come back after a break and a small card tells you what happened.
+Press `B` to get up from the boss desk and walk the office yourself. The camera follows you.
+
+| Key | What it does |
+|---|---|
+| `B` | Start or stop walking (stopping takes you back to your desk) |
+| `W` `A` `S` `D` / arrow keys | Walk, in 8 directions (two keys together walk the diagonal) |
+| Click the floor | Walk there, round furniture and through doorways |
+| `E` next to an agent | Talk to them (`E: answer` when their hand is up) |
+| `Q` next to an agent | See their work (opens their record) |
+| `E` next to the dog | Pet the dog: hearts, a happy boof, and it follows you for a while |
+| `E` at the boss chair, coffee counter, whiteboard or sofa | Sit, get a coffee, use the whiteboard, sit on the sofa |
+| `Esc` | Close the talk box or record; with nothing open, go back to your desk |
+
+When agents hand in a report or come to ask you something, they walk to wherever you are standing.
+
+## Talking to agents
+
+Stand next to an agent and press `E`. A small text box opens over their head. `Enter` sends, `Shift+Enter` adds a line, `Esc` closes. The box says up front where your words will go:
+
+- **Sessions running in VS Code terminals:** the text goes straight into that session's terminal as your next prompt.
+- **Any other session, or the browser view:** the message is copied to the clipboard for you to paste.
+
+Talking only types a message. It never approves, denies or answers a permission prompt.
+
+## Office editor
+
+Click **Edit office** (or press `E` when you are not walking) to change the building and everything in it.
+
+- **Templates:** start from Blank, Current Bullpen, Small studio or Big open office.
+- **Building:** draw the outline, rooms, walls, doorways, windows and floors. Turn the whole building on its site.
+- **Furniture:** a searchable catalog. Turn any piece 4 ways.
+- **Try it:** let the agents use your draft before you save it.
+- **Problems list:** shows anything that would stop the office working, such as a desk nobody can reach. Save waits until errors are fixed.
+- **Undo and redo**, and **import / export** as JSON.
+- **One layout per project**, plus a default for projects without their own.
+- A short **tour** the first time you open it. Press `?` for every shortcut.
+
+| Key | What it does |
+|---|---|
+| `V` `B` `M` `W` `D` `N` `F` `P` `E` | Tools: select, building outline, rooms, walls, doorways, windows, floor paint, furniture, street entrance |
+| `R` / `Shift+R` | Turn the selected piece clockwise / the other way |
+| `O` | Turn the building on its site |
+| `T` | Try it |
+| Arrow keys | Nudge the selection one tile (`Shift`: five) |
+| `Delete` | Remove the selection |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Ctrl+D`, `Ctrl+C`, `Ctrl+V` | Duplicate, copy, paste |
+| `Ctrl+S` | Save |
+| `Space`+drag | Pan the view |
+
+## Scene settings
+
+The gear button in the header sets the world outside:
+
+- **Time of day:** Auto follows your clock, or pick Dawn, Day, Dusk, Night or any hour.
+- **Time speed:** real time, or a whole day in 24, 12, 6 or 2 minutes.
+- **Weather:** clear, cloudy, rain or snow.
+- **Season:** spring, summer, autumn or winter.
+- **Chat bubbles:** Always (the default) shows everyone's words in full; Auto and Important only show less when the office is busy.
+
+Lighting, the street, the office routine and the sound all follow the scene. **Reset to Auto** puts it back.
+
+**Also in the office:** a **Sound** toggle (synthesised office sounds and status cues, off by default, with a mixer) and a quiet chiptune **Radio**; **Look**, to choose how each project's agent appears; **Snapshot**, a picture with prompts and code hidden; and a **While you were away** card when you come back.
+
+## Privacy
+
+- **Runs entirely on your machine. No telemetry.** Bullpen makes no requests to the internet. The office page may only connect to its own local server.
+- **What it reads:** Claude Code's transcripts in `~/.claude/projects`. It never changes them.
+- **What it writes:** your own choices in `~/.bullpen/` (looks, office layouts, sprite pack choice). It writes to `~/.claude/settings.json` only if you install the optional hook, and backs that file up first.
+- **Token-protected local server** on `127.0.0.1` only, with a new random token each time it starts.
+- **Secrets are redacted before they are drawn:** API keys and tokens, passwords, credentials in URLs, private keys, `.env`-style values and your home folder path. Anything read from secret-looking files (`.env*`, `*.pem`, `id_rsa`, `credentials*` and so on) is hidden entirely.
+- **Stream-safe mode** (header toggle) also hides prompts, replies, code, names and bubble text. Redaction is pattern based and cannot catch everything, so turn stream-safe on whenever others can see your screen.
+- **Optional "needs you" hook.** Off unless you install it. It listens only to Claude Code's `Notification` and `SessionEnd` events, which cannot approve, deny or block anything.
+- **Nothing starts on its own.** Claude Code is only launched after you pick a folder or confirm a resume. Talking to an agent only types into a terminal Bullpen is allowed to use, or copies the text. Bullpen is disabled in Restricted Mode (untrusted workspaces).
+
+## Requirements
+
+- VS Code **1.90** or newer, or a desktop editor built on VS Code.
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and used on the same machine.
+- Windows, macOS or Linux. The web editors (vscode.dev, github.dev) are not supported, because Bullpen runs a small local server.
 
 ## Quick start
 
 1. Install Bullpen.
-2. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **Bullpen: Open Office**. The office opens in the bottom panel, next to Terminal. Prefer it beside your code? Run **Bullpen: Open Office in Editor Tab**.
+2. Run **Bullpen: Open Office** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`). The office opens in the bottom panel. To have it beside your code, run **Bullpen: Open Office in Editor Tab**.
 3. Use Claude Code as usual. Each session walks in from the street within a few seconds.
 
-> **Tip:** no Claude Code session running yet? Run **Bullpen: Play Demo** to watch a scripted replay with three sessions and a team of hired helpers.
+> **No session running yet?** Run **Bullpen: Play Demo** for a scripted replay with three sessions and a team of hired helpers.
 
-To start a new agent from the editor, click **+ Agent** in the office header. To bring an agent's terminal forward, click them and press **Terminal**.
-
-## Controls
+### Camera and office keys
 
 | Key or action | What it does |
 |---|---|
 | Click a person | Open their record; the camera follows them |
 | `N` | Jump to the next person who needs you |
-| `B` | Walk as Boss on or off |
 | `W` `A` `S` `D` / arrow keys | Pan the camera (walk, in Walk as Boss) |
-| Click the floor (Walk as Boss) | Walk there |
-| `E` | In Walk as Boss: interact with whoever or whatever is next to you. Otherwise: open the office editor |
-| `Esc` | Close the open record or panel; in Walk as Boss, go back to your desk |
 | Mouse wheel / pinch | Zoom toward the cursor |
 | Middle-drag, or left-drag | Move the camera |
 | `+` / `-` | Zoom in / out |
 | `0` | Fit the whole building |
 | `1`, double-click, or the camera button | Back to the Auto camera |
 | `Shift+D` | Debug view (connection, frame rate, each agent's last activity) |
-
-In the office editor: drag to move a piece, arrow keys nudge it, `Delete` removes it, `Ctrl+Z` undoes, and `Space`+drag pans.
 
 ## Commands
 
@@ -84,7 +150,7 @@ In the office editor: drag to move a piece, arrow keys nudge it, `Delete` remove
 | **Bullpen: Play Demo** | Play a scripted demo in its own tab |
 | **Bullpen: New Claude Code Agent…** | Pick a folder and start Claude Code there in a new terminal |
 | **Bullpen: Resume a Recent Claude Code Session…** | Pick one of the last two weeks' sessions and resume it in a new terminal |
-| **Bullpen: Install "Needs You" Hook** | Optional: let Claude Code tell Bullpen instantly when it needs you (asks first) |
+| **Bullpen: Install "Needs You" Hook** | Optional: let Claude Code tell Bullpen at once when it needs you (asks first) |
 | **Bullpen: Remove "Needs You" Hook** | Remove that hook again |
 
 ## Settings
@@ -95,51 +161,25 @@ In the office editor: drag to move a piece, arrow keys nudge it, `Delete` remove
 | `bullpen.claudeCommand` | `"claude"` | Command that starts Claude Code: a name on your PATH or a full path, optionally with plain arguments. It is never looked up in the project folder, and a workspace cannot change it. |
 | `bullpen.sessions` | `"all"` | `all` shows every Claude Code session on this computer; `workspace` shows only sessions started in the folders open in this window (or below them). Reload the window after changing it. |
 
-Scene, sound, camera and display preferences are set inside the office and remembered on this machine.
-
-## Privacy and security
-
-- **Local only, no telemetry.** Bullpen makes no requests to the internet. Nothing about you, your code or your sessions leaves your machine.
-- **What it reads:** Claude Code's transcripts in `~/.claude/projects`. It only reads them; it never changes them.
-- **What it writes:** your own choices (looks, office layout, active sprite pack) in `~/.bullpen/`. It writes to `~/.claude/settings.json` only if you install the optional hook, and backs that file up first.
-- **Token-protected local server.** The office is served on `127.0.0.1` only, and its live connection requires a random token created each time the server starts.
-- **Secrets are redacted before they are drawn:** API keys and tokens, passwords, credentials in URLs, private keys, `.env`-style values and your home folder path. Anything read from secret-looking files (`.env*`, `*.pem`, `id_rsa`, `credentials*` and so on) is hidden entirely.
-- **Stream-safe mode** (header toggle) also hides prompts, replies, code, names and bubble text. Redaction is pattern based and cannot catch everything, so turn stream-safe on whenever others can see your screen.
-- **Optional "needs you" hook.** Off unless you install it. It listens only to Claude Code's `Notification` and `SessionEnd` events, which cannot approve, deny or block anything, and it sends a secret only to the local server. Removing it takes out exactly what was added.
-- **Nothing starts on its own.** Claude Code is only launched after you pick a folder or confirm a resume, and it runs directly in its terminal (no shell). The browser view cannot start anything. Bullpen is disabled in Restricted Mode (untrusted workspaces).
-
-## Requirements
-
-- VS Code **1.90** or newer, or a desktop editor built on VS Code.
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and used on the same machine. Bullpen shows the sessions it finds in `~/.claude/projects`.
-- Windows, macOS or Linux.
+Scene, sound, camera and display choices are set inside the office and remembered on this machine.
 
 ## Sprite packs
 
-Prefer different characters? Bullpen can draw its people with a character sprite pack you own, a free one or one you bought. Packs stay in `~/.bullpen/characters/` and are never uploaded or bundled. Pick one in any agent's **Look** panel. See [the sprite pack guide](https://github.com/aimanmokh/bullpen/blob/HEAD/docs/SPRITE-PACKS.md) for the format.
+Bullpen can draw its people with a character sprite pack you own. Packs stay in `~/.bullpen/characters/` and are never uploaded or bundled. Pick one in any agent's **Look** panel. See [the sprite pack guide](https://github.com/aimanmokh/bullpen/blob/HEAD/docs/SPRITE-PACKS.md) for the format.
 
 ## FAQ
-
-**Does it slow my editor down?**
-The office draws in its own webview, separate from your code editor, and it does nothing until you open it. Still parts of the scene are drawn once and reused, and the watcher only reads the new lines Claude Code appends to its transcripts.
 
 **Does it send my code anywhere?**
 No. Bullpen has no telemetry and makes no internet requests. Everything is read from disk and drawn locally.
 
+**Can my message approve a permission prompt?**
+No. Talking only types text into the session's terminal, or copies it for you. Permission prompts are always yours to answer in the terminal.
+
 **Why is the office empty?**
-Bullpen shows sessions that were active in the last 30 minutes. Start or continue a Claude Code session and your agent walks in. If you set `bullpen.sessions` to `workspace`, only sessions started in this window's folders appear. To see the office in action right away, run **Bullpen: Play Demo**.
+Bullpen shows sessions active in the last 30 minutes. Start or continue a Claude Code session and your agent walks in. With `bullpen.sessions` set to `workspace`, only this window's folders appear. To see it in action right away, run **Bullpen: Play Demo**.
 
-**How does it know an agent needs me?**
-By default it reads the transcripts and spots a tool waiting on your permission after a few seconds. For instant notices, run **Bullpen: Install "Needs You" Hook** and restart your Claude Code sessions. The hook only works on the port set in `bullpen.port`, so with several editor windows open, only the one holding that port gets the instant signal; the others still notice a few seconds later.
-
-**Can I use it while streaming?**
-Yes. Turn on **Stream-safe** in the header to hide prompts, replies, code and names. **Snapshot** always takes its pictures in stream-safe mode.
-
-**Which editors work?**
-VS Code 1.90 or newer on the desktop, and desktop editors built on VS Code that can install the extension. The web editors (vscode.dev, github.dev) are not supported, because Bullpen runs a small local server.
-
-**Can I start Claude Code from Bullpen?**
-Yes. **+ Agent** or **Bullpen: New Claude Code Agent…** starts a session in a folder you pick, and **Bullpen: Resume a Recent Claude Code Session…** reopens one from the last two weeks. If Claude Code is not on your PATH, set `bullpen.claudeCommand` to its full path.
+**Does it slow my editor down?**
+The office draws in its own webview and does nothing until you open it. Still parts of the scene are drawn once and reused, and Bullpen only reads the new lines Claude Code appends to its transcripts.
 
 ## Credits and license
 
