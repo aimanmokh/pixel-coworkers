@@ -104,20 +104,27 @@ function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions
 let agents: AgentTerminals | null = null;
 
 /**
- * Requests from the office page: start an agent, show a session's terminal, or pass on the boss's
- * words (typed only into a terminal Bullpen launched). Anything else is dropped. The page is kept
- * told which sessions those are.
+ * Requests from the office page: start an agent, show a session's terminal, say where a session
+ * runs, or pass on the boss's words (typed only into the terminal running that session). Anything
+ * else is dropped. The page is kept told which sessions Bullpen launched.
  */
 function listen(webview: vscode.Webview): vscode.Disposable {
   const asked = webview.onDidReceiveMessage((msg: unknown) => {
     const req = pageRequest(msg);
     if (!req || !agents) return;
     if (req.type === 'newAgent') void agents.newAgent();
-    else if (req.type === 'talk') void agents.talk(req.sid, req.text);
+    else if (req.type === 'talk') void agents.talk(req.sid, req.text, req.name);
+    else if (req.type === 'reach') void answerReach(webview, agents, req.sid);
     else void agents.openFor(req.sid);
   });
   const told = agents?.onDidChange(() => void webview.postMessage({ type: 'launched', sids: agents?.launched() ?? [] }));
   return vscode.Disposable.from(asked, ...(told ? [told] : []));
+}
+
+/** Tell the page what Enter in the talk box will do for this session (its footer says so). */
+async function answerReach(webview: vscode.Webview, terminals: AgentTerminals, sid: string): Promise<void> {
+  const route = await terminals.reach(sid).catch(() => 'copy' as const);
+  void webview.postMessage({ type: 'reach', sid, route });
 }
 
 class OfficeViewProvider implements vscode.WebviewViewProvider {

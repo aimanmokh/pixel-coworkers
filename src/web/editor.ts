@@ -11,7 +11,8 @@ interface VsCodeApi {
 export type EditorRequest =
   | { readonly type: 'newAgent' }
   | { readonly type: 'openTerminal'; readonly sid: string }
-  | { readonly type: 'talk'; readonly sid: string; readonly text: string };
+  | { readonly type: 'reach'; readonly sid: string }
+  | { readonly type: 'talk'; readonly sid: string; readonly text: string; readonly name: string };
 export type Editor = (req: EditorRequest) => void;
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -48,4 +49,23 @@ export function launchedSessions(): () => ReadonlySet<string> {
     if (next) sids = new Set(next);
   });
   return () => sids;
+}
+
+export type ReachAnswer = { readonly sid: string; readonly route: 'send' | 'pick' | 'copy' };
+const REACH_ROUTES: ReadonlySet<unknown> = new Set(['send', 'pick', 'copy']);
+
+/** The extension's answer to "where does this session run?" (asked when the talk box opens), or null. */
+export function reachAnswer(msg: unknown): ReachAnswer | null {
+  if (typeof msg !== 'object' || msg === null) return null;
+  const m = msg as Record<string, unknown>;
+  if (m.type !== 'reach' || typeof m.sid !== 'string' || !SESSION_ID.test(m.sid) || !REACH_ROUTES.has(m.route)) return null;
+  return { sid: m.sid, route: m.route as ReachAnswer['route'] };
+}
+
+/** Call `on` with each answer the extension posts to the page. */
+export function onReach(on: (answer: ReachAnswer) => void): void {
+  window.addEventListener('message', (e: MessageEvent<unknown>) => {
+    const answer = reachAnswer(e.data);
+    if (answer) on(answer);
+  });
 }

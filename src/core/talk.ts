@@ -1,8 +1,8 @@
 /**
  * What the boss says to an agent from the office (Walk as Boss, E: talk), checked the same way in
  * the page and the editor: plain text only, newlines kept, every other control character dropped,
- * and never more than MAX_TALK characters. The words are typed into a session's terminal as input
- * to Claude Code, never run as a command.
+ * and never more than MAX_TALK characters. The words are typed into the terminal running that
+ * session (extension/src/terminal-finder.ts finds it) as input to Claude Code, never run as a command.
  */
 
 export const MAX_TALK = 2000;
@@ -16,13 +16,6 @@ export function cleanTalk(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length > MAX_TALK) return null;
   const text = raw.replace(LINE_BREAK, '\n').replace(CONTROL, '').trim();
   return text ? text : null;
-}
-
-export type TalkRoute = 'send' | 'copy';
-
-/** Typed into the terminal only when Bullpen launched it for this session; copied otherwise. */
-export function talkRoute(sid: string, launched: ReadonlySet<string>): TalkRoute {
-  return launched.has(sid) ? 'send' : 'copy';
 }
 
 const PASTE_START = '\u001b[200~';

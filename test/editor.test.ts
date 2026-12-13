@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { connectEditor, hasTerminal, launchedList } from '../src/web/editor';
+import { connectEditor, hasTerminal, launchedList, reachAnswer } from '../src/web/editor';
 
 describe('editor link', () => {
   it('offers a terminal only for real top-level sessions', () => {
@@ -43,5 +43,19 @@ describe('sessions the editor launched', () => {
     expect(launchedList({ type: 'launched', sids: 'all' })).toBeNull();
     expect(launchedList({ type: 'talk', sids: [SID] })).toBeNull();
     expect(launchedList(null)).toBeNull();
+  });
+});
+
+describe('the editor\'s answer about where a session runs', () => {
+  const SID = '0f6c2a9e-4b1d-4c7e-9a2f-1234567890ab';
+
+  it('reads only a well-formed answer for a real session id', () => {
+    expect(reachAnswer({ type: 'reach', sid: SID, route: 'send' })).toEqual({ sid: SID, route: 'send' });
+    expect(reachAnswer({ type: 'reach', sid: SID, route: 'pick' })).toEqual({ sid: SID, route: 'pick' });
+    expect(reachAnswer({ type: 'reach', sid: SID, route: 'copy' })).toEqual({ sid: SID, route: 'copy' });
+    expect(reachAnswer({ type: 'reach', sid: SID, route: 'run' })).toBeNull();
+    expect(reachAnswer({ type: 'reach', sid: 'demo-ada', route: 'send' })).toBeNull();
+    expect(reachAnswer({ type: 'launched', sid: SID, route: 'send' })).toBeNull();
+    expect(reachAnswer(null)).toBeNull();
   });
 });
