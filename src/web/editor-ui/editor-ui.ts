@@ -181,7 +181,7 @@ export class EditorUi {
     e.preventDefault();
     if (owner === 'block') return;
     e.stopImmediatePropagation();
-    if (owner === 'save') return void (this.commitRename() && this.saveKey());
+    if (owner === 'save') return void this.saveKey();
     this.toolbar.focus();
   }
 
@@ -194,14 +194,6 @@ export class EditorUi {
       popover: at?.closest('.ed-pop') != null,
       widget: at?.closest('.ed-issues-list, .ed-tabs, .ed-grid, .ed-rail') != null,
     };
-  }
-
-  /** A rename in progress is committed before Ctrl+S saves; false when the name is not valid. */
-  private commitRename(): boolean {
-    const field = this.d.root.querySelector<HTMLInputElement>('.ed-name-input:not([hidden])');
-    if (!field) return true;
-    field.blur();
-    return field.hidden;
   }
 
   /** The active tool's own keys, then the map, then the controller's editing keys. */
