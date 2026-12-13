@@ -1,4 +1,5 @@
-import { BOARD_ROWS, fitText, type BoardRow } from './whiteboard';
+import { BOARD_ROWS, type BoardRow } from './whiteboard';
+import { fitBoard } from './whiteboard-fit';
 import { timed } from './frame-probe';
 import { boardOcclusion } from './board-occluder';
 import { boardBox, takeBoardWriting, type BoardPlacement, type Box, type StageView } from './whiteboard-text';
@@ -61,16 +62,23 @@ function cutOut(l: CanvasRenderingContext2D, covering: HTMLCanvasElement, box: B
 
 function writeRows(l: CanvasRenderingContext2D, p: BoardPlacement, safe: boolean): void {
   const rh = p.height / BOARD_ROWS;
-  const size = Math.min(10.5, rh * 0.8);
-  const countW = writeCount(l, p, size * 0.8);
-  if (p.rows.length === 0) return void blankBoard(l, rh, size);
+  const maxSize = Math.min(10.5, rh * 0.8);
+  const countW = writeCount(l, p, maxSize * 0.8);
+  if (p.rows.length === 0) return void blankBoard(l, rh, maxSize);
+  const tickW = maxSize * 0.72;
+  const x = 1.5 + tickW + 2.5;
+  const room = p.width - x - 1 - countW;
+  const fit = fitBoard(p.rows.map((r) => r.text), room, rh, maxSize, (t, size) => {
+    l.font = `700 ${size}px ${FONT}`;
+    return l.measureText(t).width;
+  });
   p.rows.forEach((row, i) => {
-    const base = rh * i + rh * 0.76;
-    const tick = tickBox(l, row, 1.5, base - size * 0.72, size * 0.72, p.t);
-    const x = 1.5 + tick + 2.5;
-    const room = p.width - x - 1 - (i === 0 ? countW : 0);
-    if (safe) return void stroke(l, x, base - size * 0.32, Math.min(room, 18 + ((i * 23) % 34)), row.mark);
-    writeText(l, row, x, base, room, size);
+    const lines = fit.lines[i] ?? [row.text];
+    const top = rh * i + (rh - fit.size * (lines.length === 2 ? 2.08 : 1)) / 2;
+    const base = top + fit.size * 0.86;
+    tickBox(l, row, 1.5, base - tickW, tickW, p.t);
+    if (safe) return void stroke(l, x, base - fit.size * 0.32, Math.min(room, 18 + ((i * 23) % 34)), row.mark);
+    lines.forEach((line, k) => writeText(l, row, line, x, base + k * fit.size * 1.08, fit.size));
   });
 }
 
@@ -91,10 +99,10 @@ function writeCount(l: CanvasRenderingContext2D, p: BoardPlacement, size: number
   return l.measureText(p.count).width + 4;
 }
 
-function writeText(l: CanvasRenderingContext2D, row: BoardRow, x: number, base: number, room: number, size: number): void {
+function writeText(l: CanvasRenderingContext2D, row: BoardRow, text: string, x: number, base: number, size: number): void {
   l.font = `${row.mark === 'doing' ? 700 : 600} ${size}px ${FONT}`;
   l.fillStyle = row.mark === 'done' ? DONE_INK : INK;
-  l.fillText(fitText(row.text, room, (s) => l.measureText(s).width), x, base);
+  l.fillText(text, x, base);
 }
 
 function stroke(l: CanvasRenderingContext2D, x: number, y: number, len: number, mark: BoardRow['mark']): void {
