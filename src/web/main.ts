@@ -41,7 +41,7 @@ import { validateCharacters } from '../core/sprite-pack';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
 import { freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
-import { applyLayoutDoc, showLayoutNotice } from './office-reset';
+import { wireLayouts } from './layout-live-wire';
 import { freeDeskFor, freeHireSpotFor } from './seating';
 import { LayoutEditor } from './layout-editor';
 import { ISO_PROJECTION } from './layout-projection';
@@ -163,7 +163,7 @@ const sim: SimContext = {
   partnerFor: (who, now) => [...chars.values()].find((c) => c !== who && c.canJoin(now)),
 };
 let mode: 'live' | 'replay' = 'live';
-onConfig('layout', (doc) => showLayoutNotice($('pack-notice'), applyLayoutDoc(doc, { chars, overflow, sim, dog }, performance.now())));
+const layouts = wireLayouts({ chars, overflow, sim, dog }, $('pack-notice'));
 let archived = 0;
 /** What the Library, Archive and Boss rooms show of the agents. */
 const backrooms = new BackroomsTracker();
@@ -288,6 +288,7 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
 
 function onMessage(m: ServerMessage): void {
   const now = performance.now();
+  layouts.see(m);
   if (m.type === 'hello') {
     mode = m.mode;
     for (const [name, doc] of Object.entries(m.config ?? {})) if (isConfigName(name)) receiveConfig(name, doc);
@@ -298,8 +299,7 @@ function onMessage(m: ServerMessage): void {
     return;
   }
   if (m.type === 'config') return receiveConfig(m.name, m.doc);
-  if (m.type === 'layout') return; // per-project layouts: wired by the layout manager (docs/EDITOR.md)
-  handleEvent(m.event, now, true);
+  if (m.type === 'event') handleEvent(m.event, now, true);
 }
 
 /** A fresh hello (say after the server restarted) lists who is really here: everyone else leaves. */

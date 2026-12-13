@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN } from '../src/core/floors/main';
-import { firstRoomOfType, roomAtTile, roomTypeAt, roomsOfType, typeOfRoom, withRoomTypes } from '../src/core/room-types';
+import { firstRoomOfType, isFloorPatch, roomAtTile, roomTypeAt, roomsOfType, typeOfRoom, withRoomTypes } from '../src/core/room-types';
 
 describe('room types', () => {
   it('reads a typed room, and falls back to the shipped names', () => {
@@ -23,5 +23,25 @@ describe('room types', () => {
     const renamed = withRoomTypes({ ...MAIN, rooms: MAIN.rooms.map((r) => ({ ...r, name: `${r.name} (ours)` })) }, MAIN.rooms.map((r) => typeOfRoom(r)));
     expect(firstRoomOfType(renamed, 'canteen')?.name).toBe('Canteen (ours)');
     expect(firstRoomOfType(renamed, 'library')?.name).toBe('Library (ours)');
+  });
+});
+
+describe('floor patches', () => {
+  it('finds the real room, not a floor painted on part of it', () => {
+    const patch = { name: 'Canteen floor', rect: { x: 20, y: 5, w: 2, h: 2 }, floor: 'iso-floor-oak', colour: '#fff', type: 'canteen' as const };
+    const plan = { ...MAIN, rooms: [patch, ...MAIN.rooms] };
+    expect(firstRoomOfType(plan, 'canteen')?.name).toBe('Canteen');
+    expect(roomsOfType(plan, 'canteen').map((r) => r.name)).toEqual(['Canteen', 'Canteen floor']);
+    expect(roomTypeAt(plan, 20, 5)).toBe('canteen');
+    expect(isFloorPatch(patch, plan)).toBe(true);
+    expect(isFloorPatch({ name: 'Dance floor' }, plan)).toBe(false);
+  });
+
+  it('gives a floor patch no sign of its own', async () => {
+    const { roomSigns } = await import('../src/core/room-signs');
+    const lobby = MAIN.rooms.find((r) => r.name === 'Lobby')!;
+    const patch = { ...lobby, name: 'Lobby floor', rect: { ...lobby.rect, w: 3, h: 3 }, more: undefined };
+    const signs = roomSigns({ ...MAIN, rooms: [patch, ...MAIN.rooms] }, () => false);
+    expect(signs.some((s) => s.name === 'Lobby floor')).toBe(false);
   });
 });

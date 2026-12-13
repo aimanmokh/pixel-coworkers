@@ -25,12 +25,28 @@ export function roomTypeAt(plan: Pick<FloorPlan, 'rooms'>, x: number, y: number)
   return room ? typeOfRoom(room) : null;
 }
 
-export function roomsOfType(plan: Pick<FloorPlan, 'rooms'>, type: RoomType): Room[] {
-  return plan.rooms.filter((r) => typeOfRoom(r) === type);
+const areaOf = (r: Room): number => [r.rect, ...(r.more ?? [])].reduce((n, q) => n + q.w * q.h, 0);
+
+/**
+ * A floor painted over part of a room is stored as a carve-out room of the host's type named
+ * "<Room> floor" (the building tools). It is part of its host, not a room of its own: no sign, and
+ * never the room a type lookup finds while the real room is there.
+ */
+export function isFloorPatch(room: Pick<Room, 'name'>, plan?: Pick<FloorPlan, 'rooms'>): boolean {
+  if (!room.name.endsWith(' floor')) return false;
+  const host = room.name.slice(0, -' floor'.length);
+  return plan === undefined || plan.rooms.some((r) => r.name === host);
 }
 
+/** Rooms of a type, the real rooms before floor patches and the largest first. */
+export function roomsOfType(plan: Pick<FloorPlan, 'rooms'>, type: RoomType): Room[] {
+  const rank = (r: Room): number => (isFloorPatch(r, plan) ? 1 : 0);
+  return plan.rooms.filter((r) => typeOfRoom(r) === type).sort((a, b) => rank(a) - rank(b) || areaOf(b) - areaOf(a));
+}
+
+/** THE room of a type: the largest real one (a floor patch only when nothing else has the type). */
 export function firstRoomOfType(plan: Pick<FloorPlan, 'rooms'>, type: RoomType): Room | undefined {
-  return plan.rooms.find((r) => typeOfRoom(r) === type);
+  return roomsOfType(plan, type)[0];
 }
 
 /** The type of the room with this name ('other' when no room has it): for code that already holds a room's name. */
