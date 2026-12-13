@@ -117,6 +117,21 @@ export class SessionDrawer {
     this.minButton.title = on ? 'Show the record' : 'Minimise (keeps following)';
   }
 
+  isOpen(): boolean {
+    return this.sid !== null;
+  }
+
+  /** Bring the newest entry (what they are asking you) into view and mark it (Walk as Boss: E answer). */
+  focusLatest(): void {
+    const last = this.list.lastElementChild as HTMLElement | null;
+    if (!last) return;
+    for (const old of this.list.querySelectorAll('.entry-focus')) old.classList.remove('entry-focus');
+    last.classList.add('entry-focus');
+    last.tabIndex = -1;
+    last.focus({ preventScroll: true });
+    last.scrollIntoView({ block: 'nearest' });
+  }
+
   isOpenFor(sid: string): boolean {
     return this.sid === sid;
   }

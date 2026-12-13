@@ -60,6 +60,7 @@ import { isNight, type Screen, type WorldState } from './world';
 import { BackroomsTracker, personOf } from './backrooms-state';
 import { roomNameAt } from './iso-backrooms';
 import { EngWorld } from './eng-world';
+import { wireBossMode } from './boss-mode';
 import './style.css';
 
 /** `?hour=` previews a time of day (see preview.ts). */
@@ -154,7 +155,7 @@ const sim: SimContext = {
   crowd: new Crowd(),
   occupied: (tile, who) =>
     sim.res.isTaken(tile, who) ||
-    [...chars.values()].some((c) => c.sid !== who && c.currentTile().x === tile.x && c.currentTile().y === tile.y),
+    [...chars.values()].some((c) => c.sid !== who && c.currentTile().x === tile.x && c.currentTile().y === tile.y) || bossMode.holds(tile),
   get live() {
     return mode === 'live';
   },
@@ -180,7 +181,7 @@ let handedIn = 0;
 /** What you (the boss) last said out loud, shown over your desk for a few seconds. */
 let bossLine: { text: string; to: string; since: number; until: number } | null = null;
 /** The boss, for speech bubbles and who they turn to (the boss chair can move with the boss desk). */
-const boss = (): { x: number; y: number; seated: true } => ({ x: BOSS_SEAT.x * TILE + 8, y: BOSS_SEAT.y * TILE + 13, seated: true });
+const boss = (): { x: number; y: number; seated: boolean } => bossMode.at() ?? { x: BOSS_SEAT.x * TILE + 8, y: BOSS_SEAT.y * TILE + 13, seated: true };
 let hovered: Character | null = null;
 let safe = localStorage.getItem('bullpen.safe') === '1';
 ui.safe.checked = safe;
@@ -489,6 +490,7 @@ function worldState(now: number): WorldState {
     bossPapers: handedIn + all.filter((c) => !c.isSubagent()).reduce((n, c) => n + c.reportsHandedIn, 0),
     ...lobbyWorld(shownPlan(), all, now),
     weather: sceneWeather(),
+    bossWalk: bossMode.view(now),
   };
 }
 
@@ -496,11 +498,6 @@ function view(): View {
   const dpr = window.devicePixelRatio || 1;
   const { scale, ox, oy } = camera.view(stage.width, stage.height);
   return { dpr, scale, width: stage.width, height: stage.height, ox, oy, project: projectWorld };
-}
-
-/** People drawn on screen. */
-function onScreen(c: Character, now: number): boolean {
-  return !c.isHidden(now);
 }
 
 function render(now: number, ws: WorldState): void {
@@ -533,7 +530,7 @@ function drawOverlay(now: number, v: View): void {
     ctx,
     view: v,
     now,
-    people: [...chars.values()].filter((c) => onScreen(c, now)),
+    people: [...chars.values()].filter((c) => !c.isHidden(now)),
     hovered: hovered ?? chars.get(rosterHovered() ?? '') ?? null,
     safe,
     waiting: (c) => statusOf(c, now).waiting,
@@ -583,7 +580,7 @@ function step(dt: number, now: number): void {
     [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived()).map((c) => c.currentTile()),
     company ? { id: company.sid, tile: company.currentTile() } : undefined,
   );
-  camera.tick(dt, layoutEditor.isOpen() ? null : followPoint(now));
+  camera.tick(dt, bossMode.step(dt, now) ?? (layoutEditor.isOpen() ? null : followPoint(now)));
 }
 
 /**
@@ -607,6 +604,7 @@ const camera = new CameraControl({
   frames: () => ({ fit: fitRect(), building: buildingRect(), scene: SCENE_RECT }),
 });
 const follow = { sid: '', until: 0 };
+const bossMode = wireBossMode({ stage, button: $<HTMLButtonElement>('boss-walk'), camera, drawer, chars, crowd: sim.crowd, safe: () => safe, hovered: () => hovered, toIso, editing: () => layoutEditor.isOpen() });
 
 /** How long the camera stays on someone you jumped to. */
 const FOLLOW_MS = 10_000;
@@ -630,7 +628,7 @@ function followPoint(now: number): [number, number] | null {
     follow.until = 0;
   }
   const who = now < follow.until ? chars.get(follow.sid) : undefined;
-  if (!who || !onScreen(who, now)) {
+  if (!who || who.isHidden(now)) {
     camera.untrack();
     return null;
   }

@@ -1,0 +1,199 @@
+import { perchOf } from '../core/affordances';
+import { blinking } from '../core/mood';
+import type { Crowd } from '../core/crowd';
+import { TILE, type Dir } from '../core/office';
+import type { Tile } from '../core/path';
+import { pickAction, promptText, type BossAction, type BossStation, type Surroundings } from './boss-interact';
+import { heldDirection, isSteerKey, nextStep } from './boss-steer';
+import { BossWalker, type BossFloor } from './boss-walk';
+import { WALK_FRAMES, WALK_PX_PER_FRAME } from './character-pace';
+import { BOSS_ID } from './character-walk';
+import type { Arms, Pose } from './person';
+
+/**
+ * Walk as Boss, without the page: the mode, the keys held, clicks to walk, E to act, and what the
+ * scene draws of the boss on foot. Purely local: nothing here reaches Claude Code or the server,
+ * and the boss sits back at the desk on reload.
+ */
+
+/** What the boss needs of a coworker (a Character). */
+export interface Coworker {
+  readonly sid: string;
+  readonly x: number;
+  readonly y: number;
+  currentTile(): Tile;
+  isWaiting(now: number): boolean;
+  isHidden(now: number): boolean;
+  lookAt(x: number, y: number, ms: number, now: number): void;
+}
+
+/** The boss on foot as the scene draws it (iso-boss.ts). */
+export interface BossView {
+  readonly x: number;
+  readonly y: number;
+  readonly pose: Pose;
+  /** Where a click sent the boss: a marker on the floor. */
+  readonly goal: Tile | null;
+  /** "E: …" over the boss's head, when E would do something. */
+  readonly prompt: string | null;
+}
+
+/** Coworkers within this of the boss walking past glance up. */
+const GLANCE_PX = 1.6 * TILE;
+const GLANCE_MS = 900;
+/** Each coworker glances at most this often. */
+const GLANCE_EVERY_MS = 8000;
+
+const USE_ARMS: Readonly<Record<BossStation, Arms>> = { coffee: 'cup', board: 'write', lounge: 'folder', tv: 'cup' };
+const norm = (key: string): string => (key.length === 1 ? key.toLowerCase() : key);
+
+export class BossSession {
+  active = false;
+  readonly walker: BossWalker;
+  private readonly held = new Set<string>();
+  private parity = 0;
+  private readonly glancedAt = new Map<string, number>();
+
+  constructor(
+    private readonly floor: BossFloor,
+    private readonly crowd: Crowd,
+    private readonly slots: () => Surroundings['slots'],
+  ) {
+    this.walker = new BossWalker(floor, crowd);
+  }
+
+  toggle(): boolean {
+    this.setActive(!this.active);
+    return this.active;
+  }
+
+  /** On: the boss gets up from the desk. Off: back to the desk to sit. */
+  setActive(on: boolean): void {
+    if (on === this.active) return;
+    this.active = on;
+    this.held.clear();
+    if (on) this.walker.standUp();
+    else this.walker.goSit();
+  }
+
+  /** A key went down: true if it steers the boss (only in the mode). */
+  press(key: string): boolean {
+    if (!this.active || !isSteerKey(key)) return false;
+    this.held.add(norm(key));
+    return true;
+  }
+
+  release(key: string): void {
+    this.held.delete(norm(key));
+  }
+
+  releaseAll(): void {
+    this.held.clear();
+  }
+
+  /** A click on the floor: walk there. */
+  click(tile: Tile): boolean {
+    return this.active && this.walker.walkTo(tile);
+  }
+
+  /** What E would do now (standing still in the mode), or null. */
+  action(now: number, people: readonly Coworker[]): BossAction | null {
+    const w = this.walker;
+    if (!this.active || w.seated || w.isBusy()) return null;
+    const near = people.filter((p) => !p.isHidden(now)).map((p) => ({ sid: p.sid, tile: p.currentTile(), waiting: p.isWaiting(now) }));
+    return pickAction({ tile: w.tile, people: near, seat: this.floor.seat(), slots: this.slots() });
+  }
+
+  prompt(now: number, people: readonly Coworker[]): string | null {
+    const a = this.action(now, people);
+    return a ? promptText(a) : null;
+  }
+
+  /** E: do the boss's part of the action (sit, use, turn to the agent); the page opens the drawer. */
+  act(now: number, people: readonly Coworker[]): BossAction | null {
+    const a = this.action(now, people);
+    if (!a) return null;
+    if (a.kind === 'sit') this.walker.sit();
+    else if (a.kind === 'use') this.use(a.station, a.face, now);
+    else this.turnTo(people.find((p) => p.sid === a.sid));
+    return a;
+  }
+
+  tick(dt: number, now: number, people: readonly Coworker[]): void {
+    if (this.active) this.steer();
+    this.walker.update(dt, now);
+    this.walker.rescue();
+    if (this.held.size === 0) this.walker.settle();
+    if (this.walker.isMoving()) this.glances(now, people);
+  }
+
+  /** The scene point the camera follows in the mode (the boss's feet), else null. */
+  followPoint(): { x: number; y: number } | null {
+    return this.active ? { x: this.walker.x, y: this.walker.y } : null;
+  }
+
+  /** Does the boss hold this tile (for agents choosing where to stand)? */
+  holds(t: Tile): boolean {
+    return this.walker.holds(t);
+  }
+
+  /** The boss on foot for the scene, or null while seated at the desk (drawn the classic way). */
+  view(now: number, people: readonly Coworker[]): BossView | null {
+    const w = this.walker;
+    if (w.seated) return null;
+    return { x: w.x, y: w.y, pose: this.pose(now), goal: w.goal, prompt: this.prompt(now, people) };
+  }
+
+  private steer(): void {
+    const dir = heldDirection(this.held);
+    const w = this.walker;
+    if (!dir || w.isBusy() || (w.seated && !w.standUp())) return;
+    const open = (t: Tile): boolean => this.floor.passable(t) && !this.crowd.isOccupied(t, BOSS_ID);
+    const next = nextStep(w.tile, dir, this.parity, open);
+    if (!next) return;
+    this.parity += 1;
+    w.stepTo(next);
+  }
+
+  private use(station: BossStation, face: Dir, now: number): void {
+    if (station !== 'lounge' && station !== 'tv') return this.walker.startUse(station, face, now);
+    const p = perchOf({ ...this.walker.tile, face });
+    this.walker.startUse(station, p.face, now, { dx: p.dx, dy: p.dy });
+  }
+
+  private turnTo(p: Coworker | undefined): void {
+    if (!p) return;
+    const dx = p.x - this.walker.x;
+    const dy = p.y - this.walker.y;
+    this.walker.face(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+  }
+
+  /** Coworkers the boss walks past look up for a moment, without leaving what they do. */
+  private glances(now: number, people: readonly Coworker[]): void {
+    const { x, y } = this.walker;
+    for (const p of people) {
+      if (p.isHidden(now) || Math.hypot(p.x - x, p.y - y) > GLANCE_PX) continue;
+      if (now - (this.glancedAt.get(p.sid) ?? -Infinity) < GLANCE_EVERY_MS) continue;
+      this.glancedAt.set(p.sid, now);
+      p.lookAt(x, y, GLANCE_MS, now);
+    }
+  }
+
+  private pose(now: number): Pose {
+    const w = this.walker;
+    const moving = w.isMoving();
+    const use = w.use ? USE_ARMS[w.use.station] : null;
+    return {
+      dir: w.dir,
+      step: moving ? Math.floor(w.walked / WALK_PX_PER_FRAME) % WALK_FRAMES : 0,
+      moving,
+      seated: !moving && w.use?.perch != null,
+      arms: moving ? 'swing' : (use ?? 'down'),
+      frame: Math.floor(now / 200) % 2,
+      headDown: false,
+      lift: 0,
+      blink: blinking('boss', now),
+      face: 'neutral',
+    };
+  }
+}

@@ -42,6 +42,7 @@ import { BOSS_LOOK } from './people/look';
 import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion } from './shown-plan';
+import { bossWalkItems } from './iso-boss';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 import { spineSignItems } from './spine-signs';
 import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, LOBBY_ROOMS, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt } from './iso-lobby';
@@ -343,6 +344,7 @@ function chairItem(x: number, y: number, face: Dir): Item {
 
 /** The boss at their desk: a full person with face and hair, turning toward whoever comes to report. */
 function bossItems(plan: FloorPlan, w: WorldState, now: number): Item[] {
+  if (w.bossWalk) return bossWalkItems(w.bossWalk, now);
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   if (!chair) return [];
   const { x: bx, y: by } = chair.rect;

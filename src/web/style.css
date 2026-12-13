@@ -1000,3 +1000,14 @@ pre.entry-body {
 .pack-notice[hidden] {
   display: none;
 }
+
+/* Walk as Boss (boss-mode.ts): the toggle lit while on, and the record entry E: answer brings up. */
+#boss-walk[aria-pressed='true'] {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.entry.entry-focus {
+  outline: 1px solid var(--amber);
+  outline-offset: 2px;
+}

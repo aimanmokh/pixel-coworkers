@@ -6,6 +6,9 @@ import type { SimContext } from './character-types';
 
 /** Making way on the floor: who waits, who goes round, and when someone finally squeezes past. */
 
+/** The boss's id in the crowd when you walk the office as the Boss: nobody squeezes past the boss. */
+export const BOSS_ID = 'boss';
+
 export interface Yielding {
   /** Since when the walker has been held up, null while the way is clear. */
   blockedSince: number | null;
@@ -50,7 +53,8 @@ export function claimNext(y: Yielding, me: Walker, target: Tile, now: number, si
     const better = detour && detour.length > 0 && detour.length <= me.path.length + 8;
     return better ? { ok: false, path: detour } : { ok: false };
   }
-  if (sharing || waited > squeezeAfter) {
+  const boss = sim.crowd.blockerAt(target, me.sid) === BOSS_ID;
+  if (sharing || (waited > squeezeAfter && !boss)) {
     sim.crowd.force(me.sid, me.tile);
     y.blockedSince = null;
     return { ok: true };

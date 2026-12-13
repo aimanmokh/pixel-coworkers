@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Crowd } from '../src/core/crowd';
 import type { Tile } from '../src/core/path';
 import type { SimContext } from '../src/web/character';
-import { claimNext, type Yielding } from '../src/web/character-walk';
+import { BOSS_ID, claimNext, type Yielding } from '../src/web/character-walk';
 
 /** Two people in a corridor at y 15: `me` at x 10 heading +x, the other on x 11. */
 function corridor(otherNext: Tile | null, otherArrived: boolean): { sim: SimContext; y: Yielding; me: Parameters<typeof claimNext>[1] } {
@@ -29,5 +29,17 @@ describe('making way', () => {
     const { sim, y, me } = corridor(null, true);
     claimNext(y, me, { x: 11, y: 15 }, 0, sim);
     expect(claimNext(y, me, { x: 11, y: 15 }, 1600, sim).ok).toBe(true);
+  });
+});
+
+describe('making way for the boss', () => {
+  it('never squeezes past the boss standing in the way: waits (or goes round) instead', () => {
+    const crowd = new Crowd();
+    crowd.place('me', { x: 10, y: 15 });
+    crowd.place(BOSS_ID, { x: 11, y: 15 });
+    const sim = { crowd, locate: () => undefined } as unknown as SimContext;
+    const y: Yielding = { blockedSince: null, rerouted: 0 };
+    const me = { sid: 'me', tile: { x: 10, y: 15 }, path: [{ x: 11, y: 15 }], lookAt: () => undefined };
+    for (const t of [0, 700, 1600, 4000, 20_000]) expect(claimNext(y, me, { x: 11, y: 15 }, t, sim).ok).toBe(false);
   });
 });
