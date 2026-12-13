@@ -91,6 +91,25 @@ describe('the furniture tool (P)', () => {
     expect(tool.ghost()).toBeNull();
   });
 
+  it('leaves Ctrl, Cmd and Alt chords to the editor: Ctrl+S saves instead of changing the size (QA-09)', () => {
+    const { c, tool } = setup();
+    tool.arm('table', { size: 3 });
+    for (const mod of ['ctrlKey', 'metaKey', 'altKey'] as const) {
+      expect(tool.keydown({ ...key('s'), [mod]: true } as KeyboardEvent)).toBe(false);
+      expect(tool.keydown({ ...key('r'), [mod]: true } as KeyboardEvent)).toBe(false);
+    }
+    expect(tool.armed()).toMatchObject({ size: 3, rot: 0 });
+    expect(c.tool()).toBe('furniture');
+  });
+
+  it('only offers R for pieces that turn (QA-22)', () => {
+    const { c, tool } = setup();
+    tool.arm('pod');
+    expect(c.status()).not.toMatch(/R turns/);
+    tool.arm('desk');
+    expect(c.status()).toMatch(/R turns/);
+  });
+
   it('lets other keys through when nothing is armed', () => {
     const { tool } = setup();
     expect(tool.keydown(key('r'))).toBe(false);

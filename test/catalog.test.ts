@@ -34,6 +34,18 @@ describe('the furniture catalog', () => {
     expect(searchCatalog('zzz')).toEqual([]);
   });
 
+  it('finds plurals, category names, split words and seats (QA-24)', () => {
+    expect(kinds(searchCatalog('desks'))).toContain('desk');
+    expect(kinds(searchCatalog('chairs'))).toEqual(expect.arrayContaining(['armchair', 'desk', 'table', 'canteenTable']));
+    expect(kinds(searchCatalog('chair'))).toEqual(expect.arrayContaining(['armchair', 'desk', 'table']));
+    expect(kinds(searchCatalog('ping pong'))).toEqual(['pingpong']);
+    expect(kinds(searchCatalog('coffee machine'))).toContain('coffee');
+    expect(searchCatalog('storage').length).toBe(searchCatalog('', 'storage').length);
+    expect(searchCatalog('outdoor').length).toBe(searchCatalog('', 'outdoor').length);
+    expect(kinds(searchCatalog('shelves'))).toEqual(expect.arrayContaining(['shelf']));
+    expect(kinds(searchCatalog('boxes'))).toContain('parcels');
+  });
+
   it('says which kinds turn: round and wall-bound pieces do not', () => {
     expect(catalogEntry('desk').rotates).toBe(true);
     expect(catalogEntry('sofa').rotates).toBe(true);

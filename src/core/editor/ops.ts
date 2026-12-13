@@ -1,5 +1,6 @@
 import { addRotation, rotatedSize, rotateRectIn } from '../layout-doc/orient';
 import { DOC_LIMITS, type DocId, type LayoutDoc, type PieceDoc, type Rect, type Rotation, type Tile } from '../layout-doc/types';
+import { catalogEntry } from '../catalog';
 import { ENCLOSURES } from '../office';
 import { pieceRect } from '../pieces';
 
@@ -84,14 +85,18 @@ const withRot = (p: PieceDoc, rot: Rotation): PieceDoc => {
   return rot === 0 ? rest : { ...rest, rot };
 };
 
+const turns = (p: PieceDoc): boolean => catalogEntry(p.kind).rotates;
+
 /**
  * Turn pieces (and their pod riders) clockwise by `by` about the group's box, which keeps its
  * centre: a lone piece turns in place, and turning four times (or there and back) is a no-op.
+ * Pieces that do not turn (round, square-symmetric, wall-bound) keep their footprint and turn;
+ * in a group they only move with it, and on their own nothing changes.
  */
 export function rotatePieces(doc: LayoutDoc, ids: readonly DocId[], by: Rotation): LayoutDoc {
   const moving = new Set([...ids, ...ridersOf(doc, ids)]);
   const pieces = doc.furniture.filter((p) => moving.has(p.id));
-  if (pieces.length === 0 || by === 0) return doc;
+  if (by === 0 || !pieces.some((p) => ids.includes(p.id) && turns(p))) return doc;
   const box = boxOf(pieces.map(pieceRect));
   const [tw, th] = rotatedSize(box.w, box.h, by);
   const ox = box.x + Math.trunc((box.w - tw) / 2);
@@ -99,6 +104,7 @@ export function rotatePieces(doc: LayoutDoc, ids: readonly DocId[], by: Rotation
   const turn = (p: PieceDoc): PieceDoc => {
     const r = pieceRect(p);
     const q = rotateRectIn({ ...r, x: r.x - box.x, y: r.y - box.y }, box.w, box.h, by);
+    if (!turns(p)) return { ...p, x: q.x + ox + Math.trunc((q.w - r.w) / 2), y: q.y + oy + Math.trunc((q.h - r.h) / 2) };
     return withRot({ ...p, x: q.x + ox, y: q.y + oy }, addRotation(p.rot ?? 0, by));
   };
   const turned = doc.furniture.map((p) => (moving.has(p.id) ? turn(p) : p));

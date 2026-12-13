@@ -1,6 +1,7 @@
 import type { PieceKind } from '../../core/pieces';
 import type { ArmOptions } from '../editor/tools/furniture';
 import { drawSpriteFit } from '../atlas';
+import { columnsOf, gridMove } from './catalog-keys';
 import { el, roveFocus } from './dom';
 import { PIECE_MIME, type Catalog, type CatalogEntry } from './host';
 import { icon } from './icons';
@@ -42,7 +43,7 @@ export class CatalogPanel {
     this.search.addEventListener('keydown', (e) => e.key === 'ArrowDown' && (e.preventDefault(), this.grid.querySelector<HTMLElement>('.ed-card')?.focus()));
     this.tabs = this.tabRow();
     this.grid = el('div', { className: 'ed-grid', id: 'ed-catalog-grid', attrs: { role: 'group', 'aria-label': 'Furniture' } });
-    this.grid.addEventListener('keydown', (e) => roveFocus(this.grid, '.ed-card', e, 'both') && e.preventDefault());
+    this.grid.addEventListener('keydown', (e) => this.gridKey(e));
     this.count = el('p', { className: 'ed-count', attrs: { 'aria-live': 'polite' } });
     this.sizes = el('div', { className: 'ed-tabs ed-sizes', hidden: true, attrs: { role: 'group', 'aria-label': 'Size' } });
     const search = el('label', { className: 'ed-search' }, icon('search', 14), this.search);
@@ -70,6 +71,16 @@ export class CatalogPanel {
       b.addEventListener('click', () => this.h.size(i));
       return b;
     })));
+  }
+
+  private gridKey(e: KeyboardEvent): void {
+    const cards = [...this.grid.querySelectorAll<HTMLElement>('.ed-card')];
+    const at = cards.indexOf(document.activeElement as HTMLElement);
+    const to = at < 0 ? null : gridMove(at, cards.length, columnsOf(cards), e.key);
+    if (to === null) return;
+    e.preventDefault();
+    if (to === 'search') this.search.focus();
+    else cards[to]!.focus();
   }
 
   focusSearch(): void {
@@ -112,9 +123,18 @@ export class CatalogPanel {
     const query = this.search.value.trim();
     const found = this.catalog.search(query, this.category === ALL ? null : this.category);
     this.grid.replaceChildren(...found.map((e) => this.card(e)));
-    if (found.length === 0) this.grid.append(el('p', { className: 'ed-empty', textContent: `Nothing matches "${query}". Try desk, plant or coffee.` }));
+    if (found.length === 0) this.grid.append(el('p', { className: 'ed-empty', textContent: this.emptyText(query) }));
     this.count.textContent = `${found.length} piece${found.length === 1 ? '' : 's'}`;
     for (const [i, card] of [...this.grid.querySelectorAll<HTMLElement>('.ed-card')].entries()) card.tabIndex = i === 0 ? 0 : -1;
+  }
+
+  /** Inside a tab, say that the tab is filtering and how many the other tabs have. */
+  private emptyText(query: string): string {
+    if (this.category === ALL) return `Nothing matches "${query}". Try desk, plant or coffee.`;
+    const tab = this.catalog.categories.find((c) => c.id === this.category)?.label ?? 'this tab';
+    const elsewhere = query === '' ? 0 : this.catalog.search(query, null).length;
+    if (elsewhere > 0) return `Nothing in ${tab} matches "${query}". All has ${elsewhere}: choose the All tab.`;
+    return `Nothing in ${tab} or any other tab matches "${query}". Try desk, plant or coffee.`;
   }
 
   private card(e: CatalogEntry): HTMLButtonElement {

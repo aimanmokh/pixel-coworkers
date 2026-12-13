@@ -70,6 +70,42 @@ export function liveIssues(doc: LayoutDoc): DocIssue[] {
   }
 }
 
+const checked = new WeakMap<LayoutDoc, readonly DocIssue[]>();
+
+/** The full check's errors, as docIssues words them; remembered per document (they are immutable). */
+function rawErrors(doc: LayoutDoc): readonly DocIssue[] {
+  const known = checked.get(doc);
+  if (known) return known;
+  let errors: readonly DocIssue[];
+  try {
+    errors = docIssues(doc).filter((i) => i.severity === 'error');
+  } catch {
+    errors = [{ code: 'office', severity: 'error', message: 'This layout could not be checked.', tiles: [] }];
+  }
+  checked.set(doc, errors);
+  return errors;
+}
+
+const issueKey = (i: DocIssue): string => `${i.code}|${i.piece ?? ''}|${i.message}`;
+
+/**
+ * The errors `after` has that `before` did not (each counted once per time it occurs), in plain
+ * language, `first`'s own errors leading: what one edit, such as placing a piece, would break.
+ * Whole-office errors that name no piece and no tile ("needs at least 4 desks (it has 1)") are
+ * left out: their wording follows a count, and placing a piece never makes them worse.
+ */
+export function addedErrors(before: LayoutDoc, after: LayoutDoc, first?: DocId): DocIssue[] {
+  const left = new Map<string, number>();
+  for (const i of rawErrors(before)) left.set(issueKey(i), (left.get(issueKey(i)) ?? 0) + 1);
+  const added = rawErrors(after).filter((i) => i.piece !== undefined || i.tiles.length > 0).filter((i) => {
+    const n = left.get(issueKey(i)) ?? 0;
+    left.set(issueKey(i), n - 1);
+    return n <= 0;
+  });
+  const own = added.filter((i) => first !== undefined && i.piece === first);
+  return plainMessages(after, [...own, ...added.filter((i) => !own.includes(i))]);
+}
+
 const solidTiles = (doc: LayoutDoc, except: ReadonlySet<DocId>): Map<string, DocId> =>
   new Map(doc.furniture.filter((p) => !except.has(p.id) && !ENCLOSURES.has(p.kind)).flatMap((p) => rectTiles(pieceRect(p)).map((t) => [key(t), p.id] as const)));
 

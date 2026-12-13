@@ -3,6 +3,8 @@ import { copyPieces, pasteClip } from '../src/core/editor/clipboard';
 import { deleteCommand, dragKey, duplicateCommand, moveCommand, pasteCommand, piecesLabel, rotateCommand } from '../src/core/editor/commands';
 import { EMPTY_SELECTION, pruneSelection, selectAllPieces, selectedPieces, selectIds } from '../src/core/editor/selection';
 import { blockedTiles, centredOrigin, planPoint, snapTile, wallSnap } from '../src/core/editor/snap';
+import { addedErrors, liveIssues } from '../src/core/editor/live-check';
+import { pieceRect } from '../src/core/pieces';
 import { defaultDoc, execute, newHistory, planTransform, ROTATIONS, seal, undo, type LayoutDoc, type PieceDoc } from '../src/core/layout-doc';
 
 const base = (furniture: PieceDoc[]): LayoutDoc => ({ ...defaultDoc(), furniture });
@@ -10,6 +12,33 @@ const doc = base([
   { id: 'a', kind: 'desk', x: 4, y: 10 },
   { id: 'b', kind: 'plant', x: 9, y: 10 },
 ]);
+
+describe('duplicate (QA-23)', () => {
+  const overlap = (a: PieceDoc, b: PieceDoc): boolean => {
+    const [p, q] = [pieceRect(a), pieceRect(b)];
+    return p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+  };
+
+  it('puts the copy beside the original, not on top of it, where it fits', () => {
+    const one = base([{ id: 'a', kind: 'table', x: 8, y: 7, w: 3, h: 1, chairs: true }]);
+    const dup = duplicateCommand(one, ['a']);
+    const after = dup.cmd.apply(one);
+    const copy = after.furniture.find((p) => p.id === dup.ids[0])!;
+    expect(overlap(copy, one.furniture[0]!)).toBe(false);
+    expect(addedErrors(one, after)).toEqual([]);
+  });
+
+  it('moves a group together, keeping its shape', () => {
+    const dup = duplicateCommand(doc, ['a', 'b']);
+    const after = dup.cmd.apply(doc);
+    const [ca, cb] = dup.ids.map((id) => after.furniture.find((p) => p.id === id)!);
+    expect(cb!.x - ca!.x).toBe(5);
+    expect(cb!.y - ca!.y).toBe(0);
+    for (const c of [ca!, cb!]) for (const o of doc.furniture) expect(overlap(c, o)).toBe(false);
+    const errors = (d: LayoutDoc): number => liveIssues(d).filter((i) => i.severity === 'error').length;
+    expect(errors(after)).toBe(errors(doc));
+  });
+});
 
 describe('selection', () => {
   it('replaces, adds, toggles and removes', () => {
@@ -105,7 +134,7 @@ describe('commands', () => {
   it('duplicate and paste know their new ids before running', () => {
     const dup = duplicateCommand(doc, ['a']);
     expect(dup.ids).toEqual(['p1']);
-    expect(dup.cmd.apply(doc).furniture.at(-1)).toEqual({ id: 'p1', kind: 'desk', x: 5, y: 11 });
+    expect(dup.cmd.apply(doc).furniture.at(-1)).toMatchObject({ id: 'p1', kind: 'desk' });
     const paste = pasteCommand(doc, copyPieces(doc, ['b'])!);
     expect(paste.cmd.apply(doc)).toBe(paste.doc);
     expect(paste.cmd.label).toBe('Paste plant');
