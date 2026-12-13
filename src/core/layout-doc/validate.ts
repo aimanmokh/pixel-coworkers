@@ -19,7 +19,7 @@ export type IssueSeverity = 'error' | 'warning';
 export type IssueCode =
   | 'footprint-span' | 'footprint-split' | 'footprint-hole'
   | 'room-outside' | 'room-duplicate' | 'wall-outside' | 'doorway-off-wall'
-  | 'window-not-outer' | 'window-hidden' | 'entrance-not-street' | 'id-duplicate'
+  | 'window-not-outer' | 'window-hidden' | 'entrance-not-street' | 'id-duplicate' | 'room-sealed'
   | 'office';
 
 export interface DocIssue {
@@ -105,6 +105,21 @@ function windowIssues(doc: LayoutDoc, inside: ReadonlySet<string>, worldSides: r
   });
 }
 
+/** Rooms nobody can walk into from the entrance: walls all round and no doorway (a warning: an empty store room still works). */
+function sealedRoomIssues(doc: LayoutDoc, inside: ReadonlySet<string>): DocIssue[] {
+  const doors = new Set(doc.doorways.map(key));
+  const solid = new Set(doc.walls.flatMap((w) => rectTiles(w.axis === 'x' ? { x: w.x, y: w.y, w: w.len, h: 1 } : { x: w.x, y: w.y, w: 1, h: w.len })).map(key).filter((k) => !doors.has(k)));
+  const open = (t: Tile): boolean => inside.has(key(t)) && !solid.has(key(t));
+  if (!open(doc.entrance)) return [];
+  const reached = flood(doc.entrance, open);
+  return doc.rooms.flatMap((r) => {
+    const floor = r.rects.flatMap(rectTiles).filter(open);
+    if (floor.length === 0 || floor.some((t) => reached.has(key(t)))) return [];
+    const message = `Nobody can walk into ${r.name}: walls close it in. Cut a doorway with the Door tool (D).`;
+    return [{ code: 'room-sealed' as const, severity: 'warning' as const, message, tiles: floor, room: r.id }];
+  });
+}
+
 function idIssues(doc: LayoutDoc): DocIssue[] {
   const seen = new Set<string>();
   const dupes = [...doc.furniture.map((p) => p.id), ...doc.rooms.map((r) => r.id)].filter((id) => (seen.has(id) ? true : (seen.add(id), false)));
@@ -120,11 +135,12 @@ export function docIssues(doc: LayoutDoc): DocIssue[] {
   const structural = [
     ...idIssues(doc), ...roomIssues(doc, inside), ...wallIssues(doc, inside),
     ...windowIssues(doc, inside, world.windows.map((w) => w.side)), ...entranceIssues(doc, inside, world.transform),
+    ...sealedRoomIssues(doc, inside),
   ];
   if (structural.some((i) => i.severity === 'error')) return structural;
   const office = checkLayout(world.shell, { furniture: world.pieces }).map((i): DocIssue => ({
     code: 'office',
-    severity: 'error',
+    severity: i.warning ? 'warning' : 'error',
     message: i.message,
     tiles: i.tiles.map(world.transform.toPlan),
     ...(i.piece !== undefined ? { piece: doc.furniture[i.piece]!.id } : {}),

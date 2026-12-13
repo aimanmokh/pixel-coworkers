@@ -63,7 +63,10 @@ const hides = (body: Box, display: PlacedPiece): boolean => {
   return crosses(body, frontZone(display)) && sharedColumns(body, [r.x, r.y, r.x + r.w, r.y + r.h]) > 0.5;
 };
 
-/** Something tall standing in the strip in front of a shelf or counter, across it on screen. */
+/**
+ * Something tall standing in the strip in front of a shelf or counter, across it on screen. A
+ * warning: it only hides the front from the camera, and a turn of the building can cause it alone.
+ */
 export function frontIssues(pieces: readonly PlacedPiece[], bodies: readonly (Box | null)[]): LayoutIssue[] {
   const displays = pieces.map((p, i) => ({ p, i })).filter(({ p }) => DISPLAY.has(p.kind));
   return pieces.flatMap((p, i) => {
@@ -71,7 +74,8 @@ export function frontIssues(pieces: readonly PlacedPiece[], bodies: readonly (Bo
     if (!body || !SCREENING.has(p.kind)) return [];
     const hidden = displays.find((d) => d.i !== i && hides(body, d.p));
     if (!hidden) return [];
-    return [{ message: `${where(p)} stands in front of the ${where(hidden.p)} (keep ${FRONT_DEPTH} tiles before its front clear).`, tiles: rectTiles(pieceRect(p)), piece: i }];
+    const message = `${where(p)} stands in front of the ${where(hidden.p)} (keep ${FRONT_DEPTH} tiles before its front clear).`;
+    return [{ message, tiles: rectTiles(pieceRect(p)), piece: i, warning: true }];
   });
 }
 

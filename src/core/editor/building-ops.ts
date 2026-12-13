@@ -1,6 +1,6 @@
 import { editCommand, type Command } from '../layout-doc/history';
 import { setOrientation } from '../layout-doc/turn';
-import { DOC_LIMITS, type LayoutDoc, type RoomDoc, type Rotation, type Side, type WallDoc, type WindowDoc } from '../layout-doc/types';
+import { DOC_LIMITS, type LayoutDoc, type PieceDoc, type RoomDoc, type Rotation, type Side, type WallDoc, type WindowDoc } from '../layout-doc/types';
 import { streetEdge } from '../layout-doc/world';
 import type { Rect } from '../office';
 import type { Tile } from '../path';
@@ -138,8 +138,28 @@ export function setFootprint(doc: LayoutDoc, tiles: TileSet): OpResult {
     doorways: doc.doorways.filter((t) => wallSet.has(tileKey(t))),
     windows: clipWindows(doc.windows, (tile, side) => isOuterEdge(tiles, { tile, side })),
   };
-  const placed = onStreetEdge(next, next.entrance) ? next : { ...next, entrance: pickEntrance(next, doc.entrance) };
-  return done(normalise(placed), clipped.gone.map((n) => `${n} was outside the building and is gone.`));
+  const kept = keepInside(doc, next, tiles);
+  const placed = onStreetEdge(kept, kept.entrance) ? kept : { ...kept, entrance: pickEntrance(kept, doc.entrance) };
+  return done(normalise(placed), lossNotes(clipped.gone, doc.furniture.length - kept.furniture.length));
+}
+
+const wholeIn = (p: PieceDoc, tiles: TileSet): boolean => rectTileList(pieceRect(p)).every((t) => tiles.has(tileKey(t)));
+
+/** Pieces that stood inside the old footprint but not the new one go with the floor under them (QA-29). */
+function keepInside(before: LayoutDoc, next: LayoutDoc, tiles: TileSet): LayoutDoc {
+  const old = tilesOf(before.footprint);
+  const furniture = next.furniture.filter((p) => wholeIn(p, tiles) || !wholeIn(p, old));
+  return furniture.length === next.furniture.length ? next : { ...next, furniture };
+}
+
+const listOf = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
+function lossNotes(rooms: readonly string[], pieces: number): string[] {
+  if (rooms.length === 0 && pieces === 0) return [];
+  const what = pieces === 1 ? '1 piece' : `${pieces} pieces`;
+  const gone = rooms.length === 0 ? `${what} outside the new outline ${pieces === 1 ? 'was' : 'were'} removed.`
+    : `${listOf(rooms)} ${rooms.length === 1 ? 'was' : 'were'} outside the building and ${rooms.length === 1 ? 'is' : 'are'} gone${pieces > 0 ? `, with ${what}` : ''}.`;
+  return [`${gone} Undo (Ctrl+Z) brings ${rooms.length + pieces === 1 ? 'it' : 'them'} back.`];
 }
 
 export const addFootprintRect = (doc: LayoutDoc, r: Rect): OpResult => setFootprint(doc, unionRect(tilesOf(doc.footprint), r));
@@ -211,13 +231,41 @@ export function setEntrance(doc: LayoutDoc, t: Tile): OpResult {
 // Turning the building on its site
 
 /**
+ * Where the entrance goes on the new street side after a turn: as far from the middle of the street
+ * as it was before (QA-27), so a free entrance comes back to its tile when the building turns back.
+ * Half-tile ties round one way going to an odd-length side and the other way coming back.
+ */
+function entranceAfterTurn(before: LayoutDoc, turned: LayoutDoc): Tile {
+  const from = streetEdge(before);
+  const i = from.findIndex((t) => t.x === before.entrance.x && t.y === before.entrance.y);
+  const to = streetEdge(turned);
+  if (i < 0 || to.length === 0) return pickEntrance(turned);
+  const mid = (to.length - 1) / 2;
+  const target = mid + i - (from.length - 1) / 2;
+  const j = Number.isInteger(mid) ? Math.floor(target) : Math.ceil(target);
+  return pickEntrance(turned, to[Math.max(0, Math.min(to.length - 1, j))]);
+}
+
+/** The documents one run of turns went through, by orientation: turning back returns the very one (QA-27). */
+const turnRuns = new WeakMap<LayoutDoc, Map<Rotation, OpResult>>();
+
+/**
  * Turn the building to an orientation in one step: the entrance moves to the new street side and
  * wall-hung pieces (the planning wall) are re-homed onto a tall wall, or a note says why not.
+ * Turning back to an orientation this run of turns already had gives that document back exactly,
+ * so a full turn round (or Right then Bottom) moves nothing; any other edit starts a new run.
  */
 export function rotateBuilding(doc: LayoutDoc, orientation: Rotation): OpResult {
   if (doc.orientation === orientation) return done(doc);
+  const run = turnRuns.get(doc) ?? new Map<Rotation, OpResult>([[doc.orientation, done(doc)]]);
+  turnRuns.set(doc, run);
+  const known = run.get(orientation);
+  if (known) return known;
   const turned = setOrientation(doc, orientation);
-  const entered = onStreetEdge(turned, turned.entrance) ? turned : { ...turned, entrance: pickEntrance(turned) };
+  const entered = onStreetEdge(turned, turned.entrance) ? turned : { ...turned, entrance: entranceAfterTurn(doc, turned) };
   const homed = rehomeWallHung(entered);
-  return done(homed.doc, homed.notes);
+  const result = done(homed.doc, homed.notes);
+  run.set(orientation, result);
+  turnRuns.set(homed.doc, run);
+  return result;
 }
