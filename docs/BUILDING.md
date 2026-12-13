@@ -72,3 +72,8 @@ unreachable seats, slots on furniture and doorways that lead nowhere (layout tes
 synthetic office in `test/helpers/tiny-office.ts`, plus a check that the shipped office validates).
 A new furniture kind needs a `PIECES` entry (label, palette sprite, sizes, and its slots or seats). Keep tall items against back walls, and items with a front (kiosk,
 printer, easel, counters) facing the room so people stand in front of them.
+
+## The editor
+
+The office editor, the version 3 layout document (the whole building, per project) and how its
+builders divide the work are in `docs/EDITOR.md`.
