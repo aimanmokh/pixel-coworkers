@@ -45,17 +45,15 @@ describe('the planning wall on the tall left wall', () => {
     expect(to).toBeLessThanOrEqual(eng.y1);
   });
 
-  it("hangs Engineering's clock at the far end of the file wall, beside the pinboard, showing the hour mirrored for the mirrored sprite", () => {
-    const clock = leftWallArtSpots(15.5).find((s) => s.name === 'iso-wall-clock')!;
-    expect(clock.y).toBe(PLANNING!.files.from + 0.5);
-    expect(clock.frame).toBe(9);
+  it("hangs Engineering's clock over the status screen, not among the pictures (ENG-05)", () => {
+    expect(leftWallArtSpots(15.5).some((s) => s.name === 'iso-wall-clock')).toBe(false);
   });
 
   it('hangs no picture over the planning wall, a window or the library plaque', () => {
     const { from, to } = stretch();
     for (const s of leftWallArtSpots(12)) {
       const y = Math.floor(s.y);
-      if (s.name !== 'iso-wall-clock') expect(y < from - 1 || y > to + 1, `${s.name} at ${s.y}`).toBe(true);
+      expect(y < from - 1 || y > to + 1, `${s.name} at ${s.y}`).toBe(true);
       expect(leftWindowAt(1, y), `${s.name} at ${s.y}`).toBe(false);
     }
   });

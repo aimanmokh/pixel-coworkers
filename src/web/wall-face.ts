@@ -7,8 +7,8 @@ import { isoPoint, poly } from './iso-proj';
  * The face of a tall back wall, as the room sees it, for drawing things hung on it pixel-true.
  * The back wall runs along x and falls half a pixel per pixel to the right; the left wall runs
  * along y and rises to the right (its tile coordinate grows toward the viewer, on screen to the
- * left). Flat art made for the back wall hangs on the left wall mirrored: the slope flips with it,
- * so its 2:1 staircase stays crisp. Text is never mirrored: it is re-stepped with `slope`.
+ * left). Flat art made for the back wall hangs on the left wall re-stepped up the slope
+ * (sprites/wall-left), so its 2:1 staircase stays crisp and its light stays top-left.
  */
 
 export interface WallFace {
@@ -51,16 +51,18 @@ interface HangOptions {
 
 /**
  * A back-wall sprite (anchor bottom-centre where it touches the wall) hung at tile coordinate `t`,
- * `h` px up. On the left wall it is mirrored, so its slope matches the face.
+ * `h` px up. On the left wall it is drawn re-stepped up the wall (its "-left" variant, ENG-06), so
+ * its light stays top-left; mirrored only when there is no such variant.
  */
 export function hangSprite(ctx: CanvasRenderingContext2D, f: WallFace, name: string, t: number, h: number, o: HangOptions = {}): void {
-  if (!hasSprite(name)) return;
+  const left = f.side === 'left' && hasSprite(`${name}-left`) ? `${name}-left` : null;
+  const sprite = left ?? name;
+  if (!hasSprite(sprite)) return;
   const [x, y] = f.at(t, h);
-  drawSprite(ctx, name, x, y, { ...o, flip: f.side === 'left' });
+  drawSprite(ctx, sprite, x, y, { ...o, flip: f.side === 'left' && !left });
 }
 
-/** A mirrored clock face shows the hour hand mirrored too, so the left wall's clock gets the mirrored hour. */
-export function clockFrame(f: WallFace, hour: number): number {
-  const h = Math.floor(hour) % 12;
-  return f.side === 'left' ? (12 - h) % 12 : h;
+/** The clock's frame for the hour: the same on both walls, as the left wall's clock is re-stepped, not mirrored. */
+export function clockFrame(_f: WallFace, hour: number): number {
+  return Math.floor(hour) % 12;
 }

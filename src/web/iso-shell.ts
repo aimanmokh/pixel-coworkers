@@ -413,20 +413,15 @@ function underPlanning(side: 'back' | 'left', t: number, margin = 1): boolean {
   return t >= s.from - margin && t < s.from + s.len + margin;
 }
 
-/** The tile beside the file wall, away from the board, where the team looks for the time. */
-function besideFiles(wall: PlanningWall): number {
-  // On the left wall the pinboard fills the file wall's half by the light, so the clock takes the far tile of the file wall itself.
-  return wall.side === 'back' ? wall.files.from + wall.files.len : wall.files.from;
-}
-
-/** The clock first, beside the file wall when that spot is free (`clockFree`); then posters and pictures, 4 tiles apart. */
-function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, from: number, to: number, clockFree = free): ArtSpot[] {
-  const wall = planningOn(face.side);
-  const beside = wall ? besideFiles(wall) : null;
+/**
+ * The clock first, then posters and pictures, 4 tiles apart. Where the planning wall hangs, its
+ * clock hangs over the status screen (planning-wall-draw), so this wall gets none here.
+ */
+function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, from: number, to: number): ArtSpot[] {
   const frame = clockFrame(face, hour);
-  const spots: ArtSpot[] = beside !== null && clockFree(beside) ? [{ name: 'iso-wall-clock', x: beside + 0.5, h: CLOCK_H, frame }] : [];
-  let clock = spots.length > 0;
-  for (const t of artColumns(from, to, (t) => free(t) && !underPlanning(face.side, t) && (beside === null || Math.abs(t - beside) > 1), 4)) {
+  const spots: ArtSpot[] = [];
+  let clock = planningOn(face.side) !== null;
+  for (const t of artColumns(from, to, (t) => free(t) && !underPlanning(face.side, t), 4)) {
     const h = hashOf(t);
     if (!clock) {
       spots.push({ name: 'iso-wall-clock', x: t + 0.5, h: CLOCK_H, frame });
@@ -445,8 +440,14 @@ function artAlong(face: WallFace, hour: number, free: (t: number) => boolean, fr
 export function wallArtSpots(hour: number): ArtSpot[] {
   const tall = (x: number): boolean => tallAgainstWall(Math.floor(x), WALL_ROWS) || tallAgainstWall(Math.floor(x) + 1, WALL_ROWS);
   const free = (x: number): boolean =>
-    !isWindow(x) && inside(x, WALL_ROWS) && !!roomAt(x, WALL_ROWS) && !outdoorAt(x, WALL_ROWS) && !artHidden(plan().furniture, x, WALL_ROWS) && !tall(x) && !hiddenBehind(x);
+    !nearWindowOrWallEnd(x) && inside(x, WALL_ROWS) && !!roomAt(x, WALL_ROWS) && !outdoorAt(x, WALL_ROWS) && !artHidden(plan().furniture, x, WALL_ROWS) && !tall(x) && !hiddenBehind(x);
   return artAlong(BACK_FACE, hour, free, 1, EDGE_X);
+}
+
+/** Back-wall column x is a window, or a tile from one or from an interior wall meeting the back wall (BACK-11). */
+function nearWindowOrWallEnd(x: number): boolean {
+  const meets = (wx: number): boolean => plan().wallRuns.some((r) => r.axis === 'y' && r.y === WALL_ROWS && r.x === wx);
+  return [x - 1, x, x + 1].some((t) => isWindow(t) || meets(t));
 }
 
 /** Whether left-wall row y is by the library's quiet plaque. */
@@ -460,7 +461,7 @@ export function leftWallArtSpots(hour: number): { name: string; y: number; h: nu
   const clear = (y: number): boolean =>
     inside(1, y) && !!roomAt(1, y) && !outdoorAt(1, y) && !nearLeftPlaque(y) && !leftWindowAt(1, y) && !artHidden(plan().furniture, y, 1, 'left') && !tallAgainstWall(1, y);
   const free = (y: number): boolean => clear(y) && !leftWindowAt(1, y + 1) && !leftWindowAt(1, y - 1);
-  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, FRONT_Y, clear).map(({ x, ...rest }) => ({ ...rest, y: x }));
+  return artAlong(LEFT_FACE, hour, free, WALL_ROWS, FRONT_Y).map(({ x, ...rest }) => ({ ...rest, y: x }));
 }
 
 /** Front railings on terraces (the revolving door is drawn by iso-lobby, in two layers round the people in it). */

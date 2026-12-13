@@ -1,43 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD_M, boardSummary, boardSpan, onWallSlope, summaryPixels } from '../src/web/whiteboard';
-import { PX_PER_M } from '../src/web/scale-spec';
+import { BOARD_ROWS, boardCount, boardRows, fitText, onWallSlope, rowWindow } from '../src/web/whiteboard';
 
 const t = (text: string, status: 'pending' | 'in_progress' | 'completed') => ({ text, status });
 
-describe('whiteboard plan summary (round 2: one line, no huge cut-off text)', () => {
+describe('the whiteboard plan (client: big, real todo rows with ticks)', () => {
   const todos = [t('Find coupon bug', 'completed'), t('Apply discount', 'in_progress'), t('Fix rounding', 'pending'), t('All tests green', 'pending')];
 
-  it('sums the plan up in one short line and one mark per task, in plan order', () => {
-    const s = boardSummary(todos);
-    expect(s.text).toBe('PLAN 1/4');
-    expect(s.marks.map((m) => m.mark)).toEqual(['done', 'doing', 'todo', 'todo']);
+  it('writes the real todo rows, in plan order, each with its mark', () => {
+    const rows = boardRows(todos);
+    expect(rows.map((r) => r.text)).toEqual(['Find coupon bug', 'Apply discount', 'Fix rounding']);
+    expect(rows.map((r) => r.mark)).toEqual(['done', 'doing', 'todo']);
   });
 
-  it('says so when there is no plan, and when it is all done', () => {
-    expect(boardSummary([])).toEqual({ text: 'NO PLAN', marks: [] });
-    expect(boardSummary([t('Ship it', 'completed')]).text).toBe('DONE 1/1');
+  it('shows three rows, keeping the task in hand in view with the one before it', () => {
+    expect(BOARD_ROWS).toBe(3);
+    const long = Array.from({ length: 10 }, (_, i) => t(`task ${i}`, i < 6 ? 'completed' : i === 6 ? 'in_progress' : 'pending'));
+    expect(rowWindow(long)).toBe(5);
+    expect(boardRows(long).map((r) => r.text)).toEqual(['task 5', 'task 6', 'task 7']);
+    const done = Array.from({ length: 10 }, (_, i) => t(`task ${i}`, 'completed'));
+    expect(boardRows(done).map((r) => r.text)).toEqual(['task 7', 'task 8', 'task 9']);
   });
 
-  it('flags a task just ticked off so its mark can flash', () => {
-    const s = boardSummary(todos, { doneAt: (x) => (x === 'Find coupon bug' ? 1000 : null), now: 1300 });
-    expect(s.marks[0]).toEqual({ mark: 'done', fresh: true });
-    expect(boardSummary(todos, { doneAt: () => 1000, now: 9000 }).marks[0]).toEqual({ mark: 'done', fresh: false });
+  it('counts what is done, or says there is no plan', () => {
+    expect(boardCount(todos)).toBe('1/4');
+    expect(boardCount([])).toBe('');
+    expect(boardRows([])).toEqual([]);
   });
 
-  it('caps the marks so they fit the board', () => {
-    const many = Array.from({ length: 30 }, (_, i) => t(`task ${i}`, 'pending'));
-    expect(boardSummary(many).marks).toHaveLength(8);
+  it('flags a task just ticked off so its tick can flash', () => {
+    const rows = boardRows(todos, { doneAt: (x) => (x === 'Find coupon bug' ? 1000 : null), now: 1300 });
+    expect(rows[0]!.fresh).toBe(true);
+    expect(boardRows(todos, { doneAt: () => 1000, now: 9000 })[0]!.fresh).toBe(false);
   });
 
-  it('is about 2 m wide and 1 m tall, centred on its wall span', () => {
-    expect(BOARD_M).toEqual({ w: 2.2, h: 1 });
-    expect(boardSpan(5, 5)).toEqual([6.4, 8.6]);
-    expect(BOARD_M.h * PX_PER_M).toBe(20);
-  });
-
-  it('writes the line small enough to fit inside the board', () => {
-    const right = Math.max(...summaryPixels(boardSummary(todos)).map(([x]) => x));
-    expect(right).toBeLessThan(BOARD_M.w * 16 - 4);
+  it('cuts a row that does not fit with an ellipsis, never mid-board', () => {
+    const measure = (s: string): number => s.length * 4;
+    expect(fitText('short', 40, measure)).toBe('short');
+    const cut = fitText('a very long task description indeed', 40, measure);
+    expect(cut.endsWith('…')).toBe(true);
+    expect(measure(cut)).toBeLessThanOrEqual(40);
   });
 
   it('slants along the back wall: one pixel down for every two across', () => {
