@@ -58,7 +58,12 @@ export class EditorUi {
     const { host, session } = d;
     const { api, page } = host;
     this.toolbar = new Toolbar({ tool: (id) => this.useTool(id), undo: () => api.undo(), redo: () => api.redo(), turn: (o) => rotateBuildingTo(api, o), help: () => openShortcutsSheet(d.root) });
-    this.catalog = new CatalogPanel(host.catalog, { arm: (kind) => page.arm(page.armed() === kind ? null : kind) });
+    this.catalog = new CatalogPanel(host.catalog, {
+      arm: (kind, opts) => page.arm(!opts?.drag && page.armed() === kind ? null : kind, opts),
+      size: (size) => host.furniture.setSize(size),
+      dragEnd: () => host.furniture.disarm(),
+    });
+    host.furniture.onChange(() => (this.last = []));
     this.inspector = new Inspector(host);
     this.issues = new IssuesPanel({ show: (i) => this.showIssue(i) });
     this.manager = new ManagerBar({ session, host, root: d.root, close: () => this.close(), focusIssues: () => this.issues.focusFirst() });
@@ -103,14 +108,13 @@ export class EditorUi {
     this.d.toggle.focus();
   }
 
-  /** Furniture is placed from the catalog (builder 3's furniture tool takes over at merge). */
+  /** P (or the rail's Furniture) switches to builder 3's furniture tool; the catalog arms it with a piece. */
   private useTool(id: Parameters<EditorController['setTool']>[0]): void {
     const { api, page } = this.d.host;
-    page.arm(null);
-    if (id !== 'furniture') return api.setTool(id);
-    api.setTool('select');
+    if (id !== 'furniture') return page.arm(null), api.setTool(id);
+    api.setTool('furniture');
     this.catalog.focusSearch();
-    api.say('Pick a piece in the catalog, then click the floor, or drag it onto the office.');
+    if (!page.armed()) api.say('Pick a piece in the catalog, then click the floor, or drag it onto the office.');
   }
 
   private loop(): void {
@@ -124,7 +128,7 @@ export class EditorUi {
     const s = this.d.session.state;
     const text = api.status();
     if (text !== this.said.text) this.said = { text, at: performance.now() };
-    const now = [api.doc(), api.selection(), api.issues(), api.tool(), page.armed(), s, api.undoLabel(), api.redoLabel()] as const;
+    const now = [api.doc(), api.selection(), api.issues(), api.tool(), page.armed(), s, api.undoLabel(), api.redoLabel(), this.d.host.furniture.armed()] as const;
     const was = this.last;
     this.last = now;
     if (was[0] !== undefined && was[0] !== now[0]) this.docChanged();
@@ -134,7 +138,7 @@ export class EditorUi {
     this.inspector.render();
     if (now.every((v, i) => v === was[i])) return;
     this.toolbar.render({ active: now[4] ? 'furniture' : now[3], undo: now[6], redo: now[7], orientation: now[0].orientation });
-    this.catalog.render(now[4]);
+    this.catalog.render(now[4], now[8]?.size ?? 0);
     this.issues.render(now[2]);
     this.manager.render(s);
   }
@@ -174,7 +178,7 @@ export class EditorUi {
   /** The active tool's own keys, then the map, then the controller's editing keys. */
   private handled(e: KeyboardEvent): boolean {
     const { api } = this.d.host;
-    if (!this.d.host.page.armed() && api.activeTool().keydown?.(e, api)) return true;
+    if (api.activeTool().keydown?.(e, api)) return true;
     const action = actionFor(e);
     if (action && OWN.has(action.id)) return this.run(action);
     return api.keydown(e);
@@ -191,7 +195,7 @@ export class EditorUi {
     const { api, page } = this.d.host;
     switch (a.id) {
       case 'tool': return this.useTool(a.tool), true;
-      case 'rotate': return page.armed() ? page.turnArmed(a.by === 270 ? 270 : 90) : api.rotate(a.by === 0 ? 90 : a.by), true;
+      case 'rotate': return page.armed() ? this.d.host.furniture.turn(a.by === 270 ? 270 : 90) : api.rotate(a.by === 0 ? 90 : a.by), true;
       case 'save': return void this.saveKey(), true;
       case 'escape': return this.escape();
       case 'help': return openShortcutsSheet(this.d.root), true;

@@ -1,7 +1,7 @@
 import { setRoomProps, deleteRoom as deleteRoomOp, type RoomProps } from '../../core/editor/building-rooms';
 import { propsCommand } from '../../core/editor/commands';
 import { boundsOf, orientationFor, streetSide } from '../../core/layout-doc/orient';
-import type { LayoutDoc, PieceDoc, RoomDoc } from '../../core/layout-doc/types';
+import type { LayoutDoc, PieceDoc, RoomDoc, Rotation } from '../../core/layout-doc/types';
 import { PIECES } from '../../core/pieces';
 import { rectTiles } from '../../core/plan-derive';
 import { rotateBuildingTo } from '../editor/tools/building-tools';
@@ -68,7 +68,7 @@ export class Inspector {
     return [
       head(api.pieceName(p.id), spec.label, sprite(spec.sprite, 48, 40)),
       ...this.sizeField(p),
-      rotation(p.rot ?? 0, (by) => api.rotate(by)),
+      this.turn(p.kind, p.rot ?? 0),
       ...(spec.seats === 'optional' ? [this.chairs(p)] : []),
       ...(own.length > 0 ? [el('ul', { className: 'ed-insp-issues' }, ...own.map((i) => el('li', {}, icon('warning', 12), el('span', { textContent: i.message }))))] : []),
       this.actions(1),
@@ -81,10 +81,15 @@ export class Inspector {
     const rots = new Set(pieces.map((p) => p.rot ?? 0));
     return [
       head(`${pieces.length} pieces`, kinds.slice(0, 4).join(', ') + (kinds.length > 4 ? '…' : '')),
-      rotation(rots.size === 1 ? [...rots][0]! : null, (by) => this.host.api.rotate(by)),
+      pieces.some((p) => this.host.catalog.entry(p.kind).rotates) ? rotation(rots.size === 1 ? [...rots][0]! : null, (by) => this.host.api.rotate(by)) : fixed('These pieces do not turn.'),
       ...(bad > 0 ? [el('p', { className: 'ed-insp-issues', textContent: `${bad} of them ${bad === 1 ? 'has a problem' : 'have problems'}.` })] : []),
       this.actions(pieces.length),
     ];
+  }
+
+  /** Turn buttons for a piece the catalog says turns; a note for round, square or wall-bound ones. */
+  private turn(kind: PieceDoc['kind'], rot: Rotation): HTMLElement {
+    return this.host.catalog.entry(kind).rotates ? rotation(rot, (by) => this.host.api.rotate(by)) : fixed('This piece does not turn.');
   }
 
   private sizeField(p: PieceDoc): HTMLElement[] {
@@ -136,4 +141,8 @@ export class Inspector {
       el('div', { className: 'ed-actions' }, button('Delete room', () => runOp(this.host.api, `Delete ${r.name}`, (d) => deleteRoomOp(d, r.id)), { className: 'ed-btn ed-danger', title: 'Delete the room (its walls and furniture stay)', attrs: { 'data-fid': 'del-room' } }, icon('trash', 14), el('span', { textContent: 'Delete room' }))),
     ];
   }
+}
+
+function fixed(text: string): HTMLElement {
+  return el('p', { className: 'ed-hint', textContent: text });
 }

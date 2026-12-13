@@ -1,17 +1,20 @@
 import type { LayoutDoc } from '../../core/layout-doc/types';
 import type { Tile } from '../../core/path';
+import type { CatalogSize } from '../../core/catalog';
 import type { PieceKind } from '../../core/pieces';
 import type { EditorControls } from '../editor/api';
 import type { BuildingTools } from '../editor/tools/building-tools';
+import type { ArmOptions, FurnitureTool } from '../editor/tools/furniture';
 import type { LayoutsClient } from '../layouts-client';
 import type { ProjectRef } from './manager-state';
 
 /**
  * Everything the editor chrome (builder 4) works with. The draft, undo, selection, clipboard,
  * tools and live validation are builder 1's EditorControls; builder 2's building tools carry the
- * tool options the inspector shows. The rest is named here with its owner: the page side
- * (editor-page.ts), the furniture catalog (builder 3; stubbed until it merges), the live office
- * (builder 5's applyDoc; stubbed) and the projects the page knows of (builder 5; stubbed).
+ * tool options the inspector shows; builder 3's furniture tool places pieces. The rest is named
+ * here with its owner: the page side (editor-page.ts), the furniture catalog (builder 3's
+ * core/catalog.ts, catalog-source.ts), the live office (builder 5's LayoutLive, live-office.ts) and
+ * the projects the page knows of (builder 5's hello.project and session project keys).
  */
 
 /**
@@ -22,11 +25,9 @@ export const PIECE_MIME = 'application/x-bullpen-piece';
 
 /** The editor on the page: placing from the catalog, the pointer tile, the camera and the preview. */
 export interface EditorPage {
-  /** Arm placement with a kind (a catalog click), or stop placing (null). */
-  arm(kind: PieceKind | null): void;
+  /** Arm the furniture tool with a kind (a catalog click or drag), or stop placing (null). */
+  arm(kind: PieceKind | null, opts?: ArmOptions): void;
   armed(): PieceKind | null;
-  /** Turn the piece being placed. */
-  turnArmed(by: 90 | 270): void;
   /** The plan tile under the pointer, or null when the pointer is off the canvas. */
   cursor(): Tile | null;
   /** Bring these plan tiles into view and make them pulse (an issue clicked). */
@@ -48,6 +49,10 @@ export interface CatalogEntry {
   readonly tags: readonly string[];
   /** What it is for, one line (stations name what the agents use it for). */
   readonly hint: string;
+  /** The default size first. */
+  readonly sizes: readonly CatalogSize[];
+  /** Whether R / Shift+R turn it. */
+  readonly rotates: boolean;
 }
 
 /** Builder 3: the furniture catalog (src/core/catalog.ts). */
@@ -78,6 +83,7 @@ export interface EditorHost {
   readonly api: EditorControls;
   readonly page: EditorPage;
   readonly building: BuildingTools;
+  readonly furniture: FurnitureTool;
   readonly catalog: Catalog;
   readonly live: LiveOffice;
   readonly projects: ProjectSource;

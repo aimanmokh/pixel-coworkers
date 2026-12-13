@@ -20,8 +20,17 @@ import type { ServerMessage } from '../core/types';
  * for the key in use re-applies it; one for another key is ignored.
  */
 
-/** Where a shown office came from: a project's own layout, the global default, the old v2 file, or the code. */
-export type LayoutSource = 'project' | 'default' | 'legacy' | 'shipped';
+/**
+ * Where a shown office came from: a project's own layout, the global default, the old v2 file, the
+ * code, or the editor's unsaved draft (shown while editing or trying it; broadcasts wait until a refresh).
+ */
+export type LayoutSource = 'project' | 'default' | 'legacy' | 'shipped' | 'draft';
+
+/** A project the page has heard of: its layout key and the name to show. */
+export interface KnownProject {
+  readonly key: string;
+  readonly name: string;
+}
 
 export interface LayoutLiveDeps {
   /** GET /api/layouts/<key>: the document, or null (none saved, unreachable, invalid). */
@@ -36,8 +45,9 @@ export interface LayoutLiveDeps {
 const PIN_KEY = 'bullpen.layout.pin';
 
 export class LayoutLive {
-  private workspace: string | null = null;
+  private workspace: KnownProject | null = null;
   private recent: string | null = null;
+  private readonly seen = new Map<string, string>();
   private legacyDoc: unknown = null;
   private shownPlan = '';
   private ticket = 0;
@@ -54,7 +64,17 @@ export class LayoutLive {
 
   /** The key whose layout the page shows (DEFAULT_KEY when no project is known). */
   activeKey(): string {
-    return this.pinned() ?? this.workspace ?? this.recent ?? DEFAULT_KEY;
+    return this.pinned() ?? this.workspace?.key ?? this.recent ?? DEFAULT_KEY;
+  }
+
+  /** The workspace project the server was started for, if it named one. */
+  workspaceProject(): KnownProject | null {
+    return this.workspace;
+  }
+
+  /** Projects of the lead sessions seen, the most recently active first. */
+  recentProjects(): KnownProject[] {
+    return [...this.seen].map(([key, name]) => ({ key, name })).reverse();
   }
 
   /** Pin a project (null unpins) and show its office. */
@@ -68,7 +88,7 @@ export class LayoutLive {
   see(m: ServerMessage): void {
     if (m.type === 'hello') return void this.hello(m);
     if (m.type === 'layout') return void this.broadcast(m.key, m.doc);
-    if (m.type === 'event' && m.event.t === 'session') this.sessionSeen(m.event.projectKey);
+    if (m.type === 'event' && m.event.t === 'session') this.sessionSeen(m.event.projectKey, m.event.project);
   }
 
   /** The old version 2 layout (the `layout` config) arrived or changed. */
@@ -79,6 +99,7 @@ export class LayoutLive {
 
   /** Show a document now (the editor's test mode, an applied draft), whatever is saved. */
   show(doc: LayoutDoc, source: LayoutSource, key: string | null): void {
+    this.ticket += 1;
     this.source = source;
     this.shownKey = key;
     const plan = JSON.stringify([{ ...docPlan(doc), name: '' }, doc.rooms.map((r) => r.type)]);
@@ -100,13 +121,21 @@ export class LayoutLive {
   }
 
   private hello(m: Extract<ServerMessage, { type: 'hello' }>): void {
-    this.workspace = m.project && isLayoutKey(m.project.key) ? m.project.key : null;
+    this.workspace = m.project && isLayoutKey(m.project.key) ? { key: m.project.key, name: m.project.name } : null;
     const leads = m.sessions.filter((e) => e.t === 'session').sort((a, b) => b.lastActive - a.lastActive);
+    for (const s of [...leads].reverse()) this.remember(s.projectKey, s.project);
     for (const s of leads) if (this.recent === null && isLayoutKey(s.projectKey)) this.recent = s.projectKey;
     void this.refresh();
   }
 
-  private sessionSeen(key: string | undefined): void {
+  private remember(key: string | undefined, name: string): void {
+    if (!isLayoutKey(key)) return;
+    this.seen.delete(key);
+    this.seen.set(key, name);
+  }
+
+  private sessionSeen(key: string | undefined, name: string): void {
+    this.remember(key, name);
     if (this.recent !== null || !isLayoutKey(key)) return;
     const before = this.activeKey();
     this.recent = key;
@@ -114,6 +143,7 @@ export class LayoutLive {
   }
 
   private broadcast(key: string, raw: unknown): void {
+    if (this.source === 'draft') return;
     const active = this.activeKey();
     const inUse = key === active || (key === DEFAULT_KEY && this.source !== 'project');
     if (!inUse) return;

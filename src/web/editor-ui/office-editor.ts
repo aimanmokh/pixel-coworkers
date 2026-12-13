@@ -1,27 +1,25 @@
 import { defaultDoc } from '../../core/layout-doc/default-doc';
 import { parseDoc } from '../../core/layout-doc/parse';
-import { projectKey } from '../../core/layout-doc/project-key';
 import { EditorController } from '../editor/editor';
 import { createBuildingTools } from '../editor/tools/building-tools';
+import { FurnitureTool } from '../editor/tools/furniture';
 import type { LayoutProjection } from '../layout-projection';
+import { liveLayouts } from '../layout-live-wire';
 import { layoutsClient } from '../layouts-client';
-import type { LiveOffice as Office } from '../office-reset';
-import { browserStorage, draftStore, prefStore } from './drafts';
-import { createEditorPage } from './editor-page';
+import { FURNITURE_CATALOG } from './catalog-source';
+import { browserStorage, draftStore, prefStore, type PrefStore } from './drafts';
+import { createEditorPage, type Page } from './editor-page';
 import { EditorUi } from './editor-ui';
-import type { ProjectSource } from './host';
 import { LayoutSession } from './layout-session';
-import type { ProjectRef } from './manager-state';
-import { STUB_CATALOG } from './stub/stub-catalog';
-import { stubLiveOffice } from './stub/stub-live';
+import { DraftShape, liveOffice, liveProjects } from './live-office';
 import './editor-ui.css';
 
 /**
  * "Edit office" as main.ts sees it: open and close, draw the editor's marks over the office, and
  * hear about the connection and saved layouts. It puts together builder 1's controller, builder 2's
- * building tools, the page side, the per-project layout session and the chrome. Two parts are
- * still stubs until their branches merge: the furniture catalog (builder 3) and the live office
- * and project keys (builder 5); this is the only file that picks them.
+ * building tools, builder 3's furniture tool and catalog, the page side, the per-project layout
+ * session, the chrome, and builder 5's live layouts (LayoutLive: the saved office, the draft while
+ * editing and trying it, and the projects the page knows of).
  */
 
 export interface OfficeEditorDeps {
@@ -30,27 +28,26 @@ export interface OfficeEditorDeps {
   readonly toggle: HTMLButtonElement;
   toCanvas(clientX: number, clientY: number): [number, number];
   readonly projection: LayoutProjection;
-  /** The live office (read when a layout is applied). */
-  office(): Office;
-  /** Project names of the lead sessions, the most recently started first. */
-  sessionProjects(): readonly string[];
 }
 
 export interface OfficeEditor {
   isOpen(): boolean;
   show(): void;
   draw(ctx: CanvasRenderingContext2D, now: number): void;
-  /** The page (re)connected: put the active project's layout live. */
+  /** The page (re)connected: put the active project's layout live (once LayoutLive has seen the hello). */
   connected(): void;
   /** A saved layout changed on the server (another view, or this one). */
   onLayout(key: string, doc: unknown): void;
 }
 
-/** STUB (builder 4) for builder 5's project keys from the server (hello.project, session projectKey). */
-function stubProjects(names: () => readonly string[]): ProjectSource {
-  const ignoreCase = /Mac|Win/.test(navigator.platform);
-  const ref = (name: string): ProjectRef => ({ key: projectKey({ name }, ignoreCase), name });
-  return { workspace: () => null, recent: () => [...new Set(names())].map(ref) };
+/** The pin is shared with LayoutLive, so the office shown and the office edited agree. */
+function sharedPin(prefs: PrefStore): PrefStore {
+  return { ...prefs, pin: (project) => (prefs.pin(project), void liveLayouts()?.pin(project?.key ?? null)) };
+}
+
+/** The page's preview also follows the draft's building shape live, and lets go of it on close. */
+function followShape(page: Page, shape: DraftShape): Page {
+  return { ...page, preview: (doc) => (page.preview(doc), doc ? shape.follow(doc) : shape.stop()) };
 }
 
 export function createOfficeEditor(deps: OfficeEditorDeps): OfficeEditor {
@@ -58,10 +55,16 @@ export function createOfficeEditor(deps: OfficeEditorDeps): OfficeEditor {
   const api = new EditorController(defaultDoc());
   const building = createBuildingTools();
   for (const tool of Object.values(building)) api.register(tool);
-  const page = createEditorPage(api, { stage: deps.stage, toCanvas: deps.toCanvas, projection: deps.projection, isOpen: () => ui?.isOpen() ?? false });
-  const host = { api, page, building, catalog: STUB_CATALOG, live: stubLiveOffice(deps.office), projects: stubProjects(deps.sessionProjects), layouts: layoutsClient() };
+  const furniture = new FurnitureTool(api);
+  api.register(furniture);
+  const live = liveOffice(liveLayouts);
+  const shape = new DraftShape(live);
+  const basePage = createEditorPage(api, { stage: deps.stage, toCanvas: deps.toCanvas, projection: deps.projection, furniture, isOpen: () => ui?.isOpen() ?? false });
+  const page = followShape(basePage, shape);
+  const testLive = { ...live, tryDraft: (doc: Parameters<typeof live.tryDraft>[0]) => (shape.cancel(), live.tryDraft(doc)) };
+  const host = { api, page, building, furniture, catalog: FURNITURE_CATALOG, live: testLive, projects: liveProjects(liveLayouts), layouts: layoutsClient() };
   const storage = browserStorage();
-  const prefs = prefStore(storage);
+  const prefs = sharedPin(prefStore(storage));
   const session = new LayoutSession(host, draftStore(storage), prefs, () => undefined);
   const editor = new EditorUi({ root: deps.root, toggle: deps.toggle, host, session, prefs });
   ui = editor;
@@ -69,7 +72,7 @@ export function createOfficeEditor(deps: OfficeEditorDeps): OfficeEditor {
     isOpen: () => editor.isOpen(),
     show: () => void editor.show(),
     draw: (ctx, now) => editor.isOpen() && page.draw(ctx, now),
-    connected: () => void session.startup(),
+    connected: () => queueMicrotask(() => void session.startup()),
     onLayout: (key, doc) => session.onBroadcast(key, doc === null ? null : parseDoc(doc), editor.isOpen()),
   };
 }

@@ -79,7 +79,7 @@ const ctx = stage.getContext('2d')!;
 const isoCanvas = document.createElement('canvas');
 Object.assign(isoCanvas, { width: ISO_W, height: ISO_H });
 const ictx = isoCanvas.getContext('2d')!;
-const layoutEditor = createOfficeEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toCanvas: (cx, cy) => toIso(cx, cy), projection: ISO_PROJECTION, office: () => ({ chars, overflow, sim, dog }), sessionProjects: () => [...chars.values()].filter((c) => !c.isSubagent()).map((c) => c.project).reverse() });
+const layoutEditor = createOfficeEditor({ stage, root: $('layout-editor'), toggle: $<HTMLButtonElement>('edit-office'), toCanvas: (cx, cy) => toIso(cx, cy), projection: ISO_PROJECTION });
 const ui = {
   log: $('log'),
   roster: $('roster'),
@@ -163,7 +163,7 @@ const sim: SimContext = {
   partnerFor: (who, now) => [...chars.values()].find((c) => c !== who && c.canJoin(now)),
 };
 let mode: 'live' | 'replay' = 'live';
-const layouts = wireLayouts({ chars, overflow, sim, dog, admit: (ev) => handleEvent(ev, performance.now(), false) }, $('pack-notice'));
+wireLayouts({ chars, overflow, sim, dog, admit: (ev) => handleEvent(ev, performance.now(), false) }, $('pack-notice'));
 let archived = 0;
 /** What the Library, Archive and Boss rooms show of the agents. */
 const backrooms = new BackroomsTracker();
@@ -288,7 +288,6 @@ function handleEvent(ev: AgentEvent, now: number, log: boolean): void {
 
 function onMessage(m: ServerMessage): void {
   const now = performance.now();
-  layouts.see(m);
   if (m.type === 'hello') {
     mode = m.mode;
     for (const [name, doc] of Object.entries(m.config ?? {})) if (isConfigName(name)) receiveConfig(name, doc);

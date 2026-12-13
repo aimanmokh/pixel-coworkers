@@ -1,4 +1,5 @@
 import type { PieceKind } from '../../core/pieces';
+import type { ArmOptions } from '../editor/tools/furniture';
 import { drawSpriteFit } from '../atlas';
 import { el, roveFocus } from './dom';
 import { PIECE_MIME, type Catalog, type CatalogEntry } from './host';
@@ -7,11 +8,17 @@ import { icon } from './icons';
 /**
  * The furniture catalog: search, category tabs, and cards drawn with the office's own sprites.
  * Click (or Enter) arms the furniture tool with a piece; drag a card out onto the office to drop
- * it where you let go. The arrow keys move between cards; the count is announced politely.
+ * it where you let go. A piece with several sizes shows a size picker while armed. The arrow keys
+ * move between cards; the count is announced politely.
  */
 
 export interface CatalogHandlers {
-  arm(kind: PieceKind): void;
+  /** Arm the furniture tool (a click, or the start of a drag with `drag`). */
+  arm(kind: PieceKind, opts?: ArmOptions): void;
+  /** Pick the armed piece's size (an index into its sizes). */
+  size(index: number): void;
+  /** A drag out of the panel ended (dropped or not). */
+  dragEnd(): void;
 }
 
 const ALL = '__all';
@@ -22,6 +29,8 @@ export class CatalogPanel {
   private readonly tabs: HTMLElement;
   private readonly grid: HTMLElement;
   private readonly count: HTMLElement;
+  private readonly sizes: HTMLElement;
+  private size = -1;
   private readonly cards = new Map<PieceKind, HTMLButtonElement>();
   private readonly unpainted = new Set<PieceKind>();
   private category = ALL;
@@ -35,19 +44,32 @@ export class CatalogPanel {
     this.grid = el('div', { className: 'ed-grid', id: 'ed-catalog-grid', attrs: { role: 'group', 'aria-label': 'Furniture' } });
     this.grid.addEventListener('keydown', (e) => roveFocus(this.grid, '.ed-card', e, 'both') && e.preventDefault());
     this.count = el('p', { className: 'ed-count', attrs: { 'aria-live': 'polite' } });
+    this.sizes = el('div', { className: 'ed-tabs ed-sizes', hidden: true, attrs: { role: 'group', 'aria-label': 'Size' } });
     const search = el('label', { className: 'ed-search' }, icon('search', 14), this.search);
     this.node = el('section', { className: 'ed-panel ed-catalog', attrs: { 'aria-labelledby': 'ed-catalog-title' } },
-      el('header', { className: 'ed-panel-head' }, el('h3', { id: 'ed-catalog-title', textContent: 'Furniture' }), this.count), search, this.tabs, this.grid);
+      el('header', { className: 'ed-panel-head' }, el('h3', { id: 'ed-catalog-title', textContent: 'Furniture' }), this.count), search, this.tabs, this.sizes, this.grid);
     this.filter();
   }
 
-  /** Mark the armed piece; paint any previews whose sprites were not loaded yet. */
-  render(armed: PieceKind | null): void {
-    if (armed !== this.armed) {
+  /** Mark the armed piece and its size; paint any previews whose sprites were not loaded yet. */
+  render(armed: PieceKind | null, size = 0): void {
+    if (armed !== this.armed || size !== this.size) {
       this.armed = armed;
+      this.size = size;
       for (const [kind, card] of this.cards) card.setAttribute('aria-pressed', String(kind === armed));
+      this.renderSizes();
     }
     for (const kind of [...this.unpainted]) this.paint(kind);
+  }
+
+  private renderSizes(): void {
+    const sizes = this.armed ? this.catalog.entry(this.armed).sizes : [];
+    this.sizes.hidden = sizes.length < 2;
+    this.sizes.replaceChildren(...(sizes.length < 2 ? [] : sizes.map((s, i) => {
+      const b = el('button', { type: 'button', className: 'ed-tab', textContent: s.label, attrs: { 'aria-pressed': String(i === this.size), 'data-size': String(i) } });
+      b.addEventListener('click', () => this.h.size(i));
+      return b;
+    })));
   }
 
   focusSearch(): void {
@@ -103,10 +125,14 @@ export class CatalogPanel {
     card.addEventListener('click', () => this.h.arm(e.kind));
     card.addEventListener('dragstart', (ev) => {
       ev.dataTransfer?.setData(PIECE_MIME, e.kind);
+      this.h.arm(e.kind, { drag: true, size: this.armed === e.kind ? this.size : 0 });
       if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copy';
       card.classList.add('ed-dragging');
     });
-    card.addEventListener('dragend', () => card.classList.remove('ed-dragging'));
+    card.addEventListener('dragend', () => {
+      card.classList.remove('ed-dragging');
+      this.h.dragEnd();
+    });
     this.cards.set(e.kind, card);
     this.unpainted.add(e.kind);
     this.paint(e.kind);
