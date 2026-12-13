@@ -1,4 +1,3 @@
-import { docPlan } from '../../core/layout-doc/world';
 import type { Tile } from '../../core/path';
 import { isPieceKind } from '../../core/pieces';
 import type { ToolPointer } from '../editor/api';
@@ -7,7 +6,8 @@ import { drawEditorOverlay, planPolygon } from '../editor/overlay';
 import { toolPointer } from '../editor/pointer';
 import type { FurnitureTool } from '../editor/tools/furniture';
 import type { LayoutProjection } from '../layout-projection';
-import { setPreviewPlan } from '../shown-plan';
+import { drawPlanPreview } from '../editor/plan-preview';
+import { DraftPreview } from './live-office';
 import { PIECE_MIME, type EditorPage } from './host';
 
 /**
@@ -15,7 +15,8 @@ import { PIECE_MIME, type EditorPage } from './host';
  * controller (which runs the active tool, builder 3's furniture tool among them), catalog drags
  * fed to the furniture tool (armed on drag start, its ghost following dragover, placed on drop),
  * the marks over the office (the controller's overlay, the active tool's own drawing, and the
- * pulse on tiles an issue points at), and the draft shown in place of the office.
+ * pulse on tiles an issue points at), and the draft shown in place of the office, or as a plan
+ * over it when its building has a new shape (DraftPreview: never live until Try it or Save).
  */
 
 export interface PageDeps {
@@ -37,6 +38,7 @@ export function createEditorPage(ctl: EditorController, deps: PageDeps): Page {
   let cursor: Tile | null = null;
   let focus: { tiles: readonly Tile[]; until: number } | null = null;
   const { furniture } = deps;
+  const draft = new DraftPreview((text) => ctl.say(text));
 
   const pointer = (e: PointerEvent | DragEvent): ToolPointer => {
     const [px, py] = deps.toCanvas(e.clientX, e.clientY);
@@ -54,8 +56,10 @@ export function createEditorPage(ctl: EditorController, deps: PageDeps): Page {
     armed: () => furniture.armed()?.kind ?? null,
     cursor: () => cursor,
     focusTiles: (tiles) => void (focus = { tiles, until: performance.now() + FOCUS_MS }),
-    preview: (doc) => setPreviewPlan(doc ? docPlan(doc) : null),
+    preview: (doc) => draft.preview(doc),
     draw(ctx, now) {
+      const reshaped = draft.plan();
+      if (reshaped) drawPlanPreview(ctx, deps.projection, reshaped, draft.windows());
       drawEditorOverlay(ctx, deps.projection, ctl, null, now);
       const poly = planPolygon(deps.projection, ctl.transform());
       ctl.activeTool().draw?.(ctx, ctl, poly);

@@ -1,5 +1,6 @@
-import { FLOORS, PLAN_VERSION } from '../core/building';
+import { FLOORS, PLAN_VERSION, WORLD_WINDOWS } from '../core/building';
 import type { FloorPlan } from '../core/floorplan';
+import type { WindowDoc } from '../core/layout-doc/types';
 import { wallSegments, type WallTile } from '../core/office';
 
 /**
@@ -8,15 +9,23 @@ import { wallSegments, type WallTile } from '../core/office';
  */
 
 let preview: FloorPlan | null = null;
+let previewWindows: readonly WindowDoc[] | null = null;
 let previewVersion = 0;
 
 export function shownPlan(): FloorPlan {
   return preview ?? FLOORS[0]!;
 }
 
-export function setPreviewPlan(plan: FloorPlan | null): void {
+/** Draw this plan (and these outer windows, in the world frame) in place of the live office; null draws the office. */
+export function setPreviewPlan(plan: FloorPlan | null, windows: readonly WindowDoc[] | null = null): void {
   preview = plan;
+  previewWindows = plan ? windows : null;
   previewVersion += 1;
+}
+
+/** Every outer window of the drawn office, in the world frame: the draft's while editing (windows are not in a FloorPlan). */
+export function shownWindows(): readonly WindowDoc[] {
+  return previewWindows ?? WORLD_WINDOWS;
 }
 
 /** Changes whenever the drawn plan does, so cached drawings (the floor) know to redraw. */
