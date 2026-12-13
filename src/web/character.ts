@@ -1,3 +1,4 @@
+import { sceneDayKey } from './scene-clock';
 import { Director, type Act, type Intent, type StationId } from '../core/director';
 import { DOOR, GRID, noWaiting, SLOTS } from '../core/building';
 import { TILE, type Dir, type Slot, type SlotStation } from '../core/office';
@@ -667,7 +668,7 @@ export class Character implements Rider {
   private atDesk(now: number, sim: SimContext): void {
     const lunch = this.parent || now - this.idleSince < LUNCH_AFTER_IDLE_MS ? null : lunchPlan(this.sid, sim.hour, this.lastLunchDay, (st) => sim.res.hasFree(st));
     if (lunch) {
-      this.lastLunchDay = new Date().toDateString();
+      this.lastLunchDay = sceneDayKey();
       if (lunch !== 'out') return this.startErrand(lunch, now, sim);
       this.idlePhase = 'lunch';
       return this.goTo({ ...DOOR, face: 'down' }, false, now);

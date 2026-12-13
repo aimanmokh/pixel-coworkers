@@ -1,8 +1,8 @@
-import { forcedMonth } from './preview';
+import { sceneMonth as clockMonth } from './scene-clock';
 
 /**
- * The season the street shows. The month comes from the date, or from `?month=` (1..12) when
- * previewing. Every street tree follows one rule per season, so bare and leafy trees never stand
+ * The season the street shows. The month comes from the scene clock (`?month=`, then the Scene
+ * settings, then the date). Every street tree follows one rule per season, so bare and leafy trees never stand
  * side by side: bare in winter, in blossom in spring, in leaf in summer, turned in autumn.
  */
 
@@ -54,9 +54,7 @@ export function gardenPlantLook(month: number, snow: boolean): PlantLook | null 
   return season === 'autumn' ? { recolor: LEAF_FOR_BLOOMS, key: 'garden-leaf' } : null;
 }
 
-const FORCED_MONTH: number | null = typeof location === 'undefined' ? null : forcedMonth(location.search);
-
-/** The month the scene shows (0-based): the preview if one is forced, else today's. */
-export function sceneMonth(d = new Date()): number {
-  return FORCED_MONTH ?? d.getMonth();
+/** The month the scene shows (0-based), from the scene clock. */
+export function sceneMonth(): number {
+  return clockMonth();
 }

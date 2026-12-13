@@ -9,6 +9,7 @@ import { sceneGrade, type SceneGrade } from './scene-grade';
 import { drawSnowCap } from './sprite-fx';
 import { tintSilhouette } from './grade-layer';
 import { weatherNow } from './weather';
+import { sceneDate } from './scene-clock';
 import { isNight } from './world';
 
 /**
@@ -138,7 +139,7 @@ function drawSunMoon(ctx: CanvasRenderingContext2D, hour: number, sun: SceneGrad
   const x = Math.round(ISO_W * 0.15 + frac * ISO_W * 0.7);
   const y = Math.round(HORIZON - ARC.base - Math.sin(frac * Math.PI) * ARC.rise);
   if (day) drawSun(ctx, x, y, sun === 'dim');
-  else drawMoon(ctx, x, y, moonPhase(new Date()));
+  else drawMoon(ctx, x, y, moonPhase(sceneDate()));
 }
 
 /** Which strip variant tile `i` of a skyline layer uses: hashed, so the a/b pattern never repeats evenly. */

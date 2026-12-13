@@ -3,8 +3,7 @@ import { fitRect } from '../camera-frame';
 import type { DebugView } from '../debug';
 import { onServerMessage } from '../net';
 import type { View } from '../overlay';
-import { forcedHour } from '../preview';
-import { forcedWeather, weatherFor } from '../weather';
+import { sceneHour, sceneSettings, sceneWeather, urlLocks } from '../scene-clock';
 import { SoundDirector, type DirectorHost } from './director';
 import { AudioEngine, type AudioTrace } from './engine';
 import { SOUND_IDS } from './manifest';
@@ -38,13 +37,13 @@ const byId = <T extends HTMLElement>(id: string): T | null => document.getElemen
 export function wireAudio(host: AudioHost): AudioEngine {
   const samples = new SampleBank();
   const engine = new AudioEngine(soundLookup(samples));
-  const search = location.search;
-  const forced = forcedWeather(search);
-  const hourAt = forcedHour(search);
   const director = new SoundDirector(engine, { ...host, view: () => audioView(host.view()) }, {
-    hour: () => hourAt ?? new Date().getHours() + new Date().getMinutes() / 60,
-    weather: () => forced ?? weatherFor(new Date()),
-    forcedRain: forced === 'rain',
+    hour: sceneHour,
+    weather: sceneWeather,
+    /** Rain chosen on purpose (URL or Scene settings) is heard as heavy rain. */
+    get forcedRain() {
+      return sceneWeather() === 'rain' && (urlLocks().weather || sceneSettings().weather === 'rain');
+    },
   });
   let mix = parseMix(localStorage.getItem(MIX_KEY));
   engine.setMix(mix);

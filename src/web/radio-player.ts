@@ -1,4 +1,5 @@
 import { composeSong, hz, moodAt, songLabel, songSeed, type Mood, type Song } from './radio';
+import { sceneDate } from './scene-clock';
 
 /**
  * Plays the office radio with a look-ahead scheduler: every 50 ms it queues the notes due in
@@ -39,7 +40,7 @@ export class RadioPlayer {
 
   /** "song 1A2B · day", for the toggle's tooltip. Reads the clock only: never changes what is playing. */
   label(): string {
-    return songLabel(new Date());
+    return songLabel(sceneDate());
   }
 
   /** Notes already queued go to the old output, which is cut off, so turning back on never doubles them. */
@@ -74,7 +75,7 @@ export class RadioPlayer {
     const ctx = this.ctx!;
     const ahead = document.hidden ? 1.5 : 0.3;
     while (this.nextAt < ctx.currentTime + ahead) {
-      if (this.step === 0 || !this.song) this.pickSong(new Date());
+      if (this.step === 0 || !this.song) this.pickSong(sceneDate());
       const song = this.song!;
       const s = song.steps[this.step]!;
       const len = 60 / song.bpm / 2;

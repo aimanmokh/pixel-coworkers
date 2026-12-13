@@ -7,6 +7,7 @@ import { hashString } from './person';
 import { BREAK_AFTER_MS, BREAK_ARMS, BREAK_EVERY_MS } from './character-pace';
 import type { Arms } from './person';
 import type { Activity } from './people/poses';
+import { sceneDayKey } from './scene-clock';
 
 /**
  * How a person looks while using a piece of furniture (core/affordances.ts): hands, body
@@ -166,7 +167,7 @@ const CANTEEN_LUNCH_IN_10 = 7;
  * Lunch at real lunchtime, once a day: the canteen errand (fridge, a table, the bins) for most,
  * or 'out' for the rest and whenever the canteen is full. Null outside lunch or if already eaten.
  */
-export function lunchPlan(sid: string, hour: number, lastLunchDay: string, free: (s: SlotStation) => boolean, today = new Date().toDateString()): readonly Step[] | 'out' | null {
+export function lunchPlan(sid: string, hour: number, lastLunchDay: string, free: (s: SlotStation) => boolean, today = sceneDayKey()): readonly Step[] | 'out' | null {
   if (!isLunchHour(hour) || lastLunchDay === today) return null;
   const canteen = BREAKS.find((b) => b.name === 'lunch')!.steps;
   const eatsIn = hashString(`${sid}:lunch:${today}`) % 10 < CANTEEN_LUNCH_IN_10;
