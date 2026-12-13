@@ -133,7 +133,7 @@ describe('easing in and out', () => {
   /** Distance moved each frame (tiles) on a straight walk of `nominal` tiles, whole speed 1 tile a frame. */
   function profile(nominal: number, budget = 0.1, ramp = 0.9): number[] {
     const p = new Pacer();
-    p.plan(nominal, nominal, ramp);
+    p.plan(nominal, ramp);
     const moves: number[] = [];
     let s = 0;
     for (let i = 0; i < 10_000 && s < nominal - 1e-9; i++) {
@@ -163,9 +163,9 @@ describe('easing in and out', () => {
 
   it('carries the pace into a new path when already walking', () => {
     const p = new Pacer();
-    p.plan(10, 10, 0.9);
+    p.plan(10, 0.9);
     for (let i = 0; i < 20; i++) p.step(0.1, 5);
-    p.plan(8, 8, 0.9);
+    p.plan(8, 0.9);
     expect(p.step(0.1, 8)).toBeGreaterThan(0.08);
   });
 });
@@ -202,6 +202,19 @@ function walkAcross(from: Tile, to: Tile, sim = emptyFloor()): { frames: number;
   return { frames, speeds, who, dirs, foot };
 }
 
+/** Two tiles `n` apart along x with open floor (no seats) on and beside the line between them. */
+function straightRun(n: number): { from: Tile; to: Tile } {
+  const open = (x: number, y: number): boolean => !blockedOrOut(x, y) && (building.GRID.stepCost?.(x, y) ?? 0) === 0;
+  for (let y = 1; y < building.GRID.h - 1; y++) {
+    for (let x = 0; x + n < building.GRID.w; x++) {
+      let ok = true;
+      for (let i = 0; i <= n && ok; i++) ok = open(x + i, y) && open(x + i, y - 1) && open(x + i, y + 1);
+      if (ok) return { from: { x, y }, to: { x: x + n, y } };
+    }
+  }
+  throw new Error('no straight run in the office');
+}
+
 describe('walking a route on the floor', () => {
   it('arrives exactly on the centre of the destination tile', () => {
     building.applyPlan(MAIN);
@@ -212,14 +225,38 @@ describe('walking a route on the floor', () => {
     expect(who.y).toBe(feet(to).y);
   });
 
-  it('takes within 10% of the time the tile-by-tile walk took', () => {
+  it('never takes longer than the tile-by-tile walk took, and arrives sooner when it cuts a diagonal', () => {
     building.applyPlan(MAIN);
-    for (const { from, to } of routesToCheck().slice(0, 12)) {
+    let sooner = 0;
+    for (const { from, to } of routesToCheck()) {
       const path = findPath(building.GRID, from, to);
       if (!path || path.length < 2) continue;
       const { frames } = walkAcross(from, to);
       const before = path.length / WALK_TILES_PER_SEC / (1 / 60);
-      expect(Math.abs(frames - before) / before).toBeLessThan(0.1);
+      expect(frames).toBeLessThanOrEqual(Math.ceil(before));
+      if (frames < before * 0.9) sooner += 1;
+    }
+    expect(sooner).toBeGreaterThan(0);
+  });
+
+  it('takes about the old time on a straight run', () => {
+    building.applyPlan(MAIN);
+    const { from, to } = straightRun(6);
+    const tiles = to.x - from.x;
+    const { frames } = walkAcross(from, to);
+    const before = tiles / WALK_TILES_PER_SEC / (1 / 60);
+    expect(Math.abs(frames - before) / before).toBeLessThan(0.1);
+  });
+
+  it('cruises at the normal walking pace, diagonals included', () => {
+    building.applyPlan(MAIN);
+    const pace = (WALK_TILES_PER_SEC * TILE) / 60;
+    for (const { from, to } of routesToCheck().slice(0, 12)) {
+      const path = findPath(building.GRID, from, to);
+      if (!path || path.length < 8) continue;
+      const { speeds } = walkAcross(from, to);
+      const mid = speeds.slice(Math.floor(speeds.length * 0.4), Math.floor(speeds.length * 0.6));
+      for (const v of mid) expect(Math.abs(v - pace) / pace).toBeLessThan(0.15);
     }
   });
 
@@ -265,6 +302,9 @@ describe('walking a route on the floor', () => {
     expect(foot.yielding.blockedSince).not.toBeNull();
     const under = { x: Math.floor(who.x / TILE), y: Math.floor((who.y - 6) / TILE) };
     expect(under).not.toEqual({ x: blocker.x, y: blocker.y });
+    // Waiting, they settle in the middle of the tile they hold rather than at its edge.
+    expect(who.x).toBeCloseTo(feet(foot.tile).x, 3);
+    expect(who.y).toBeCloseTo(feet(foot.tile).y, 3);
     sim.crowd.release('other');
     for (let f = 0; f < 2000 && foot.path.length > 0; f++) foot.walk(who, (WALK_TILES_PER_SEC * TILE) / 60, 100, sim, WALK_TILES_PER_SEC * TILE * 0.2);
     expect(foot.tile).toEqual({ x: to.x, y: to.y });
@@ -289,9 +329,12 @@ describe('a simulated office day with smooth walking', () => {
       for (const c of o.chars.values()) {
         if (c.isHidden(now) || c.street || !c.isWalking()) continue;
         walkingFrames += 1;
-        const under = { x: Math.floor(c.x / TILE), y: Math.floor((c.y - 6) / TILE) };
+        const fx = c.x / TILE;
+        const fy = (c.y - 6) / TILE;
         const held = c.currentTile();
-        if (under.x !== held.x || under.y !== held.y) outside.push(`${now}: ${c.sid} at ${under.x},${under.y} holds ${held.x},${held.y}`);
+        // Inside the held tile; a point exactly on its edge counts (the feet cross there).
+        const inside = fx >= held.x - 1e-6 && fx <= held.x + 1 + 1e-6 && fy >= held.y - 1e-6 && fy <= held.y + 1 + 1e-6;
+        if (!inside) outside.push(`${now}: ${c.sid} at ${fx.toFixed(2)},${fy.toFixed(2)} holds ${held.x},${held.y}`);
       }
     });
     expect(walkingFrames).toBeGreaterThan(500);

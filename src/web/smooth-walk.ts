@@ -9,8 +9,8 @@ import { memo } from './boss-walk';
  * like the boss's click walk (boss-motion.ts), so people walk straight runs at any angle and never
  * clip a wall corner or furniture, with the corners rounded where the body still fits. The route
  * also lists the tiles its centre line crosses and where it enters each one, so walkers can still
- * claim one tile at a time in the crowd. A Pacer eases in and out over the route and keeps the
- * walk as long as the tile-by-tile one took. Positions are in tiles (tile centre = x + 0.5). Pure.
+ * claim one tile at a time in the crowd. A Pacer eases in and out over the route at the normal
+ * walking pace. Positions are in tiles (tile centre = x + 0.5). Pure.
  */
 
 export interface Route {
@@ -22,8 +22,6 @@ export interface Route {
   /** Tiles the route crosses after the start, ending on the goal, and the distance each is entered at. */
   readonly tiles: readonly Tile[];
   readonly enter: readonly number[];
-  /** How far the tile-by-tile walk went, in tiles (for keeping the same travel time). */
-  readonly nominal: number;
 }
 
 /** Where on a route someone is, and the way the route heads there (unit vector). */
@@ -62,8 +60,6 @@ export function planRoute(start: Point, startTile: Tile, path: readonly Tile[], 
   const ys = Float64Array.from(pts, (p) => p.y);
   const cum = new Float64Array(pts.length);
   for (let i = 1; i < pts.length; i++) cum[i] = cum[i - 1]! + dist(pts[i - 1]!, pts[i]!);
-  let nominal = 0;
-  for (let i = 1; i < steps.length; i++) nominal += dist(steps[i - 1]!, steps[i]!);
   const length = cum[pts.length - 1]!;
   const crossed = crossings(pts, cum, startTile, (x, y) => grid.blocked(x, y));
   const goal = path.at(-1);
@@ -71,7 +67,7 @@ export function planRoute(start: Point, startTile: Tile, path: readonly Tile[], 
     crossed.tiles.push(goal);
     crossed.enter.push(length);
   }
-  return { xs, ys, cum, length, tiles: crossed.tiles, enter: crossed.enter, nominal };
+  return { xs, ys, cum, length, tiles: crossed.tiles, enter: crossed.enter };
 }
 
 const sameTile = (a: Tile, b: Tile): boolean => a.x === b.x && a.y === b.y;
@@ -182,8 +178,9 @@ const MIN_PACE = 0.15;
 
 /**
  * Easing along a route: speed ramps up from a standstill and down to one at the end, over `ramp`
- * (the distance walked at full pace while ramping). The cruising pace is raised just enough, and
- * scaled to the route's length, that the walk takes as long as the tile-by-tile one.
+ * (the distance walked at full pace while ramping). People cruise at their normal walking pace,
+ * raised just enough to make up for the ramps, so a straight walk takes as long as it did tile by
+ * tile and a walk that cuts a diagonal arrives sooner.
  */
 export class Pacer {
   /** Share of cruising pace right now, 0..1. */
@@ -191,14 +188,14 @@ export class Pacer {
   private gain = 1;
   private ramp = 1;
 
-  /** A new route of `length`, replacing a tile walk of `nominal`; keeps the current pace. */
-  plan(nominal: number, length: number, ramp: number): void {
-    const n = Math.max(nominal, EPS);
+  /** A new route of `length`; keeps the current pace. */
+  plan(length: number, ramp: number): void {
+    const n = Math.max(length, EPS);
     this.ramp = Math.max(Math.min(ramp, n / 3), EPS);
-    this.gain = (length / n) * (n / (n - this.ramp));
+    this.gain = n / (n - this.ramp);
   }
 
-  /** Distance to move this frame for a nominal `budget`, with `left` still to go. */
+  /** Distance to move this frame for a `budget` at full pace, with `left` still to go. */
   step(budget: number, left: number): number {
     const was = this.pace;
     const up = Math.min(1, was + budget / this.ramp);

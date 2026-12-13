@@ -32,6 +32,8 @@ const CLAIM_AHEAD = 0.5;
 /** World y of a tile-space point (feet stand 6 px below the floor point, as in feet()). */
 const FEET_DY = 6;
 const EPS = 1e-9;
+/** A held-up walker shuffles back to the middle of their tile at this share of their pace. */
+const HELD_DRIFT = 0.5;
 
 export class Footing {
   dest: Destination | null = null;
@@ -49,6 +51,10 @@ export class Footing {
   private s = 0;
   private k = 0;
   private claimed = false;
+  /** Waiting for the next tile to come free. */
+  private held = false;
+  /** The tile let through to after a wait (claimed, or squeezed onto), for the route planned from there. */
+  private granted: Tile | null = null;
   private readonly cursor = { i: 0 };
   private readonly at: RoutePoint = { x: 0, y: 0, hx: 0, hy: 0 };
   private readonly heading = { x: 0, y: 0 };
@@ -109,7 +115,7 @@ export class Footing {
   }
 
   /**
-   * Walk a nominal `budget` world px along the path: straight runs at any angle (smooth-walk.ts),
+   * Walk `budget` world px (at full pace) along the path: straight runs at any angle (smooth-walk.ts),
    * easing in and out over `ramp` px, claiming each tile the feet cross before entering it.
    */
   walk(who: Mover, budget: number, now: number, sim: SimContext, ramp: number): void {
@@ -118,6 +124,7 @@ export class Footing {
     this.sim = sim;
     this.now = now;
     const r = this.route ?? this.begin(who, ramp);
+    if (this.held) return this.waitHeld(who, r, budget);
     let move = this.pacer.step(budget / TILE, r.length - this.s);
     for (;;) {
       const next = this.event(r);
@@ -154,9 +161,12 @@ export class Footing {
     this.tiles = [...r.tiles];
     this.s = 0;
     this.k = 0;
-    this.claimed = false;
+    const first = r.tiles[0];
+    this.claimed = this.granted !== null && first !== undefined && first.x === this.granted.x && first.y === this.granted.y;
+    this.granted = null;
+    this.held = false;
     this.cursor.i = 0;
-    this.pacer.plan(r.nominal, r.length, ramp / TILE);
+    this.pacer.plan(r.length, ramp / TILE);
     return r;
   }
 
@@ -187,6 +197,29 @@ export class Footing {
   private holdUp(who: Mover, r: Route): void {
     this.pacer.halt();
     this.place(who, r);
+    this.held = true;
+  }
+
+  /**
+   * Held up: ask for the tile again; meanwhile step back to the middle of the tile held, as people
+   * waited before, so nobody stands at a tile's edge. Once it is free, walk on from here.
+   */
+  private waitHeld(who: Mover, r: Route, budget: number): void {
+    if (this.claimTile(r)) {
+      this.granted = r.tiles[this.k]!;
+      this.route = null;
+      return;
+    }
+    if (this.route !== r) return;
+    const mid = feet(this.tile);
+    const dx = mid.x - who.x;
+    const dy = mid.y - who.y;
+    const d = Math.hypot(dx, dy);
+    const step = Math.min(d, budget * HELD_DRIFT);
+    if (d < EPS) return;
+    who.x += (dx / d) * step;
+    who.y += (dy / d) * step;
+    this.walked += step;
   }
 
   /** Put the feet where the route has them, facing the way it heads. */
