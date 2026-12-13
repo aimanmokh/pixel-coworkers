@@ -77,7 +77,7 @@ export function png(img: Img): Buffer {
 
 /* ------------------------------------------------------------------ GIF (LZW, no deps) */
 
-function lzw(indices: Uint8Array, minSize = 8): number[] {
+export function lzw(indices: Uint8Array, minSize = 8): number[] {
   const clear = 1 << minSize;
   const eoi = clear + 1;
   let size = minSize + 1;
