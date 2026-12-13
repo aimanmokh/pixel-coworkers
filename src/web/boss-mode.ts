@@ -2,6 +2,7 @@ import { BOSS_SEAT, FLOORS, GRID, noWaiting, SLOTS } from '../core/building';
 import type { Crowd } from '../core/crowd';
 import type { Tile } from '../core/path';
 import { seeWorkOf, type BossAction } from './boss-interact';
+import { quietWhileTalking } from './boss-prompt';
 import { BossSession, type BossView, type Coworker } from './boss-session';
 import type { BossFloor } from './boss-walk';
 import { passedThreshold } from './camera';
@@ -82,7 +83,7 @@ export function wireBossMode(host: BossHost): BossMode {
       const [fx, fy] = projectWorld(p.x, p.y);
       return [fx, fy - FIGURE_MID];
     },
-    view: (now) => session.view(now, people()),
+    view: (now) => quietWhileTalking(session.view(now, people()), host.talk.isOpen()),
     holds: (t) => session.holds(t),
     away: () => session.away(),
     at: () => (session.walker.seated ? null : { x: session.walker.x, y: session.walker.y, seated: false }),

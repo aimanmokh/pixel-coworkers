@@ -2,7 +2,6 @@
   position: fixed;
   z-index: 40;
   width: min(320px, 80vw);
-  transform: translate(-50%, -100%);
   padding: 8px 10px 7px;
   background: var(--panel);
   border: 2px solid var(--line);
@@ -12,16 +11,36 @@
   font: 12px var(--mono);
 }
 
+/* The tail points at the agent from whichever side the box sits on (talk-place.ts); --tail is where along that edge. */
 .talk-box::after {
   content: '';
   position: absolute;
-  left: 50%;
-  bottom: -9px;
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   background: var(--you);
-  transform: translateX(-50%) rotate(45deg);
+  transform: translate(-50%, -50%) rotate(45deg);
   z-index: -1;
+}
+
+.talk-box[data-side='right']::after {
+  left: -2px;
+  top: var(--tail, 50%);
+}
+
+.talk-box[data-side='left']::after {
+  left: calc(100% + 2px);
+  top: var(--tail, 50%);
+}
+
+.talk-box[data-side='above']::after,
+.talk-box:not([data-side])::after {
+  left: var(--tail, 50%);
+  top: calc(100% + 2px);
+}
+
+.talk-box[data-side='below']::after {
+  left: var(--tail, 50%);
+  top: -2px;
 }
 
 .talk-head {
