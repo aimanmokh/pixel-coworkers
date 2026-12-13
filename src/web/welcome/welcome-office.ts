@@ -1,6 +1,7 @@
 import { templateById, type TemplateId } from '../../core/templates';
 import { el } from '../editor-ui/dom';
 import { galleryCard, galleryGrid, templateMeta } from '../editor-ui/gallery';
+import { thumbScale } from '../editor-ui/plan-thumb';
 import { OFFICE_CHOICES } from './welcome-state';
 
 /**
@@ -36,9 +37,10 @@ export function officeStep(d: OfficeStepDeps): OfficeStep {
       c.tabIndex = cid === id ? 0 : -1;
     }
   };
+  const scale = thumbScale(OFFICE_CHOICES.map(({ id }) => templateById(id)!.doc()), THUMB[0], THUMB[1]);
   for (const { id, recommended } of OFFICE_CHOICES) {
     const t = templateById(id)!;
-    const c = galleryCard(t.name, id === 'blank' ? BLANK_BLURB : t.blurb, templateMeta(t), t.doc(), () => (select(id), d.pick(id)), { badge: recommended ? 'Recommended' : undefined, thumb: THUMB });
+    const c = galleryCard(t.name, id === 'blank' ? BLANK_BLURB : t.blurb, templateMeta(t), t.doc(), () => (select(id), d.pick(id)), { badge: recommended ? 'Recommended' : undefined, thumb: THUMB, scale });
     c.setAttribute('role', 'radio');
     c.addEventListener('mouseenter', () => d.preview(id));
     c.addEventListener('focus', () => (select(id), d.preview(id)));
