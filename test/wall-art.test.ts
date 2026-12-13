@@ -11,10 +11,11 @@ describe('wall art spots', () => {
 
   it('counts a column hidden when anything stands against the back wall there, or something tall just in front', () => {
     const hidden = (x: number): boolean => artHidden(MAIN.furniture, x, 2);
-    const rows = MAIN.furniture.filter((f) => f.kind === 'archiveRow');
-    for (const r of rows) expect(hidden(r.rect.x), `filing row at ${r.rect.x}`).toBe(true);
-    const between = rows[0]!.rect.x + 1;
-    expect(hidden(between)).toBe(false); // the aisle between the filing rows
+    const rows = MAIN.furniture.filter((f) => f.kind === 'archiveRow' && f.rect.y === 2);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) for (let x = r.rect.x; x < r.rect.x + r.rect.w; x++) expect(hidden(x), `filing row over column ${x}`).toBe(true);
+    const side = MAIN.furniture.find((f) => f.kind === 'archiveRow' && f.rect.x === 1 && f.rect.h > f.rect.w)!;
+    for (let y = side.rect.y; y < side.rect.y + side.rect.h; y++) expect(artHidden(MAIN.furniture, y, 1, 'left'), `filing row on the left wall at ${y}`).toBe(true);
     const credenza = MAIN.furniture.find((f) => f.kind === 'credenza' && f.rect.y === 2)!;
     expect(hidden(credenza.rect.x)).toBe(false); // a low credenza under the boss's window
   });

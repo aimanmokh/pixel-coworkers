@@ -31,8 +31,8 @@ Bullpen is one storey: an irregular floor seen in 2:1 isometric, with the street
   behind it, chairs within 0.35 tile of a pod's glass, person spots in doorways, inside furniture or
   on each other), fewer than 4 desks, missing
   work stations (break spots are optional), and any desk seat, chair or station slot not reachable
-  from the entrance. The editor is `src/web/layout-editor.ts` (with `layout-panel.ts`,
-  `layout-overlay.ts`, `layout-io.ts`); `src/web/office-reset.ts` re-seats everyone when a layout is
+  from the entrance. The editor is `src/web/layout-editor.ts` on the editor core
+  (`src/core/editor/`, `src/web/editor/`, see docs/EDITOR.md) with `layout-panel.ts` and `layout-io.ts`; `src/web/office-reset.ts` re-seats everyone when a layout is
   applied while people are in. The editor only meets the screen through a `LayoutProjection`
   (`src/web/layout-projection.ts`: canvas pixel to tile, tile block to canvas polygon, and how far a
   tall sprite reaches above its tiles for picking). `ISO_PROJECTION` is the iso view's; another view
@@ -50,14 +50,16 @@ quiet back-right corner, off the canteen.
 - **Spine:** a two-wide corridor runs from the lobby straight to the back wall (a window ends it).
   Every room has one door frame onto it, or onto the lobby.
 - **Left wing**, back to front:
-  - the archive (reached through the library) and the boss's office;
+  - the archive (reached through the library: its filing rows in an L against the back and left
+    walls, the check-out desk by the door) and the boss's office;
   - the library, with a door through to Engineering;
   - Engineering: three back-to-back pods, the planning wall (whiteboard, build light, file wall)
-    on the tall left wall over the planning spot, lockers, file cabinet, terminal and an enclosed
-    server room (four racks and the cooling) in its back corner by the spine.
+    on the tall left wall over the planning spot, file cabinet, terminal and an enclosed server
+    room (four racks and the cooling) in its back corner by the spine, nothing tall before it.
 - **Right wing**, back to front: the canteen with the terrace, the studio, the boardroom (its screen
   on the short wall by the spine).
-- **Front band:** mail & print; the lobby (reception on the door axis with a lane either side, the
+- **Front band:** mail & print (the staff lockers on its tall left wall, the parcel lockers by the
+  door); the lobby (reception on the door axis with a lane either side, the
   waiting sofa facing it, the huddle pod and the check-in kiosks off the walk); the game lounge.
 - **Outside:** the forecourt, pavement, kerb strip, road, crossing, bus stop and lamps are laid out
   in `src/web/street-layout.ts`, worked out from the footprint and the street door; the garden on
