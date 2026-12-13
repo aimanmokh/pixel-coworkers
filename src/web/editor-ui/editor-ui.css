@@ -22,6 +22,8 @@
 }
 
 .ed-root[hidden] { display: none; }
+/* The camera chip sits where the problems list goes; the editor has its own status line. */
+.stage-wrap:has(> .ed-root:not([hidden])) > .cam-mode { display: none; }
 .ed-root > *, .ed-bottom > * { pointer-events: auto; }
 .ed-root [hidden] { display: none !important; }
 .ed-root.ed-testing > :not(.ed-test-banner) { display: none; }
@@ -313,8 +315,8 @@
 .ed-search:focus-within { border-color: var(--accent); color: var(--ed-ink); }
 .ed-search-input { flex: 1; min-width: 0; height: 28px; background: none; border: 0; color: var(--ed-ink); font: 13px var(--ui); outline: none; }
 
-.ed-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 2px solid var(--line); }
-.ed-tab { padding: 4px 8px 5px; margin-bottom: -2px; background: none; border: 2px solid transparent; border-bottom: 0; color: var(--ed-dim); font: 700 11px var(--ui); cursor: pointer; }
+.ed-tabs { display: flex; gap: 1px; border-bottom: 2px solid var(--line); }
+.ed-tab { flex: 1 1 auto; padding: 4px 3px 5px; white-space: nowrap; margin-bottom: -2px; background: none; border: 2px solid transparent; border-bottom: 0; color: var(--ed-dim); font: 700 11px var(--ui); cursor: pointer; }
 .ed-tab:hover { color: #fff; }
 .ed-tab[aria-selected='true'] { background: var(--ed-raise); border-color: var(--line); color: #fff; box-shadow: inset 0 3px 0 var(--accent); }
 
@@ -421,7 +423,7 @@
 
 /* ---------------------------------------------------------------- tour */
 
-.ed-tour-ring { position: absolute; z-index: 44; border: 3px solid var(--amber); box-shadow: 0 0 0 9999px rgba(10, 8, 16, 0.55); pointer-events: none; animation: ed-ring 1.4s steps(4) infinite; }
+.ed-tour-ring { position: absolute; z-index: 44; border: 3px solid var(--amber); outline: 4000px solid rgba(10, 8, 16, 0.55); pointer-events: none; animation: ed-ring 1.4s steps(4) infinite; }
 @keyframes ed-ring { 50% { border-color: #fff1cc; } }
 
 .ed-tour {
@@ -435,7 +437,8 @@
   box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.5);
   pointer-events: auto;
 }
-.ed-tour-centre { left: 50%; top: 40%; transform: translate(-50%, -50%); width: 380px; box-shadow: 0 0 0 9999px rgba(10, 8, 16, 0.55), 6px 6px 0 rgba(0, 0, 0, 0.5); }
+.ed-tour-centre { left: 50%; top: 40%; transform: translate(-50%, -50%); width: 380px; }
+.ed-tour-dim { position: absolute; inset: 0; z-index: 44; background: rgba(10, 8, 16, 0.55); pointer-events: none; }
 .ed-tour h2 { margin: 2px 0 6px; font: 700 15px var(--ui); color: #fff; }
 .ed-tour p { margin: 0; color: var(--ed-ink); }
 .ed-tour .ed-tour-step { font: 700 10px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--amber); }

@@ -105,7 +105,7 @@ export class LayoutSession {
       loaded = { doc: this.lastSaved ?? defaultDoc(), source: 'shipped' };
       this.notify(`${messageOf(err)} You can still edit; saving needs Bullpen running.`, 'error');
     }
-    this.host.history.reset(loaded.doc);
+    this.host.api.reset(loaded.doc);
     const local = this.drafts.load(this.key());
     this.set({ saved: loaded.doc, source: loaded.source, busy: false, restore: shouldOfferRestore(local, loaded.doc) ? local : null, autosaved: null });
   }
@@ -159,8 +159,8 @@ export class LayoutSession {
 
   /** Swap the whole draft for another document, as one undoable step. */
   replace(label: string, doc: LayoutDoc): void {
-    this.host.api.select({ pieces: [], rooms: [] }, 'replace');
-    this.host.api.run(editCommand(label, () => doc));
+    this.host.api.deselect();
+    this.host.api.load(doc, label);
   }
 
   newFrom(id: TemplateId | 'copy'): void {
@@ -194,6 +194,7 @@ export class LayoutSession {
       await this.host.layouts.put(key, doc);
       this.drafts.clear(this.key());
       this.lastSaved = doc;
+      this.host.api.markSaved();
       this.host.live.apply(doc);
       this.set({ busy: false, saved: doc, source: asDefault && this.state.active.project ? this.state.source : asDefault ? 'default' : 'project', autosaved: null });
       this.refreshChoices();
@@ -223,7 +224,7 @@ export class LayoutSession {
 
   tryIt(): boolean {
     if (!saveState(this.host.api.issues()).canSave) return this.notify('Fix the problems first: agents cannot work in this office yet.', 'error'), false;
-    this.host.view.preview(null);
+    this.host.page.preview(null);
     this.host.live.tryDraft(this.host.api.doc());
     this.set({ testing: true, note: null });
     return true;
@@ -231,7 +232,7 @@ export class LayoutSession {
 
   backToEdit(): void {
     this.host.live.restore();
-    this.host.view.preview(this.host.api.doc());
+    this.host.page.preview(this.host.api.doc());
     this.set({ testing: false });
     this.notify('Back to editing. The office is on the saved layout again.');
   }
@@ -246,7 +247,7 @@ export class LayoutSession {
     if (!editing) return this.set({ saved: next });
     const keep = this.dirty();
     this.set({ saved: next });
-    if (!keep) this.host.history.reset(next);
+    if (!keep) this.host.api.reset(next);
     this.notify(keep ? 'This layout was saved from another window. Your draft is kept; Revert loads theirs.' : 'Updated from another window.');
   }
 }

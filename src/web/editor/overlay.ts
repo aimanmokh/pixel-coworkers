@@ -66,11 +66,23 @@ function issueTiles(ctx: CanvasRenderingContext2D, proj: LayoutProjection, t: Pl
   }
 }
 
-/** A plan-frame block of tiles as a polygon on the canvas: what tools draw with. */
+/** A plan-frame POINT (fractional) in the world frame: its tile through the transform, the rest of it turned with the plan. */
+function worldPoint(t: PlanTransform, x: number, y: number): [number, number] {
+  const tx = Math.min(Math.floor(x), Math.ceil(x) - 1);
+  const ty = Math.min(Math.floor(y), Math.ceil(y) - 1);
+  const w = t.tile({ x: tx, y: ty });
+  const [fx, fy] = [x - tx, y - ty];
+  const turned: Record<number, [number, number]> = { 0: [fx, fy], 90: [1 - fy, fx], 180: [1 - fx, 1 - fy], 270: [fy, 1 - fx] };
+  const [u, v] = turned[t.orientation]!;
+  return [w.x + u, w.y + v];
+}
+
+/** A plan-frame block of tiles (fractional allowed: edge strips) as a polygon on the canvas: what tools draw with. */
 export function planPolygon(proj: LayoutProjection, t: PlanTransform): (x: number, y: number, w: number, h: number) => [number, number][] {
   return (x, y, w, h) => {
-    const r = t.rect({ x, y, w, h });
-    return proj.tilePolygon(r.x, r.y, r.w, r.h);
+    const [ax, ay] = worldPoint(t, x, y);
+    const [bx, by] = worldPoint(t, x + w, y + h);
+    return proj.tilePolygon(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
   };
 }
 

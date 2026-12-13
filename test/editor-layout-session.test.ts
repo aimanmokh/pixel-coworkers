@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkDoc, defaultDoc, execute, newHistory, type History, type LayoutDoc } from '../src/core/layout-doc';
+import { defaultDoc, type LayoutDoc } from '../src/core/layout-doc';
+import { EditorController } from '../src/web/editor/editor';
 import { fromTemplate } from '../src/core/templates';
 import { draftStore, prefStore, type StorageLike } from '../src/web/editor-ui/drafts';
 import type { EditorHost } from '../src/web/editor-ui/host';
@@ -14,7 +15,7 @@ function memory(): StorageLike {
 }
 
 function fakeHost(saved: Record<string, LayoutDoc>, workspace: typeof shop | null = shop) {
-  let h: History<LayoutDoc> = newHistory(defaultDoc());
+  const api = new EditorController(defaultDoc());
   const store = new Map(Object.entries(saved));
   const layouts: LayoutsClient = {
     list: vi.fn(async () => [...store].map(([key, d]) => ({ key, name: d.name, updated: 1 }))),
@@ -24,16 +25,12 @@ function fakeHost(saved: Record<string, LayoutDoc>, workspace: typeof shop | nul
   };
   const live = { apply: vi.fn(), tryDraft: vi.fn(), restore: vi.fn() };
   const host = {
-    api: {
-      doc: () => h.doc, run: (c: Parameters<typeof execute<LayoutDoc>>[1]) => void (h = execute(h, c)), seal: () => undefined,
-      selection: () => ({ pieces: new Set<string>(), rooms: new Set<string>() }), select: () => undefined, issues: () => checkDoc(h.doc).issues,
-    },
-    history: { reset: (d: LayoutDoc) => void (h = newHistory(d)) },
+    api,
     projects: { workspace: () => workspace, recent: () => [] },
-    view: { preview: vi.fn(), focusTiles: vi.fn() },
+    page: { preview: vi.fn(), focusTiles: vi.fn() },
     layouts, live,
   } as unknown as EditorHost;
-  return { host, layouts, live, store, undoCount: () => h.undo.length };
+  return { host, layouts, live, store, api };
 }
 
 function session(saved: Record<string, LayoutDoc>, storage = memory(), workspace: typeof shop | null = shop) {
@@ -89,7 +86,11 @@ describe('the layout session', () => {
     expect(t.host.api.doc().name).toBe('Main copy');
     t.s.revert();
     expect(t.host.api.doc()).toEqual(defaultDoc());
-    expect(t.undoCount()).toBe(2);
+    expect(t.api.undoLabel()).toBe('Revert');
+    t.api.undo();
+    expect(t.host.api.doc().name).toBe('Main copy');
+    t.api.undo();
+    expect(t.host.api.doc()).toEqual(defaultDoc());
   });
 
   it('renames with the document rules', async () => {

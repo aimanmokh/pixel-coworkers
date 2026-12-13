@@ -1,25 +1,27 @@
 import { defaultDoc } from '../../core/layout-doc/default-doc';
 import { parseDoc } from '../../core/layout-doc/parse';
 import { projectKey } from '../../core/layout-doc/project-key';
+import { EditorController } from '../editor/editor';
+import { createBuildingTools } from '../editor/tools/building-tools';
 import type { LayoutProjection } from '../layout-projection';
 import { layoutsClient } from '../layouts-client';
 import type { LiveOffice as Office } from '../office-reset';
 import { browserStorage, draftStore, prefStore } from './drafts';
+import { createEditorPage } from './editor-page';
 import { EditorUi } from './editor-ui';
-import type { EditorHost, ProjectSource } from './host';
+import type { ProjectSource } from './host';
 import { LayoutSession } from './layout-session';
 import type { ProjectRef } from './manager-state';
 import { STUB_CATALOG } from './stub/stub-catalog';
-import { createStubCore } from './stub/stub-core';
 import { stubLiveOffice } from './stub/stub-live';
-import { createStubView } from './stub/stub-view';
 import './editor-ui.css';
 
 /**
- * The office editor as main.ts sees it: open and close, draw its marks over the office, and hear
- * about the connection and saved layouts. This is the one place that picks the implementations
- * behind the chrome: today the stubs (./stub), at merge builder 1's editor core and pointer
- * pipeline, builder 3's catalog and builder 5's applyDoc and project keys.
+ * "Edit office" as main.ts sees it: open and close, draw the editor's marks over the office, and
+ * hear about the connection and saved layouts. It puts together builder 1's controller, builder 2's
+ * building tools, the page side, the per-project layout session and the chrome. Two parts are
+ * still stubs until their branches merge: the furniture catalog (builder 3) and the live office
+ * and project keys (builder 5); this is the only file that picks them.
  */
 
 export interface OfficeEditorDeps {
@@ -53,21 +55,20 @@ function stubProjects(names: () => readonly string[]): ProjectSource {
 
 export function createOfficeEditor(deps: OfficeEditorDeps): OfficeEditor {
   let ui: EditorUi | null = null;
-  const core = createStubCore(defaultDoc(), () => undefined);
-  const view = createStubView(core, { stage: deps.stage, toCanvas: deps.toCanvas, projection: deps.projection, isOpen: () => ui?.isOpen() ?? false });
-  const host: EditorHost = {
-    api: core.api, tools: view.tools, history: core.history, clipboard: core.clipboard, ops: core.ops, catalog: STUB_CATALOG,
-    live: stubLiveOffice(deps.office), view: view.view, projects: stubProjects(deps.sessionProjects), layouts: layoutsClient(),
-  };
+  const api = new EditorController(defaultDoc());
+  const building = createBuildingTools();
+  for (const tool of Object.values(building)) api.register(tool);
+  const page = createEditorPage(api, { stage: deps.stage, toCanvas: deps.toCanvas, projection: deps.projection, isOpen: () => ui?.isOpen() ?? false });
+  const host = { api, page, building, catalog: STUB_CATALOG, live: stubLiveOffice(deps.office), projects: stubProjects(deps.sessionProjects), layouts: layoutsClient() };
   const storage = browserStorage();
   const prefs = prefStore(storage);
   const session = new LayoutSession(host, draftStore(storage), prefs, () => undefined);
-  ui = new EditorUi({ root: deps.root, toggle: deps.toggle, host, session, prefs });
-  const editor = ui;
+  const editor = new EditorUi({ root: deps.root, toggle: deps.toggle, host, session, prefs });
+  ui = editor;
   return {
     isOpen: () => editor.isOpen(),
     show: () => void editor.show(),
-    draw: (ctx, now) => editor.isOpen() && view.draw(ctx, now),
+    draw: (ctx, now) => editor.isOpen() && page.draw(ctx, now),
     connected: () => void session.startup(),
     onLayout: (key, doc) => session.onBroadcast(key, doc === null ? null : parseDoc(doc), editor.isOpen()),
   };

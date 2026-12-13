@@ -103,7 +103,7 @@ export async function importDocFile(file: File): Promise<DocImport> {
   return importDocText(await file.text());
 }
 
-/* Version 2 (legacy): used by the furniture-only editor until builder 1's rewrite replaces it. */
+/* Version 2 (legacy): plain version 2 layouts, still read by migration and its tests. */
 
 export function layoutJson(layout: LayoutFile): string {
   return `${JSON.stringify(layout, null, 2)}\n`;

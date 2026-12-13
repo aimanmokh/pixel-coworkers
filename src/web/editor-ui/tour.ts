@@ -77,13 +77,17 @@ export class Tour {
   /** Put the card beside its target (or in the middle) and return the spotlight ring. */
   private place(card: HTMLElement, selector: string | null): HTMLElement | null {
     const target = selector ? this.root.querySelector<HTMLElement>(selector) : null;
-    if (!target) return (card.classList.add('ed-tour-centre'), null);
+    if (!target) return card.classList.add('ed-tour-centre'), el('div', { className: 'ed-tour-dim', attrs: { 'aria-hidden': 'true' } });
     const r = target.getBoundingClientRect();
     const box = this.root.getBoundingClientRect();
     const x = r.left - box.left;
     const y = r.top - box.top;
     const ring = el('div', { className: 'ed-tour-ring', attrs: { 'aria-hidden': 'true' } });
     Object.assign(ring.style, { left: `${x - 4}px`, top: `${y - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px` });
+    if (r.width > box.width / 2) {
+      Object.assign(card.style, { left: `${Math.max(12, x + 12)}px`, top: `${y + r.height + 14}px` });
+      return ring;
+    }
     const right = x + r.width + 16 + 320 < box.width;
     const left = right ? x + r.width + 16 : Math.max(12, x - 336);
     Object.assign(card.style, { left: `${left}px`, top: `${Math.min(Math.max(12, y), box.height - 260)}px` });
