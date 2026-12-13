@@ -58,6 +58,8 @@ export class BossSession {
     private readonly floor: BossFloor,
     private readonly crowd: Crowd,
     private readonly slots: () => Surroundings['slots'],
+    /** The office dog's tile, for E: pet dog. */
+    private readonly dog: () => Tile | null = () => null,
   ) {
     this.walker = new BossWalker(floor, crowd);
   }
@@ -106,12 +108,13 @@ export class BossSession {
     return a ? promptText(a) : null;
   }
 
-  /** E: do the boss's part of the action (sit, use, turn to the agent); the page opens the drawer. */
+  /** E: do the boss's part of the action (sit, use, turn to the agent or the dog); the page opens the drawer or pets the dog. */
   act(now: number, people: readonly Coworker[]): BossAction | null {
     const a = this.action(now, people);
     if (!a) return null;
     if (a.kind === 'sit') this.walker.sit();
     else if (a.kind === 'use') this.use(a.station, a.face, now, this.found(now, people)!.tile);
+    else if (a.kind === 'pet') this.turnToTile(this.dog());
     else this.turnTo(people.find((p) => p.sid === a.sid));
     return a;
   }
@@ -136,6 +139,11 @@ export class BossSession {
     return this.active && !this.walker.seated ? { ...this.walker.tile } : null;
   }
 
+  /** Where the boss stands (tiles, fractional) while on foot in the mode, else null: the petted dog follows this. */
+  onFoot(): { x: number; y: number } | null {
+    return this.active && !this.walker.seated ? this.walker.pos() : null;
+  }
+
   /** Does the boss hold this tile (for agents choosing where to stand)? */
   holds(t: Tile): boolean {
     return this.walker.holds(t);
@@ -156,7 +164,8 @@ export class BossSession {
     const w = this.walker;
     if (!this.active || w.seated || w.isBusy()) return null;
     const near = people.filter((p) => !p.isHidden(now)).map((p) => ({ sid: p.sid, tile: p.currentTile(), waiting: p.isWaiting(now) }));
-    const base = { people: near, seat: this.floor.seat(), slots: this.slots() };
+    const dog = this.dog();
+    const base = { people: near, seat: this.floor.seat(), slots: this.slots(), ...(dog ? { dog } : {}) };
     const free = (t: Tile): boolean => w.holds(t) || (this.floor.passable(t) && !this.crowd.isOccupied(t, BOSS_ID));
     for (const tile of nearTiles(w.pos(), BODY_R).filter(free)) {
       const action = pickAction({ ...base, tile });
@@ -177,6 +186,12 @@ export class BossSession {
     const dx = p.x - this.walker.x;
     const dy = p.y - this.walker.y;
     this.walker.face(facingFor({ x: dx, y: dy }, this.walker.dir));
+  }
+
+  private turnToTile(t: Tile | null): void {
+    if (!t) return;
+    const at = this.walker.pos();
+    this.walker.face(facingFor({ x: t.x + 0.5 - at.x, y: t.y + 0.5 - at.y }, this.walker.dir));
   }
 
   /** Coworkers the boss walks past look up for a moment, without leaving what they do. */

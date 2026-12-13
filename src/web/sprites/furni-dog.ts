@@ -366,6 +366,21 @@ export const FURNI_DOG: SpriteSet = {
       ],
     },
     {
+      name: 'iso-dog-heart',
+      anchor: [3, 5],
+      note: 'A tiny heart that floats up from the office dog when the boss pets it (dog-hearts.ts rises and fades it). Terracotta, not red (red is for errors), with a cream glint, outlined in O. 7x6, anchor = the bottom tip.',
+      frames: [
+        [
+          '.OO.OO.',
+          'OavOvvO',
+          'OvvvvwO',
+          '.OvvwO.',
+          '..OwO..',
+          '...O...',
+        ],
+      ],
+    },
+    {
       name: 'iso-dog-bowl',
       anchor: [7, 6],
       note: 'Small coral dog bowl. Frame 0 kibble, frame 1 water (variants, not animation). 14x8, anchor = floor point under the bowl centre.',

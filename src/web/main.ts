@@ -573,6 +573,7 @@ function step(dt: number, now: number): void {
     now,
     [...chars.values()].filter((c) => !c.isHidden(now) && c.arrived()).map((c) => c.currentTile()),
     company ? { id: company.sid, tile: company.currentTile() } : undefined,
+    bossMode.onFoot() ?? undefined,
   );
   camera.tick(dt, bossMode.step(dt, now) ?? (layoutEditor.isOpen() ? null : followPoint(now)));
 }
@@ -598,7 +599,7 @@ const camera = new CameraControl({
   frames: () => ({ fit: fitRect(), building: buildingRect(), scene: SCENE_RECT }),
 });
 const follow = { sid: '', until: 0 };
-const bossMode = wireBossMode({ stage, button: $<HTMLButtonElement>('boss-walk'), camera, drawer, chars, crowd: sim.crowd, safe: () => safe, hovered: () => hovered, toIso, editing: () => layoutEditor.isOpen() });
+const bossMode = wireBossMode({ stage, button: $<HTMLButtonElement>('boss-walk'), camera, drawer, chars, crowd: sim.crowd, safe: () => safe, hovered: () => hovered, toIso, editing: () => layoutEditor.isOpen(), dog });
 
 /** How long the camera stays on someone you jumped to. */
 const FOLLOW_MS = 10_000;
@@ -765,7 +766,7 @@ ui.roster.addEventListener('click', (e) => {
 
 window.addEventListener('resize', resize);
 resize();
-wireAudio({ chars, effects, traffic, view, debug, followed: () => (camera.isTracking() ? follow.sid : null) });
+wireAudio({ chars, effects, traffic, dog, view, debug, followed: () => (camera.isTracking() ? follow.sid : null) });
 connect(onMessage, onState);
 requestAnimationFrame(frame);
 

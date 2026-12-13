@@ -148,3 +148,23 @@ describe('Walk as Boss mode', () => {
     expect(s.away()).toBeNull();
   });
 });
+
+describe('petting the dog in Walk as Boss', () => {
+  it('offers E: pet dog next to the dog and turns the boss to it', () => {
+    let dog: Tile = { x: 9, y: 8 };
+    const blocked = (t: Tile): boolean => t.x <= 0 || t.y <= 0 || t.x >= 11 || t.y >= 11 || (t.x === 2 && t.y === 1);
+    const floor: BossFloor = { grid: { w: 12, h: 12, blocked: (x, y) => blocked({ x, y }) }, passable: (t) => !blocked(t), standable: (t) => !blocked(t), seat: () => ({ x: 2, y: 1 }) };
+    const s = new BossSession(floor, new Crowd(), () => ({}), () => dog);
+    s.toggle();
+    s.click({ x: 8, y: 8 });
+    const t = run(s, 4000);
+    expect(s.prompt(t, [])).toBe('E: pet dog');
+    expect(s.act(t, [])).toEqual({ kind: 'pet' });
+    expect(s.walker.dir).toBe('right');
+    expect(s.onFoot()).toEqual(s.walker.pos());
+    dog = { x: 3, y: 3 };
+    expect(s.prompt(t, [])).toBeNull();
+    s.toggle();
+    expect(s.onFoot()).toBeNull();
+  });
+});

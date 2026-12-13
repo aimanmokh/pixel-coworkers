@@ -12,7 +12,7 @@ export const ONE_SHOT_IDS = [
   'typing', 'mouse-click', 'chair-roll', 'footsteps', 'glass-door', 'desk-bell', 'phone-ring', 'printer', 'kiosk-chirp', 'copier-jam', 'card-reader', 'cardboard-box',
   'espresso', 'fridge-door', 'microwave', 'vending', 'ping-pong', 'arcade-blips', 'paper-bin',
   'bus-brake', 'bus-doors', 'car-horn', 'sweeper', 'zebra-beeper', 'bus-led-tick',
-  'shooting-star',
+  'shooting-star', 'dog-boof',
 ] as const;
 export const BED_IDS = ['room-tone', 'office-activity', 'street-traffic', 'rain-light', 'rain-heavy', 'wind', 'dawn-birds', 'night-crickets', 'server-fans', 'canteen-murmur'] as const;
 
@@ -81,6 +81,7 @@ export const SOUNDS: Readonly<Record<SoundId, SoundSpec>> = {
   'zebra-beeper': shot('street', 'someone is on the zebra crossing', 'crossing', 900, null),
   'bus-led-tick': shot('street', "a bus pulls in, its LED sign ticking over", 'source', 5_000, null),
   'shooting-star': shot('ambience', 'a shooting star after a turn at night', 'sky', 20_000, null),
+  'dog-boof': shot('office', 'the boss pets the office dog (Walk as Boss)', 'source', 1_500, null),
 
   'room-tone': bed('always indoors', null, 'Freesound 570015, Sheyvan'),
   'office-activity': bed('scales with people at desks', 'engineering', 'Freesound 534123, Fupicat'),

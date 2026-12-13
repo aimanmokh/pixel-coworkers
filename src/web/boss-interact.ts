@@ -3,8 +3,8 @@ import type { Tile } from '../core/path';
 
 /**
  * What E does where the boss stands (Walk as Boss), most useful first: answer an agent waiting on
- * you, see an agent's work, sit at the boss desk, or use the coffee, the whiteboard or a sofa
- * from one of their spots. Pure.
+ * you, see an agent's work, pet the office dog, sit at the boss desk, or use the coffee, the
+ * whiteboard or a sofa from one of their spots. Pure.
  */
 
 /** Stations the boss can use with E, and the words on the prompt. */
@@ -14,6 +14,7 @@ export type BossStation = keyof typeof BOSS_USES;
 export type BossAction =
   | { readonly kind: 'answer'; readonly sid: string }
   | { readonly kind: 'see'; readonly sid: string }
+  | { readonly kind: 'pet' }
   | { readonly kind: 'sit' }
   | { readonly kind: 'use'; readonly station: BossStation; readonly face: Dir };
 
@@ -30,6 +31,8 @@ export interface Surroundings {
   /** The boss chair. */
   readonly seat: Tile;
   readonly slots: Partial<Record<BossStation, readonly Slot[]>>;
+  /** The office dog's tile, when it can be petted. */
+  readonly dog?: Tile;
 }
 
 /**
@@ -49,7 +52,8 @@ const reach = (a: Tile, b: Tile): number => Math.max(Math.abs(a.x - b.x), Math.a
 const steps = (a: Tile, b: Tile): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
 export function pickAction(s: Surroundings): BossAction | null {
-  return personAction(s) ?? (steps(s.tile, s.seat) === 1 ? { kind: 'sit' } : null) ?? useAction(s);
+  const pet: BossAction | null = s.dog && reach(s.dog, s.tile) <= 1 ? { kind: 'pet' } : null;
+  return personAction(s) ?? pet ?? (steps(s.tile, s.seat) === 1 ? { kind: 'sit' } : null) ?? useAction(s);
 }
 
 /** The agent next to the boss (diagonals count): whoever waits on you, else the nearest. */
@@ -76,6 +80,8 @@ export function promptText(a: BossAction): string {
       return 'E: answer';
     case 'see':
       return 'E: see work';
+    case 'pet':
+      return 'E: pet dog';
     case 'sit':
       return 'E: sit';
     case 'use':

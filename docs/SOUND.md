@@ -112,7 +112,7 @@ Crossfaded between states; level set by what is on screen.
 
 ## Synthesised (WebAudio, no files)
 
-Status cues (the three existing ones plus new): needs you (two-note chime), pass (ding), fail (soft low two-note), turn finished (tick), celebrate (rising run), compaction (low thunk), API error (short buzz). Pixel-world bits: arcade blips, zebra beeper, kiosk chirp, copier jam beep, card reader on the server door, shooting star shimmer, LED tick on the bus sign.
+Status cues (the three existing ones plus new): needs you (two-note chime), pass (ding), fail (soft low two-note), turn finished (tick), celebrate (rising run), compaction (low thunk), API error (short buzz). Pixel-world bits: arcade blips, zebra beeper, kiosk chirp, copier jam beep, card reader on the server door, shooting star shimmer, LED tick on the bus sign, the office dog's happy boof when the boss pets it (Walk as Boss).
 
 ## Build plan (each step testable)
 

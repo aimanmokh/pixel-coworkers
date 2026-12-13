@@ -18,6 +18,8 @@ export interface WorldSource {
   readonly chars: ReadonlyMap<string, Character>;
   readonly traffic: Traffic;
   followed(): string | null;
+  /** The office dog: times petted, and where its feet are (world pixels). */
+  readonly dog?: { readonly pets: number; feet(): { x: number; y: number } };
 }
 
 /** The name of the room a tile is in ('' outside). */
@@ -59,6 +61,7 @@ export function sampleWorld(src: WorldSource, now: number, hour: number): WorldS
     crossing: src.traffic.crossingOccupied,
     microwave: microwaveOn(hour, snacking, people.some((c) => c.isAtCoffee()), now),
     followed: src.followed(),
+    ...(src.dog ? { pet: { count: src.dog.pets, at: src.dog.feet() } } : {}),
   };
 }
 

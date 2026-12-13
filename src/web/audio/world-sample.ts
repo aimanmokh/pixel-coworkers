@@ -42,6 +42,8 @@ export interface WorldSample {
   readonly microwave: boolean;
   /** Who the camera follows, if anyone. */
   readonly followed: string | null;
+  /** How many times the boss has petted the office dog, and where the dog is (world pixels). */
+  readonly pet?: { readonly count: number; readonly at: WorldPoint };
 }
 
 export interface Fire {
@@ -101,5 +103,6 @@ export function worldFires(prev: WorldSample | null, next: WorldSample): Fire[] 
     return was ? personEdges(was, p) : [];
   });
   const microwave: Fire[] = !prev.microwave && next.microwave ? [{ trigger: 'microwave', at: null }] : [];
-  return [...people, ...microwave, ...vehicleEdges(prev, next), ...ongoing(next)];
+  const petted: Fire[] = prev.pet && next.pet && next.pet.count > prev.pet.count ? [{ trigger: 'dog-petted', at: next.pet.at }] : [];
+  return [...people, ...microwave, ...petted, ...vehicleEdges(prev, next), ...ongoing(next)];
 }

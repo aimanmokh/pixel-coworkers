@@ -8,7 +8,7 @@ import { noise, notes, tone, type Kit } from './synth-kit';
  * as soon as its file is dropped in (samples.ts).
  */
 
-type FoleyId = Exclude<OneShotId, 'arcade-blips' | 'zebra-beeper' | 'kiosk-chirp' | 'copier-jam' | 'card-reader' | 'shooting-star' | 'bus-led-tick'>;
+type FoleyId = Exclude<OneShotId, 'arcade-blips' | 'zebra-beeper' | 'kiosk-chirp' | 'copier-jam' | 'card-reader' | 'shooting-star' | 'bus-led-tick' | 'dog-boof'>;
 
 /** `count` short noise ticks spread over `span` seconds, a little uneven like real hands. */
 function ticks(k: Kit, at: number, count: number, span: number, spec: { vol: number; freq: number; filter?: BiquadFilterType; len?: number }): number {

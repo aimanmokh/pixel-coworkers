@@ -156,3 +156,19 @@ describe('beds', () => {
     expect(bedLevels({ ...base, serverLoad: 1 })['server-fans']).toBeGreaterThan(bedLevels(base)['server-fans']);
   });
 });
+
+describe('petting the office dog', () => {
+  const petted = (count: number): WorldSample => world({ pet: { count, at: { x: 40, y: 70 } } });
+
+  it('boofs where the dog is each time it is petted, not on the first look', () => {
+    expect(worldFires(null, petted(1))).toEqual([]);
+    expect(worldFires(petted(0), petted(1))).toContainEqual({ trigger: 'dog-petted', at: { x: 40, y: 70 } });
+    expect(fired(petted(1), petted(1))).not.toContain('dog-petted');
+    expect(fired(world(), petted(1))).not.toContain('dog-petted');
+  });
+
+  it('is a soft one-shot heard from the dog', () => {
+    expect(TRIGGERS['dog-petted']).toEqual(['dog-boof']);
+    expect(SOUNDS['dog-boof']).toMatchObject({ kind: 'oneshot', at: 'source', recording: null });
+  });
+});

@@ -13,7 +13,7 @@ export type TriggerId =
   | 'tests-pass' | 'tests-fail' | 'todos-done'
   // World states (world-sample.ts).
   | 'waiting' | 'sit-stand' | 'followed-walks' | 'door' | 'kiosk' | 'server-door' | 'coffee' | 'fridge' | 'microwave' | 'snack-run' | 'rally' | 'arcade'
-  | 'bus-arrives' | 'bus-stops' | 'bus-doors' | 'taxi-arrives' | 'sweeper' | 'crossing';
+  | 'bus-arrives' | 'bus-stops' | 'bus-doors' | 'taxi-arrives' | 'sweeper' | 'crossing' | 'dog-petted';
 
 export const TRIGGERS: Readonly<Record<TriggerId, readonly SoundId[]>> = {
   prompt: ['desk-bell'],
@@ -47,6 +47,7 @@ export const TRIGGERS: Readonly<Record<TriggerId, readonly SoundId[]>> = {
   'taxi-arrives': ['car-horn'],
   sweeper: ['sweeper'],
   crossing: ['zebra-beeper'],
+  'dog-petted': ['dog-boof'],
 };
 
 export interface EventContext {

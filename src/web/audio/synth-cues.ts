@@ -24,7 +24,7 @@ export const STATUS_SYNTHS: Readonly<Record<StatusId, Play>> = {
   'api-error': (k, at) => notes(k, [140, 140], at, 0.14, { type: 'square', len: 0.1, vol: 0.018 }),
 };
 
-type PixelId = 'arcade-blips' | 'zebra-beeper' | 'kiosk-chirp' | 'copier-jam' | 'card-reader' | 'shooting-star' | 'bus-led-tick';
+type PixelId = 'arcade-blips' | 'zebra-beeper' | 'kiosk-chirp' | 'copier-jam' | 'card-reader' | 'shooting-star' | 'bus-led-tick' | 'dog-boof';
 
 export const PIXEL_SYNTHS: Readonly<Record<PixelId, Play>> & Partial<Record<OneShotId, Play>> = {
   'arcade-blips': (k, at) => notes(k, [pick([660, 784, 880]), pick([990, 1175, 1320]), pick([523, 659])], at, 0.07, { type: 'square', len: 0.06, vol: 0.014 }),
@@ -37,5 +37,12 @@ export const PIXEL_SYNTHS: Readonly<Record<PixelId, Play>> & Partial<Record<OneS
   'card-reader': (k, at) => notes(k, [1800, 2400], at, 0.07, { len: 0.06, vol: 0.022 }),
   'shooting-star': (k, at) => notes(k, [2093, 2637, 3136, 4186], at, 0.05, { type: 'triangle', len: 0.4, vol: 0.008 }),
   /** The LED sign's characters flicking over. */
+  /** The office dog, petted: a soft, happy little "boof-boof", the second a touch higher. */
+  'dog-boof': (k, at) =>
+    Math.max(
+      tone(k, { type: 'triangle', freq: 240, freqEnd: 165, at, len: 0.12, vol: 0.05, attack: 0.01 }),
+      noise(k, { at, len: 0.07, vol: 0.02, filter: 'lowpass', freq: 600 }),
+      tone(k, { type: 'triangle', freq: 290, freqEnd: 200, at: at + 0.17, len: 0.1, vol: 0.04, attack: 0.01 }),
+    ),
   'bus-led-tick': (k, at) => [0, 0.06, 0.12].reduce((end, d) => Math.max(end, noise(k, { at: at + d, len: 0.015, vol: 0.02, filter: 'highpass', freq: 6000 })), at),
 };

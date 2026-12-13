@@ -29,6 +29,8 @@ export interface BossHost {
   toIso(clientX: number, clientY: number): [number, number];
   /** The layout editor is open (the mode steps aside). */
   editing(): boolean;
+  /** The office dog (tiles, fractional), which the boss can pet. */
+  readonly dog: { readonly x: number; readonly y: number; pet(now: number, boss: { x: number; y: number }): void };
 }
 
 /** What main.ts calls each frame. */
@@ -41,6 +43,8 @@ export interface BossMode {
   away(): Tile | null;
   /** Where the boss stands while on foot (for the boss's speech bubble), else null. */
   at(): { x: number; y: number; seated: boolean } | null;
+  /** Where the boss stands in tiles while on foot in the mode (the petted dog follows), else null. */
+  onFoot(): { x: number; y: number } | null;
 }
 
 /** The camera centres on the middle of a figure, this far above the feet (main.ts FIGURE_MID). */
@@ -54,7 +58,7 @@ export function officeFloor(): BossFloor {
 }
 
 export function wireBossMode(host: BossHost): BossMode {
-  const session = new BossSession(officeFloor(), host.crowd, () => SLOTS);
+  const session = new BossSession(officeFloor(), host.crowd, () => SLOTS, () => ({ x: Math.floor(host.dog.x), y: Math.floor(host.dog.y) }));
   const people = (): Coworker[] => [...host.chars.values()];
   const setActive = (on: boolean): void => {
     session.setActive(on);
@@ -79,6 +83,7 @@ export function wireBossMode(host: BossHost): BossMode {
     holds: (t) => session.holds(t),
     away: () => session.away(),
     at: () => (session.walker.seated ? null : { x: session.walker.x, y: session.walker.y, seated: false }),
+    onFoot: () => session.onFoot(),
   };
 }
 
@@ -111,9 +116,11 @@ function listenKeys(host: BossHost, session: BossSession, setActive: (on: boolea
   window.addEventListener('blur', () => session.releaseAll());
 }
 
-/** E: the boss does their part; seeing work or answering opens the agent's record. */
+/** E: the boss does their part; seeing work or answering opens the agent's record, petting reaches the dog. */
 function act(host: BossHost, session: BossSession): void {
-  const a: BossAction | null = session.act(performance.now(), [...host.chars.values()]);
+  const now = performance.now();
+  const a: BossAction | null = session.act(now, [...host.chars.values()]);
+  if (a?.kind === 'pet') return host.dog.pet(now, session.walker.pos());
   if (!a || (a.kind !== 'see' && a.kind !== 'answer')) return;
   const who = host.chars.get(a.sid);
   if (who) openRecord(host, who, a.kind === 'answer');
