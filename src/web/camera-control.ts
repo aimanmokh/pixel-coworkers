@@ -1,5 +1,6 @@
-import { clampCentre, easeTo, fitScale, fitWithin, FOLLOW_ZOOM, followCentre, followScale, growBy, lowestScale, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, usableInsets, wheelFactor, zoomAbout, type Cam, type Insets, type Rect } from './camera';
+import { clampCentre, easeTo, fitScale, fitWithin, FOLLOW_ZOOM, followCentre, followScale, growBy, lowestScale, MIN_SCALE, openAround, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, usableInsets, wheelFactor, zoomAbout, type Cam, type Insets, type Rect } from './camera';
 import { cameraLabel } from './camera-label';
+import { editorSubject, FrameHold, framedSubject, onEditorFrame } from './editor-frame';
 import { stageCover } from './stage-cover';
 import { insetsOf, visibleStageRect } from './visible-stage';
 
@@ -56,11 +57,14 @@ export class CameraControl {
   private beforeEditing: Cam | null = null;
   /** What the editor's panels or a page overlay (the welcome) hide of the stage this frame; none otherwise (visible-stage.ts). */
   private insets: Insets = NO_INSETS;
+  /** The editor's framing, measured when the editor asks (editor-frame.ts) and then held while panels change size. */
+  private readonly editorFrame = new FrameHold<{ scale: number; cx: number; cy: number }>();
 
   constructor(private readonly host: CameraHost) {
     this.cam = this.load();
     this.listen();
     host.indicator.addEventListener('click', () => this.auto());
+    onEditorFrame(() => this.reframeEditor());
     this.paintIndicator();
   }
 
@@ -103,6 +107,7 @@ export class CameraControl {
     if (editing && !this.beforeEditing) {
       this.beforeEditing = this.cam;
       this.set({ ...this.cam, mode: 'auto' });
+      this.editorFrame.request();
     } else if (!editing && this.beforeEditing) {
       const back = this.beforeEditing;
       this.beforeEditing = null;
@@ -111,12 +116,26 @@ export class CameraControl {
   }
 
   private easeToEditorFit(dt: number): void {
-    const { stage } = this.host;
-    const { building: b } = this.host.frames();
-    const around = { x: b.x - EDIT_PAD, y: b.y - EDIT_PAD, w: b.w + 2 * EDIT_PAD, h: b.h + 2 * EDIT_PAD };
-    const target = fitWithin(stage.width, stage.height, this.insets, around);
+    const target = this.editorFrame.target(dt, () => this.editorFit());
     const k = Math.min(1, dt * FOLLOW_EASE * 2);
     this.cam = this.clamped({ ...this.cam, scale: easeTo(this.cam.scale, target.scale, k), cx: easeTo(this.cam.cx, target.cx, k), cy: easeTo(this.cam.cy, target.cy, k) });
+  }
+
+  /** The building framed in the part of the stage the editor's panels leave free. */
+  private editorFit(): { scale: number; cx: number; cy: number } {
+    const { stage } = this.host;
+    // a reshaped draft is drawn as a plan over the saved office: frame both (a template, a resize)
+    const b = framedSubject(this.host.frames().building, editorSubject());
+    const around = { x: b.x - EDIT_PAD, y: b.y - EDIT_PAD, w: b.w + 2 * EDIT_PAD, h: b.h + 2 * EDIT_PAD };
+    return fitWithin(stage.width, stage.height, this.insets, around);
+  }
+
+  /** The editor asked to frame the building again (template, turn, resize, or a fit key). */
+  private reframeEditor(): void {
+    if (!this.beforeEditing) return;
+    this.tracking = false;
+    this.set({ ...this.cam, mode: 'auto' });
+    this.editorFrame.request();
   }
 
   /** Follow the clicked person: back to Auto, zooming in; zooming keeps the follow, a pan ends it. */
@@ -146,6 +165,7 @@ export class CameraControl {
   }
 
   auto(): void {
+    if (this.beforeEditing) return this.reframeEditor();
     this.tracking = false;
     const { stage } = this.host;
     const { fit } = this.host.frames();
@@ -155,6 +175,7 @@ export class CameraControl {
 
   /** Fit the building in Manual mode (key 0). */
   fit(): void {
+    if (this.beforeEditing) return this.reframeEditor();
     this.auto();
     this.set({ ...this.cam, mode: 'manual' });
   }
@@ -197,7 +218,9 @@ export class CameraControl {
    */
   private clamped(c: Cam): Cam {
     const { stage } = this.host;
-    const { building, scene, fit } = this.host.frames();
+    const { building, scene: whole, fit } = this.host.frames();
+    // in the editor only the building has to stay in view: zooms stay anchored and panels may change size (R1, R3)
+    const scene = this.beforeEditing ? openAround(whole, Math.max(stage.width, stage.height) / MIN_SCALE) : whole;
     const ins = usableInsets(stage.width, stage.height, this.insets);
     const [w, h] = [stage.width - ins.l - ins.r, stage.height - ins.t - ins.b];
     const scale = Math.max(c.scale, lowestScale(w, scene, fitScale(w, h, fit)));

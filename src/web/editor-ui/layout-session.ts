@@ -1,4 +1,5 @@
 import { editCommand } from '../../core/layout-doc/history';
+import { requestEditorFrame } from '../editor-frame';
 import { defaultDoc } from '../../core/layout-doc/default-doc';
 import { DEFAULT_KEY } from '../../core/layout-doc/project-key';
 import type { LayoutDoc } from '../../core/layout-doc/types';
@@ -207,6 +208,7 @@ export class LayoutSession {
     const current = this.host.api.doc();
     const doc = id === 'copy' ? { ...current, name: copyName(current.name) } : fromTemplate(id);
     this.replace(id === 'copy' ? 'Duplicate layout' : 'New layout', doc);
+    requestEditorFrame();
     this.notify(id === 'blank' ? 'A blank building. The problems list is your checklist.' : `New layout: ${doc.name}. Save to keep it.`);
   }
 

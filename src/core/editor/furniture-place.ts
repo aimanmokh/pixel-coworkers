@@ -3,7 +3,7 @@ import { addRotation, rotatedSize } from '../layout-doc/orient';
 import type { LayoutDoc, PieceDoc, Rotation } from '../layout-doc/types';
 import { PIECES, type PieceKind } from '../pieces';
 import { addCommand, type DocCommand } from './commands';
-import { addedErrors, quickIssues } from './live-check';
+import { addedErrors, pieceName, quickIssues } from './live-check';
 import { addPiece, newPieceId } from './ops';
 import { centredOrigin } from './snap';
 
@@ -73,7 +73,15 @@ export function ghostVerdict(doc: LayoutDoc, ghost: PieceDoc): Verdict {
   const after = addPiece(doc, ghost);
   const quick = quickIssues(after, [ghost.id]);
   const issues = quick.length > 0 ? quick : addedErrors(doc, after, ghost.id);
-  return issues.length === 0 ? { ok: true, message: null } : { ok: false, message: issues[0]!.message };
+  return issues.length === 0 ? { ok: true, message: null } : { ok: false, message: ghostNamed(after, ghost, issues[0]!.message) };
+}
+
+/** The ghost is not placed yet, so it is "the new plant", not "Plant 3 in Engineering" (QA-42). */
+function ghostNamed(after: LayoutDoc, ghost: PieceDoc, message: string): string {
+  const name = pieceName(after, ghost.id);
+  const called = `the new ${PIECES[ghost.kind].label.toLowerCase()}`;
+  const named = message.split(name).join(called);
+  return named.startsWith(called) ? `T${named.slice(1)}` : named;
 }
 
 /** Place the ghost: one undo step. */

@@ -103,3 +103,13 @@ describe('looks: a sprite for every side of every piece', () => {
     expect(turned.light).toBeDefined();
   });
 });
+
+describe('QA-42: no near-duplicate pieces in the catalog', () => {
+  it('lists one mail desk: the station agents use, not also a "Mail service desk" drawn as the archive counter', () => {
+    const labels = searchCatalog('mail').map((e) => e.label);
+    expect(labels).toContain('Mail desk');
+    expect(labels).not.toContain('Mail service desk');
+    expect(catalogEntry('mailDesk').hidden).toBe(true);
+  });
+
+});

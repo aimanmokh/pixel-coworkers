@@ -34,7 +34,7 @@ export interface CatalogEntry {
   readonly thumbnail: string;
   /** Whether R / Shift+R turn it (round, square-symmetric and wall-bound pieces do not). */
   readonly rotates: boolean;
-  /** A kind kept for old layouts that another kind turned covers (deskBack = desk turned 180): not listed. */
+  /** A kind kept for old layouts that another covers (deskBack = desk turned 180; mailDesk = the Mail desk station, drawn as the archive counter): not listed. */
   readonly hidden: boolean;
 }
 
@@ -55,7 +55,7 @@ const META: Readonly<Record<PieceKind, Meta>> = {
   easel: { category: 'work', keywords: 'studio art canvas paint' },
   reception: { category: 'work', keywords: 'front desk lobby counter' },
   archive: { category: 'work', keywords: 'checkout library counter clerk' },
-  mailDesk: { category: 'work', keywords: 'post service counter clerk' },
+  mailDesk: { category: 'work', keywords: 'post service counter clerk', hidden: true },
   table: { category: 'meeting', keywords: 'meeting conference boardroom team chair' },
   roundTable: { category: 'meeting', keywords: 'kitchen round chair', rotates: false },
   huddleTable: { category: 'meeting', keywords: 'small round huddle chair', rotates: false },

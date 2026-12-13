@@ -68,6 +68,15 @@ export function growBy(r: Rect, insets: Insets, scale: number): Rect {
 }
 
 /**
+ * `r` reaching `by` further out on every side. The layout editor clamps against this: there the
+ * camera only has to keep its centre over the building, so neither a zoom (R3) nor a panel that
+ * grows or collapses (R1) pushes the view to hide sky or pavement beyond the scene's edge.
+ */
+export function openAround(r: Rect, by: number): Rect {
+  return { x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by };
+}
+
+/**
  * How far out the camera may zoom: until the scene is as wide as the stage (further shows the bare
  * page beside it), but always far enough to take in the fit framing.
  */

@@ -3,16 +3,29 @@ import type { LayoutDoc } from '../../core/layout-doc/types';
 import { pieceRect } from '../../core/pieces';
 import { FLOOR_FINISHES } from '../../core/plan-derive';
 
+/** Tiles across and down a thumbnail of `doc` takes: the building and a tile of margin round it. */
+function spanOf(doc: LayoutDoc): readonly [number, number] {
+  const b = boundsOf(doc.footprint);
+  return [b.x1 - b.x0 + 3, b.y1 - b.y0 + 3];
+}
+
+/** The largest whole pixels per tile at which every one of `docs` fits `maxW` x `maxH`: one scale for a gallery, so sizes compare (QA-46). */
+export function thumbScale(docs: readonly LayoutDoc[], maxW: number, maxH: number): number {
+  const fit = (d: LayoutDoc): number => {
+    const [cols, rows] = spanOf(d);
+    return Math.floor(Math.min(maxW / cols, maxH / rows));
+  };
+  return Math.max(1, Math.min(...docs.map(fit)));
+}
+
 /**
  * A small top-down picture of a layout for the template gallery: the building, its rooms in their
  * floor colours, walls, furniture as dark blocks and the entrance in amber. Drawn on a canvas at a
- * whole number of pixels per tile, so it stays crisp like the office.
+ * whole number of pixels per tile (`k`, by default the largest that fits), so it stays crisp like the office.
  */
-export function planThumb(doc: LayoutDoc, maxW: number, maxH: number): HTMLCanvasElement {
+export function planThumb(doc: LayoutDoc, maxW: number, maxH: number, k = thumbScale([doc], maxW, maxH)): HTMLCanvasElement {
   const b = boundsOf(doc.footprint);
-  const cols = b.x1 - b.x0 + 3;
-  const rows = b.y1 - b.y0 + 3;
-  const k = Math.max(1, Math.floor(Math.min(maxW / cols, maxH / rows)));
+  const [cols, rows] = spanOf(doc);
   const c = document.createElement('canvas');
   Object.assign(c, { width: cols * k, height: rows * k });
   c.setAttribute('aria-hidden', 'true');
