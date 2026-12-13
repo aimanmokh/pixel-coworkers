@@ -25,6 +25,17 @@ describe('back rooms: how pieces look', () => {
     expect(roomNameAt(MAIN, first('bossDesk', 'Boss').rect.x, first('bossDesk', 'Boss').rect.y)).toBe('Boss');
   });
 
+  // Seen from the +x/+y side, storage against the -x and -y walls hides only wall; the archive's middle stays open floor.
+  it('lines the archive filing rows up against its back walls, the check-out desk clear of them', () => {
+    const room = MAIN.rooms.find((r) => r.name === 'Archive')!.rect;
+    const rows = MAIN.furniture.filter((f) => f.kind === 'archiveRow' && inRoom('Archive')(f));
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    const backedAlongItsLength = (r: Furniture['rect']): boolean => (r.w > r.h ? r.y === room.y : r.x === room.x);
+    for (const r of rows) expect(backedAlongItsLength(r.rect), `row at ${r.rect.x},${r.rect.y}`).toBe(true);
+    const desk = first('archive', 'Archive').rect;
+    for (const r of rows) expect(desk.y > r.rect.y + r.rect.h, `desk in front of the row at ${r.rect.x},${r.rect.y}`).toBe(true);
+  });
+
   it('turns the nook armchair beside the coffee table to face it, and leaves the others facing +y', () => {
     const { beside, behind } = nook();
     expect(armchairLook(beside, MAIN).flip).toBe(true);
