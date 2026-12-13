@@ -14,8 +14,8 @@ const key = (t: { x: number; y: number }): string => `${t.x},${t.y}`;
 describe('Reservations', () => {
   it('gives each worker their own slot while there is room', () => {
     const r = new Reservations(slots, open);
-    const a = r.claim('terminal', 'a');
-    const b = r.claim('terminal', 'b');
+    const a = r.claim('terminal', 'a')!;
+    const b = r.claim('terminal', 'b')!;
     expect(a.waiting).toBe(false);
     expect(b.waiting).toBe(false);
     expect(key(a.slot)).not.toBe(key(b.slot));
@@ -25,8 +25,8 @@ describe('Reservations', () => {
     const r = new Reservations(slots, open);
     r.claim('terminal', 'a');
     r.claim('terminal', 'b');
-    const c = r.claim('terminal', 'c');
-    const d = r.claim('terminal', 'd');
+    const c = r.claim('terminal', 'c')!;
+    const d = r.claim('terminal', 'd')!;
     expect(c.waiting).toBe(true);
     expect(d.waiting).toBe(true);
     const used = new Set(['2,2', '2,3']);
@@ -54,13 +54,13 @@ describe('Reservations', () => {
     const r = new Reservations(slots, blocked);
     r.claim('terminal', 'a');
     r.claim('terminal', 'b');
-    const c = r.claim('terminal', 'c');
+    const c = r.claim('terminal', 'c')!;
     expect(c.slot.x).toBe(2);
   });
 
   it('knows which tiles are taken by someone else', () => {
     const r = new Reservations(slots, open);
-    const a = r.claim('terminal', 'a');
+    const a = r.claim('terminal', 'a')!;
     expect(r.isTaken(a.slot, 'b')).toBe(true);
     expect(r.isTaken(a.slot, 'a')).toBe(false);
   });
@@ -85,7 +85,7 @@ describe('Reservations line spots', () => {
     const door = (x: number, y: number): boolean => x === 6 && y === 5;
     const r = new Reservations(one, open, door);
     r.claim('kiosk', 'a');
-    for (const who of ['b', 'c', 'd', 'e']) expect(key(r.claim('kiosk', who).slot)).not.toBe('6,5');
+    for (const who of ['b', 'c', 'd', 'e']) expect(key(r.claim('kiosk', who)!.slot)).not.toBe('6,5');
   });
 });
 
@@ -100,5 +100,21 @@ describe('Reservations.inUse', () => {
     expect(r.inUse('terminal', 'a')).toBe(1);
     r.release('a');
     expect(r.inUse('terminal')).toBe(1);
+  });
+});
+
+describe('a station with no slots (its furniture was removed)', () => {
+  it('gives no claim instead of throwing', () => {
+    const r = new Reservations({ terminal: slots.terminal!, cabinet: [] }, open);
+    expect(r.claim('cabinet', 'a')).toBeNull();
+    expect(r.claim('nowhere', 'a')).toBeNull();
+  });
+
+  it('leaves the claimant holding nothing, so others are not blocked', () => {
+    const r = new Reservations({ terminal: slots.terminal!, cabinet: [] }, open);
+    r.claim('terminal', 'a');
+    expect(r.claim('cabinet', 'a')).toBeNull();
+    expect(r.inUse('terminal')).toBe(0);
+    expect(r.ahead('cabinet')).toBe(1);
   });
 });
