@@ -109,6 +109,11 @@ describe('QA-28: templates stay usable after a turn', () => {
     expect(errors(ok(rotateBuilding(fromTemplate('bullpen'), 180)))).toEqual([]);
   });
 
+  it('leaves every template free of errors at every street side (Small studio at Right had a whiteboard error)', () => {
+    const found = TEMPLATES.filter((t) => t.id !== 'blank').flatMap((t) => TURNS.map((o) => ({ at: `${t.id} ${o}`, errors: errors(ok(rotateBuilding(t.doc(), o))) })));
+    expect(found.filter((f) => f.errors.length > 0)).toEqual([]);
+  });
+
   it('does not block saving because a turn put a tall piece in front of a counter', () => {
     const doc = ok(rotateBuilding(fromTemplate('bullpen'), 270));
     expect(errors(doc)).toEqual([]);
