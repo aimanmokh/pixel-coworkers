@@ -46,25 +46,25 @@ interface Meta {
 }
 
 const META: Readonly<Record<PieceKind, Meta>> = {
-  desk: { category: 'work', keywords: 'workstation computer monitor seat agent' },
+  desk: { category: 'work', keywords: 'workstation computer monitor seat chair agent' },
   deskBack: { category: 'work', keywords: 'workstation computer', hidden: true },
-  bossDesk: { category: 'work', keywords: 'lead manager executive office' },
+  bossDesk: { category: 'work', keywords: 'lead manager executive office chair' },
   whiteboard: { category: 'work', keywords: 'board planning status wall', rotates: false },
-  studyDesk: { category: 'work', keywords: 'library reading lamp' },
+  studyDesk: { category: 'work', keywords: 'library reading lamp chair' },
   drawingDesk: { category: 'work', keywords: 'drafting studio design' },
   easel: { category: 'work', keywords: 'studio art canvas paint' },
   reception: { category: 'work', keywords: 'front desk lobby counter' },
   archive: { category: 'work', keywords: 'checkout library counter clerk' },
   mailDesk: { category: 'work', keywords: 'post service counter clerk' },
-  table: { category: 'meeting', keywords: 'meeting conference boardroom team' },
-  roundTable: { category: 'meeting', keywords: 'kitchen round', rotates: false },
-  huddleTable: { category: 'meeting', keywords: 'small round huddle', rotates: false },
+  table: { category: 'meeting', keywords: 'meeting conference boardroom team chair' },
+  roundTable: { category: 'meeting', keywords: 'kitchen round chair', rotates: false },
+  huddleTable: { category: 'meeting', keywords: 'small round huddle chair', rotates: false },
   pod: { category: 'meeting', keywords: 'glass booth phone room', rotates: false },
-  coffee: { category: 'kitchen', keywords: 'counter espresso kitchen bar' },
+  coffee: { category: 'kitchen', keywords: 'counter espresso machine kitchen bar' },
   fridge: { category: 'kitchen', keywords: 'refrigerator kitchen cold' },
   vending: { category: 'kitchen', keywords: 'snack machine food' },
   cooler: { category: 'kitchen', keywords: 'water drink', rotates: false },
-  canteenTable: { category: 'kitchen', keywords: 'cafe canteen lunch dining' },
+  canteenTable: { category: 'kitchen', keywords: 'cafe canteen lunch dining chair' },
   sofa: { category: 'lounge', keywords: 'couch settee seat' },
   sofaBack: { category: 'lounge', keywords: 'couch', hidden: true },
   armchair: { category: 'lounge', keywords: 'chair seat lounge' },
@@ -96,8 +96,8 @@ const META: Readonly<Record<PieceKind, Meta>> = {
   recycleBins: { category: 'decor', keywords: 'recycling waste shred' },
   umbrellaStand: { category: 'decor', keywords: 'umbrella rain', rotates: false },
   pergola: { category: 'outdoor', keywords: 'roof terrace shade', rotates: false },
-  bistroTable: { category: 'outdoor', keywords: 'terrace cafe round', rotates: false },
-  terraceTable: { category: 'outdoor', keywords: 'parasol umbrella patio', rotates: false },
+  bistroTable: { category: 'outdoor', keywords: 'terrace cafe round chair', rotates: false },
+  terraceTable: { category: 'outdoor', keywords: 'parasol umbrella patio chair', rotates: false },
   planter: { category: 'outdoor', keywords: 'flowers pot', rotates: false },
   bench: { category: 'outdoor', keywords: 'seat park' },
   rack: { category: 'tech', keywords: 'server computer network' },
@@ -136,11 +136,31 @@ export function catalogEntry(kind: PieceKind): CatalogEntry {
   return CATALOG.find((e) => e.kind === kind)!;
 }
 
-/** Listed entries matching every word of `query` (label, kind or keyword prefixes), in one category or all. */
+const words = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9-]+/).flatMap((w) => (w.includes('-') ? [w, ...w.split('-')] : [w])).filter(Boolean);
+
+/** What an entry answers to: its label's words (hyphenated ones whole and split), kind, keywords and category. */
+const hayOf = (e: CatalogEntry): string[] => [...words(e.label), e.kind.toLowerCase(), ...e.keywords, e.category];
+
+/** A query word and its singular guesses: desks > desk, boxes > box, shelves > shelf. */
+function stems(w: string): string[] {
+  if (w.length < 4) return [w];
+  const out = [w];
+  if (w.endsWith('ves')) out.push(`${w.slice(0, -3)}f`);
+  if (w.endsWith('es')) out.push(w.slice(0, -2));
+  if (w.endsWith('s')) out.push(w.slice(0, -1));
+  return out;
+}
+
+/** A word matches a hay word it starts, or (four letters or more) one it is inside: chair > armchair. */
+const matches = (hay: readonly string[], w: string): boolean => stems(w).some((s) => hay.some((h) => h.startsWith(s) || (s.length >= 4 && h.includes(s))));
+
+/** Listed entries matching every word of `query` (label, kind, keyword or category; plurals too), in one category or all. */
 export function searchCatalog(query: string, category?: CatalogCategory): CatalogEntry[] {
-  const words = query.toLowerCase().split(/[^a-z0-9-]+/).filter(Boolean);
-  const hay = (e: CatalogEntry): string[] => [...e.label.toLowerCase().split(/[^a-z0-9-]+/), e.kind.toLowerCase(), ...e.keywords];
-  return CATALOG.filter((e) => !e.hidden && (!category || e.category === category)).filter((e) => words.every((w) => hay(e).some((h) => h.startsWith(w))));
+  const asked = words(query);
+  return CATALOG.filter((e) => !e.hidden && (!category || e.category === category)).filter((e) => {
+    const hay = hayOf(e);
+    return asked.every((w) => matches(hay, w));
+  });
 }
 
 /** The sprite (and mirror) that draws a placed piece, from its kind, unturned size and rot in the world frame. */
