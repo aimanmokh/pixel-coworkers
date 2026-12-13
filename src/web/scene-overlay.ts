@@ -11,7 +11,7 @@ import { bubbleShape, layoutRules, type LayoutRules } from './chat-bubbles';
 import { sceneSettings } from './scene-clock';
 import type { Bubble, Character } from './character';
 import { COMPACT_BELOW, deskAnchor, drawCard, toScreen, type Anchor, type View } from './overlay';
-import { coveredBelow, placeStamp, withChipRoom } from './overlay-place';
+import { chipBox, coveredBelow, placeStamp, withChipRoom } from './overlay-place';
 import { buildingTest, pageControls } from './overlay-chrome';
 import { drawTermCard } from './term-card';
 import { linked, tells, waited } from './tell-hub';
@@ -182,14 +182,16 @@ function moreSize(n: number, dpr: number): { w: number; h: number; overhang: num
   return { w: (`+${n}`.length * 6 - 1) * px + 6 * u, h: 7 * px + 6 * u, overhang: 2 * u };
 }
 
-/** "+N" pinned to the top-right corner of the bubble that speaks for its room (inside its layout box, PPL-05). */
+/** "+N" sitting on the top-right corner of the bubble that speaks for its room, clear of its text (inside its layout box, PPL-05). */
 function drawMore(ctx: CanvasRenderingContext2D, n: number, at: Box, dpr: number): void {
   const u = unitOf(dpr) / 2 || 1;
   const px = Math.max(2, Math.round(1.5 * dpr));
   const text = `+${n}`;
-  const { w, h } = moreSize(n, dpr);
-  const left = Math.round(at.x + at.w - w + 2 * u);
-  const top = Math.round(at.y - h / 2);
+  const size = moreSize(n, dpr);
+  const chip = chipBox(at, size, size.overhang, u);
+  const left = Math.round(chip.x);
+  const top = Math.round(chip.y);
+  const { w, h } = chip;
   drawFrame(ctx, left, top, w, h, u, INK);
   drawPixelText(ctx, text, left + 3 * u, top + 3 * u, px, INK, null);
 }
@@ -229,9 +231,10 @@ function bubbleRequests(o: OverlayInput, measured: ReadonlyMap<string, Talk>, ru
   const requests = base.map((r) => {
     const extra = r.group === undefined ? undefined : crowded.get(r.group);
     const more = extra === undefined ? null : moreSize(extra, v.dpr);
-    const room = withChipRoom(r, more, more?.overhang ?? 0);
+    const border = unitOf(v.dpr) / 2 || 1;
+    const room = withChipRoom(r, more, more?.overhang ?? 0, border);
     tops.set(r.id, room.top);
-    const fallbacks = (r.fallbacks ?? []).map((f) => withChipRoom(f, more, more?.overhang ?? 0));
+    const fallbacks = (r.fallbacks ?? []).map((f) => withChipRoom(f, more, more?.overhang ?? 0, border));
     return { ...r, w: room.w, h: room.h, fallbacks };
   });
   return { requests, tops };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildingHitTest, coveredBelow, placeStamp, placeTermCard, toCanvasBoxes, typedExtent, withChipRoom } from '../src/web/overlay-place';
+import { buildingHitTest, chipBox, coveredBelow, placeStamp, placeTermCard, toCanvasBoxes, typedExtent, withChipRoom } from '../src/web/overlay-place';
 import type { Furniture } from '../src/core/office';
 
 const VIEW = { width: 800, height: 600, margin: 12 };
@@ -109,8 +109,26 @@ describe('a typing bubble grows with its text (PPL-06)', () => {
 });
 
 describe('the "+N" chip is part of its bubble (PPL-05)', () => {
-  it('adds room above and to the right', () => {
-    expect(withChipRoom({ w: 100, h: 40 }, { w: 20, h: 14 }, 2)).toEqual({ w: 102, h: 47, top: 7 });
+  it('adds a whole chip of room above and the overhang to the right', () => {
+    expect(withChipRoom({ w: 100, h: 40 }, { w: 20, h: 14 }, 2, 1)).toEqual({ w: 102, h: 53, top: 13 });
+  });
+
+  it('sits above the bubble corner, so it never covers the end of the text (1.0.1)', () => {
+    const bubble = { x: 200, y: 100, w: 90, h: 16 };
+    const pad = 3;
+    const text = { x: bubble.x + pad, y: bubble.y + pad, w: bubble.w - 2 * pad, h: bubble.h - 2 * pad };
+    const chip = chipBox(bubble, { w: 20, h: 14 }, 2, 1);
+    expect(hit(chip, text)).toBe(false);
+    expect(chip.y + chip.h).toBe(bubble.y + 1);
+    expect(chip.x + chip.w).toBe(bubble.x + bubble.w + 2);
+  });
+
+  it('stays inside the room the layout reserved for it', () => {
+    const size = { w: 90, h: 16 };
+    const room = withChipRoom(size, { w: 20, h: 14 }, 2, 1);
+    const box = { x: 50, y: 60, w: room.w, h: room.h };
+    const chip = chipBox({ x: box.x, y: box.y + room.top, ...size }, { w: 20, h: 14 }, 2, 1);
+    expect(chip.x >= box.x && chip.y >= box.y && chip.x + chip.w <= box.x + box.w && chip.y + chip.h <= box.y + box.h).toBe(true);
   });
 
   it('adds nothing without a chip', () => {

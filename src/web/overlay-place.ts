@@ -108,14 +108,19 @@ export function typedExtent(lines: readonly string[], shown: number, step: numbe
 }
 
 /**
- * A bubble's layout size with its "+N" chip counted in (PPL-05): the chip sits on the top-right
- * corner, half above the bubble and `overhang` px past its right edge. `top` is where the bubble
- * itself starts inside the box.
+ * A bubble's layout size with its "+N" chip counted in (PPL-05): the chip sits on top of the
+ * bubble's top-right corner, sharing only its `border`, and `overhang` px past its right edge, so it
+ * never covers the text. `top` is where the bubble itself starts inside the box.
  */
-export function withChipRoom(size: { readonly w: number; readonly h: number }, chip: { readonly w: number; readonly h: number } | null, overhang: number): { w: number; h: number; top: number } {
+export function withChipRoom(size: { readonly w: number; readonly h: number }, chip: { readonly w: number; readonly h: number } | null, overhang: number, border = 0): { w: number; h: number; top: number } {
   if (!chip) return { w: size.w, h: size.h, top: 0 };
-  const top = Math.ceil(chip.h / 2);
+  const top = Math.max(0, Math.ceil(chip.h - border));
   return { w: size.w + overhang, h: size.h + top, top };
+}
+
+/** Where the "+N" chip goes: above the bubble's top-right corner, overlapping only its frame. */
+export function chipBox(bubble: { readonly x: number; readonly y: number; readonly w: number }, chip: { readonly w: number; readonly h: number }, overhang: number, border = 0): { x: number; y: number; w: number; h: number } {
+  return { x: bubble.x + bubble.w + overhang - chip.w, y: bubble.y + border - chip.h, w: chip.w, h: chip.h };
 }
 
 type Pt = readonly [number, number];
