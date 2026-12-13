@@ -39,7 +39,7 @@ const SEAT_INSET = 0.15;
 const WALL_MOUNT: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>([
   'shelf', 'cabinet', 'bookcase', 'lockers', 'coffee', 'vending', 'fridge', 'cooler', 'archiveRow', 'mail', 'printer',
   'credenza', 'tvStand', 'coolingCabinet', 'rack', 'kiosk', 'arcade', 'easel', 'materialShelf', 'logoWall', 'sortingCounter',
-  'drawingDesk', 'sofa', 'planter', 'bookstack', 'parcels', 'recycleBins', 'umbrellaStand', 'bin', 'dogbed', 'desk', 'deskBack', 'terminal', 'studyDesk', 'archive', 'mailDesk',
+  'drawingDesk', 'sofa', 'planter', 'bookstack', 'parcels', 'recycleBins', 'umbrellaStand', 'bin', 'dogbed', 'desk', 'deskBack', 'terminal', 'studyDesk', 'archive', 'mailDesk', 'bench',
 ]);
 /** Floor decals and markers: no body. */
 const NO_BODY: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>(['whiteboard', 'rug', 'mat', 'pergola']);

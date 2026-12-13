@@ -114,6 +114,7 @@ const ENGINEERING: readonly PlacedPiece[] = [
  */
 export const DEFAULT_PIECES: readonly PlacedPiece[] = [
   ...ENGINEERING,
+  p('bench', 14, 2), p('plant', 15, 2), // under the window at the end of the spine (ENG-14)
   // Library: the wall of books along the back with a bookcase beside it and one on the left wall, two
   // lamp-lit study desks, and the reading nook by the spine door: two armchairs facing the coffee
   // table, a third turned to it, a reading lamp and a stack of books; nothing low on x 12 or y 16

@@ -7,7 +7,7 @@ import type { Desk, Dir, Furniture, FurnitureKind, Rect, Slot, SlotStation } fro
  */
 
 /** Everything but the parts that only exist as part of something else (the boss chair) or are unused. */
-export type PieceKind = Exclude<FurnitureKind, 'bossChair' | 'guestChair' | 'glass' | 'bench' | 'staffChair' | 'podGlass'>;
+export type PieceKind = Exclude<FurnitureKind, 'bossChair' | 'guestChair' | 'glass' | 'staffChair' | 'podGlass'>;
 
 export interface PlacedPiece {
   readonly kind: PieceKind;
@@ -84,6 +84,7 @@ export const PIECES: Readonly<Record<PieceKind, PieceSpec>> = {
   tvStand: { label: 'TV', group: 'decor', sprite: 'iso-tv-stand-y', sizes: [[2, 1], [1, 2], [1, 3]] },
   credenza: { label: 'Credenza', group: 'decor', sprite: 'iso-credenza', sizes: [[3, 1]] },
   coolingCabinet: { label: 'Cooling cabinet', group: 'decor', sprite: 'iso-cooling-cabinet', sizes: [[1, 1]] },
+  bench: { label: 'Bench', group: 'decor', sprite: 'iso-bench', sizes: [[1, 1], [2, 1]] },
   mailDesk: { label: 'Mail service desk', group: 'decor', sprite: 'iso-checkout-desk', sizes: [[3, 1]] },
   sortingCounter: { label: 'Sorting counter', group: 'decor', sprite: 'iso-sorting-counter', sizes: [[2, 1]] },
   parcels: { label: 'Parcels', group: 'decor', sprite: 'iso-parcels-pile', sizes: [[1, 1]] },
