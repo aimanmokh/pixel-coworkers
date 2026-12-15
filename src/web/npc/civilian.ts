@@ -1,4 +1,5 @@
 import { onPlanApplied } from '../../core/building';
+import { PERSON_GAP, slide } from '../boss-motion';
 import { ARCHETYPES } from './archetypes';
 import { FRONT_OF_BENCH, type BusQueue, type BusSpot } from './bus-queue';
 import { lookingWay, readyToCross } from './crossing';
@@ -37,6 +38,8 @@ export interface Tick {
   readonly now: number;
   readonly street: StreetView;
   readonly bodies: readonly Body[];
+  /** The boss on foot outside, also one of `bodies`: nobody ever walks through the boss. */
+  readonly boss?: Body | null;
   readonly queue: BusQueue;
   /** Stretches of the near kerb with a vehicle stopped at it (x ranges): walkers keep off that edge. */
   readonly kerbBlocked: readonly (readonly [number, number])[];
@@ -234,12 +237,20 @@ export class Civilian {
     // On the zebra nobody stops: they keep walking to the far kerb, and only wait there to step up.
     const onStripes = this.mode === 'cross' && this.path.length > 1;
     if (!onStripes && this.giveWay(k, this.x + (tx - this.x) * f, this.y + (ty - this.y) * f)) return;
-    this.vx = ((tx - this.x) * f) / Math.max(1e-6, k.dt / 1000);
-    this.x += (tx - this.x) * f;
-    this.y += (ty - this.y) * f;
+    const to = this.roundBoss(k, { x: (tx - this.x) * f, y: (ty - this.y) * f });
+    this.vx = (to.x - this.x) / Math.max(1e-6, k.dt / 1000);
+    this.x = to.x;
+    this.y = to.y;
     this.walked += Math.min(step, d);
     this.moving = d > ARRIVE;
-    if (f >= 1) this.path.shift();
+    const reached = Math.hypot(tx - to.x, ty - to.y) < 1e-6;
+    if (reached || (k.boss && Math.hypot(tx - k.boss.x, ty - k.boss.y) < PERSON_GAP && d < PERSON_GAP * 2)) this.path.shift();
+  }
+
+  /** One step along a path, round the boss if they are in the way. */
+  private roundBoss(k: Tick, delta: { x: number; y: number }): { readonly x: number; readonly y: number } {
+    if (!k.boss) return { x: this.x + delta.x, y: this.y + delta.y };
+    return slide(this, delta, 0, () => false, [k.boss]);
   }
 
   /** Whether stepping sideways to y keeps clear of anyone right beside us. */

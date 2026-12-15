@@ -82,6 +82,8 @@ export interface StreetInput {
   readonly street: StreetView;
   /** Office people standing or walking outside (tile positions), so civilians make way for them. */
   readonly agents: readonly (readonly [number, number])[];
+  /** The boss on foot outside (Walk as Boss; tiles, vx along the pavement), whom everyone goes round. */
+  readonly boss?: { readonly x: number; readonly y: number; readonly vx: number } | null;
   /** Whether the office dog is near the front door, to greet passing dogs. */
   readonly officeDogAtDoor: boolean;
 }

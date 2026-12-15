@@ -77,9 +77,10 @@ export class Civilians implements SocialWorld {
   }
 
   private tick(now: number, dt: number, input: StreetInput): Tick {
-    const bodies: Body[] = [...this.people.map((p) => p.asWalker()), ...input.agents.map(agentBody)];
+    const boss: Body | null = input.boss ? { id: 'boss', ...input.boss } : null;
+    const bodies: Body[] = [...this.people.map((p) => p.asWalker()), ...input.agents.map(agentBody), ...(boss ? [boss] : [])];
     const kerbTaken = this.people.map((p) => p.kerbPlace()).filter((p): p is readonly [number, number] => p !== null);
-    return { dt, now, street: input.street, bodies, queue: this.queue, kerbBlocked: kerbBlocked(input.street.vehicles), kerbTaken };
+    return { dt, now, street: input.street, bodies, boss, queue: this.queue, kerbBlocked: kerbBlocked(input.street.vehicles), kerbTaken };
   }
 
   private spawn(now: number, input: StreetInput): void {
