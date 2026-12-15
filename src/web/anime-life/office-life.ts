@@ -80,6 +80,8 @@ export class AnimeLife {
     resolve: Resolve,
     memory: CastMemory | undefined,
     private readonly reduced: () => boolean,
+    /** How long a person's state is held; the boss, whom you steer, gets a new one twice as often. */
+    private readonly stepMs = 0,
   ) {
     this.cast = new CastAllocator(resolve, memory);
   }
@@ -103,7 +105,13 @@ export class AnimeLife {
 
   stateOf(c: AnimePerson, p: Pose, now: number): AnimeState {
     const life = this.lifeOf(c.sid);
+    if (!life.due(now)) return life.current;
     return life.step(c, p, now, this.around(c, now), (e) => (e === 'joke' ? this.shareJoke(c, now) : undefined));
+  }
+
+  /** When their state was last worked out. */
+  stampOf(sid: string): number {
+    return this.lives.get(sid)?.at ?? NaN;
   }
 
   /** Their look, given out on first sight. */
@@ -155,7 +163,7 @@ export class AnimeLife {
   }
 
   private lifeOf(sid: string): PersonLife {
-    const life = this.lives.get(sid) ?? new PersonLife(sid);
+    const life = this.lives.get(sid) ?? new PersonLife(sid, sid === BOSS_SID ? this.stepMs / 2 : this.stepMs);
     if (!this.lives.has(sid)) this.lives.set(sid, life);
     return life;
   }

@@ -80,9 +80,10 @@ function brows(e: EyeArea, mood: AnimeMood): void {
     e.v.paint(e.out, 9, brow);
     e.v.paint(e.ins, 10, INK);
   } else {
-    e.v.paint(e.ins, 8, brow);
-    e.v.paint(e.out, 9, brow);
-    e.v.paint(e.beyond, 9, brow);
+    // Clear of the lashes, or the two run together into a scowl.
+    e.v.paint(e.ins, 7, brow);
+    e.v.paint(e.out, 8, brow);
+    if (e.v.look.sex === 'f') e.v.paint(e.beyond, 10, e.light);
   }
 }
 

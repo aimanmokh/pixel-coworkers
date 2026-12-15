@@ -1,5 +1,5 @@
 /** The anime people's drawing engine, as the rest of the page uses it. */
-export { animeHead, animePortrait, drawAnime, type AnimeHead } from './draw';
+export { AnimeFigure, animeHead, animePortrait, drawAnime, type AnimeHead } from './draw';
 export { animeLookFor, wearOutfit } from './looks';
 export { outfitKey, outfitShape, type AnimeOutfit } from './outfits/outfit';
 export { outfitProblems } from './outfits/pairing';

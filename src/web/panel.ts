@@ -64,7 +64,7 @@ export function logLine(ev: AgentEvent, safe: boolean, fromHelper: boolean): Log
   const hide = (s: string): string => (safe ? '…' : s);
   switch (ev.t) {
     case 'session':
-      return { tag: 'JOIN', text: `${ev.title ?? ev.project} clocked in`, tone: 'neutral' };
+      return { tag: 'JOIN', text: `${safe ? 'someone' : (ev.title ?? ev.project)} clocked in`, tone: 'neutral' };
     case 'subagent_start':
       return { tag: 'HIRE', text: `${hide(ev.label)} · ${ev.role}`, tone: 'neutral' };
     case 'todos': {
@@ -79,10 +79,10 @@ export function logLine(ev: AgentEvent, safe: boolean, fromHelper: boolean): Log
     case 'tool_start':
       // Hiring is logged once, as the HIRE row of the new helper.
       if (ev.kind === 'agent') return null;
-      return { tag: TOOL_TAG[ev.kind], text: ev.label || ev.tool, tone: TOOL_TONE[ev.kind] };
+      return { tag: TOOL_TAG[ev.kind], text: hide(ev.label || ev.tool), tone: TOOL_TONE[ev.kind] };
     case 'tool_end':
       if (ev.denied) return { tag: 'DENY', text: 'you said no', tone: 'warn' };
-      return ev.ok ? null : { tag: 'FAIL', text: ev.output.at(-1) ?? 'tool failed', tone: 'bad' };
+      return ev.ok ? null : { tag: 'FAIL', text: safe ? 'tool failed' : (ev.output.at(-1) ?? 'tool failed'), tone: 'bad' };
     case 'notice':
       return { tag: ev.kind === 'task' ? 'MAIL' : ev.kind === 'peer' ? 'MSG' : 'CMD', text: hide(ev.text), tone: 'neutral' };
     case 'turn_end':
@@ -106,7 +106,8 @@ export function logTime(d: Date): string {
 }
 
 export function appendLog(list: HTMLElement, ev: AgentEvent, who: Character | undefined, safe: boolean): void {
-  const line = logLine(ev, safe, ev.t === 'subagent_start' || (who?.isSubagent() ?? false));
+  const fromHelper = ev.t === 'subagent_start' || (who?.isSubagent() ?? false);
+  const line = logLine(ev, safe, fromHelper);
   if (!line) return;
   const li = document.createElement('li');
   li.className = `tone-${line.tone}`;
@@ -117,7 +118,7 @@ export function appendLog(list: HTMLElement, ev: AgentEvent, who: Character | un
   const chip = document.createElement('span');
   chip.className = 'chip';
   chip.style.setProperty('--shirt', who ? displaySwatch(who.palette.shirt) : '#888');
-  chip.title = who?.project ?? '';
+  chip.title = safe ? '' : (who?.project ?? '');
   li.dataset.sid = who?.sid ?? ev.sid;
   const tag = document.createElement('b');
   tag.textContent = line.tag;
@@ -127,9 +128,16 @@ export function appendLog(list: HTMLElement, ev: AgentEvent, who: Character | un
   const receipt = ev.t === 'turn_end' ? tells.receipt(ev.sid, performance.now()) : '';
   text.textContent = receipt ? `${line.text} · ${receipt}` : line.text;
   if (receipt) text.title = receipt;
+  else text.dataset.safe = logLine(ev, true, fromHelper)?.text ?? '';
   li.append(time, chip, tag, text);
   list.prepend(li);
   while (list.childElementCount > MAX_LOG) list.lastElementChild?.remove();
+}
+
+/** Stream-safe was switched on: the rows already there give up their text too. */
+export function hideLog(list: HTMLElement): void {
+  for (const text of list.querySelectorAll<HTMLElement>('[data-safe]')) text.textContent = text.dataset.safe ?? '';
+  for (const chip of list.querySelectorAll<HTMLElement>('.chip')) chip.title = '';
 }
 
 /** What someone is doing, whether they are waiting on you, and the reserved status colour for it. */

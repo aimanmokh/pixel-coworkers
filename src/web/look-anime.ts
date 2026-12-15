@@ -26,7 +26,8 @@ export function styleOptions(now: AnimeLook, choice: LookChoice): readonly LookO
     id,
     label: id.replaceAll('-', ' '),
     on: id === now.hair,
-    choice: { ...(covers(id) === covers(now.hair) ? choice : without(choice, 'hairColour')), style: id, hair: hairStyle(id).standsFor[0]! },
+    // The classic hair saved along may say otherwise, so man or woman is saved as well.
+    choice: { ...(covers(id) === covers(now.hair) ? choice : without(choice, 'hairColour')), body: now.sex, style: id, hair: hairStyle(id).standsFor[0]! },
   }));
 }
 
@@ -37,9 +38,20 @@ export function wearOptions(now: AnimeLook, choice: LookChoice): readonly LookOp
     id,
     label: topOf(id).name,
     on: id === now.wears,
-    choice: { ...choice, wear: id, outfit: classicOf(id) },
+    choice: { ...choice, body: now.sex, wear: id, outfit: classicOf(id) },
   }));
 }
+
+/** The extras this person can really wear as drawn now. */
+export function extraFits(extra: NonNullable<LookChoice['extras']>[number], now: AnimeLook): boolean {
+  const style = hairStyle(now.hair);
+  if (extra === 'beard') return now.sex === 'm';
+  if (extra === 'cap') return !covers(now.hair) && style.cap === true;
+  return extra !== 'headphones' || (!covers(now.hair) && style.headset !== false);
+}
+
+/** Whether trousers and shoes are the look's own colours: an outfit brings its own until some are picked. */
+export const ownColours = (now: AnimeLook): boolean => now.outfit === undefined;
 
 /** Man or woman: what was picked for the other one goes. */
 export function asBody(body: AnimeSex, now: AnimeLook, choice: LookChoice): LookChoice {
