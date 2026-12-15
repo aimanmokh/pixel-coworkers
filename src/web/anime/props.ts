@@ -17,7 +17,7 @@ export const PROP_INKS: Readonly<Record<string, number>> = {
 };
 
 export const PROPS: Readonly<Record<PropName, PropArt>> = {
-  phone: { front: ['ek', 'ek', 'ek'], side: ['eke', 'eCe', 'eke'] },
+  phone: { front: ['ek', 'ek', 'ek'], side: ['ke', 'kC', 'ke'] },
   mug: { front: ['ooo.', 'WWwg', 'WWwg', 'WWw.'], side: ['.ooo', 'gWWw', 'gWWw', '.WWw'] },
   bun: { front: ['.uu.', 'uuuU', 'nnnn', 'UUUU'], side: ['.uu.', 'uuuU', 'nnnn', 'UUUU'] },
   book: { front: ['bppPppB', 'bppPppB', 'bppPppB', 'BBBBBBB'], side: ['pB.', 'pbB', 'pbB', '.BB'] },
