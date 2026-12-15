@@ -83,12 +83,12 @@ describe('drawing an anime person', () => {
 
 describe('rounding a state', () => {
   it('snaps angles to 5 degrees and wraps the body', () => {
-    expect(quantise(at({ body: 358, turn: -99 }))).toMatchObject({ body: 0, turn: -85 });
-    expect(quantise(at({ body: -90 })).body).toBe(270);
+    expect(quantise(look, at({ body: 358, turn: -99 }))).toMatchObject({ body: 0, turn: -85 });
+    expect(quantise(look, at({ body: -90 })).body).toBe(270);
   });
   it('wraps the walk and the arm loop, and ignores ticks when standing', () => {
-    expect(quantise(at({ phase: 0.99 })).phase).toBe(0);
-    expect(quantise(at({ pose: 'sit-type', tick: 5 })).tick).toBe(1);
-    expect(quantise(at({ tick: 5 })).tick).toBe(0);
+    expect(quantise(look, at({ phase: 0.99 })).phase).toBe(0);
+    expect(quantise(look, at({ pose: 'sit-type', tick: 5 })).tick).toBe(1);
+    expect(quantise(look, at({ tick: 5 })).tick).toBe(0);
   });
 });

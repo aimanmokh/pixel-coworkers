@@ -28,8 +28,8 @@ export function torso(b: BodyView): void {
 }
 
 /** A pixel on the cloth: direction round the body, row, and a colour or a step of the top's own ramp. */
-type Mark = readonly [f: number, y: number, colour: number | 'l' | 'm' | 'd'];
-const across = (y: number, colour: Mark[2], at: readonly number[]): readonly Mark[] => at.map((f) => [f, y, colour] as const);
+type Mark = readonly [f: number, y: number, colour: number | 'l' | 'm' | 'd', dangles?: boolean];
+const across = (y: number, colour: Mark[2], at: readonly number[], dangles = false): readonly Mark[] => at.map((f) => [f, y, colour, dangles] as const);
 
 const CREAM = rgb('f4efe4');
 const WHITE = rgb('ffffff');
@@ -41,15 +41,15 @@ const FOUR = [-0.5, -0.16, 0.16, 0.5] as const;
 
 const tie = (accent: number): readonly Mark[] => [
   ...[15, 16, 17, 18, 19, 20].flatMap((y) => across(y, CREAM, [-0.18, 0.18])),
-  ...[16, 17, 18, 19].map((y) => [0.14, y, accent] as const),
+  ...[16, 17, 18, 19].map((y) => [0.14, y, accent, y > 17] as const),
   [-0.14, 17, accent],
   [-0.14, 16, accent],
 ];
 const lanyard = (strap: number): readonly Mark[] => [
   ...across(16, strap, [-0.65, 0.65]),
   ...across(17, strap, [-0.35, 0.35]),
-  ...across(18, WHITE, [-0.14, 0.14]),
-  ...across(19, CARD_SHADE, [-0.14, 0.14]),
+  ...across(18, WHITE, [-0.14, 0.14], true),
+  ...across(19, CARD_SHADE, [-0.14, 0.14], true),
 ];
 const COLLAR_FRONT: readonly Mark[] = [...across(16, COLLAR, [-0.14, 0.14]), [-0.14, 17, COLLAR]];
 const PEN_FRONT: readonly Mark[] = [[0.6, 17, PEN], [0.6, 18, PEN]];
@@ -85,9 +85,10 @@ function backMarks(look: AnimeLook): readonly Mark[] {
 export function clothes(b: BodyView): void {
   const half = Math.sqrt((4 * b.cos) ** 2 + (3 * b.sin) ** 2) - 0.4;
   if (b.cos > -0.2) {
-    for (const [f, y, colour] of frontMarks(b)) {
+    for (const [f, y, colour, dangles] of frontMarks(b)) {
       const t = f + b.angle;
-      if (Math.cos(t) > 0.25) b.upper(rnd(CX + half * Math.sin(t)), y, colour as number);
+      const x = rnd(CX + half * Math.sin(t)) + (dangles ? b.dangle : 0);
+      if (Math.cos(t) > 0.25 && Math.abs(x - CX) <= half + 0.6) b.upper(x, y, colour as number);
     }
   }
   if (b.cos >= -0.1) return;

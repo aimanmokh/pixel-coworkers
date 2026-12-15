@@ -27,11 +27,11 @@ function framing(v: HeadView): void {
   for (let y = 5; y < 17; y++) {
     if (y >= 9 && y <= 13) continue;
     const last = y < 9 ? 12 : y < 16 ? 11 : 10;
-    for (let x = 8; x <= last; x++) v.facing(x, y, y === 8 || y === 14 || x >= 12 || y > 15 ? m : b);
+    for (let x = 8; x <= last; x++) v.strandFacing(x, y, y === 8 || y === 14 || x >= 12 || y > 15 ? m : b);
   }
   for (let y = 9; y < 14; y++) {
-    v.facing(7, y, m);
-    v.facing(6, y, b);
+    v.strandFacing(7, y, m);
+    v.strandFacing(6, y, b);
   }
 }
 
@@ -44,6 +44,7 @@ export const TUDUNG: HairStyle = {
   widths: [0, 0, 3.6, 4.9, 5.6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5.8, 5.5, 5, 3.8, 2],
   edge: ({ off }) => (off < 0.95 ? 8 : 16 + (off < 1.5 ? 1 : 0) + 2.2 * Math.max(0, (off - 2.1) / 1.04)),
   texture: folds,
+  loose: { ends: { from: 11, to: 16, reach: 1 } },
   parts: [framing],
 };
 
@@ -52,7 +53,8 @@ export function cheekPast(v: HeadView): void {
   const { skin, cheek, hair } = v.colours;
   for (let y = 9; y < 13; y++) {
     v.facing(12, y, y < 12 ? skin[0] : skin[1]);
-    v.facing(11, y, y < 12 ? skin[1] : hair[2]);
+    if (y < 12) v.facing(11, y, skin[1]);
+    else v.strandFacing(11, y, hair[2]);
   }
   v.facing(12, 10, INK);
   v.facing(11, 10, INK);

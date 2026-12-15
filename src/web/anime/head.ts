@@ -1,12 +1,13 @@
 import { earFront, earSide, eyeSide, eyesFront, mouthFront, noseTip, skinAway, skinFront, sideMouth, skinSide, type EyeSpot } from './face';
 import { backOfHead, crownSpikes, hairShell, hairSide, paintRun } from './hair/draw-hair';
+import { swingHair } from './hair/swing';
 import { headView, type HeadPose, type HeadView } from './head-view';
 import { moodIcon } from './icons';
 import { moodFront } from './mood-front';
 import { moodSide } from './mood-side';
 import { coloursOf } from './palette';
 import { beard, cap, glasses, headphones, pencil } from './wear';
-import { glow, type PixelGrid } from './pixels';
+import { glow, orEmpty, type PixelGrid } from './pixels';
 import type { AnimeExtra, AnimeLook, AnimeMood } from './types';
 
 /** The whole head as two layers: what hangs behind the body, and the rest in front of it. */
@@ -56,6 +57,7 @@ export function drawHead(look: AnimeLook, pose: HeadPose): HeadLayers {
   backOfHead(v);
   hairSide(v);
   v.style.parts?.forEach((part) => part(v));
+  swingHair(v);
   if (wears(v, 'cap')) cap(v);
   else crownSpikes(v);
   if (wears(v, 'headphones')) headphones(v);
@@ -63,5 +65,5 @@ export function drawHead(look: AnimeLook, pose: HeadPose): HeadLayers {
   if (pose.mood) express(v, pose.mood, spots);
   if (wears(v, 'glasses')) glasses(v, spots);
   if (pose.mood) moodIcon(v, pose.mood);
-  return { front: v.front, behind: v.behind };
+  return { front: v.front, behind: orEmpty(v.behind) };
 }

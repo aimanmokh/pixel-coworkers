@@ -41,6 +41,18 @@ export type Spike = readonly [f: number, out: number, height: number, lean: numb
 /** A run of the fringe from the side: row, first and last column, and the colour it is filled with. */
 export type SideRow = readonly [y: number, from: number, to: number, shade: 'base' | 'shade'];
 
+/** How freely a part of the hair swings: still down to `from`, all of it at `to` and below. */
+export interface Loose {
+  readonly from: number;
+  readonly to: number;
+  /** Share of the sway the ends follow; below a half, it takes the strongest sway to move a column. */
+  readonly reach: number;
+  /** The lowest row that swings; none when left out. */
+  readonly last?: number;
+  /** The ends are thrown up a row by a landing. */
+  readonly lifts?: boolean;
+}
+
 export interface HairStyle {
   /** Who it suits; looks are only given styles that suit them. */
   readonly sexes: 'm' | 'f' | 'both';
@@ -48,6 +60,8 @@ export interface HairStyle {
   readonly standsFor: readonly Hair[];
   /** A scarf: covers the neck and ears, and takes scarf colours instead of hair colours. */
   readonly scarf?: boolean;
+  /** What swings: the ends of the hair (a scarf follows the cloth's sway), and a part that hangs free. */
+  readonly loose?: { readonly ends?: Loose; readonly tail?: Loose };
   /** How many pointed locks go round the head. */
   readonly locks: number;
   /** Half width of each row from the crown down; the first non-zero row is the crown. */
@@ -82,6 +96,13 @@ export interface HairStyle {
   readonly swings?: boolean;
   /** Extra pieces over everything else: a ponytail, a bow, a bun. */
   readonly parts?: ReadonlyArray<(v: HeadView) => void>;
+}
+
+/** Columns a row swings aside: nothing at the root, most at the tip. */
+export function swayAt(loose: Loose, y: number, sway: number): number {
+  if (sway === 0 || y <= loose.from || y > (loose.last ?? Infinity)) return 0;
+  const along = Math.min(1, (y - loose.from) / (loose.to - loose.from)) ** 1.25;
+  return Math.sign(sway) * Math.floor(Math.abs(sway) * loose.reach * along + 0.5);
 }
 
 /** A lock ends in a point: longest in its middle. */

@@ -19,6 +19,12 @@ export class PixelGrid {
     const fy = Math.trunc(y) + ORIGIN;
     if (fx >= 0 && fx < ANIME_W && fy >= 0 && fy < ANIME_H) this.data[fy * ANIME_W + fx] = colour;
   }
+  /** Where a model position is in `data`, or -1 outside the frame. */
+  index(x: number, y: number): number {
+    const fx = Math.trunc(x) + ORIGIN;
+    const fy = Math.trunc(y) + ORIGIN;
+    return fx >= 0 && fx < ANIME_W && fy >= 0 && fy < ANIME_H ? fy * ANIME_W + fx : -1;
+  }
   /** The colour at a model position (0 outside the frame). */
   at(x: number, y: number): number {
     const fx = x + ORIGIN;
@@ -29,6 +35,10 @@ export class PixelGrid {
     for (let x = from; x <= to; x++) this.px(x, y, colour);
   }
 }
+
+/** Every layer with nothing on it is this one, so kept layers cost no memory for it. */
+const EMPTY = new PixelGrid();
+export const orEmpty = (grid: PixelGrid): PixelGrid => (grid.data.some((c) => c !== 0) ? grid : EMPTY);
 
 /** '#rrggbb' or 'rrggbb' to a packed colour. */
 export function rgb(hex: string): number {

@@ -1,6 +1,6 @@
 import { CX, glow, rgb, rnd } from '../pixels';
 import type { HeadView } from '../head-view';
-import { tip, type HairColours, type HairStyle, type LockPoint } from './style';
+import { swayAt, tip, type HairColours, type HairStyle, type LockPoint, type Loose } from './style';
 
 function edge(p: LockPoint): number {
   if (p.off < 0.14) return 7;
@@ -10,6 +10,8 @@ function edge(p: LockPoint): number {
 }
 
 const TAIL_HALF = [1.2, 2, 2.4, 2.5, 2.5, 2.4, 2.4, 2.2, 2.2, 2, 2, 1.8, 1.6, 1.4, 1.2, 1, 0.8, 0.5, 0.3] as const;
+/** Below this row a lifted tail is a row shorter. */
+const TAIL_BEND = 10;
 const GOLD = rgb('ffd45e');
 const GOLD_LIGHT = rgb('ffe79a');
 const GOLD_MID = rgb('e0a93a');
@@ -21,13 +23,15 @@ function tailPixel(r: number, y: number, [a, b, m]: HairColours): number {
   return r > 0.4 || y > 14 ? m : b;
 }
 
+const TAIL: Loose = { from: 3, to: 18, reach: 1.25, lifts: true };
+
 /** A high ponytail with a ribbon, swinging behind the walk. */
 export function tail(v: HeadView): void {
   const behind = v.cos > 0.05;
   const sway = 0.5 * Math.sin(v.swing);
-  for (let y = behind ? 0 : 1; y < 19; y++) {
-    const half = TAIL_HALF[y]!;
-    const middle = CX - (3.6 + Math.min(2.6, y * 0.9) - Math.max(0, y - 9) * 0.12) * v.sin + sway * (y / 9);
+  for (let y = behind ? 0 : 1; y < 19 - v.hairLift; y++) {
+    const half = TAIL_HALF[v.hairLift > 0 && y > TAIL_BEND ? y + 1 : y]!;
+    const middle = CX - (3.6 + Math.min(2.6, y * 0.9) - Math.max(0, y - 9) * 0.12) * v.sin + sway * (y / 9) + swayAt(TAIL, y, v.hairSway);
     for (let x = -4; x < 18; x++) {
       const r = (x - middle) / Math.max(half, 0.5);
       if (Math.abs(r) > 1.05) continue;
@@ -51,6 +55,7 @@ function ribbon(v: HeadView, x: number, small: boolean): void {
 export const PONYTAIL: HairStyle = {
   sexes: 'f',
   standsFor: ['ponytail', 'bun', 'swept', 'buzz'],
+  loose: { ends: { from: 10, to: 14, reach: 0.45 }, tail: TAIL },
   locks: 14,
   widths: [0, 0, 3.6, 4.8, 5.4, 5.7, 5.9, 5.9, 5.9, 5.8, 5.6, 5.4, 5.2, 5, 4.6],
   edge,

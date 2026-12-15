@@ -15,6 +15,12 @@ export interface BodyPose {
   readonly tick: number;
   /** Rows the upper body sits lower than the model's rest height. */
   readonly bob: number;
+  /** Columns the hem and what hangs on the chest swing aside. */
+  readonly clothSway: number;
+  readonly dangle: number;
+  /** Columns the shoulders are ahead of the hips, and rows they are down (part of the bob). */
+  readonly sway: number;
+  readonly dip: number;
 }
 
 export interface BodyView extends BodyPose {
@@ -36,6 +42,8 @@ export interface BodyView extends BodyPose {
   readonly over: PixelGrid;
   /** Paint on the upper body: follows the bob and any forward lean. */
   upper(x: number, y: number, colour: number): void;
+  /** Paint in front of the head, moving with the shoulders; rows are not bobbed. */
+  above(x: number, y: number, colour: number): void;
 }
 
 /** How far a pose bends the upper body forward: columns at the shoulders, and rows it drops. */
@@ -47,6 +55,8 @@ const LEANS: Readonly<Partial<Record<AnimePose, Lean>>> = { bow: { reach: 4, dro
 export const leanOf = (pose: AnimePose): Lean | null => LEANS[pose] ?? null;
 
 const HIP = 21;
+/** A start or stop shifts the body above this row. */
+const WAIST = 19;
 /** Share of the lean at a row: none at the hips, all of it at the shoulders. */
 const leanAt = (y: number): number => Math.min(1, Math.max(0, (HIP - y) / 6));
 
@@ -55,10 +65,11 @@ export function bodyView(look: AnimeLook, colours: LookColours, pose: BodyPose):
   const cos = Math.cos(pose.angle);
   const stride = pose.phase === null ? null : pose.phase * 2 * Math.PI;
   const under = new PixelGrid();
+  const over = new PixelGrid();
   const lean = leanOf(pose.pose);
   const upper = lean
     ? (x: number, y: number, colour: number): void => under.px(x + rnd(lean.reach * sin * leanAt(y)), y + pose.bob + rnd(lean.drop * leanAt(y)), colour)
-    : (x: number, y: number, colour: number): void => under.px(x, y + pose.bob, colour);
+    : (x: number, y: number, colour: number): void => under.px(x + (y < WAIST ? pose.sway : 0), y + pose.bob, colour);
   return {
     ...pose,
     look,
@@ -71,7 +82,8 @@ export function bodyView(look: AnimeLook, colours: LookColours, pose: BodyPose):
     shoulder: look.sex === 'm' ? 5 : 4.6,
     order: sin > 0 ? [1, -1] : [-1, 1],
     under,
-    over: new PixelGrid(),
+    over,
     upper,
+    above: (x, y, colour) => over.px(x + pose.sway, y, colour),
   };
 }

@@ -49,7 +49,7 @@ export type AnimeMouth = 'closed' | 'half' | 'open';
 
 export type AnimePose =
   | 'stand' | 'sit' | 'type' | 'sit-type' | 'hand' | 'sit-hand' | 'cheer' | 'phone' | 'sit-phone' | 'drink' | 'sit-drink'
-  | 'eat' | 'read' | 'sit-read' | 'carry' | 'hold-paper' | 'point' | 'write-board' | 'give' | 'bow' | 'stretch'
+  | 'eat' | 'sit-eat' | 'read' | 'sit-read' | 'carry' | 'hold-paper' | 'point' | 'write-board' | 'give' | 'bow' | 'stretch'
   | 'facepalm' | 'sit-facepalm' | 'think-chin' | 'sit-think' | 'pingpong' | 'pet';
 
 /** Everything about how a person looks at one instant. */
@@ -72,6 +72,18 @@ export interface AnimeState {
   readonly nod: number;
   /** Head lean, -1 to 1. */
   readonly tilt: number;
+  /** Loose things trailing behind a movement, in whole pixels (motion/); all 0 when left out. Sideways is screen right. */
+  readonly hairSway?: number;
+  /** Hair ends thrown up by a landing, 0 or 1. */
+  readonly hairLift?: number;
+  /** Skirt hem and the loose end of a scarf, -2 to 2. */
+  readonly clothSway?: number;
+  /** Tie and lanyard, -1 to 1. */
+  readonly dangle?: number;
+  /** Upper body into a start, against a stop, -1 to 1. */
+  readonly lean?: number;
+  /** Upper body down on landing or sitting, 0 or 1. */
+  readonly dip?: number;
 }
 
 export const ANIME_STILL: AnimeState = {

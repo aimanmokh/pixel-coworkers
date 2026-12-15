@@ -40,7 +40,7 @@ function shellRow(v: HeadView, y: number, w: number, crown: number, near: PixelR
     const point: LockPoint = lockPoint(style, wrap(bend - angle), seed);
     const edge = hairEdge(style, point);
     if (y <= edge && !coversFace(v, point.off, x, y, u)) near.push(x, y, pixelColour(v, { ...point, x, y, u, depth: y - crown, edge, colours: hair }));
-    else if (y <= hairEdge(style, lockPoint(style, wrap(Math.PI - bend - angle), seed))) v.paint(x, y, hair[2]);
+    else if (y <= hairEdge(style, lockPoint(style, wrap(Math.PI - bend - angle), seed))) v.strand(x, y, hair[2]);
   }
 }
 
@@ -56,8 +56,11 @@ export function hairShell(v: HeadView): PixelRun {
 }
 
 export function paintRun(v: HeadView, run: PixelRun): void {
-  for (let i = 0; i < run.length; i += 3) v.paint(run[i]!, run[i + 1]!, run[i + 2]!);
+  for (let i = 0; i < run.length; i += 3) v.strand(run[i]!, run[i + 1]!, run[i + 2]!);
 }
+
+/** The letters of a hand-drawn map that are hair. */
+const HAIR_INKS = 'abmd';
 
 /** Seen from behind at an angle: the hand-drawn hair, ear, cheek and nape. */
 function hairBehind(v: HeadView): void {
@@ -72,7 +75,7 @@ function hairBehind(v: HeadView): void {
   const paints: Readonly<Record<string, number>> = { a, b, m, d, A: skin[0], t: skin[1], n: skin[2], e: INK, h: cheek };
   v.style.behind.forEach((row, j) => {
     const shown = far ? `${row.slice(0, 10)}${row.slice(11)}.`.replace('e', 'A') : row;
-    for (let x = 0; x < shown.length; x++) if (shown[x] !== '.') v.facing(x, 8 + j, paints[shown[x]!]!);
+    for (let x = 0; x < shown.length; x++) if (shown[x] !== '.') (HAIR_INKS.includes(shown[x]!) ? v.strandFacing : v.facing)(x, 8 + j, paints[shown[x]!]!);
     if (v.look.sex === 'f' && shown.includes('e')) v.facing(11, 8 + j, INK);
   });
 }
@@ -90,7 +93,7 @@ function earsBehind(v: HeadView): void {
     v.paint(x, ears.y, v.colours.skin[0]);
     v.paint(x, ears.y + 1, v.colours.skin[1]);
     if (Math.abs(v.sin) <= 0.35) continue;
-    v.paint(x - out, ears.y, v.colours.hair[2]);
+    v.strand(x - out, ears.y, v.colours.hair[2]);
     v.paint(x + out, ears.y, v.colours.skin[1]);
   }
 }
@@ -108,16 +111,16 @@ export function hairSide(v: HeadView): void {
   const [a, b, m, d] = v.colours.hair;
   const shades = { base: b, shade: m } as const;
   for (const [y, from, to, shade] of side.fringe) {
-    for (let x = from; x <= to; x++) v.facing(x, y, y === 4 && x === from ? a : x === to && y > 5 ? m : shades[shade]);
+    for (let x = from; x <= to; x++) v.strandFacing(x, y, y === 4 && x === from ? a : x === to && y > 5 ? m : shades[shade]);
   }
   for (const [y, from] of side.nape) {
-    for (let x = from; x < 6; x++) v.facing(x, y, y >= (side.napeDark ?? 12) ? d : x <= from + 1 || (x + y) % 3 === 0 ? m : b);
+    for (let x = from; x < 6; x++) v.strandFacing(x, y, y >= (side.napeDark ?? 12) ? d : x <= from + 1 || (x + y) % 3 === 0 ? m : b);
   }
   if (!side.lock) return;
   const { to, inner } = side.lock;
   for (let y = 8; y <= to; y++) {
-    v.facing(7, y, y > to - 2 ? m : b);
-    if (inner && y < to - 1) v.facing(6, y, shades[inner]);
+    v.strandFacing(7, y, y > to - 2 ? m : b);
+    if (inner && y < to - 1) v.strandFacing(6, y, shades[inner]);
   }
 }
 

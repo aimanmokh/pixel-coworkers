@@ -13,6 +13,7 @@ function edge(p: LockPoint): number {
 export const MESSY: HairStyle = {
   sexes: 'both',
   standsFor: ['short', 'swept', 'bob'],
+  loose: { ends: { from: 7, to: 9, reach: 0.45, last: 10 } },
   locks: 15,
   widths: [0, 2.8, 4.5, 5.4, 5.9, 6, 6, 6, 5.9, 5.7, 5.4, 5.1, 4.6, 3.9, 2.8],
   edge,

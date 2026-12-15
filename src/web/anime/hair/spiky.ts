@@ -12,6 +12,7 @@ function edge(p: LockPoint): number {
 export const SPIKY: HairStyle = {
   sexes: 'm',
   standsFor: ['buzz', 'swept', 'bald'],
+  loose: { ends: { from: 7, to: 9, reach: 0.45, last: 10 } },
   locks: 15,
   widths: [2.2, 3.8, 4.7, 5.2, 5.5, 5.7, 5.8, 5.8, 5.6, 5.3, 5, 4.6, 4, 3],
   edge,

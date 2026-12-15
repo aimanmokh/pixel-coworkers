@@ -89,8 +89,8 @@ function raisedArm(b: BodyView, side: Side, wave: number): void {
   for (let y = 6; y < 17; y++) {
     const bare = y < 9 || (y < 12 && !b.look.longSleeves);
     const x = (right ? 13 : -1) + (y < 10 ? wave : 0) - (y > 14 ? (right ? 1 : -1) : 0);
-    b.over.px(x, y, bare ? skin : light);
-    b.over.px(x + 1, y, bare ? skinMid : mid);
+    b.above(x, y + b.dip, bare ? skin : light);
+    b.above(x + 1, y + b.dip, bare ? skinMid : mid);
   }
 }
 

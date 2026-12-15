@@ -27,7 +27,8 @@ interface Holding {
   readonly arms: readonly HeldArm[];
   readonly things: readonly HeldThing[];
 }
-type Pose = (m: Side, tick: number) => Holding;
+/** `toward` is how much the person faces the viewer, 0 to 1. */
+type Pose = (m: Side, tick: number, toward: number) => Holding;
 
 const both = (hand: Spot, elbow: Spot): readonly HeldArm[] =>
   ([-1, 1] as const).map((side) => ({ side, hand: [side * hand[0], hand[1], hand[2]], elbow: [side * elbow[0], elbow[1], elbow[2]] }) as const);
@@ -58,10 +59,11 @@ const HOLD: Readonly<Record<string, Pose>> = {
   carry: () => ({ arms: both([3.6, 4, 19], [5, 1.5, 18.5]), things: [{ name: 'box', at: [0, 5.2, 18] }] }),
   'hold-paper': () => ({ arms: both([2.6, 4, 18.5], [5, 1.5, 18.5]), things: [{ name: 'paper', at: [0, 4.8, 17.5] }] }),
   point: (m) => ({ arms: [one(m, [4.5, 7.5, 15], [5, 3, 16]), idle(-m as Side)], things: [{ name: 'finger', at: [m * 4.5, 9, 15] }] }),
-  'write-board': (m, tick) => {
+  'write-board': (m, tick, toward) => {
     const x = 4.6 + [0, 0.8, 1.4, 0.8][tick]!;
-    const y = 9 + [0, 1, 0, -1][tick]!;
-    return { arms: [one(m, [x, 8, y], [5.6, 4, 15]), idle(-m as Side)], things: [{ name: 'marker', at: [m * x, 8.5, y - 2] }] };
+    // Facing the viewer, the board is low in front of them, or the arm would cross the face.
+    const y = Math.min(17.5, 9 + 13 * toward) + [0, 1, 0, -1][tick]!;
+    return { arms: [one(m, [x, 8, y], [5.6, 4, 15 + 3 * toward]), idle(-m as Side)], things: [{ name: 'marker', at: [m * x, 8.5, y - 2] }] };
   },
   give: () => ({ arms: both([1.8, 6.2, 17], [4.6, 2.5, 17.5]), things: [{ name: 'folder', at: [0, 7.8, 16] }] }),
   stretch: (_, tick) => ({ arms: both([1.2 + [0, 0, 0.6, 0.6][tick]!, -1, -2], [6.8, -2.5, 5]), things: [] }),
@@ -99,7 +101,7 @@ interface Pass {
 }
 /** In front, things go over the head and hair; an upper arm stays under them. */
 function putOf({ b, behind }: Pass, overHead: boolean): Put {
-  return !behind && overHead ? (x, y, colour) => b.over.px(x, y + b.bob, colour) : (x, y, colour) => b.upper(x, y, colour);
+  return !behind && overHead ? (x, y, colour) => b.above(x, y + b.bob, colour) : (x, y, colour) => b.upper(x, y, colour);
 }
 
 interface LimbInk {
@@ -158,7 +160,7 @@ function drawThing(pass: Pass, thing: HeldThing): void {
 }
 
 function holdingOf(b: BodyView): Holding {
-  return HOLD[baseOf(b.pose)]!(b.sin < 0 ? 1 : -1, ((b.tick % 4) + 4) % 4);
+  return HOLD[baseOf(b.pose)]!(b.sin < 0 ? 1 : -1, ((b.tick % 4) + 4) % 4, Math.max(0, b.cos));
 }
 
 function pass(b: BodyView, behind: boolean): void {

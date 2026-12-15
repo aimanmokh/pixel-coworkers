@@ -52,7 +52,17 @@ function stateOf(a: Args): AnimeState {
   };
 }
 
-const render = (a: Args): PixelGrid => renderAnime(ANIME_PRESETS[a.i]!, stateOf(a));
+const render = (a: Args): PixelGrid => withRedSigns(renderAnime(ANIME_PRESETS[a.i]!, stateOf(a)), a.mood ?? null);
+const ICON_LEFT = 18;
+/** The prototype's surprise, anger and "no" signs were alarm red, which means an error in the office. */
+const RED = 0xff5d5dff;
+const SIGN_INKS: Readonly<Record<string, readonly number[]>> = { surprised: [0xffffffff, 0xffffb26f], angry: [0xffa66ae8], no: [0xffa66ae8] };
+function withRedSigns(g: PixelGrid, mood: AnimeState['mood']): PixelGrid {
+  const inks = mood ? SIGN_INKS[mood] : undefined;
+  if (inks) g.data.forEach((c, i) => inks.includes(c) && i % ANIME_W >= ICON_LEFT && (g.data[i] = RED));
+  return g;
+}
+
 const hashOf = (g: PixelGrid): string => createHash('sha1').update(new Uint8Array(g.data.buffer)).digest('hex').slice(0, HASH);
 
 function combinations(axes: Readonly<Record<string, readonly unknown[]>>): readonly Args[] {

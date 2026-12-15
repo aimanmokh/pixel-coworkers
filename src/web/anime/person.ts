@@ -31,17 +31,33 @@ export function headLayers(look: AnimeLook, state: AnimeState): HeadLayers {
     mouth: state.mouth,
     drop: bobOf(look, state) + state.nod,
     swing: state.phase === null ? 0 : state.phase * 2 * Math.PI,
+    hairSway: state.hairSway ?? 0,
+    hairLift: state.hairLift ?? 0,
+    clothSway: state.clothSway ?? 0,
   });
 }
 
 export function bodyLayers(look: AnimeLook, state: AnimeState): BodyLayers {
-  return drawBody(look, { angle: radians(state.body), headAngle: headAngle(state), pose: state.pose, phase: state.phase, tick: state.tick, bob: bobOf(look, state) });
+  const dip = state.dip ?? 0;
+  return drawBody(look, {
+    angle: radians(state.body),
+    headAngle: headAngle(state),
+    pose: state.pose,
+    phase: state.phase,
+    tick: state.tick,
+    bob: bobOf(look, state) + dip,
+    clothSway: state.clothSway ?? 0,
+    dangle: state.dangle ?? 0,
+    sway: state.lean ?? 0,
+    dip,
+  });
 }
 
-/** How far the head sits from its usual place: forward and down in a bow. */
+/** How far the head sits from its usual place: forward and down in a bow, with the shoulders on a start or landing. */
 export function headShift(state: AnimeState): readonly [dx: number, dy: number] {
   const lean = leanOf(state.pose);
-  return lean ? [rnd(lean.reach * 1.25 * Math.sin(radians(state.body))), lean.drop + 1] : [0, 0];
+  const dip = state.dip ?? 0;
+  return lean ? [rnd(lean.reach * 1.25 * Math.sin(radians(state.body))), lean.drop + 1 + dip] : [state.lean ?? 0, dip];
 }
 
 function copyOver(out: Uint32Array, src: Uint32Array): void {
@@ -77,7 +93,7 @@ export function stackLayers(body: BodyLayers, head: HeadLayers, state: AnimeStat
   const out = grid.data;
   const [dx, dy] = headShift(state);
   const placed = dx === 0 && dy === 0 ? head : { front: shifted(head.front, dx, dy), behind: shifted(head.behind, dx, dy) };
-  const bentAway = dy > 0 && Math.cos(radians(state.body)) < -0.2;
+  const bentAway = leanOf(state.pose) !== null && Math.cos(radians(state.body)) < -0.2;
   if (bentAway) {
     copyOver(out, placed.behind.data);
     copyOver(out, placed.front.data);

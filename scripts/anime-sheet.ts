@@ -44,7 +44,7 @@ function sheet(rows: ReadonlyArray<{ readonly label: string; readonly cells: rea
 
 const ANGLES = Array.from({ length: 12 }, (_, i) => i * 30);
 const POSES: readonly AnimePose[] = [
-  'stand', 'sit', 'type', 'sit-type', 'hand', 'sit-hand', 'cheer', 'phone', 'sit-phone', 'drink', 'sit-drink', 'eat', 'read', 'sit-read', 'carry',
+  'stand', 'sit', 'type', 'sit-type', 'hand', 'sit-hand', 'cheer', 'phone', 'sit-phone', 'drink', 'sit-drink', 'eat', 'sit-eat', 'read', 'sit-read', 'carry',
   'hold-paper', 'point', 'write-board', 'give', 'bow', 'stretch', 'facepalm', 'sit-facepalm', 'think-chin', 'sit-think', 'pingpong', 'pet',
 ];
 const MOODS: readonly AnimeMood[] = ['happy', 'laugh', 'excited', 'wink', 'shy', 'love', 'surprised', 'think', 'worried', 'sad', 'angry', 'sleepy', 'sleep', 'no', 'yes', 'huh'];

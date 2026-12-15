@@ -3,35 +3,14 @@ import { HAIR_IDS, hairStyle, suits } from '../src/web/anime/hair/registry';
 import { animeLookFor } from '../src/web/anime/looks';
 import { renderAnime } from '../src/web/anime/person';
 import { ANIME_PRESETS } from '../src/web/anime/presets';
-import { ANIME_STILL, ANIME_W, type AnimeLook, type AnimePose, type AnimeState } from '../src/web/anime/types';
+import { ANIME_STILL, type AnimeLook, type AnimePose, type AnimeState } from '../src/web/anime/types';
+import { pieces } from './anime-pieces';
 import { BOSS_LOOK, lookFor, TEAM_HUES, type Look } from '../src/web/people/look';
 
 const HELD: readonly AnimePose[] = [
-  'phone', 'sit-phone', 'drink', 'sit-drink', 'eat', 'read', 'sit-read', 'carry', 'hold-paper', 'point', 'write-board', 'give', 'stretch',
+  'phone', 'sit-phone', 'drink', 'sit-drink', 'eat', 'sit-eat', 'read', 'sit-read', 'carry', 'hold-paper', 'point', 'write-board', 'give', 'stretch',
   'facepalm', 'sit-facepalm', 'think-chin', 'sit-think', 'pingpong', 'pet',
 ];
-
-/** How many separate groups of touching pixels there are, corners included. */
-function pieces(data: Uint32Array): number {
-  const seen = new Set<number>();
-  let count = 0;
-  for (let start = 0; start < data.length; start++) {
-    if (data[start] === 0 || seen.has(start)) continue;
-    count++;
-    const queue = [start];
-    seen.add(start);
-    while (queue.length > 0) {
-      const i = queue.pop()!;
-      for (const step of [-1, 1, -ANIME_W, ANIME_W, -ANIME_W - 1, -ANIME_W + 1, ANIME_W - 1, ANIME_W + 1]) {
-        const next = i + step;
-        if (!data[next] || seen.has(next) || Math.abs((next % ANIME_W) - (i % ANIME_W)) > 1) continue;
-        seen.add(next);
-        queue.push(next);
-      }
-    }
-  }
-  return count;
-}
 
 const ids = Array.from({ length: 400 }, (_, i) => `session-${i}`);
 const people = ids.map((id) => lookFor(id));
