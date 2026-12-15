@@ -2,10 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HAIR_IDS, hairStyle, type HairId } from '../src/web/anime/hair/registry';
+import type { AccessoryId } from '../src/web/anime/outfits/accessories';
+import type { BottomId, ShoeId } from '../src/web/anime/outfits/bottoms';
+import type { TopId } from '../src/web/anime/outfits/tops';
 import { outlined, renderAnime } from '../src/web/anime/person';
 import type { PixelGrid } from '../src/web/anime/pixels';
 import { ANIME_PRESETS } from '../src/web/anime/presets';
-import { ANIME_STILL, ANIME_W, type AnimeLook, type AnimeMouth, type AnimeState, type Ramp4 } from '../src/web/anime/types';
+import { ANIME_STILL, ANIME_W, type AnimeLook, type AnimeMouth, type AnimeSex, type AnimeSkin, type AnimeState, type Ramp3, type Ramp4 } from '../src/web/anime/types';
 
 /**
  * The approved characters were drawn by a Python model (bodies in turn.py; hair, extras and moods in
@@ -30,9 +33,21 @@ interface Args {
   readonly nod?: number;
   readonly tilt?: number;
 }
+/** Ramps are given by their place in the list: top, bottom, accent, shirt, sampin and shoes. */
+type OutfitPerson = readonly [
+  sex: AnimeSex, skin: AnimeSkin, iris: string, hair: HairId, hairRamp: number, top: TopId, bottom: BottomId, shoes: ShoeId,
+  accessories: readonly AccessoryId[], hat: 'songkok' | null, ramps: readonly number[], hashes: string,
+];
 interface Fixture {
   readonly groups: Readonly<Record<string, { readonly axes: Readonly<Record<string, readonly unknown[]>>; readonly hashes: string }>>;
   readonly ramps: { readonly natural: readonly Ramp4[]; readonly scarf: readonly Ramp4[] };
+  /** Deliberate differences already in the hashes. */
+  readonly exceptions: readonly string[];
+  readonly outfits: {
+    readonly ramps: ReadonlyArray<readonly string[]>;
+    readonly moves: Readonly<Record<string, Partial<Args> & { readonly deg: readonly number[] }>>;
+    readonly people: readonly OutfitPerson[];
+  };
   readonly full: ReadonlyArray<{ readonly args: Args; readonly outline: boolean; readonly palette: readonly string[]; readonly rows: readonly string[] }>;
 }
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/anime-parity.json', import.meta.url), 'utf8')) as Fixture;
@@ -107,6 +122,24 @@ function textOf(g: PixelGrid, palette: readonly string[]): string[] {
   };
   return Array.from({ length: g.data.length / ANIME_W }, (_, y) => [...g.data.slice(y * ANIME_W, (y + 1) * ANIME_W)].map(cell).join(''));
 }
+
+function dressedLook([sex, skin, iris, hair, hairRamp, top, bottom, shoes, accessories, hat, own]: OutfitPerson): AnimeLook {
+  const ramp = (i: number): Ramp3 => FIXTURE.outfits.ramps[i] as unknown as Ramp3;
+  const colours = { top: ramp(own[0]!), bottom: ramp(own[1]!), accent: ramp(own[2]!), shirt: ramp(own[3]!), sampin: ramp(own[4]!), shoes: ramp(own[5]!) as unknown as readonly [string, string] };
+  return {
+    key: `${top}-${bottom}`, sex, skin, iris, hair, hairColours: FIXTURE.outfits.ramps[hairRamp] as unknown as Ramp4, top: colours.top, longSleeves: true, bottoms: colours.bottom, legs: 'trousers',
+    shoes: colours.shoes, extras: hair === 'long' ? ['bow'] : [], outfit: { top, bottom, shoes, accessories, hat, colours },
+  };
+}
+
+describe('outfits match the approved drawings', () => {
+  it.each(FIXTURE.outfits.people.map((p) => [`${p[5]} with ${p[6]} (${p[0]}${p[8].length ? `, ${p[8].join()}` : ''}${p[9] ? `, ${p[9]}` : ''})`, p] as const))('%s', (_, person) => {
+    const look = dressedLook(person);
+    const frames = Object.entries(FIXTURE.outfits.moves).flatMap(([move, { deg, ...over }]) => deg.map((body) => ({ move, body, over })));
+    const wrong = frames.filter(({ body, over }, n) => hashOf(renderAnime(look, stateOf({ ...over, deg: body }))) !== person[11].slice(n * HASH, (n + 1) * HASH));
+    expect(wrong.map(({ move, body }) => `${move} ${body}`)).toEqual([]);
+  });
+});
 
 describe('anime people match the approved prototype', () => {
   it.each(FIXTURE.full.map((f) => [`${JSON.stringify(f.args)}${f.outline ? ' outlined' : ''}`, f] as const))('frame %s', (_, f) => {

@@ -1,6 +1,9 @@
 import { hairStyle } from './hair/registry';
 import type { Loose } from './hair/style';
 import { leanOf } from './body-view';
+import { accessoryOf } from './outfits/accessories';
+import { bottomOf } from './outfits/bottoms';
+import { topOf } from './outfits/tops';
 import { mod, radians } from './pixels';
 import { isHandPose } from './held';
 import type { AnimeLook, AnimePose, AnimeState } from './types';
@@ -29,19 +32,33 @@ function loopOf(pose: AnimePose): number {
 
 const whole = (v: number | undefined, lo: number, hi: number): number => clamp(Math.round(v ?? 0), lo, hi) || 0;
 
+/** A skirt, a dress, or cloth hanging below the top. */
+function hemSways(look: AnimeLook): boolean {
+  if (!look.outfit) return look.legs !== 'trousers';
+  return bottomOf(look.outfit.bottom).kind === 'skirt' || topOf(look.outfit.top).tail !== undefined;
+}
+
+/** Something hangs on the chest and shows from here, or a bag hangs at the side. */
+function dangles(look: AnimeLook, s: AnimeState): boolean {
+  const front = Math.cos(radians(s.body)) > -0.2;
+  if (!look.outfit) return front && DANGLING.some((e) => look.extras.includes(e));
+  const { top, accessories } = look.outfit;
+  if (accessories.includes('tote') && !s.pose.startsWith('sit')) return true;
+  return front && [topOf(top), ...accessories.map(accessoryOf)].some((g) => g.layers?.some((l) => l.kind === 'mark' && l.hangs));
+}
+
 /** The movement of loose things this person really has: short hair only moves in the strongest sway, trousers never. */
 function looseParts(look: AnimeLook, s: AnimeState): Required<Pick<AnimeState, 'hairSway' | 'hairLift' | 'clothSway' | 'dangle' | 'lean' | 'dip'>> {
   const { loose, scarf } = hairStyle(look.hair);
   const parts = scarf ? [] : [loose?.ends, loose?.tail].filter((p): p is Loose => p !== undefined);
   const reach = Math.max(0, ...parts.map((p) => p.reach));
   const sway = whole(s.hairSway, -SWAY_MAX, SWAY_MAX);
-  const skirt = look.legs !== 'trousers';
   const held = isHandPose(s.pose);
   return {
     hairSway: Math.abs(sway) * reach < 0.5 ? 0 : sway,
     hairLift: parts.some((p) => p.lifts) ? whole(s.hairLift, 0, 1) : 0,
-    clothSway: skirt || (scarf && loose) ? whole(s.clothSway, -SWAY_MAX, SWAY_MAX) : 0,
-    dangle: !held && DANGLING.some((e) => look.extras.includes(e)) && Math.cos(radians(s.body)) > -0.2 ? whole(s.dangle, -DANGLE_MAX, DANGLE_MAX) : 0,
+    clothSway: hemSways(look) || (scarf && loose) ? whole(s.clothSway, -SWAY_MAX, SWAY_MAX) : 0,
+    dangle: !held && dangles(look, s) ? whole(s.dangle, -DANGLE_MAX, DANGLE_MAX) : 0,
     lean: leanOf(s.pose) ? 0 : whole(s.lean, -1, 1),
     dip: whole(s.dip, 0, 1),
   };
@@ -67,5 +84,5 @@ export function headKey(look: AnimeLook, s: AnimeState, bob: number): string {
 
 /** Everything the body layer depends on; hands held to the face follow the head. */
 export function bodyKey(look: AnimeLook, s: AnimeState): string {
-  return `${look.key}|${s.body}|${s.pose}|${s.phase ?? ''}|${s.tick}|${isHandPose(s.pose) ? s.turn : ''}|${look.legs === 'trousers' ? '' : s.clothSway ?? 0}|${s.dangle ?? 0}|${s.lean ?? 0}|${s.dip ?? 0}`;
+  return `${look.key}|${s.body}|${s.pose}|${s.phase ?? ''}|${s.tick}|${isHandPose(s.pose) ? s.turn : ''}|${hemSways(look) ? s.clothSway ?? 0 : ''}|${s.dangle ?? 0}|${s.lean ?? 0}|${s.dip ?? 0}`;
 }

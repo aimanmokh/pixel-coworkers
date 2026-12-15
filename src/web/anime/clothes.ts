@@ -5,13 +5,13 @@ import type { AnimeLook } from './types';
 /** The top, and what is worn on it: tie, lanyard, collar, hood, seams and a pen. */
 
 /** Half widths per row from the shoulders (15) to the hips (21), seen from the front and the side. */
-const SHAPE = {
+export const CHEST = {
   m: { front: [4, 4, 4, 4, 4, 4, 4], side: [3, 3, 3, 3, 3, 3, 3] },
   f: { front: [3, 4, 4, 3, 3, 4, 4], side: [2, 2.9, 3, 2.4, 2.2, 2.8, 3] },
 } as const;
 
 export function torso(b: BodyView): void {
-  const { front, side } = SHAPE[b.look.sex];
+  const { front, side } = CHEST[b.look.sex];
   const [light, mid, dark] = b.colours.top;
   const man = b.look.sex === 'm';
   for (let y = 15; y < 22; y++) {
@@ -80,6 +80,19 @@ function backMarks(look: AnimeLook): readonly Mark[] {
   if (look.extras.includes('hood')) return HOOD_BACK;
   if (look.extras.includes('collar')) return COLLAR_BACK;
   return look.sex === 'f' && look.skin === 'fair' && !look.longSleeves ? KNOT_BACK : [];
+}
+
+/** The reviewer's red pen on the chest of any outfit. */
+export function penMark(b: BodyView): void {
+  if (b.look.tool !== 'pen' || b.cos <= -0.2) return;
+  const half = Math.sqrt((4 * b.cos) ** 2 + (3 * b.sin) ** 2) - 0.4;
+  for (const [f, y, colour] of PEN_FRONT) if (Math.cos(f + b.angle) > 0.25) b.upper(rnd(CX + half * Math.sin(f + b.angle)), y, colour as number);
+}
+
+/** The neck's shadow on the chest, or the cloth's behind it. */
+export function neckShadow(b: BodyView, behind: number): void {
+  const colour = b.cos > -0.3 ? b.colours.skin[2] : behind;
+  for (let x = rnd(CX - 1.5 + b.sin); x <= rnd(CX + 1.5 + b.sin); x++) b.upper(x, 15, colour);
 }
 
 export function clothes(b: BodyView): void {

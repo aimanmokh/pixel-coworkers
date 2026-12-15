@@ -59,33 +59,50 @@ export interface HeadView extends HeadPose {
   hang(x: number, y: number, colour: number): void;
 }
 
+type Painters = Pick<HeadView, 'front' | 'behind' | 'under' | 'loose' | 'paint' | 'row' | 'strand' | 'strandFacing' | 'facing' | 'hang'>;
+
+/** The layers of one head, and the ways to paint on them, moved down by `drop`. */
+function painters(drop: number, dir: 1 | -1): Painters {
+  const front = new PixelGrid();
+  const behind = new PixelGrid();
+  const under = new PixelGrid();
+  const loose = new Uint8Array(front.data.length);
+  const put = (x: number, y: number, colour: number, swings: 0 | 1): void => {
+    const i = front.index(x, y + drop);
+    if (i < 0) return;
+    front.data[i] = colour;
+    loose[i] = swings;
+    if (swings === 0) under.data[i] = colour;
+  };
+  const side = (x: number): number => (dir > 0 ? x : 13 - x);
+  return {
+    front,
+    behind,
+    under,
+    loose,
+    paint: (x, y, colour) => put(x, y, colour, 0),
+    row: (y, from, to, colour) => {
+      for (let x = from; x <= to; x++) put(x, y, colour, 0);
+    },
+    strand: (x, y, colour) => put(x, y, colour, 1),
+    strandFacing: (x, y, colour) => put(side(x), y, colour, 1),
+    facing: (x, y, colour) => put(side(x), y, colour, 0),
+    hang: (x, y, colour) => {
+      if (behind.at(x, y + drop) === 0) behind.px(x, y + drop, colour);
+    },
+  };
+}
+
 export function headView(look: AnimeLook, colours: LookColours, pose: HeadPose): HeadView {
   const angle = wrap(pose.angle);
   const sin = Math.sin(angle);
   const cos = Math.cos(angle);
   const profile = Math.abs(sin) > 0.86 && cos > -0.3;
-  const front = new PixelGrid();
-  const behind = new PixelGrid();
   const style = hairStyle(look.hair);
-  const under = new PixelGrid();
-  const loose = new Uint8Array(front.data.length);
-  const { drop } = pose;
   const dir = sin > 0 ? 1 : -1;
-  const paint = (x: number, y: number, colour: number): void => {
-    front.px(x, y + drop, colour);
-    under.px(x, y + drop, colour);
-    mark(x, y, 0);
-  };
-  const mark = (x: number, y: number, on: 0 | 1): void => {
-    const i = front.index(x, y + drop);
-    if (i >= 0) loose[i] = on;
-  };
-  const strand = (x: number, y: number, colour: number): void => {
-    front.px(x, y + drop, colour);
-    mark(x, y, 1);
-  };
   return {
     ...pose,
+    ...painters(pose.drop, dir),
     angle,
     look,
     colours,
@@ -97,19 +114,5 @@ export function headView(look: AnimeLook, colours: LookColours, pose: HeadPose):
     dir,
     profile,
     away: !profile && cos < -0.2,
-    front,
-    behind,
-    under,
-    loose,
-    paint,
-    row: (y, from, to, colour) => {
-      for (let x = from; x <= to; x++) paint(x, y, colour);
-    },
-    strand,
-    strandFacing: (x, y, colour) => strand(dir > 0 ? x : 13 - x, y, colour),
-    facing: (x, y, colour) => paint(dir > 0 ? x : 13 - x, y, colour),
-    hang: (x, y, colour) => {
-      if (behind.at(x, y + drop) === 0) behind.px(x, y + drop, colour);
-    },
   };
 }

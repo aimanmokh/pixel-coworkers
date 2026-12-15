@@ -4,6 +4,7 @@ import { crownOf } from './hair/style';
 import { hairStyle } from './hair/registry';
 import { Lru } from './lru';
 import { bobOf, bodyLayers, headLayers, headShift, outlined, stackLayers } from './person';
+import { coloursOf } from './palette';
 import type { PixelGrid } from './pixels';
 import { ORIGIN } from './pixels';
 import { bodyKey, headKey, quantise } from './quantise';
@@ -47,7 +48,7 @@ function frameOf(look: AnimeLook, state: AnimeState): HTMLCanvasElement {
   const head = headKey(look, s, bobOf(look, s));
   const body = bodyKey(look, s);
   return frames.get(`${head}#${body}#${s.tilt}`, () =>
-    toCanvas(outlined(stackLayers(bodies.get(body, () => bodyLayers(look, s)), heads.get(head, () => headLayers(look, s)), s))),
+    toCanvas(outlined(stackLayers(bodies.get(body, () => bodyLayers(look, s)), heads.get(head, () => headLayers(look, s)), s, coloursOf(look).skin))),
   );
 }
 

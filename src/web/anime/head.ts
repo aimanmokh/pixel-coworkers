@@ -12,7 +12,7 @@ import { moodSide } from './mood-side';
 import { coloursOf } from './palette';
 import { orEmpty, type PixelGrid } from './pixels';
 import type { AnimeExtra, AnimeLook, AnimeMood } from './types';
-import { cap, clip, glasses, headset, pencil } from './wear';
+import { cap, clip, glasses, headset, pencil, songkok } from './wear';
 
 /** The whole head as two layers: what hangs behind the body, and the rest in front of it. */
 export interface HeadLayers {
@@ -78,6 +78,7 @@ export function drawHead(look: AnimeLook, pose: HeadPose): HeadLayers {
   hair(v);
   if (pose.mood) express(v, pose.mood, spots);
   if (wears(v, 'glasses')) glasses(v, spots, pose.mood ? null : shell.near);
+  if (look.outfit?.hat === 'songkok') songkok(v);
   if (pose.mood) moodIcon(v, pose.mood);
   return { front: v.front, behind: orEmpty(v.behind) };
 }

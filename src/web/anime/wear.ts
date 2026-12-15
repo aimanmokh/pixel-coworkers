@@ -140,6 +140,26 @@ export function clip(v: HeadView): void {
   v.paint(x + 1, 7, colours[2]);
 }
 
+const VELVET = { top: rgb('45435a'), sheen: rgb('35334a'), cloth: rgb('22202e'), shade: rgb('15131d') } as const;
+/** A black velvet songkok: straight sides, flat oval top, alike from every side. */
+export function songkok(v: HeadView): void {
+  for (let y = -4; y < 6; y++) {
+    for (let x = -4; x < 18; x++) {
+      if (y >= 2 && Math.abs(x - CX) <= 5) continue;
+      v.paint(x, y, 0);
+      v.behind.px(x, y + v.drop, 0);
+    }
+  }
+  for (let y = 2; y < 7; y++) {
+    const from = y === 2 ? 3 : 2;
+    const to = 13 - from;
+    for (let x = from; x <= to; x++) {
+      const side = y === 6 || x >= to - 1;
+      v.paint(x, y, y === 2 ? VELVET.top : side ? VELVET.shade : x === from + 2 || x === from + 3 ? VELVET.sheen : VELVET.cloth);
+    }
+  }
+}
+
 const PENCIL = [rgb('5a3a28'), rgb('f5c84c'), rgb('e0a93a'), rgb('ee8f9c')] as const;
 /** The planner's pencil tucked over the near ear. */
 export function pencil(v: HeadView): void {
