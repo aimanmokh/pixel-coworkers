@@ -30,6 +30,8 @@ const FASTEST = 1.6;
 /** Further than this in one step is a jump to another place. */
 const JUMP_PX = 24;
 const SPIN_MAX = 900;
+/** How hard loose things are thrown on when a walk stops. */
+const STOP_THROW = 22;
 
 const clamp = (v: number, most: number): number => Math.min(most, Math.max(-most, v));
 const turned = (from: number, to: number): number => mod(to - from + 180, 360) - 180;
@@ -53,14 +55,14 @@ export class PersonMotion {
   private last: MotionInput | null = null;
   private aside = 0;
   private asideBefore = 0;
-  private readonly hair = new Spring(1.9, 0.25);
+  private readonly hair = new Spring(1.6, 0.13);
   private readonly lift = new Spring(3, 0.45);
-  private readonly cloth = new Spring(1.5, 0.42);
-  private readonly hang = new Spring(2.3, 0.3);
+  private readonly cloth = new Spring(1.4, 0.2);
+  private readonly hang = new Spring(2, 0.2);
   private readonly body = new Spring(3.2, 0.6);
   private readonly knees = new Spring(4, 0.6);
   private readonly steps = {
-    hairSway: new Steps(-2, 2), hairLift: new Steps(0, 1), clothSway: new Steps(-2, 2), dangle: new Steps(-1, 1), lean: new Steps(-1, 1), dip: new Steps(0, 1),
+    hairSway: new Steps(-3, 3), hairLift: new Steps(0, 1), clothSway: new Steps(-3, 3), dangle: new Steps(-2, 2), lean: new Steps(-1, 1), dip: new Steps(0, 1),
   };
   private shown: MotionValues = NO_MOTION;
 
@@ -120,6 +122,9 @@ export class PersonMotion {
     if (stopped) {
       this.lift.kick(28);
       this.knees.kick(46);
+      this.hair.kick(STOP_THROW * this.aside);
+      this.cloth.kick(STOP_THROW * 0.8 * this.aside);
+      this.hang.kick(STOP_THROW * 0.6 * this.aside);
     }
     if (now.seated === last.seated) return;
     this.lift.kick(now.seated ? 34 : 14);
@@ -134,9 +139,9 @@ export class PersonMotion {
     const whip = (d.headSpin / 260) * d.headCos;
     const twirl = (d.bodySpin / 320) * d.bodyCos;
     const bounce = d.stride * d.pace * 0.45;
-    this.hair.step(-1.2 * this.aside - 0.8 * push + whip + bounce + 1.5 * d.wind, dt);
-    this.cloth.step(-0.95 * this.aside + 0.8 * twirl + bounce + 1.3 * d.wind, dt);
-    this.hang.step(-0.5 * this.aside - 0.8 * push + 0.5 * twirl + d.stride * d.pace * 0.5 + 0.7 * d.wind, dt);
+    this.hair.step(-2 * this.aside - 1.4 * push + 1.35 * whip + 0.8 * bounce + 2.5 * d.wind, dt);
+    this.cloth.step(-1.7 * this.aside + 1.5 * twirl + 0.8 * bounce + 2.3 * d.wind, dt);
+    this.hang.step(-0.9 * this.aside - 1.4 * push + 0.9 * twirl + d.stride * d.pace * 0.8 + 1.3 * d.wind, dt);
     this.body.step(1.9 * push + 0.0012 * d.bodySpin * d.pace, dt);
     this.lift.step(0, dt);
     this.knees.step(0, dt);
@@ -146,7 +151,7 @@ export class PersonMotion {
     const s = this.steps;
     const sways = detail === 'full';
     return {
-      hairSway: s.hairSway.see(sways ? this.hair.value : this.hair.value / 2) * (sways ? 1 : 2),
+      hairSway: sways ? s.hairSway.see(this.hair.value) : clamp(s.hairSway.see(this.hair.value / 2), 1) * 2,
       hairLift: s.hairLift.see(sways ? this.lift.value : 0),
       clothSway: s.clothSway.see(sways ? this.cloth.value : 0),
       dangle: s.dangle.see(sways ? this.hang.value : 0),

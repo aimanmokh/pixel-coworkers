@@ -84,13 +84,13 @@ export interface AnimeState {
   readonly nod: number;
   /** Head lean, -1 to 1. */
   readonly tilt: number;
-  /** Loose things trailing behind a movement, in whole pixels (motion/); all 0 when left out. Sideways is screen right. */
+  /** Hair ends trailing behind a movement, -3 to 3 whole pixels (motion/); like the rest below, 0 when left out. Positive is screen right. */
   readonly hairSway?: number;
   /** Hair ends thrown up by a landing, 0 or 1. */
   readonly hairLift?: number;
-  /** Skirt hem and the loose end of a scarf, -2 to 2. */
+  /** Skirt hem and the loose end of a scarf, -3 to 3. */
   readonly clothSway?: number;
-  /** Tie and lanyard, -1 to 1. */
+  /** Tie and lanyard, -2 to 2. */
   readonly dangle?: number;
   /** Upper body into a start, against a stop, -1 to 1. */
   readonly lean?: number;

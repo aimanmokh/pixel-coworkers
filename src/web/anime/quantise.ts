@@ -14,7 +14,8 @@ export const ANGLE_STEP = 5;
 export const PHASE_STEPS = 16;
 const TILT_STEPS = 4;
 const TURN_MAX = 85;
-const SWAY_MAX = 2;
+const SWAY_MAX = 3;
+const DANGLE_MAX = 2;
 const DANGLING = ['tie', 'lanyard'] as const;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -40,7 +41,7 @@ function looseParts(look: AnimeLook, s: AnimeState): Required<Pick<AnimeState, '
     hairSway: Math.abs(sway) * reach < 0.5 ? 0 : sway,
     hairLift: parts.some((p) => p.lifts) ? whole(s.hairLift, 0, 1) : 0,
     clothSway: skirt || (scarf && loose) ? whole(s.clothSway, -SWAY_MAX, SWAY_MAX) : 0,
-    dangle: !held && DANGLING.some((e) => look.extras.includes(e)) && Math.cos(radians(s.body)) > -0.2 ? whole(s.dangle, -1, 1) : 0,
+    dangle: !held && DANGLING.some((e) => look.extras.includes(e)) && Math.cos(radians(s.body)) > -0.2 ? whole(s.dangle, -DANGLE_MAX, DANGLE_MAX) : 0,
     lean: leanOf(s.pose) ? 0 : whole(s.lean, -1, 1),
     dip: whole(s.dip, 0, 1),
   };

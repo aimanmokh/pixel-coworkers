@@ -41,7 +41,7 @@ describe('the motion of loose things', () => {
 
   it.each([10, 30, 144])('is steady and alike at %i frames a second', (fps) => {
     const end = walkThenStop(fps, 2, 3);
-    for (const v of end) expect(Object.values(v).every((n) => Number.isInteger(n) && Math.abs(n) <= 2)).toBe(true);
+    for (const v of end) expect(Object.values(v).every((n) => Number.isInteger(n) && Math.abs(n) <= 3)).toBe(true);
     expect(end[2 * fps - 1]!.hairSway).toBeLessThan(0);
     expect(end.at(-1)).toEqual(NO_MOTION);
   });
@@ -88,7 +88,9 @@ describe('the motion of loose things', () => {
 });
 
 const TURNS = Array.from({ length: 24 }, (_, i) => i * 15);
-const SWAYS = [-2, -1, 1, 2];
+const SWAYS = [-3, -2, -1, 1, 2, 3];
+/** Whether something is so near the edge of the frame that its outline is cut. */
+const cutOff = (data: Uint32Array): boolean => data.some((c, i) => c !== 0 && (i % ANIME_W === 0 || i % ANIME_W === ANIME_W - 1 || i < ANIME_W));
 const BONNY: AnimeLook = { ...ANIME_PRESETS[4]!, key: 'bonny', legs: 'skirt' };
 /** Everyone's hair, on the approved six's bodies. */
 const STYLED: readonly AnimeLook[] = HAIR_IDS.map((hair) => {
@@ -109,9 +111,10 @@ describe('drawing loose things', () => {
 
   it.each(PEOPLE.map((p) => [p.key, p] as const))('%s keeps in one piece however things swing', (_, look) => {
     const loose = TURNS.flatMap((body) => SWAYS.flatMap((sway) => [0, 1].flatMap((up) => {
-      const s = state({ body, hairSway: sway, clothSway: sway, hairLift: up, dip: up, dangle: Math.sign(sway), lean: -Math.sign(sway), phase: up ? 0.3 : null });
+      const s = state({ body, hairSway: sway, clothSway: sway, hairLift: up, dip: up, dangle: Math.sign(sway) * 2, lean: -Math.sign(sway), phase: up ? 0.3 : null });
       const still = pieces(renderAnime(look, state({ body, phase: s.phase })).data);
-      return pieces(renderAnime(look, s).data) > still ? [`${body},${sway},${up}`] : [];
+      const now = renderAnime(look, s).data;
+      return pieces(now) > still || cutOff(now) ? [`${body},${sway},${up}${cutOff(now) ? ' cut off' : ''}`] : [];
     })));
     expect(loose).toEqual([]);
   });
@@ -140,7 +143,7 @@ describe('drawing loose things', () => {
     for (const look of PEOPLE.filter((p) => hairStyle(p.hair).loose)) {
       const moved = [0, 90, 180, 270].filter((body) => {
         const rest = renderAnime(look, state({ body })).data;
-        const now = renderAnime(look, state({ body, hairSway: 2, clothSway: 2 })).data;
+        const now = renderAnime(look, state({ body, hairSway: 3, clothSway: 3 })).data;
         expect(now.slice(0, 8 * ANIME_W)).toEqual(rest.slice(0, 8 * ANIME_W));
         return now.join() !== rest.join();
       });
