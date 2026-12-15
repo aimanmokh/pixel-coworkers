@@ -6,6 +6,7 @@
  */
 
 import type { HairId } from './hair/registry';
+import type { Beard } from './hair/style';
 
 export type AnimeSex = 'm' | 'f';
 /** Every style in the hair registry (hair/registry.ts): adding one there adds it here. */
@@ -37,6 +38,17 @@ export interface AnimeLook {
   readonly strap?: string;
   /** Varies the fringe and locks between people with the same hairstyle; 0 is the drawn original. */
   readonly seed?: number;
+  /** The shape of the glasses; round when left out. */
+  readonly glasses?: 'round' | 'square';
+  /** The cut of the beard; short when left out. */
+  readonly beard?: Beard;
+  /** The edge of a scarf in a second colour. */
+  readonly trim?: string;
+  /** A small clip in the fringe. */
+  readonly clip?: Ramp3;
+  /** Cap and headset in their own colours; from the accent when left out. */
+  readonly capColours?: Ramp4;
+  readonly headsetColours?: readonly [light: string, dark: string];
   /** The planner's pencil behind the ear, or the reviewer's red pen on the chest. */
   readonly tool?: 'pencil' | 'pen';
 }

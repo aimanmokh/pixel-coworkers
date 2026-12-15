@@ -24,7 +24,7 @@ export function onFace(v: HeadView, f: number, radius: number): readonly [x: num
 /** The nape, and past it the far cheek with the corner of an eye. */
 export function skinAway(v: HeadView): void {
   const [light, mid, dark] = v.colours.skin;
-  for (let y = 12; y < 16; y++) for (const x of NECK_COLUMNS) v.paint(x, y, y === 12 || y === 15 ? dark : mid);
+  for (let y = v.style.neck ?? 10; y < 16; y++) for (const x of NECK_COLUMNS) v.paint(x, y, y === 12 || y === 15 ? dark : mid);
   if (Math.abs(v.sin) <= 0.3) return;
   const edge = rnd(CX + 5.1 * Math.abs(v.sin) - 0.6 * Math.max(0, -v.cos));
   for (let y = 8; y < 15; y++) {
@@ -60,10 +60,11 @@ export function skinSide(v: HeadView): void {
   for (let x = 7; x <= 10; x++) v.facing(x, 14, mid);
 }
 
-export function sideMouth(v: HeadView): void {
+/** The mouth in profile; a moustache covers its corner. */
+export function sideMouth(v: HeadView, covered: boolean): void {
   const { lip } = v.colours;
   v.facing(11, 13, v.mouth === 'closed' ? lip : MOUTH);
-  v.facing(10, 13, v.mouth === 'closed' ? lip : MOUTH);
+  if (!covered) v.facing(10, 13, v.mouth === 'closed' ? lip : MOUTH);
   if (v.mouth !== 'open') return;
   v.facing(11, 14, TONGUE);
   v.facing(10, 14, MOUTH);

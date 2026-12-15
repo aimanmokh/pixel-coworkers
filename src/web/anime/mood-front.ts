@@ -28,7 +28,8 @@ function areaOf(v: HeadView, { cols, side, inner }: EyeSpot, light: number): Eye
 }
 
 const line = (e: EyeArea, y: number, colour: number): void => e.cols.forEach((q) => e.v.paint(q, y, colour));
-const clear = (e: EyeArea): void => [10, 11, 12].forEach((y) => line(e, y, e.light));
+/** Skin over the eye, with a lit lid on darker skin. */
+const clear = (e: EyeArea): void => [10, 11, 12].forEach((y) => line(e, y, y === 10 ? e.v.colours.moods.lid ?? e.light : e.light));
 const irisRow = (e: EyeArea, y: number): void => e.cols.forEach((q) => e.v.paint(q, y, q === e.inner ? e.v.colours.iris : WHITE));
 
 /** A smiling arc. */
@@ -64,10 +65,10 @@ function thinking(e: EyeArea): void {
   line(e, 9, e.light);
 }
 
+/** Looking down and aside. */
 function shy(e: EyeArea): void {
-  const first = e.cols[0]!;
-  e.cols.forEach((q) => e.v.paint(q, 11, q === first ? INK : WHITE));
-  e.cols.forEach((q) => e.v.paint(q, 12, q === first ? e.v.colours.iris : WHITE));
+  line(e, 11, WHITE);
+  e.cols.forEach((q) => e.v.paint(q, 12, q === e.cols[0] ? INK : WHITE));
 }
 
 function brows(e: EyeArea, mood: AnimeMood): void {
@@ -93,7 +94,7 @@ function asleep(e: EyeArea): void {
 
 function sleepy(e: EyeArea): void {
   clear(e);
-  line(e, 10, e.v.colours.skin[1]);
+  line(e, 10, e.v.colours.moods.lid ?? e.v.colours.skin[1]);
   line(e, 11, INK);
   irisRow(e, 12);
 }
@@ -155,7 +156,7 @@ function mouth(v: HeadView, shape: MouthShape | 'half' | 'open', light: number):
   const hi = turned && v.sin > 0 ? q : q + 1;
   for (let t = lo; t <= hi; t++) v.paint(t, 13, (t > 3 && t < 10) || Math.abs(v.sin) > 0.3 ? light : v.colours.skin[1]);
   for (let t = p; t <= q; t++) v.paint(t, 14, v.colours.skin[1]);
-  const inks: Readonly<Record<string, number>> = { l: v.colours.lip, k: MOUTH, w: WHITE, g: TOOTH, r: TONGUE };
+  const inks: Readonly<Record<string, number>> = { l: v.colours.moods.lip, k: MOUTH, w: WHITE, g: TOOTH, r: TONGUE };
   const cols = [lo, p, q, hi];
   MOUTH_ART[shape].forEach((row, j) => {
     for (const i of CORNERS_FIRST) if (row[i] !== '.') v.paint(cols[i]!, 13 + j, inks[row[i]!]!);

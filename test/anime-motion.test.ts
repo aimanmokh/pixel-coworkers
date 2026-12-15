@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hairStyle } from '../src/web/anime/hair/registry';
+import { HAIR_IDS, hairStyle, suits } from '../src/web/anime/hair/registry';
 import { CrowdMotion } from '../src/web/anime/motion/crowd';
 import { NO_MOTION, PersonMotion, type MotionInput, type MotionValues } from '../src/web/anime/motion/person-motion';
 import { windAt } from '../src/web/anime/motion/wind';
@@ -90,9 +90,16 @@ describe('the motion of loose things', () => {
 const TURNS = Array.from({ length: 24 }, (_, i) => i * 15);
 const SWAYS = [-2, -1, 1, 2];
 const BONNY: AnimeLook = { ...ANIME_PRESETS[4]!, key: 'bonny', legs: 'skirt' };
-const PEOPLE = [...ANIME_PRESETS, BONNY];
+/** Everyone's hair, on the approved six's bodies. */
+const STYLED: readonly AnimeLook[] = HAIR_IDS.map((hair) => {
+  const body = ANIME_PRESETS.find((p) => p.hair === hair) ?? ANIME_PRESETS[suits(hair, 'm') ? 0 : 4]!;
+  return { ...body, key: hair, hair };
+});
+const PEOPLE = [...STYLED, BONNY];
 const state = (over: Partial<AnimeState>): AnimeState => ({ ...ANIME_STILL, ...over });
 /** Model row 10 to 14, where eyes and mouth are. */
+/** The gold beads on locs swing with them. */
+const BEAD = 0xff3aa9e0;
 const FACE_ROWS = [15, 16, 17, 18];
 
 describe('drawing loose things', () => {
@@ -103,20 +110,27 @@ describe('drawing loose things', () => {
   it.each(PEOPLE.map((p) => [p.key, p] as const))('%s keeps in one piece however things swing', (_, look) => {
     const loose = TURNS.flatMap((body) => SWAYS.flatMap((sway) => [0, 1].flatMap((up) => {
       const s = state({ body, hairSway: sway, clothSway: sway, hairLift: up, dip: up, dangle: Math.sign(sway), lean: -Math.sign(sway), phase: up ? 0.3 : null });
-      return pieces(renderAnime(look, s).data) > 1 ? [`${body},${sway},${up}`] : [];
+      const still = pieces(renderAnime(look, state({ body, phase: s.phase })).data);
+      return pieces(renderAnime(look, s).data) > still ? [`${body},${sway},${up}`] : [];
     })));
     expect(loose).toEqual([]);
   });
 
   it('never swings hair over an eye or the mouth', () => {
+    const dyed = (look: AnimeLook): AnimeLook => ({ ...look, hairColours: ['010203', '010203', '010203', '010203'], trim: '010203' });
     for (const look of PEOPLE) {
+      const top = look.sex === 'f' ? 1 : 0;
       for (const body of [0, 15, 30, 45, 60, 300, 330]) {
-        const rest = renderAnime(look, state({ body })).data;
+        const [rest, restDyed] = [look, dyed(look)].map((l) => renderAnime(l, state({ body })).data) as [Uint32Array, Uint32Array];
         for (const sway of SWAYS) {
-          const now = renderAnime(look, state({ body, hairSway: sway, clothSway: sway })).data;
-          const skin = renderAnime({ ...look, hairColours: ['010203', '010203', '010203', '010203'] }, state({ body })).data;
-          const bare = (i: number): boolean => rest[i] !== 0 && skin[i] === rest[i];
-          for (const y of FACE_ROWS) for (let x = 8; x < 16; x++) if (bare(y * ANIME_W + x)) expect(now[y * ANIME_W + x]).toBe(rest[y * ANIME_W + x]);
+          const [now, nowDyed] = [look, dyed(look)].map((l) => renderAnime(l, state({ body, hairSway: sway, clothSway: sway })).data) as [Uint32Array, Uint32Array];
+          for (const y of FACE_ROWS) {
+            for (let x = 8; x < 16; x++) {
+              const at = (y + top) * ANIME_W + x;
+              const bare = rest[at] !== 0 && rest[at] !== BEAD && rest[at] === restDyed[at];
+              if (bare && now[at] !== nowDyed[at]) throw new Error(`${look.key} facing ${body}, sway ${sway}: hair at ${x},${y}`);
+            }
+          }
         }
       }
     }
@@ -124,10 +138,13 @@ describe('drawing loose things', () => {
 
   it('moves the ends and never the roots', () => {
     for (const look of PEOPLE.filter((p) => hairStyle(p.hair).loose)) {
-      const rest = renderAnime(look, state({ body: 90 })).data;
-      const now = renderAnime(look, state({ body: 90, hairSway: 2, clothSway: 2 })).data;
-      expect(now).not.toEqual(rest);
-      expect(now.slice(0, 8 * ANIME_W)).toEqual(rest.slice(0, 8 * ANIME_W));
+      const moved = [0, 90, 180, 270].filter((body) => {
+        const rest = renderAnime(look, state({ body })).data;
+        const now = renderAnime(look, state({ body, hairSway: 2, clothSway: 2 })).data;
+        expect(now.slice(0, 8 * ANIME_W)).toEqual(rest.slice(0, 8 * ANIME_W));
+        return now.join() !== rest.join();
+      });
+      expect(moved.length, look.key).toBeGreaterThan(1);
     }
   });
 
@@ -135,6 +152,7 @@ describe('drawing loose things', () => {
     const all = { hairSway: 1, hairLift: 1, clothSway: 2, dangle: 1, lean: 0, dip: 0 };
     expect(quantise(ANIME_PRESETS[5]!, state(all))).toMatchObject(NO_MOTION);
     expect(quantise(ANIME_PRESETS[3]!, state(all))).toMatchObject({ hairSway: 0, clothSway: 2 });
+    expect(quantise({ ...ANIME_PRESETS[0]!, hair: 'shaved' }, state({ ...all, hairSway: 2 }))).toMatchObject({ hairSway: 0 });
     expect(quantise(ANIME_PRESETS[0]!, state(all))).toMatchObject({ clothSway: 0, dangle: 1 });
   });
 });

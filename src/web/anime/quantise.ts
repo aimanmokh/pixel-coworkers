@@ -39,7 +39,7 @@ function looseParts(look: AnimeLook, s: AnimeState): Required<Pick<AnimeState, '
   return {
     hairSway: Math.abs(sway) * reach < 0.5 ? 0 : sway,
     hairLift: parts.some((p) => p.lifts) ? whole(s.hairLift, 0, 1) : 0,
-    clothSway: skirt || scarf ? whole(s.clothSway, -SWAY_MAX, SWAY_MAX) : 0,
+    clothSway: skirt || (scarf && loose) ? whole(s.clothSway, -SWAY_MAX, SWAY_MAX) : 0,
     dangle: !held && DANGLING.some((e) => look.extras.includes(e)) && Math.cos(radians(s.body)) > -0.2 ? whole(s.dangle, -1, 1) : 0,
     lean: leanOf(s.pose) ? 0 : whole(s.lean, -1, 1),
     dip: whole(s.dip, 0, 1),
@@ -61,7 +61,7 @@ export function quantise(look: AnimeLook, state: AnimeState): AnimeState {
 
 /** Everything the head layer depends on; tilt is applied when the layers are stacked. */
 export function headKey(look: AnimeLook, s: AnimeState, bob: number): string {
-  return `${look.key}|${mod(s.body + s.turn, 360)}|${s.glance ?? ''}|${s.blink ? 1 : 0}|${s.mood ?? ''}|${s.mouth}|${bob + s.nod}|${hairStyle(look.hair).swings ? s.phase ?? '' : ''}|${s.hairSway ?? 0}|${s.hairLift ?? 0}|${hairStyle(look.hair).scarf ? s.clothSway ?? 0 : ''}`;
+  return `${look.key}|${mod(s.body + s.turn, 360)}|${s.glance ?? ''}|${s.blink ? 1 : 0}|${s.mood ?? ''}|${s.mouth}|${bob + s.nod}|${hairStyle(look.hair).loose?.tail ? s.phase ?? '' : ''}|${s.hairSway ?? 0}|${s.hairLift ?? 0}|${hairStyle(look.hair).scarf && hairStyle(look.hair).loose ? s.clothSway ?? 0 : ''}`;
 }
 
 /** Everything the body layer depends on; hands held to the face follow the head. */

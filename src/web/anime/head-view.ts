@@ -28,6 +28,8 @@ export interface HeadView extends HeadPose {
   readonly look: AnimeLook;
   readonly colours: LookColours;
   readonly style: HairStyle;
+  /** The hair's four colours, or the skin's for a shaved head. */
+  readonly hair: LookColours['hair'];
   readonly seed: number;
   readonly sin: number;
   readonly cos: number;
@@ -64,6 +66,7 @@ export function headView(look: AnimeLook, colours: LookColours, pose: HeadPose):
   const profile = Math.abs(sin) > 0.86 && cos > -0.3;
   const front = new PixelGrid();
   const behind = new PixelGrid();
+  const style = hairStyle(look.hair);
   const under = new PixelGrid();
   const loose = new Uint8Array(front.data.length);
   const { drop } = pose;
@@ -86,7 +89,8 @@ export function headView(look: AnimeLook, colours: LookColours, pose: HeadPose):
     angle,
     look,
     colours,
-    style: hairStyle(look.hair),
+    style,
+    hair: style.shade === 'skin' ? colours.scalp : colours.hair,
     seed: look.seed ?? 0,
     sin,
     cos,
@@ -104,6 +108,8 @@ export function headView(look: AnimeLook, colours: LookColours, pose: HeadPose):
     strand,
     strandFacing: (x, y, colour) => strand(dir > 0 ? x : 13 - x, y, colour),
     facing: (x, y, colour) => paint(dir > 0 ? x : 13 - x, y, colour),
-    hang: (x, y, colour) => behind.px(x, y + drop, colour),
+    hang: (x, y, colour) => {
+      if (behind.at(x, y + drop) === 0) behind.px(x, y + drop, colour);
+    },
   };
 }

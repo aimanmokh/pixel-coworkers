@@ -26,6 +26,7 @@ const CAST: readonly AnimeLook[] = [
   tudung!,
   { ...long!, key: 'skirted', hair: 'curly', legs: 'skirt', extras: ['lanyard'], hairColours: ['b07a4e', '74462c', '50301f', '331c13'] },
   jacket!,
+  ...(['waves', 'low-tails', 'braid', 'shawl', 'wavy', 'bob'] as const).map((hair) => ({ ...(hair === 'wavy' ? jacket! : long!), key: hair, hair })),
 ];
 
 type Moment = Omit<MotionInput, 'x' | 'y'> & { readonly speed: number };

@@ -1,14 +1,18 @@
+import { beardOnFace, beardPast, hidesLip } from './beard';
 import { earFront, earSide, eyeSide, eyesFront, mouthFront, noseTip, skinAway, skinFront, sideMouth, skinSide, type EyeSpot } from './face';
-import { backOfHead, crownSpikes, hairShell, hairSide, paintRun } from './hair/draw-hair';
+import { backOfHead, clearEars, crownSpikes, hairShell, hairSide, lumps, paintFar, paintNear } from './hair/draw-hair';
+import { scarfSide } from './hair/cloth';
+import { badges, pieces } from './hair/parts';
+import type { Beard } from './hair/style';
 import { swingHair } from './hair/swing';
 import { headView, type HeadPose, type HeadView } from './head-view';
 import { moodIcon } from './icons';
 import { moodFront } from './mood-front';
 import { moodSide } from './mood-side';
 import { coloursOf } from './palette';
-import { beard, cap, glasses, headphones, pencil } from './wear';
-import { glow, orEmpty, type PixelGrid } from './pixels';
+import { orEmpty, type PixelGrid } from './pixels';
 import type { AnimeExtra, AnimeLook, AnimeMood } from './types';
+import { cap, clip, glasses, headset, pencil } from './wear';
 
 /** The whole head as two layers: what hangs behind the body, and the rest in front of it. */
 export interface HeadLayers {
@@ -17,14 +21,15 @@ export interface HeadLayers {
 }
 
 const wears = (v: HeadView, extra: AnimeExtra): boolean => v.look.extras.includes(extra);
+const beardOf = (v: HeadView): Beard | null => (wears(v, 'beard') ? v.look.beard ?? 'short' : v.style.beard ?? null);
 
-function face(v: HeadView): readonly EyeSpot[] {
+function face(v: HeadView, beard: Beard | null): readonly EyeSpot[] {
   if (v.away) skinAway(v);
   else if (v.profile) skinSide(v);
   else skinFront(v);
-  if (!v.away && wears(v, 'beard')) beard(v);
+  if (!v.away && beard) beardOnFace(v, beard);
   if (v.profile) {
-    sideMouth(v);
+    sideMouth(v, hidesLip(beard));
     if (v.style.ears) earSide(v);
     eyeSide(v);
     return [];
@@ -36,34 +41,43 @@ function face(v: HeadView): readonly EyeSpot[] {
   return spots;
 }
 
-const WARM: ReadonlySet<AnimeMood> = new Set<AnimeMood>(['happy', 'laugh', 'love', 'wink', 'sleep', 'sleepy']);
-
-/** Closed eyes on darker skin sit on a slightly lighter lid, so they still read. */
-function lidColour(v: HeadView, mood: AnimeMood): number {
-  const dark = v.look.skin === 'brown' || v.look.skin === 'deep';
-  return dark && WARM.has(mood) ? glow(v.colours.skin[0], 0.14) : v.colours.skin[0];
+/** The hair over the face, its loose ends swung, and whatever sits on it. */
+function hair(v: HeadView): void {
+  const capped = wears(v, 'cap') && v.style.cap === true;
+  badges(v);
+  if (v.style.scarf) scarfSide(v);
+  else hairSide(v);
+  swingHair(v);
+  if (capped) cap(v);
+  pieces(v);
+  if (!capped) crownSpikes(v);
+  if (!capped && !v.style.scarf) clip(v);
+  if (wears(v, 'headphones')) headset(v);
+  if (v.look.tool === 'pencil') pencil(v);
 }
 
+const CLOSED: ReadonlySet<AnimeMood> = new Set<AnimeMood>(['happy', 'laugh', 'love', 'wink', 'sleep', 'sleepy', 'no']);
+
 function express(v: HeadView, mood: AnimeMood, spots: readonly EyeSpot[]): void {
-  if (!v.away && v.profile) moodSide(v, mood, lidColour(v, mood));
-  else if (!v.away) moodFront(v, mood, spots, lidColour(v, mood));
+  const light = CLOSED.has(mood) ? v.colours.moods.closed : v.colours.moods.open;
+  if (!v.away && v.profile) moodSide(v, mood, light);
+  else if (!v.away) moodFront(v, mood, spots, light);
 }
 
 export function drawHead(look: AnimeLook, pose: HeadPose): HeadLayers {
   const v = headView(look, coloursOf(look), pose);
+  const beard = beardOf(v);
   const shell = hairShell(v);
-  const spots = face(v);
-  paintRun(v, shell);
+  paintFar(v, shell);
+  const spots = face(v, beard);
+  lumps(v);
+  paintNear(v, shell);
+  clearEars(v);
   backOfHead(v);
-  hairSide(v);
-  v.style.parts?.forEach((part) => part(v));
-  swingHair(v);
-  if (wears(v, 'cap')) cap(v);
-  else crownSpikes(v);
-  if (wears(v, 'headphones')) headphones(v);
-  if (look.tool === 'pencil') pencil(v);
+  if (v.away && beard) beardPast(v, beard);
+  hair(v);
   if (pose.mood) express(v, pose.mood, spots);
-  if (wears(v, 'glasses')) glasses(v, spots);
+  if (wears(v, 'glasses')) glasses(v, spots, pose.mood ? null : shell.near);
   if (pose.mood) moodIcon(v, pose.mood);
   return { front: v.front, behind: orEmpty(v.behind) };
 }

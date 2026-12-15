@@ -54,6 +54,8 @@ describe('anime looks', () => {
   });
 
   it('keeps the role cues', () => {
+    const explorers = ids.map((id) => lookFor(id, { kind: 'hire', type: 'Explore', team: '#3fb8a5' })).filter((l) => l.extras.includes('cap'));
+    for (const l of explorers) for (const sex of ['m', 'f'] as const) expect(hairStyle(animeLookFor(l, sex).hair).cap).toBe(true);
     expect(animeLookFor(hire('Plan'), 'f').tool).toBe('pencil');
     expect(animeLookFor(hire('code-reviewer'), 'm')).toMatchObject({ tool: 'pen' });
     expect(animeLookFor(hire('code-reviewer'), 'm').extras).toEqual(expect.arrayContaining(['glasses', 'lanyard']));
@@ -63,7 +65,7 @@ describe('anime looks', () => {
     const boss = animeLookFor(BOSS_LOOK, 'm');
     expect(boss).toMatchObject({ hair: 'messy', top: expect.arrayContaining(['8c5638']), accent: 'f0b43c', longSleeves: true });
     expect(boss.extras).toContain('tie');
-    expect(boss.hairColours[1]).toBe('d3cdc5');
+    expect(boss.hairColours[1]).toBe('e6e0d8');
   });
 
   it('uses every style and makes a varied office', () => {

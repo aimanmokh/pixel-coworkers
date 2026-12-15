@@ -1,4 +1,4 @@
-import { BOSS_LOOK, hash, HAIRS, type Look, type Pair } from '../people/look';
+import { BOSS_LOOK, hash, HAIRS, SCARVES, type Look, type Pair } from '../people/look';
 import { HAIR_IDS, hairStyle, suits, type HairId } from './hair/registry';
 import type { AnimeExtra, AnimeLegs, AnimeLook, AnimeSex, AnimeSkin, Ramp3, Ramp4 } from './types';
 
@@ -7,7 +7,8 @@ import type { AnimeExtra, AnimeLegs, AnimeLook, AnimeSex, AnimeSkin, Ramp3, Ramp
  * new style. The same look and sex always give the same person.
  */
 
-type Pick = (salt: string, n: number) => number;
+/** A repeatable choice below `n`, one per salt. */
+type Choose = (salt: string, n: number) => number;
 
 const channels = (hex: string): readonly number[] => {
   const n = parseInt(hex.replace('#', ''), 16);
@@ -41,44 +42,78 @@ function skinOf(skin: Pair): AnimeSkin {
   return SKIN_LIGHT.reduce((best, next) => (away(next[1]) < away(best[1]) ? next : best))[0];
 }
 
-/** Hair for each classic colour; the bold versions go to a few of the people who have it. */
+/** Hair for each classic colour, from the approved ramps; the bold ones go to a few of the people who have it. */
 interface HairTone {
-  readonly natural: Ramp4;
+  readonly natural: readonly Ramp4[];
   readonly bold?: readonly Ramp4[];
   /** Out of 100. */
   readonly boldShare?: number;
 }
+const INK: Ramp4 = ['66719a', '343a56', '23273e', '14162a'];
+const ESPRESSO: Ramp4 = ['8d6650', '4f3429', '38231d', '221412'];
+const CHESTNUT: Ramp4 = ['c07a4c', '834829', '5c2f1c', '3a1c12'];
+const WALNUT: Ramp4 = ['b89066', '84603f', '5f432c', '3d2a1c'];
+const HONEY: Ramp4 = ['f2cd82', 'cb9545', '99692c', '6b451c'];
+const WHEAT: Ramp4 = ['fff0ae', 'eecb66', 'c5963e', '8f662a'];
+const AUBURN: Ramp4 = ['e58a5a', 'b04a28', '7d301c', '501c12'];
+const SILVER: Ramp4 = ['f2f4fa', 'bfc6d6', '8d96ae', '626a84'];
 const NAVY: Ramp4 = ['6c7fb8', '3a4470', '272e54', '181c38'];
-const VIOLET: Ramp4 = ['9a78c4', '5a4182', '3c2a5c', '261a3d'];
-const FLAME: Ramp4 = ['ffa066', 'e8662f', 'b34223', '7d2a19'];
-/** Nobody else is this white, so the boss is found at a glance. */
-const BOSS_WHITE: Ramp4 = ['f6f4ef', 'd3cdc5', 'a39c96', '78726f'];
+const VIOLET: Ramp4 = ['a98ad8', '66499a', '45306e', '2b1d48'];
+const ORANGE: Ramp4 = ['ffa066', 'e8662f', 'b34223', '7d2a19'];
+const CRIMSON: Ramp4 = ['f5837c', 'c23a44', '8a2535', '571626'];
+const TEAL: Ramp4 = ['8fe3d6', '36a59c', '23746f', '154c4c'];
+const ROSE: Ramp4 = ['ffc0cf', 'ee7f9c', 'bb5277', '83355a'];
+/** Warm white: nobody else has it, so the boss is found at a glance. */
+const BOSS_WHITE: Ramp4 = ['ffffff', 'e6e0d8', 'b3aba3', '857d77'];
+
+/** In the order of HAIRS. */
 const HAIR_TONES: readonly HairTone[] = [
-  { natural: ['655c74', '3a3244', '261f2e', '16111c'], bold: [NAVY, VIOLET], boldShare: 25 },
-  { natural: ['84594a', '54362c', '38231d', '211411'] },
-  { natural: ['b07a4e', '74462c', '50301f', '331c13'] },
-  { natural: ['d98455', 'a8522f', '7a3620', '4f2114'], bold: [FLAME], boldShare: 35 },
-  { natural: ['fff0ae', 'f6cb5f', 'd5973b', 'a06a2b'] },
-  { natural: ['d8d2d2', 'a79fa3', '7b737b', '565059'] },
-  { natural: ['9af0dc', '3fb8a5', '24806f', '175248'] },
-  { natural: ['ffc9dc', 'f28bb0', 'c45a86', '8a3a60'] },
+  { natural: [INK], bold: [NAVY, VIOLET], boldShare: 25 },
+  { natural: [ESPRESSO] },
+  { natural: [CHESTNUT, WALNUT] },
+  { natural: [AUBURN], bold: [ORANGE, CRIMSON], boldShare: 35 },
+  { natural: [WHEAT, HONEY] },
+  { natural: [SILVER] },
+  { natural: [TEAL] },
+  { natural: [ROSE] },
 ];
 
-function hairColours(look: Look, hair: HairId, pick: Pick): Ramp4 {
+/** The approved scarf nearest each classic one, in the order of SCARVES; null keeps the classic colour. */
+const SCARF_TONES: ReadonlyArray<Ramp4 | null> = [
+  ['fbd3cf', 'eeaaa8', 'c57c80', '9a5a62'],
+  ['a7e0d0', '7cc7b6', '559b8d', '417a70'],
+  null,
+  ['f4e3c4', 'dcc196', 'b0926a', '86694a'],
+  ['c6e2f8', '8fbfe6', '6192bf', '436c95'],
+  null,
+  ['7e8294', '52566a', '383b4c', '252734'],
+];
+const TRIMS = ['f4e3c4', 'fbd3cf', 'c6e2f8', 'a7e0d0', 'c191c0'] as const;
+
+const toneAt = <T>(list: readonly T[], pairs: readonly Pair[], pair: Pair): T | undefined => list[pairs.findIndex((p) => p[0] === pair[0])];
+
+function hairColours(look: Look, hair: HairId, pick: Choose): Ramp4 {
   if (look.key === BOSS_LOOK.key) return BOSS_WHITE;
-  const scarf = look.hair === 'tudung';
-  if (hairStyle(hair).scarf) return ramp4(look.hairColour);
-  const own = HAIRS.findIndex((h) => h[0] === look.hairColour[0]);
-  if (!scarf && own < 0) return ramp4(look.hairColour);
-  const tone = HAIR_TONES[scarf ? pick('hair-colour', 5) : own]!;
-  return tone.bold && pick('bold', 100) < (tone.boldShare ?? 0) ? tone.bold[pick('bold-which', tone.bold.length)]! : tone.natural;
+  if (hairStyle(hair).scarf) return toneAt(SCARF_TONES, SCARVES, look.hairColour) ?? ramp4(look.hairColour);
+  // A classic scarf says nothing about the hair under it.
+  const tone = look.hair === 'tudung' ? HAIR_TONES[pick('hair-colour', 5)] : toneAt(HAIR_TONES, HAIRS, look.hairColour);
+  if (!tone) return ramp4(look.hairColour);
+  const ramps = tone.bold && pick('bold', 100) < (tone.boldShare ?? 0) ? tone.bold : tone.natural;
+  return ramps[pick('tone', ramps.length)]!;
 }
 
-/** A style that suits the person and stands in for their classic hair, or any that suits when none does. */
-function hairOf(look: Look, sex: AnimeSex, pick: Pick): HairId {
-  const suitable = HAIR_IDS.filter((id) => suits(id, sex));
+/** Whether a cap or headset this person's role or look gives them fits the style. */
+function fits(look: Look, id: HairId): boolean {
+  const style = hairStyle(id);
+  return (!look.extras.includes('cap') || style.cap === true) && (!look.extras.includes('headphones') || style.headset !== false);
+}
+
+/** A style that suits the person, fits what they wear, and stands in for their classic hair if any does. */
+function hairOf(look: Look, sex: AnimeSex, pick: Choose): HairId {
+  const scarf = sex === 'f' && look.hair === 'tudung';
+  const suitable = HAIR_IDS.filter((id) => suits(id, sex) && (hairStyle(id).scarf === true) === scarf && (scarf || fits(look, id)));
   const close = suitable.filter((id) => hairStyle(id).standsFor.includes(look.hair));
-  const from = close.length > 0 ? close : suitable.filter((id) => !hairStyle(id).scarf);
+  const from = close.length > 0 ? close : suitable;
   return from[pick('hair', from.length)]!;
 }
 
@@ -90,7 +125,7 @@ interface Clothes {
   readonly marks: readonly AnimeExtra[];
 }
 
-function legsOf(look: Look, sex: AnimeSex, scarf: boolean, pick: Pick): AnimeLegs {
+function legsOf(look: Look, sex: AnimeSex, scarf: boolean, pick: Choose): AnimeLegs {
   if (sex === 'm') return 'trousers';
   const skirted = look.outfit === 'skirt' || look.outfit === 'dress';
   if (scarf) return skirted || pick('legs', 100) < 50 ? 'long-skirt' : 'trousers';
@@ -98,7 +133,7 @@ function legsOf(look: Look, sex: AnimeSex, scarf: boolean, pick: Pick): AnimeLeg
   return pick('legs', 100) < 70 ? 'skirt' : 'long-skirt';
 }
 
-function clothesOf(look: Look, sex: AnimeSex, scarf: boolean, pick: Pick): Clothes {
+function clothesOf(look: Look, sex: AnimeSex, scarf: boolean, pick: Choose): Clothes {
   const jacket = look.outfit === 'blazer';
   const top = jacket ? look.outer : look.top;
   const legs = legsOf(look, sex, scarf, pick);
@@ -116,21 +151,37 @@ function clothesOf(look: Look, sex: AnimeSex, scarf: boolean, pick: Pick): Cloth
 
 const CARRIED: readonly AnimeExtra[] = ['glasses', 'beard', 'headphones', 'cap', 'lanyard', 'tie'];
 
-function extrasOf(look: Look, sex: AnimeSex, hair: HairId, pick: Pick): readonly AnimeExtra[] {
+function extrasOf(look: Look, sex: AnimeSex, hair: HairId, pick: Choose): readonly AnimeExtra[] {
   const scarf = hairStyle(hair).scarf === true;
-  const kept = CARRIED.filter((e) => (look.extras as readonly string[]).includes(e) && !(e === 'beard' && sex === 'f') && !(e === 'cap' && scarf));
+  const kept = CARRIED.filter((e) => (look.extras as readonly string[]).includes(e) && !(e === 'beard' && sex === 'f') && !((e === 'cap' || e === 'headphones') && scarf));
   const bow = sex === 'f' && !scarf && !kept.includes('cap') && pick('bow', 100) < 50;
   return bow ? [...kept, 'bow'] : kept;
+}
+
+const BEARDS = ['short', 'full', 'stubble', 'moustache', 'goatee'] as const;
+const CLIPS: readonly Ramp3[] = [['ff92a6', 'e8607c', 'c03e5e'], ['ffe79a', 'ffd45e', 'e0a93a'], ['b8f0e4', '5fc8b8', '3a9488']];
+
+/** The cut of what they wear: glasses, beard, a clip in the fringe, a scarf's second colour. */
+function detailsOf(sex: AnimeSex, hair: HairId, extras: readonly AnimeExtra[], pick: Choose): Pick<AnimeLook, 'glasses' | 'beard' | 'clip' | 'trim'> {
+  const scarf = hairStyle(hair).scarf === true;
+  const clipped = sex === 'f' && !scarf && !extras.includes('cap') && pick('clip', 100) < 30;
+  return {
+    ...(extras.includes('glasses') ? { glasses: pick('glasses-shape', 2) ? 'square' : 'round' } : {}),
+    ...(extras.includes('beard') ? { beard: BEARDS[pick('beard-cut', BEARDS.length)]! } : {}),
+    ...(clipped ? { clip: CLIPS[pick('clip-colour', CLIPS.length)]! } : {}),
+    ...(scarf && pick('trim', 100) < 45 ? { trim: TRIMS[pick('trim-colour', TRIMS.length)]! } : {}),
+  };
 }
 
 /** How many versions of each hairstyle there are, the drawn original included. */
 const SEEDS = 7;
 
 export function animeLookFor(look: Look, sex: AnimeSex): AnimeLook {
-  const pick: Pick = (salt, n) => hash(`${look.key}:${sex}:${salt}`) % n;
+  const pick: Choose = (salt, n) => hash(`${look.key}:${sex}:${salt}`) % n;
   const boss = look.key === BOSS_LOOK.key;
   const hair: HairId = boss && sex === 'm' ? 'messy' : hairOf(look, sex, pick);
   const skin = skinOf(look.skin);
+  const extras = extrasOf(look, sex, hair, pick);
   const { marks, ...clothes } = clothesOf(look, sex, hairStyle(hair).scarf === true, pick);
   const tool = look.extras.includes('pencil') ? 'pencil' : look.extras.includes('pen') ? 'pen' : null;
   return {
@@ -142,7 +193,8 @@ export function animeLookFor(look: Look, sex: AnimeSex): AnimeLook {
     hairColours: hairColours(look, hair, pick),
     ...clothes,
     shoes: [lighter(look.shoe, 0.12), darker(look.shoe, 0.25)],
-    extras: [...extrasOf(look, sex, hair, pick), ...marks],
+    extras: [...extras, ...marks],
+    ...detailsOf(sex, hair, extras, pick),
     accent: plain(look.accent),
     strap: plain(look.strap),
     seed: boss ? 0 : pick('seed', SEEDS),
