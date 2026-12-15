@@ -1,6 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PersonMotion, type MotionInput } from '../src/web/anime/motion/person-motion';
+import { suits, type HairId } from '../src/web/anime/hair/registry';
+import { wearOutfit } from '../src/web/anime/looks';
+import { RAMPS } from '../src/web/anime/outfits/colours';
+import { pickOutfit } from '../src/web/anime/outfits/pick';
+import type { TopId } from '../src/web/anime/outfits/tops';
 import { windAt } from '../src/web/anime/motion/wind';
 import { outlined, renderAnime } from '../src/web/anime/person';
 import { ANIME_PRESETS } from '../src/web/anime/presets';
@@ -9,7 +14,7 @@ import { ANIME_H, ANIME_STILL, ANIME_W, type AnimeLook } from '../src/web/anime/
 import { gif, Img, png, text } from './sheet-lib';
 
 /**
- * Moving previews of loose hair and clothes. Usage: npx tsx scripts/anime-motion-sheet.ts <folder>
+ * Moving previews of loose hair and clothes. Usage: npx tsx scripts/anime-motion-sheet.ts <folder> [scene...]
  * Writes a GIF and a frame strip (one row a person, left to right in time) per scene.
  */
 
@@ -26,8 +31,18 @@ const CAST: readonly AnimeLook[] = [
   tudung!,
   { ...long!, key: 'skirted', hair: 'curly', legs: 'skirt', extras: ['lanyard'], hairColours: ['b07a4e', '74462c', '50301f', '331c13'] },
   jacket!,
+  ...([['dress', 'messy-bun'], ['baju-kurung', 'tudung'], ['bow-blouse', 'bob'], ['shirt-tie', 'neat'], ['baju-melayu', 'crew'], ['open-jacket', 'pixie']] as const).map(([top, hair]) => dressed(top, hair)),
   ...(['waves', 'low-tails', 'braid', 'shawl', 'wavy', 'bob'] as const).map((hair) => ({ ...(hair === 'wavy' ? jacket! : long!), key: hair, hair })),
 ];
+
+/** Someone in a given top, with a lanyard where it goes. */
+function dressed(top: TopId, hair: HairId): AnimeLook {
+  const sex = suits(hair, 'm') ? 'm' : 'f';
+  const base = { ...(sex === 'm' ? jacket! : ponytail!), hair, extras: [], key: top };
+  const rolls = Array.from({ length: 500 }, (_, r) => pickOutfit({ seed: `${top}-${r}`, sex, hair, main: RAMPS.teal, needs: ['lanyard'] }));
+  const found = rolls.find((o) => o.top === top) ?? Array.from({ length: 500 }, (_, r) => pickOutfit({ seed: `${top}-${r}`, sex, hair, main: RAMPS.teal })).find((o) => o.top === top);
+  return wearOutfit(base, found!);
+}
 
 type Moment = Omit<MotionInput, 'x' | 'y'> & { readonly speed: number };
 interface Scene {
@@ -70,9 +85,11 @@ function play(look: AnimeLook, scene: Scene): readonly Img[] {
 }
 
 function main(): void {
-  const dir = resolve(process.argv[2] ?? 'docs/art');
+  const [folder = 'docs/art', ...only] = process.argv.slice(2);
+  const dir = resolve(folder);
   mkdirSync(dir, { recursive: true });
   for (const [name, scene] of Object.entries(SCENES)) {
+    if (only.length > 0 && !only.includes(name)) continue;
     const rows = CAST.map((look) => play(look, scene));
     const frames = rows[0]!.map((_, t) => {
       const img = new Img(CAST.length * ANIME_W * 5, ANIME_H * 5);

@@ -6,6 +6,7 @@
  */
 
 import type { HairId } from './hair/registry';
+import type { AnimeOutfit } from './outfits/outfit';
 import type { Beard } from './hair/style';
 
 export type AnimeSex = 'm' | 'f';
@@ -38,6 +39,8 @@ export interface AnimeLook {
   readonly strap?: string;
   /** Varies the fringe and locks between people with the same hairstyle; 0 is the drawn original. */
   readonly seed?: number;
+  /** What they have on; left out, the plain clothes above, as the approved six wear them. */
+  readonly outfit?: AnimeOutfit;
   /** The shape of the glasses; round when left out. */
   readonly glasses?: 'round' | 'square';
   /** The cut of the beard; short when left out. */

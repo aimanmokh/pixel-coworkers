@@ -1,4 +1,5 @@
 import type { BodyView, Side } from './body-view';
+import { sleeveInk } from './outfits/worn';
 import { CX, rnd } from './pixels';
 import { PROP_INKS, PROPS, type PropName } from './props';
 import type { AnimePose } from './types';
@@ -122,9 +123,17 @@ function limb(put: Put, from: Placed, to: Placed, ink: LimbInk): void {
   }
 }
 
+/** The sleeve's three shades, and whether it covers the forearm. */
+function sleeveOf(b: BodyView): { readonly shades: readonly [number, number, number]; readonly long: boolean } {
+  const w = b.worn;
+  if (!w) return { shades: b.colours.top, long: b.look.longSleeves };
+  return { shades: [sleeveInk(w, 2, 0, NO_CUFF), sleeveInk(w, 2, 1, NO_CUFF), sleeveInk(w, 2, 2, NO_CUFF)], long: w.top.sleeve.length > 3 };
+}
+const NO_CUFF = 9;
+
 function drawArm(pass: Pass, arm: HeldArm): void {
   const { b, behind } = pass;
-  const [l, m, d] = b.colours.top;
+  const { shades: [l, m, d], long } = sleeveOf(b);
   const [skin, skinMid] = b.colours.skin;
   const far = -arm.side * b.sin < -0.2;
   const sleeve: LimbInk = far ? { light: m, mid: d, edge: d } : { light: l, mid: m, edge: d };
@@ -135,7 +144,7 @@ function drawArm(pass: Pass, arm: HeldArm): void {
   if (shoulder.depth < -0.2 === behind) limb(putOf(pass, arm.elbow[2] < 12), shoulder, elbow, sleeve);
   if (hand.depth < -0.2 !== behind) return;
   const put = putOf(pass, true);
-  limb(put, elbow, hand, b.look.longSleeves ? sleeve : bare);
+  limb(put, elbow, hand, long ? sleeve : bare);
   limb(put, hand, hand, bare);
 }
 

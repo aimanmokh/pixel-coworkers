@@ -1,7 +1,7 @@
-import { drawBody, type BodyLayers } from './body';
+import { drawBody, type BodyLayers, type Reach } from './body';
 import { leanOf } from './body-view';
 import { drawHead, type HeadLayers } from './head';
-import { OUTLINE } from './palette';
+import { coloursOf, OUTLINE, type LookColours } from './palette';
 import { ORIGIN, PixelGrid, radians, rnd } from './pixels';
 import { ANIME_H, ANIME_W, type AnimeLook, type AnimeState } from './types';
 
@@ -87,8 +87,28 @@ function shifted(src: PixelGrid, dx: number, dy: number): PixelGrid {
   return out;
 }
 
+/** Collars lie on the body and the neck, but under hair, a beard or a scarf. */
+function collarOver(out: Uint32Array, body: BodyLayers, skin: LookColours['skin']): void {
+  const collar = body.collar!.data;
+  for (let i = 0; i < out.length; i++) {
+    if (collar[i] === 0) continue;
+    const covered = out[i] !== body.under.data[i];
+    if (!covered || skin.includes(out[i]!)) out[i] = collar[i]!;
+  }
+}
+
+const REACH_MAX = 7;
+/** Fill the gap between a raised arm and the shoulder; no body in reach, no shoulder. */
+function reachOver(grid: PixelGrid, { from, toward, row, upper, lower }: Reach): void {
+  for (const [y, colour] of [[row, upper], [row + 1, lower]] as const) {
+    let wide = 0;
+    while (wide < REACH_MAX && grid.index(from + wide * toward, y) >= 0 && grid.at(from + wide * toward, y) === 0) wide++;
+    for (let i = 0; wide < REACH_MAX && i < wide; i++) grid.px(from + i * toward, y, colour);
+  }
+}
+
 /** Stack the layers: hair hanging behind, the body, the head, then raised arms and things held up. */
-export function stackLayers(body: BodyLayers, head: HeadLayers, state: AnimeState): PixelGrid {
+export function stackLayers(body: BodyLayers, head: HeadLayers, state: AnimeState, skin: LookColours['skin']): PixelGrid {
   const grid = new PixelGrid();
   const out = grid.data;
   const [dx, dy] = headShift(state);
@@ -106,13 +126,15 @@ export function stackLayers(body: BodyLayers, head: HeadLayers, state: AnimeStat
     copyOver(out, body.under.data);
     copyOver(out, placed.front.data);
   }
+  if (body.collar) collarOver(out, body, skin);
+  for (const r of body.reaches) reachOver(grid, r);
   copyOver(out, body.over.data);
   return grid;
 }
 
 /** A person without the outline, at exactly the given angles. */
 export function renderAnime(look: AnimeLook, state: AnimeState): PixelGrid {
-  return stackLayers(bodyLayers(look, state), headLayers(look, state), state);
+  return stackLayers(bodyLayers(look, state), headLayers(look, state), state, coloursOf(look).skin);
 }
 
 /** The dark line round everything, filling empty pixels beside painted ones. */

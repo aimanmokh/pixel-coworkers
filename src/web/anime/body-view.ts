@@ -1,3 +1,4 @@
+import { wornOf, type Worn } from './outfits/worn';
 import type { LookColours } from './palette';
 import { PixelGrid, rnd } from './pixels';
 import type { AnimeLook, AnimePose } from './types';
@@ -26,6 +27,8 @@ export interface BodyPose {
 export interface BodyView extends BodyPose {
   readonly look: AnimeLook;
   readonly colours: LookColours;
+  /** The outfit, or null in the approved six's own clothes. */
+  readonly worn: Worn | null;
   readonly sin: number;
   readonly cos: number;
   /** Swing and lift of the stride; 0 when standing. */
@@ -40,6 +43,8 @@ export interface BodyView extends BodyPose {
   readonly under: PixelGrid;
   /** Arms and things held in front of the head and hair. */
   readonly over: PixelGrid;
+  /** Where a spot of the upper body is, with the bob and any forward lean. */
+  placed(x: number, y: number): readonly [x: number, y: number];
   /** Paint on the upper body: follows the bob and any forward lean. */
   upper(x: number, y: number, colour: number): void;
   /** Paint in front of the head, moving with the shoulders; rows are not bobbed. */
@@ -67,13 +72,13 @@ export function bodyView(look: AnimeLook, colours: LookColours, pose: BodyPose):
   const under = new PixelGrid();
   const over = new PixelGrid();
   const lean = leanOf(pose.pose);
-  const upper = lean
-    ? (x: number, y: number, colour: number): void => under.px(x + rnd(lean.reach * sin * leanAt(y)), y + pose.bob + rnd(lean.drop * leanAt(y)), colour)
-    : (x: number, y: number, colour: number): void => under.px(x + (y < WAIST ? pose.sway : 0), y + pose.bob, colour);
+  const placed = (x: number, y: number): readonly [number, number] =>
+    lean ? [x + rnd(lean.reach * sin * leanAt(y)), y + pose.bob + rnd(lean.drop * leanAt(y))] : [x + (y < WAIST ? pose.sway : 0), y + pose.bob];
   return {
     ...pose,
     look,
     colours,
+    worn: look.outfit ? wornOf(look.outfit, colours) : null,
     sin,
     cos,
     swing: stride === null ? 0 : Math.sin(stride),
@@ -83,7 +88,11 @@ export function bodyView(look: AnimeLook, colours: LookColours, pose: BodyPose):
     order: sin > 0 ? [1, -1] : [-1, 1],
     under,
     over,
-    upper,
+    placed,
+    upper: (x, y, colour) => {
+      const [px, py] = placed(x, y);
+      under.px(px, py, colour);
+    },
     above: (x, y, colour) => over.px(x + pose.sway, y, colour),
   };
 }

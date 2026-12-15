@@ -1,16 +1,20 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { HAIR_IDS, suits } from '../src/web/anime/hair/registry';
+import { HAIR_IDS, suits, type HairId } from '../src/web/anime/hair/registry';
 import { outlined, renderAnime } from '../src/web/anime/person';
 import { ANIME_PRESETS } from '../src/web/anime/presets';
 import { ANIME_H, ANIME_STILL, ANIME_W, type AnimeExtra, type AnimeLook, type AnimeMood, type AnimePose, type AnimeState } from '../src/web/anime/types';
-import { animeLookFor } from '../src/web/anime/looks';
-import { BOSS_LOOK, lookFor } from '../src/web/people/look';
+import { RAMPS, SCHEME_IDS } from '../src/web/anime/outfits/colours';
+import { suitsTop } from '../src/web/anime/outfits/pairing';
+import { pickOutfit } from '../src/web/anime/outfits/pick';
+import { TOP_IDS, topOf, type TopId } from '../src/web/anime/outfits/tops';
+import { animeLookFor, wearOutfit } from '../src/web/anime/looks';
+import { BOSS_LOOK, lookFor, TEAM_HUES } from '../src/web/people/look';
 import { Img, png, text } from './sheet-lib';
 
 /**
- * Preview sheets of the anime people. Usage: npx tsx scripts/anime-sheet.ts <folder>
- * Writes angles, poses, moods, hairstyles and a crowd as PNGs.
+ * Preview sheets of the anime people. Usage: npx tsx scripts/anime-sheet.ts <folder> [sheet...]
+ * Writes angles, poses, moods, hairstyles, outfits, teams and a crowd as PNGs.
  */
 
 const SCALE = 4;
@@ -83,12 +87,46 @@ function worn(): Img {
   return sheet([...rows, ...tools], 3);
 }
 
+const WARES = TOP_IDS.filter((id) => !topOf(id).original);
+const DRESSERS: Readonly<Record<'m' | 'f', readonly HairId[]>> = { m: ['crew', 'neat', 'curly', 'wavy', 'locs', 'side-fringe'], f: ['bob', 'braid', 'tudung', 'messy-bun', 'shawl', 'puff'] };
+
+/** Every top on someone it suits, from all sides, walking, seated and busy. */
+function outfits(sex: 'm' | 'f'): Img {
+  const rows = WARES.filter((top) => topOf(top).sexes.includes(sex)).map((top, n) => {
+    const hair = DRESSERS[sex].find((h, i) => i >= n % 6 && suitsTop(top, sex, h)) ?? DRESSERS[sex].find((h) => suitsTop(top, sex, h))!;
+    const base = { ...ANIME_PRESETS[(n % 2) * (sex === 'm' ? 5 : 2) + (sex === 'm' ? 0 : 2)]!, sex, hair, extras: [], key: `${top}${sex}` };
+    const rolls = Array.from({ length: 400 }, (_, r) => pickOutfit({ seed: `${top}-${r}`, sex, hair, main: RAMPS[SCHEME_IDS[(n * 5) % SCHEME_IDS.length]!] }));
+    const look = wearOutfit(base, rolls.find((o) => o.top === top)!);
+    const views: ReadonlyArray<Partial<AnimeState>> = [...[0, 45, 90, 135, 180, 270].map((body) => ({ body })), { body: 45, phase: 0.25 }, { body: 270, phase: 0.75, clothSway: 2, dangle: 1 }, { body: 45, pose: 'sit' }, { body: 45, pose: 'sit-type' }, { body: 45, pose: 'cheer' }, { body: 45, pose: 'drink' }, { body: 0, pose: 'read' }];
+    return { label: top, cells: views.map((state) => ({ look, state })) };
+  });
+  return sheet(rows, 3);
+}
+
+/** The same clothes in four team colours. */
+function teams(): Img {
+  const tops: readonly TopId[] = ['hoodie', 'knit-vest', 'suit', 'cardigan', 'striped-tee', 'baju-kurung', 'open-jacket', 'apron', 'dungarees', 'raglan'];
+  return sheet((['coral', 'sky', 'pink', 'leaf'] as const).map((hue) => ({
+    label: hue,
+    cells: tops.map((top, n) => {
+      const person = animeLookFor(lookFor(`team-${n}`), n % 2 ? 'f' : 'm');
+      const hair: HairId = n % 2 ? 'tudung' : 'neat';
+      const worn = n % 2 && suitsTop(top, 'f', hair) ? hair : n % 2 ? 'bob' : hair;
+      const [light, dark] = TEAM_HUES[hue].top.map((c) => c.slice(1)) as [string, string];
+      const rolls = Array.from({ length: 400 }, (_, r) => pickOutfit({ seed: `${top}-${r}`, sex: person.sex, hair: worn, main: [light, light, dark] }));
+      return { look: wearOutfit({ ...person, hair: worn }, rolls.find((o) => o.top === top) ?? rolls[0]!), state: { body: (n * 40) % 320 } };
+    }),
+  })));
+}
+
 function main(): void {
-  const dir = resolve(process.argv[2] ?? 'docs/art');
+  const [folder = 'docs/art', ...only] = process.argv.slice(2);
+  const dir = resolve(folder);
   mkdirSync(dir, { recursive: true });
   const half = Math.ceil(POSES.length / 2);
-  const sheets: Readonly<Record<string, () => Img>> = { angles, 'poses-1': () => poses(POSES.slice(0, half)), 'poses-2': () => poses(POSES.slice(half)), moods, styles, crowd, worn };
+  const sheets: Readonly<Record<string, () => Img>> = { angles, 'poses-1': () => poses(POSES.slice(0, half)), 'poses-2': () => poses(POSES.slice(half)), moods, styles, crowd, worn, 'outfits-men': () => outfits('m'), 'outfits-women': () => outfits('f'), teams };
   for (const [name, make] of Object.entries(sheets)) {
+    if (only.length > 0 && !only.includes(name)) continue;
     const file = join(dir, `anime-${name}.png`);
     writeFileSync(file, png(make()));
     process.stdout.write(`${file}\n`);
