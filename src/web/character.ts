@@ -44,6 +44,7 @@ export class Character implements Rider {
   look: Look;
   /** The generated look, kept so a chosen look can be taken back. */
   private readonly ownLook: Look;
+  choice: LookChoice | undefined;
   readonly director = new Director();
   readonly effects: Effect[] = [];
   x: number;
@@ -67,7 +68,8 @@ export class Character implements Rider {
   private phaseAt: number;
   private lastCoffeeAt = -Infinity;
   private readonly traits: Traits;
-  private glance: { dir: Dir; until: number } | null = null;
+  /** Whoever they turned toward for a moment, and until when. */
+  glance: { dir: Dir; until: number; x: number; y: number } | null = null;
   private faceTarget: Character | null = null;
   private lastSweatAt = 0;
   private reaction: Reaction | null = null;
@@ -154,7 +156,7 @@ export class Character implements Rider {
   /** A lead takes their project's look from the cast file; undefined puts back the generated one. Hires keep theirs. */
   applyChoice(choice: LookChoice | undefined): void {
     if (this.parent) return;
-    const look = withChoice(this.ownLook, choice);
+    const look = withChoice(this.ownLook, (this.choice = choice));
     if (look.key === this.look.key) return;
     this.look = look;
     this.palette = paletteOf(look, null);
@@ -186,11 +188,9 @@ export class Character implements Rider {
   }
 
   isWaiting(now: number): boolean { return this.director.isWaiting(now); }
-
   arrived(): boolean { return this.foot.path.length === 0 && this.foot.dest === null; }
 
   isAsleep(): boolean { return !this.intent && this.idlePhase === 'sleep'; }
-
   isUsing(station: string): boolean { return this.job.using === station && this.arrived(); }
 
   isAtCoffee(): boolean { return !this.intent && this.idlePhase === 'coffee' && this.arrived(); }
@@ -241,7 +241,7 @@ export class Character implements Rider {
   /** Turn toward a point for a moment (a glance, or facing whoever is talking). */
   lookAt(x: number, y: number, ms: number, now: number): void {
     if (Math.abs(x - this.x) < 2 && Math.abs(y - this.y) < 2) return;
-    this.glance = { dir: faceToward(this, { x, y }), until: now + ms };
+    this.glance = { dir: faceToward(this, { x, y }), until: now + ms, x, y };
   }
 
   /** Reports handed over to the boss (leads) or the lead (hires): they pile up on the desk. */

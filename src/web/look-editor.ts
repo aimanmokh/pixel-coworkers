@@ -1,6 +1,6 @@
 import { CAST_OPTIONS, type LookChoice } from '../core/cast';
 import type { Pose } from './person';
-import { drawLayered } from './people/draw';
+import { drawLookPreview } from './anime-life/stage';
 import { BOTTOMS, HAIRS, OUTERS, SCARVES, SHOES, SKINS, TEAM_HUES, withChoice, type Look, type Pair } from './people/look';
 
 /**
@@ -12,6 +12,8 @@ import { BOTTOMS, HAIRS, OUTERS, SCARVES, SHOES, SKINS, TEAM_HUES, withChoice, t
 export interface LookTarget {
   readonly sid: string;
   readonly project: string;
+  /** Their first name: who is drawn as a man or a woman follows it. */
+  readonly name: string;
   /** The generated look, before any choice. */
   readonly base: Look;
   /** The project's current choice, if any. */
@@ -86,7 +88,7 @@ export class LookEditor {
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(PREVIEW_SCALE, 0, 0, PREVIEW_SCALE, 0, 0);
     const look = withChoice(this.target.base, this.choice);
-    drawLayered(ctx, { sid: this.target.sid, look }, POSE, now, this.preview.width / PREVIEW_SCALE / 2, this.preview.height / PREVIEW_SCALE - 2);
+    drawLookPreview(ctx, { sid: this.target.sid, name: this.target.name, look, choice: this.choice }, POSE, now, this.preview.width / PREVIEW_SCALE / 2, this.preview.height / PREVIEW_SCALE - 2);
   }
 
   private async commit(choice: LookChoice | null): Promise<void> {

@@ -97,9 +97,9 @@ The full list is `PACK_ANIM_IDS` in `src/core/sprite-pack.ts`. Unknown ids are i
 
 ## Choosing a pack
 
-Open any person's drawer, press **Look**, and pick under **Art (all)**: **Built-in** or one of your
-packs. The choice is saved in `~/.bullpen/characters.json` and applies to everyone in every open
-view. You can add `"scale": 1.5` there by hand to override the pack's scale (0.25 to 4).
+Open any person's drawer, press **Look**, and pick under **Art (all)**: **Anime** (the default),
+**Classic** or one of your packs. The choice is saved in `~/.bullpen/characters.json` (`pack`, and
+`art`: `"anime"` or `"classic"`) and applies to everyone in every open view. You can add `"scale": 1.5` there by hand to override the pack's scale (0.25 to 4).
 
 ## Trying it without a pack
 

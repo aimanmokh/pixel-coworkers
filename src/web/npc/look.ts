@@ -55,17 +55,37 @@ function bundleUp(l: Look): Dress {
 }
 
 const cache = new Map<string, Look>();
+const dressedCache = new Map<string, Look>();
 
-export function civilianLook(sid: string, archetype: Archetype, bundled: boolean): Look {
-  const id = `${sid}|${archetype}|${bundled ? 1 : 0}`;
-  const hit = cache.get(id);
+function remember(map: Map<string, Look>, id: string, make: () => Look): Look {
+  const hit = map.get(id);
   if (hit) return hit;
-  const base = lookFor(sid);
-  const dressed: Look = { ...base, ...dressFor(archetype, sid, base) };
-  const worn: Look = bundled ? { ...dressed, ...bundleUp(dressed) } : dressed;
-  const look: Look = {
+  if (map.size > 300) map.clear();
+  const look = make();
+  map.set(id, look);
+  return look;
+}
+
+/** Their clothes for the street, in full colour. */
+export function dressForStreet(sid: string, archetype: Archetype, bundled: boolean): Look {
+  const id = `${sid}|${archetype}|${bundled ? 1 : 0}`;
+  return remember(dressedCache, id, () => {
+    const base = lookFor(sid);
+    const dressed: Look = { ...base, ...dressFor(archetype, sid, base) };
+    const worn: Look = bundled ? { ...dressed, ...bundleUp(dressed) } : dressed;
+    return { ...worn, extras: worn.extras.filter((e) => !OFFICE_ONLY.has(e)), key: `street|${id}` };
+  });
+}
+
+/** The muted look, from their own street clothes or from `worn` (the same clothes with other hair). */
+export function civilianLook(sid: string, archetype: Archetype, bundled: boolean, worn?: Look): Look {
+  const id = `${sid}|${archetype}|${bundled ? 1 : 0}${worn ? `|${worn.key}` : ''}`;
+  return remember(cache, id, () => muted(worn ?? dressForStreet(sid, archetype, bundled), id));
+}
+
+function muted(worn: Look, id: string): Look {
+  return {
     ...worn,
-    extras: worn.extras.filter((e) => !OFFICE_ONLY.has(e)),
     top: mutePair(worn.top),
     bottom: mutePair(worn.bottom),
     outer: mutePair(worn.outer),
@@ -75,7 +95,4 @@ export function civilianLook(sid: string, archetype: Archetype, bundled: boolean
     team: null,
     key: `civ|${id}`,
   };
-  if (cache.size > 300) cache.clear();
-  cache.set(id, look);
-  return look;
 }

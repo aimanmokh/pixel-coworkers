@@ -61,7 +61,13 @@ export interface CharactersConfig {
   readonly pack: string | null;
   /** Overrides the pack's scale. */
   readonly scale?: number;
+  /** Which of the built-in people to draw when no pack is chosen; left out = anime. */
+  readonly art?: ArtStyle;
 }
+export type ArtStyle = 'anime' | 'classic';
+
+/** The built-in people to draw: anime unless Classic was chosen. */
+export const artOf = (config: CharactersConfig | null): ArtStyle => config?.art ?? 'anime';
 
 type Rec = Record<string, unknown>;
 const isRecord = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -171,7 +177,9 @@ export function validateCharacters(doc: unknown): CharactersConfig | null {
   if (!isRecord(doc) || own(doc, 'version') !== 1) return null;
   const pack = own(doc, 'pack');
   if (pack !== null && !isPackName(pack)) return null;
-  if (own(doc, 'scale') === undefined) return { version: 1, pack };
-  const scale = num(own(doc, 'scale'), 0.25, 4, false);
-  return scale === null ? null : { version: 1, pack, scale };
+  const art = own(doc, 'art');
+  if (art !== undefined && art !== 'anime' && art !== 'classic') return null;
+  const scale = own(doc, 'scale') === undefined ? undefined : num(own(doc, 'scale'), 0.25, 4, false);
+  if (scale === null) return null;
+  return { version: 1, pack, ...(scale !== undefined ? { scale } : {}), ...(art !== undefined ? { art } : {}) };
 }

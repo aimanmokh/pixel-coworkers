@@ -13,7 +13,7 @@ import { Traffic } from './traffic';
 import { StreetPopulation } from './npc/population';
 import { playUi, wireAudio } from './audio/wire';
 import { wireBossTalk } from './boss-talk';
-import { forgetRecolor } from './atlas';
+import { forgetPerson, LIFE, panelLook } from './anime-life/stage';
 import { AwayLog } from '../core/away';
 import { AwayCard } from './away-card';
 import { Character, uniqueName, type Effect, type SimContext } from './character';
@@ -38,8 +38,7 @@ import { trafficBusStop } from './bus-stop';
 import { configOf, onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
 import { PackPicker, showPackNotice } from './pack-picker';
-import { figureHeadLift, onPackNotice, PACKS, packList } from './people/pack-draw';
-import { validateCharacters } from '../core/sprite-pack';
+import { applyCharacters, figureHeadLift, onPackNotice, packList } from './people/pack-draw';
 import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
 import { freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
@@ -112,13 +111,13 @@ const packPicker = new PackPicker(document.querySelector<HTMLElement>('[data-loo
 });
 onPackNotice((message) => showPackNotice($('pack-notice'), message));
 onConfig('characters', (doc) => {
-  void PACKS.apply(validateCharacters(doc));
+  applyCharacters(doc);
   void packPicker.refresh();
 });
 const drawer = new SessionDrawer($('drawer'), records, editor ? (sid) => editor({ type: 'openTerminal', sid }) : null, {
   allowed: () => !safe,
   open: (ch) => {
-    looks.open({ sid: ch.sid, project: ch.project, base: ch.generatedLook(), choice: castLookFor(cast, ch.project) });
+    looks.open({ sid: ch.sid, project: ch.project, name: ch.firstName(), base: panelLook(ch), choice: castLookFor(cast, ch.project) });
     void packPicker.refresh();
   },
 });
@@ -548,6 +547,7 @@ function step(dt: number, now: number): void {
     c.update(dt, now, sim);
     const fresh = c.effects.splice(0);
     fresh.forEach((e) => reactToColleague(c, e, now));
+    fresh.forEach((e) => LIFE.effect(c, e, now));
     if (c.handedOver === now) receiveReport(c, now);
     effects.push(...fresh);
     if (effects.length > 120) effects.splice(0, effects.length - 120);
@@ -648,7 +648,7 @@ function leave(c: Character, now: number): void {
   chars.delete(c.sid);
   autoHues.delete(c.sid);
   sim.res.release(c.sid);
-  forgetRecolor(c.sid);
+  forgetPerson(c.sid);
   if (!c.isSubagent()) progress.forget(c.sid);
   else progress.forgetContext(c.sid);
   if (!drawer.isOpenFor(c.sid)) records.forget(c.sid);

@@ -5,7 +5,9 @@ import { drawSprite, frameCount, hasSprite, type DrawOptions, type Recolor } fro
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import type { Vehicle } from './traffic';
+import { LIFE } from './anime-life/stage';
 import { drawIsoPerson } from './iso-person';
+import { drawsAnime } from './people/pack-draw';
 import { drawDoorPost, podDoorPosts } from './pod-door';
 import { bossChairShift, chairDepth, chairFamily, chairPose, chairRecolor, deskView, furnitureSprite, runAxis, turnedLook } from './iso-furniture';
 import { drawTerraceLights, pergolaItems } from './iso-terrace';
@@ -373,7 +375,7 @@ function bossItems(plan: FloorPlan, w: WorldState, now: number): Item[] {
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   if (!chair) return [];
   const { x: bx, y: by } = chair.rect;
-  const boss = { sid: 'boss', look: BOSS_LOOK, palette: BOSS_PALETTE, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
+  const boss = { sid: 'boss', dir: 'down' as const, look: BOSS_LOOK, palette: BOSS_PALETTE, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
   const pose: Pose = {
     dir: w.bossLook === 'right' ? 'right' : 'down',
     step: 0,
@@ -484,10 +486,24 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: Readonl
   });
 }
 
+/** Let the anime people look about, react and turn, once per picture. */
+function liveFrame(w: WorldState, scene: IsoScene): void {
+  const b = w.bossWalk;
+  const plan = shownPlan();
+  LIFE.frame({
+    now: scene.now,
+    people: scene.people,
+    boss: b ? { x: b.x, y: b.y, moving: b.pose.moving === true } : null,
+    petAt: scene.dog.petAt,
+    roomOf: (x, y) => roomAt(plan, Math.floor(x / TILE), Math.floor((y - 6) / TILE)),
+  });
+}
+
 export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene: IsoScene): void {
   // The picture follows the building's frame: a resized or turned office resizes the canvas (onPlanApplied)
   fitPicture(ctx.canvas);
   const here = scene.people;
+  if (drawsAnime()) timed('anime life', () => liveFrame(w, scene));
   const night = isNight(w.hour);
   timed('life', () => updateLife(shownPlan(), w, here.map(({ c, pose }) => ({ x: tileOf(c)[0], y: tileOf(c)[1], seated: pose.seated })), night, scene.now));
   const weather = weatherNow();

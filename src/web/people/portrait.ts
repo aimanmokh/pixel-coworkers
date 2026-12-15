@@ -1,7 +1,10 @@
 import { FRAME_H, FRAME_W } from './compose';
 import { drawStillFigure } from './draw';
+import { animePortrait } from '../anime-life/engine';
+import { LIFE } from '../anime-life/stage';
+import type { AnimePerson } from '../anime-life/person-life';
+import { drawsAnime, PACKS } from './pack-draw';
 import type { Look } from './look';
-import { PACKS } from './pack-draw';
 import { packFrame, variantIndex } from './pack-frames';
 import { opaqueBounds, packHeadCrop, portraitCrop, portraitKey, PORTRAIT_PX, PortraitCache, type Rect } from './portrait-crop';
 
@@ -11,10 +14,7 @@ import { opaqueBounds, packHeadCrop, portraitCrop, portraitKey, PORTRAIT_PX, Por
  * follow drawer and its minimised bar. Null means "show the plain swatch".
  */
 
-export interface PortraitSubject {
-  readonly sid: string;
-  readonly look: Look;
-}
+export type PortraitSubject = Pick<AnimePerson, 'sid' | 'look' | 'choice' | 'firstName'>;
 
 const CACHE = new PortraitCache<string>(400);
 
@@ -60,8 +60,14 @@ function fromPack(pack: Pack, variant: number): string | null {
   return bounds ? scaledCrop(canvas, packHeadCrop(bounds)) : null;
 }
 
+function animePortraitUrl(who: PortraitSubject): string | null {
+  const look = LIFE.portraitLook(who);
+  return CACHE.get(`anime|${look.key}`, () => animePortrait(look));
+}
+
 /** A cached data URL of who this is, or null when it cannot be drawn (the caller keeps the swatch). */
 export function portraitUrl(who: PortraitSubject): string | null {
+  if (drawsAnime()) return animePortraitUrl(who);
   const pack = PACKS.active();
   if (!pack) return CACHE.get(portraitKey(who.look.key, null), () => builtIn(who.look));
   const variant = variantIndex(pack.def, who.sid);

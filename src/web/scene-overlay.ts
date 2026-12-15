@@ -20,7 +20,7 @@ import { drawPixelText } from './pixel-font';
 import { drawTags, tagMode, type TagSpec } from './scene-tags';
 import { STATUS_COLOURS, toneOf, type Tone } from './status-tone';
 import { displaySwatch } from './swatch';
-import { figureHeadLift } from './people/pack-draw';
+import { drawsAnime, figureHeadLift } from './people/pack-draw';
 import { drawFollowMarker } from './follow-marker';
 import { drawBossPrompt } from './boss-prompt';
 import { drawSprite } from './atlas';
@@ -261,7 +261,8 @@ function measureAll(o: OverlayInput, all: readonly Speaker[], rules: LayoutRules
 function drawBubbles(o: OverlayInput, avoid: readonly Box[]): Box[] {
   const { ctx, view: v, now } = o;
   const all = speakers(o);
-  all.filter((s) => s.bubble.kind === 'zzz').forEach((s) => drawZzz(ctx, ...head(v, s.at), now, v.dpr));
+  // The anime people carry their own Z beside the head.
+  if (!drawsAnime()) all.filter((s) => s.bubble.kind === 'zzz').forEach((s) => drawZzz(ctx, ...head(v, s.at), now, v.dpr));
   const rules = layoutRules(sceneSettings().bubbles);
   const { measured, dots } = measureAll(o, all, rules);
   const { requests, tops } = bubbleRequests(o, measured, rules);

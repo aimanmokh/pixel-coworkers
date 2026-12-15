@@ -1,6 +1,8 @@
+import { artOf, validateCharacters } from '../../core/sprite-pack';
 import { apiTarget } from '../config';
 import { socketUrl } from '../net';
 import type { Pose } from '../person';
+import { animeOn, figureLift, setArt } from './art';
 import type { LayeredFigure } from './draw';
 import { hash } from './look';
 import { frameIndex, packAnimFor, packFrame, variantIndex, type FrameRect } from './pack-frames';
@@ -41,7 +43,17 @@ export const PACKS = new PackLoader(browserFetcher, (message) => noticeListener(
 
 /** Bubble / tag height above the feet for whoever is drawing people right now. */
 export function figureHeadLift(builtIn: number): number {
-  return PACKS.headLift(builtIn);
+  return PACKS.headLift(figureLift(builtIn));
+}
+
+/** The anime people are on: chosen (the default), and no pack is drawing everyone. */
+export const drawsAnime = (): boolean => animeOn(PACKS.active() !== null);
+
+/** A characters.json document arrived: the art it asks for, then its pack. */
+export function applyCharacters(doc: unknown): void {
+  const config = validateCharacters(doc);
+  setArt(artOf(config));
+  void PACKS.apply(config);
 }
 
 /** When each person's current pack animation started, so people never move in lockstep. */

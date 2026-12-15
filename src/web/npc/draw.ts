@@ -4,12 +4,11 @@ import { drawSprite, type Recolor } from '../atlas';
 import { groundPoint, type Item } from '../iso-proj';
 import { drawFeetShadow } from '../iso-shadows';
 import { hash } from '../people/look';
-import { drawLayered } from '../people/draw';
+import { drawPasserBy } from '../anime-life/stage';
 import type { Activity } from '../people/poses';
 import type { Arms, Pose } from '../person';
 import { streetDepth } from '../street-layout';
 import type { Civilian } from './civilian';
-import { civilianLook } from './look';
 import type { Facing, Icon } from './types';
 
 /**
@@ -61,6 +60,12 @@ function activityOf(p: Civilian): Activity | null {
   if (p.stop?.kind === 'chat') return 'chat';
   if (p.stop?.kind === 'wave') return 'wave';
   return null;
+}
+
+/** Whoever they stopped to chat with or wave at, in world pixels. */
+function companyOf(p: Civilian): { x: number; y: number; until: number } | null {
+  const meeting = p.stop?.kind === 'chat' || p.stop?.kind === 'wave';
+  return meeting && p.partner ? { x: p.partner.x * TILE, y: p.y * TILE, until: Infinity } : null;
 }
 
 function poseOf(p: Civilian, now: number): Pose {
@@ -118,12 +123,11 @@ function personItem(p: Civilian, now: number): Item {
     draw: (ctx) => {
       const [x, y] = groundPoint(p.x, p.y);
       const pose = poseOf(p, now);
-      const fig = { sid: p.id, look: civilianLook(p.id, p.archetype, p.bundled), activity: () => activityOf(p) };
       ctx.save();
       ctx.globalAlpha = p.alpha;
       if (!pose.seated) drawFeetShadow(ctx, x, y);
       drawUmbrella(ctx, p, pose, x, y);
-      drawLayered(ctx, fig, pose, now, x, y);
+      drawPasserBy(ctx, { id: p.id, archetype: p.archetype, bundled: p.bundled, x: p.x * TILE, y: p.y * TILE, activity: activityOf(p), glance: companyOf(p) }, pose, now, x, y);
       drawCarried(ctx, p, pose, x, y);
       drawOverhead(ctx, p, pose, x, y);
       ctx.restore();

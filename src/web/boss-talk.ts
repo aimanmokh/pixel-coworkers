@@ -1,4 +1,5 @@
 import { MAX_TALK } from '../core/talk';
+import { LIFE } from './anime-life/stage';
 import './boss-talk.css';
 import type { Character } from './character';
 import { hasTerminal, onReach, type Editor } from './editor';
@@ -232,6 +233,7 @@ function follow(host: TalkHost, parts: Parts, box: TalkBox, now: number, letGo: 
   const seen = head.x >= view.left && head.x <= view.right && head.y >= view.top && head.y <= view.bottom;
   if (talkLetGo(who, boss, seen)) return letGo();
   if (boss) who.lookAt(boss.x, boss.y, FACE_MS, now);
+  LIFE.bossTalksTo(box.sid, now);
   const at = placeTalkBox(head, boss && onPage(host, boss.x, boss.y), { w: parts.root.offsetWidth, h: parts.root.offsetHeight }, area);
   parts.root.style.left = `${at.left}px`;
   parts.root.style.top = `${at.top}px`;
