@@ -1,0 +1,17 @@
+name: Feature idea
+description: Suggest something for the office.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Ideas big and small are welcome. Issues are public, so please leave out secrets and private project details.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to see?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: When would it help, or why would it be fun?

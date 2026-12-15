@@ -256,6 +256,27 @@
   font-size: 10px;
 }
 
+.scene-feedback {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: 10px var(--mono);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.scene-feedback:hover {
+  color: var(--amber);
+}
+
+.scene-feedback:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .scene-reset:active {
     transform: none;

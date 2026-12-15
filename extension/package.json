@@ -89,6 +89,11 @@
         "category": "Pixel Coworkers"
       },
       {
+        "command": "bullpen.sendFeedback",
+        "title": "Send Feedback",
+        "category": "Pixel Coworkers"
+      },
+      {
         "command": "bullpen.installHooks",
         "title": "Install \"Needs You\" Hook",
         "category": "Pixel Coworkers"

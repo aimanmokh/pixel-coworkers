@@ -12,6 +12,7 @@ export type EditorRequest =
   | { readonly type: 'newAgent' }
   | { readonly type: 'openSetting' }
   | { readonly type: 'dismissTip' }
+  | { readonly type: 'feedback' }
   | { readonly type: 'welcomeSeen' }
   | { readonly type: 'welcomeAgain' }
   | { readonly type: 'openTerminal'; readonly sid: string }

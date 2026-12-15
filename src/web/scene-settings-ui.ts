@@ -1,11 +1,13 @@
 import './scene-settings.css';
+import { connectEditor } from './editor';
+import { feedbackControl } from './feedback-control';
 import { onSceneChange, resetScene, sceneHour, sceneSettings, setSceneSettings, urlLocks, urlScene } from './scene-clock';
 import { seasonOf } from './season';
 import { CHAT_BUBBLES, hhmm, presetAt, SEASONS, SPEEDS, TIME_PRESETS, WEATHERS, type SceneSettings, type SpeedId, type TimePreset, type UrlScene } from './scene-time';
 
 /**
  * The Scene popover by the Radio toggle: time of day (Auto, four presets, an hour slider), weather,
- * season and how fast the scene day runs, how chat bubbles show, plus Reset to Auto. Built like the sound mixer: the
+ * season and how fast the scene day runs, how chat bubbles show, plus Reset to Auto and a quiet Send feedback link. Built like the sound mixer: the
  * button opens it and focuses the first control, arrows move within a group, Escape (or a click
  * outside) closes it and gives focus back. The button shows the scene time.
  */
@@ -99,7 +101,7 @@ function build(panel: HTMLElement): void {
   const note = el('p', { className: 'scene-note', textContent: 'Lighting, street, office hours and sound follow the scene clock.' });
   const locked = locks.time || locks.weather || locks.season;
   if (locked) note.textContent = 'Some settings are held by the page address (?hour=, ?weather=, ?month=).';
-  panel.replaceChildren(head, chips('time', locks.time), hourRow(locks.time), speedRow(locks.time), chips('weather', locks.weather), chips('season', locks.season), chips('bubbles', false), reset, note);
+  panel.replaceChildren(head, chips('time', locks.time), hourRow(locks.time), speedRow(locks.time), chips('weather', locks.weather), chips('season', locks.season), chips('bubbles', false), reset, note, feedbackControl(connectEditor()));
 }
 
 /** Show the settings in the controls (the slider follows the clock unless it is being dragged). */

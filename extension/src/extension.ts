@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
+import { FEEDBACK_URL } from '../../src/core/feedback';
 import { installHooks, loadSecret, uninstallHooks } from '../../src/server/hooks';
 import { startServer, type RunningServer } from '../../src/server/server';
 import { LiveSource, ReplaySource } from '../../src/server/sources';
@@ -115,7 +116,7 @@ const welcomes = new WelcomePages(() => tips);
  * Requests from the office page: start an agent, show a session's terminal, say where a session
  * runs, or pass on the boss's words (typed only into the terminal running that session, or pasted
  * into the Claude chat panel for the user to send); open Claude Code's Use Terminal setting or
- * dismiss the tip about it. Anything else is dropped. The page is kept told which sessions Pixel Coworkers launched.
+ * dismiss the tip about it; open the feedback page. Anything else is dropped. The page is kept told which sessions Pixel Coworkers launched.
  */
 function listen(webview: vscode.Webview, isView = false): vscode.Disposable {
   const asked = webview.onDidReceiveMessage((msg: unknown) => {
@@ -124,6 +125,7 @@ function listen(webview: vscode.Webview, isView = false): vscode.Disposable {
     if (req.type === 'welcomeSeen' || req.type === 'welcomeAgain') welcomes.closed(webview, req.type === 'welcomeSeen');
     else if (req.type === 'newAgent') void agents.newAgent();
     else if (req.type === 'openSetting') openUseTerminalSetting();
+    else if (req.type === 'feedback') void sendFeedback();
     else if (req.type === 'dismissTip') {
       if (tips) dismissTip(tips);
     }
@@ -194,6 +196,12 @@ async function openInBrowser(context: vscode.ExtensionContext): Promise<void> {
   }
 }
 
+/** The issue chooser on GitHub, in the user's browser; they write and send the report themselves. */
+async function sendFeedback(): Promise<void> {
+  const opened = await vscode.env.openExternal(vscode.Uri.parse(FEEDBACK_URL));
+  if (!opened) void vscode.window.showInformationMessage(`Pixel Coworkers: send feedback at ${FEEDBACK_URL}`);
+}
+
 /** Closing the demo tab shuts its replay server down too. */
 function stopDemo(): void {
   demoPanel = null;
@@ -253,6 +261,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('bullpen.openInBrowser', () => openInBrowser(context)),
     vscode.commands.registerCommand('bullpen.playDemo', () => playDemo(context)),
     vscode.commands.registerCommand('bullpen.showWelcome', () => welcomes.show()),
+    vscode.commands.registerCommand('bullpen.sendFeedback', sendFeedback),
     vscode.commands.registerCommand('bullpen.installHooks', () => hooks(context, true)),
     vscode.commands.registerCommand('bullpen.uninstallHooks', () => hooks(context, false)),
     { dispose: () => void running?.then((s) => s.close()) },

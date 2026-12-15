@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in the office is not working as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling us! Issues are public, so please **do not paste secrets**: no tokens, API keys, page links with a token, or Claude Code transcripts. Turn on **Stream-safe** before taking a screenshot.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Open the office
+        2. Press B
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: editor
+    attributes:
+      label: Editor and version
+      description: From Help > About (or the app menu > About). For the browser version, name your browser.
+      placeholder: VS Code 1.96, Cursor 2.0, Antigravity 1.2...
+    validations:
+      required: true
+  - type: input
+    id: extension
+    attributes:
+      label: Pixel Coworkers version
+      description: Shown on its page in the Extensions view.
+      placeholder: 1.0.2
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS, Linux, Other]
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: A screenshot often helps. Check it for private text first.

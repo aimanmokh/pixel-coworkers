@@ -99,6 +99,10 @@ describe('requests from the office page', () => {
     expect(pageRequest({ type: 'dismissTip' })).toEqual({ type: 'dismissTip' });
     expect(pageRequest({ type: 'dismissTip', key: 'other' })).toEqual({ type: 'dismissTip' });
     expect(pageRequest({ type: 'openSettings' })).toBeNull();
+    expect(pageRequest({ type: 'feedback' })).toEqual({ type: 'feedback' });
+    expect(pageRequest({ type: 'feedback', url: 'https://evil.example' })).toEqual({ type: 'feedback' });
+    expect(pageRequest({ type: 'Feedback' })).toBeNull();
+    expect(pageRequest({ type: 'feedback ' })).toBeNull();
     expect(pageRequest({ type: 'OpenSetting' })).toBeNull();
     expect(pageRequest({ type: 'runCommand', command: 'workbench.action.openSettings' })).toBeNull();
   });
