@@ -1,5 +1,10 @@
 # Pixel Coworkers
 
+[![VS Code Marketplace installs](https://flat.badgen.net/vs-marketplace/i/aimanmokh.pixel-coworkers?label=VS%20Marketplace%20installs)](https://marketplace.visualstudio.com/items?itemName=aimanmokh.pixel-coworkers)
+[![Open VSX downloads](https://img.shields.io/open-vsx/dt/aimanmokh/pixel-coworkers?style=flat-square&label=Open%20VSX%20downloads)](https://open-vsx.org/extension/aimanmokh/pixel-coworkers)
+[![Latest version](https://img.shields.io/open-vsx/v/aimanmokh/pixel-coworkers?style=flat-square&label=version)](https://open-vsx.org/extension/aimanmokh/pixel-coworkers)
+[![License](https://img.shields.io/github/license/aimanmokh/pixel-coworkers?style=flat-square)](https://github.com/aimanmokh/pixel-coworkers/blob/main/LICENSE)
+
 **Your Claude Code sessions, as coworkers in a pixel-art office.**
 
 Pixel Coworkers opens an isometric pixel office in VS Code (or in your browser). Every Claude Code session on your machine walks in as a coworker and acts out what it is doing: it reads at the filing cabinet, types the real diff at its desk, runs commands at the terminal and raises its hand when it needs you. Subagents walk in from the street as new hires in their lead's team colour, work in the boardroom and bring their reports back. Walk the floor as the boss, talk to your agents, and build your own office. It all runs on your machine.
@@ -119,7 +124,9 @@ URL previews (`?hour=13`, `?weather=rain`, `?month=10`, `?day=sat`) win over the
 
 ### The VS Code extension
 
-1. Install [Pixel Coworkers from Open VSX](https://open-vsx.org/extension/aimanmokh/pixel-coworkers): search for "Pixel Coworkers" in the Extensions view of an editor that uses Open VSX, or download the `.vsix` from the listing and choose **Install from VSIX** in the Extensions view's `…` menu.
+1. Search for "Pixel Coworkers" in the Extensions view and install it. You can also start from the store page:
+   - **VS Code:** [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=aimanmokh.pixel-coworkers).
+   - **Cursor, Antigravity, VSCodium or Windsurf:** [Open VSX](https://open-vsx.org/extension/aimanmokh/pixel-coworkers). You can also download the `.vsix` there and choose **Install from VSIX** in the Extensions view's `…` menu.
 2. Run **Pixel Coworkers: Open Office** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`). The office opens in the bottom panel. To have it beside your code, run **Pixel Coworkers: Open Office in Editor Tab**.
 3. Use Claude Code as usual. Each session walks in from the street within a few seconds.
 
@@ -192,6 +199,7 @@ The camera starts on **Auto** (frames the building and follows whoever you jump 
 | **Pixel Coworkers: Show Welcome** | Show the welcome page again |
 | **Pixel Coworkers: New Claude Code Agent…** | Pick a folder and start Claude Code there in a new terminal |
 | **Pixel Coworkers: Resume a Recent Claude Code Session…** | Pick one of the last two weeks' sessions and resume it in a new terminal |
+| **Pixel Coworkers: Send Feedback** | Open the issue page on GitHub in your browser to report a bug or suggest an idea (also at the bottom of the Scene panel) |
 | **Pixel Coworkers: Install "Needs You" Hook** | Optional: let Claude Code tell Pixel Coworkers at once when it needs you (asks first) |
 | **Pixel Coworkers: Remove "Needs You" Hook** | Remove that hook again |
 

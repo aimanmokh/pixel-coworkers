@@ -110,9 +110,13 @@ describe('the listing README, generated from the root README', () => {
 });
 
 describe('the real root README as the listing', () => {
-  const root = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const root = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const extension = new URL('../extension/', import.meta.url);
   const IMAGES = 'https://raw.githubusercontent.com/aimanmokh/pixel-coworkers/v1.0.0/extension/';
+  const MARKETPLACE = 'https://marketplace.visualstudio.com/items?itemName=aimanmokh.pixel-coworkers';
+  const OPEN_VSX = 'https://open-vsx.org/extension/aimanmokh/pixel-coworkers';
+  /** Badge hosts in use; both are on vsce's list of trusted SVG sources (TrustedSVGSources). */
+  const BADGE = /^https:\/\/(?:img\.shields\.io|flat\.badgen\.net)\//;
   const opts = {
     readFile: (path: string): Buffer => readFileSync(new URL(path, extension)),
     linkBase: 'https://github.com/aimanmokh/pixel-coworkers/blob/v1.0.0/extension/',
@@ -137,8 +141,22 @@ describe('the real root README as the listing', () => {
     expect(text).not.toMatch(/data:image/);
     const media = readdirSync(new URL('media/', extension)).sort();
     expect([...new Set(images.map((i) => i.path))].sort()).toEqual(media.map((f) => `media/${f}`));
-    for (const [, src] of text.matchAll(/<img src="([^"]+)"/g)) expect(src?.startsWith(`${IMAGES}media/`)).toBe(true);
+    const sources = [...text.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1] ?? '');
+    for (const src of sources.filter((s) => !BADGE.test(s))) expect(src.startsWith(`${IMAGES}media/`)).toBe(true);
     for (const [, link] of text.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g)) expect(link).toMatch(/^(https:\/\/|#)/);
+  });
+
+  it('shows four badges from trusted hosts under the title, each linked', () => {
+    const row = root.split('\n').slice(1, 8).filter((line) => line.startsWith('[!['));
+    const badges = row.map((line) => /^\[!\[[^\]]+\]\(([^)\s]+)\)\]\(([^)\s]+)\)$/.exec(line));
+    for (const badge of badges) expect(badge?.[1]).toMatch(BADGE);
+    expect(badges.map((b) => b?.[2])).toEqual([MARKETPLACE, OPEN_VSX, OPEN_VSX, 'https://github.com/aimanmokh/pixel-coworkers/blob/main/LICENSE']);
+  });
+
+  it('sends readers to both stores in the Quick start', () => {
+    const quickStart = root.slice(root.indexOf('## Quick start'), root.indexOf('### In the browser (CLI)'));
+    expect(quickStart).toContain(MARKETPLACE);
+    expect(quickStart).toContain(OPEN_VSX);
   });
 
   it('keeps the product name, the Open VSX install and the not-affiliated note', () => {
