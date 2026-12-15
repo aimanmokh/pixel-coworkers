@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Canvas, FACES, spriteSetFile, type Key, type Model, type RenderedSprite } from './iso-model';
-import { tinySign } from '../src/web/tiny-font';
+import { tinySign, tinySignWidth } from '../src/web/tiny-font';
 
 /**
  * The lobby's own pieces (docs/review lobby pass): the check-in totem, a smaller logo wall, the
@@ -84,8 +84,9 @@ function logoWall(c: Canvas): void {
 /* ---------------------------------------------------------------- reception feature wall, 5 tiles */
 
 const FW_TOP = 48;
-/** The slate name band under the mark, and where BULLPEN starts on it (tile x along the wall). */
-const FW_BAND: readonly [x0: number, x1: number, z0: number, z1: number] = [1.05, 3.95, 7, 16];
+/** The slate name band under the mark (tile x along the wall, px up it), and the name on it: each line with its top. */
+const FW_BAND: readonly [x0: number, x1: number, z0: number, z1: number] = [0.6, 4.4, 9, 30];
+const FW_NAME: readonly (readonly [line: string, top: number])[] = [['PIXEL', 28], ['COWORKERS', 18]];
 
 /** A big brass ring with a teal heart (the mark, no letters), `r` px across its radius. */
 function bigMark(c: Canvas, cx: number, y: number, cz: number, r: number): void {
@@ -109,7 +110,7 @@ function signWord(c: Canvas, word: string, x0: number, y: number, z: number, key
 /**
  * The reception feature wall (client request): 5 tiles wide, 2.4 m, nearly the wall's height. A
  * slate plinth, vertical honey timber slats, a walnut cap with a warm accent strip under it, the
- * mark large in the middle and BULLPEN in sign lettering on a slate band below it.
+ * mark large in the middle and the product's name in sign lettering on a slate band below it.
  */
 function featureWall(c: Canvas): void {
   c.box(0.04, 0.3, 4.96, 0.7, 0, 6, FACES.dark);
@@ -119,19 +120,24 @@ function featureWall(c: Canvas): void {
   c.sideBand(0.64, 0.14, 4.86, FW_TOP - 6, FW_TOP - 4, 'y');
   const [x0, x1, z0, z1] = FW_BAND;
   c.sideBand(0.64, x0, x1, z0, z1, 'l');
-  bigMark(c, 2.5, 0.64, 32, 12);
+  bigMark(c, 2.5, 0.64, 37, 6);
+}
+
+/** The name, each line in the middle of the wall. */
+function signName(c: Canvas, key: Key): void {
+  for (const [line, top] of FW_NAME) signWord(c, line, 2.5 - (tinySignWidth(line) * PX) / 2, 0.64, top, key);
 }
 
 /** What the wall shows by day: the name in brass. */
 function featureWallDay(c: Canvas): void {
-  signWord(c, 'BULLPEN', FW_BAND[0] + 0.32, 0.64, FW_BAND[3] - 2, 'y');
+  signName(c, 'y');
 }
 
 /** The lit parts only, drawn over the night tint: the warm strip under the cap and the name. */
 function featureWallGlow(c: Canvas): void {
   c.sideBand(0.64, 0.14, 4.86, FW_TOP - 6, FW_TOP - 4, 'S');
   c.sideBand(0.64, 0.3, 4.7, FW_TOP - 7, FW_TOP - 6, 'Y');
-  signWord(c, 'BULLPEN', FW_BAND[0] + 0.32, 0.64, FW_BAND[3] - 2, 'x');
+  signName(c, 'x');
 }
 
 /* ---------------------------------------------------------------- reception counter, 4 tiles */
@@ -372,7 +378,7 @@ const TURNS = [0, 30, 60] as const;
 const SOLID: readonly Model[] = [
   { name: 'iso-checkin-kiosk', w: 1, h: 1, zMax: 32, frames: [kiosk('idle'), kiosk('active'), kiosk('night'), kiosk('pulse')], note: 'Check-in totem 1.55 m: weighted foot, steel neck, cream head, touchscreen facing +y. Frames: 0 idle, 1 in use, 2 night screensaver, 3 idle pulse (alternate with 0). Footprint 1x1.' },
   { name: 'iso-logo-wall-3', w: 3, h: 1, zMax: 34, frames: [logoWall], note: 'Freestanding feature wall 1.7 m (34 px, the lobby height limit), faces +y: slate plinth with a dark ticker strip, honey slats, walnut cap, an abstract brass-and-teal mark (no letters). Footprint 3x1.' },
-  { name: 'iso-logo-wall-5', w: 5, h: 1, zMax: FW_TOP, frames: [featureWall], overlay: [featureWallDay], note: 'Reception feature wall 2.4 m (48 px), faces +y: slate plinth, vertical honey timber slats, walnut cap with a warm accent strip under it, the brass-and-teal mark large in the middle and BULLPEN in sign lettering on a slate band (pixel font). Footprint 5x1.' },
+  { name: 'iso-logo-wall-5', w: 5, h: 1, zMax: FW_TOP, frames: [featureWall], overlay: [featureWallDay], note: 'Reception feature wall 2.4 m (48 px), faces +y: slate plinth, vertical honey timber slats, walnut cap with a warm accent strip under it, the brass-and-teal mark large in the middle and the name in sign lettering on a slate band (pixel font). Footprint 5x1.' },
   { name: 'iso-reception-counter', w: 4, h: 1, zMax: 30, frames: [counter], note: 'Front-of-house reception counter, faces +y (receptionist on the -y side): walnut front with a slim brass strip and a small brass name plate, a raised cream stone transaction ledge, the lower work surface behind with the monitor (back to the lobby), an L return at the +x end, a desk bell and a small plant. Footprint 4x1.' },
   { name: 'iso-boardroom-display', w: 1, h: 3, zMax: 42, frames: [display(false), display(true)], note: 'Boardroom display along y against the low-x wall, facing +x: a 2 m screen on a timber slat wall panel over a low walnut media unit. Frame 0 off, 1 on with a slide. Footprint 1x3.' },
   { name: 'iso-coffee-table-y', w: 1, h: 3, zMax: 16, frames: [coffeeTableY], note: 'Long low honey coffee table turned along y to serve a three-seat sofa: two magazines and a mug. Footprint 1x3.' },
