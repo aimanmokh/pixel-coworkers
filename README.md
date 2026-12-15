@@ -9,7 +9,7 @@
 
 Pixel Coworkers opens a small isometric office in VS Code or in your browser. Every Claude Code session on your machine walks in as a coworker and acts out what it is doing: it reads at the filing cabinet, types the real diff at its desk, runs commands and raises a hand when it needs you. Subagents come in from the street as new hires and bring their reports back.
 
-![Animated isometric pixel-art office beside a street. Anime-style coworkers work at the engineering desks while a bus pulls up outside. A line of new helpers gets off, walks through the revolving door and the lobby, and gathers around the long boardroom table, where their lead says "Great, everyone is here!". Short speech bubbles and a small code card pop up.](extension/media/hero.gif)
+![Animated isometric pixel-art office beside a street. Anime-style coworkers work at the engineering desks while a bus pulls up outside. A line of new helpers gets off, walks through the revolving door and the lobby, past a wall sign reading PIXEL COWORKERS, and gathers around the long boardroom table, where their lead says "Great, everyone is here!". Short speech bubbles and a small code card pop up.](extension/media/hero.gif)
 
 It is a toy first and a monitor second: pleasant to keep open on a second screen, and useful when you want to know at a glance who is working, who is stuck and who is waiting on you. It runs on your machine, with no telemetry.
 
@@ -33,7 +33,7 @@ There are 23 hairstyles, three of them headscarves, and 25 tops and full outfits
 
 Faces change with the moment.
 
-![Eight pixel-art coworkers side by side, each on a coloured card with a label: happy in a teal tudung, laughing with arms up, thinking with arms folded and looking aside, amazed with an open mouth and an exclamation mark, excited with a star, worried with a drop of sweat, in love with a heart, and asleep with closed eyes and a Z.](extension/media/expressions.png)
+![Eight pixel-art coworkers side by side, each on a coloured card with a label: happy in a teal tudung, laughing with arms up, thinking with arms folded and looking aside, amazed with an open mouth and an exclamation mark, excited with a star, worried with raised brows and a drop of sweat, in love with a heart, and asleep with closed eyes and a Z.](extension/media/expressions.png)
 
 Hair, scarves, skirts, ties and lanyards swing as people walk, stop and turn, and move in the wind outside. If your system is set to reduced motion, they hang still.
 
@@ -53,7 +53,7 @@ Press `B` to leave your desk and walk the floor. Hold `Shift` to run. Stand next
 <tr>
 <td width="50%">
 
-![Pixel-art isometric office: the boss, with a white ponytail and a brown blazer, runs around a boardroom table where twelve coworkers sit with laptops, goes out into a corridor past a pink-haired coworker named Farah, then turns and runs back into the room.](extension/media/boss-run.gif)
+![Pixel-art isometric office: the boss, with a white ponytail and a brown blazer, runs around a boardroom table where twelve coworkers sit with laptops, goes out into a corridor behind a teal-haired coworker named Ravi, then turns and runs back into the room.](extension/media/boss-run.gif)
 
 </td>
 <td width="50%">
@@ -104,7 +104,7 @@ Helpers work at spare desks, in the studio and around the boardroom table, and r
 </td>
 <td width="50%">
 
-![Pixel-art office canteen: six anime-style coworkers sit in pairs at three tables eating sandwiches. One wears a blue cap over silver hair; the others have blond, brown, long silver, dark brown and long pink hair. A tan dog stands between the tables. A coworker with purple hair sits on the wooden terrace beyond the glass doors, and two small chat bubbles float above people.](extension/media/canteen.png)
+![Pixel-art office canteen: six anime-style coworkers sit in pairs at three tables eating sandwiches. One wears a blue cap over silver hair; the others have blond, brown, long silver, dark brown and long pink hair. A tan dog walks past on the left. A coworker with purple hair sits on the wooden terrace beyond the glass doors, and a small chat bubble with a coffee cup floats above one table.](extension/media/canteen.png)
 
 </td>
 </tr>
@@ -114,7 +114,7 @@ Helpers work at spare desks, in the studio and around the boardroom table, and r
 
 An agent waiting for you raises a hand under an amber bubble, and a banner says who it is. Press `N` to jump to them.
 
-![A pixel-art coworker in a pink jacket stands in an office studio with one hand raised and a tan dog sitting beside him. A bubble above him reads "Waiting 0:43, Show prices in USD or EUR?", an amber banner at the top says "Danial needs you", and his entry is highlighted in amber at the top of a side list of eight coworkers. Two colleagues sit at a table nearby.](extension/media/needs-you.png)
+![A pixel-art coworker in a pink jacket stands in an office studio with one hand raised and a tan dog sitting beside him. A bubble above him reads "Waiting 0:50, Show prices in USD or EUR?", an amber banner at the top says "Danial needs you", and his entry is highlighted in amber at the top of a side list of eight coworkers. Two colleagues sit at a table nearby.](extension/media/needs-you.png)
 
 The roster lists everyone with their status and how full their context window is. Click someone and the camera follows them, with their prompts, diffs and commands beside the office.
 
@@ -141,7 +141,7 @@ Start from a template or change the office you have: rooms, walls, windows, floo
 <tr>
 <td width="57%">
 
-![The Pixel Coworkers office editor: a long boardroom table is selected with a green floor grid, and panels on the right show its size, rotation, Duplicate and Delete buttons above a furniture catalog. Around it, pixel-art coworkers sit at the boardroom and studio tables, work at engineering desks and walk the corridor.](extension/media/editor.png)
+![The Pixel Coworkers office editor: a long boardroom table is selected with a green floor grid, and panels on the right show its size, rotation, Duplicate and Delete buttons above a furniture catalog. Around it, pixel-art coworkers sit at the boardroom and studio tables, work at engineering desks and stand by the filing cabinets.](extension/media/editor.png)
 
 </td>
 <td width="43%">
@@ -172,12 +172,12 @@ The office follows your clock, so the lights come on in the evening. You can als
 <tr>
 <td width="50%">
 
-![Pixel-art isometric office at sunset with the Scene settings panel open. The panel has buttons for time of day, weather, season and chat bubbles, an hour slider set to 18:30 and a time speed menu; Dusk, Clear, Autumn and Important only are selected. Around it, coworkers with name tags sit at engineering desks, two more groups sit around meeting tables, a boss sits in a private office and a dog sleeps in its bed. An orange sky glows behind a city skyline and an autumn tree.](extension/media/scene.png)
+![Pixel-art isometric office at sunset with the Scene settings panel open. The panel has buttons for time of day, weather, season and chat bubbles, an hour slider set to 18:30 and a time speed menu; Dusk, Clear, Autumn and Important only are selected. Around it, coworkers with name tags sit at engineering desks, two more groups sit around meeting tables, a boss sits in a private office and a dog sleeps in its bed. The lobby wall reads PIXEL COWORKERS. An orange sky glows behind a city skyline and an autumn tree.](extension/media/scene.png)
 
 </td>
 <td width="50%">
 
-![Pixel-art office on a rainy evening: coworkers walk along the pavement and through a revolving door into a warm, bright lobby, while passers-by with umbrellas, a lit bus and a yellow taxi share the wet street.](extension/media/weather.png)
+![Pixel-art office on a rainy night: coworkers walk along the pavement and through a revolving door into a warm, bright lobby with a wall sign reading PIXEL COWORKERS, while passers-by with umbrellas, a lit bus and a yellow taxi share the wet street.](extension/media/weather.png)
 
 </td>
 </tr>
@@ -235,7 +235,7 @@ npm start -- --help
 - **What it writes:** your own choices in `~/.bullpen/` (looks, office layouts, character art). It writes to `~/.claude/settings.json` only if you install the optional hook, and backs that file up first.
 - **Token-protected local server** on `127.0.0.1` only, with a new random token each time it starts.
 - **Secrets are redacted before they are drawn:** API keys and tokens (Anthropic, OpenAI, AWS, GitHub, Slack, Stripe, Google, npm, JWTs), bearer and basic auth, credentials in URLs, `password=` / `token=` style values, env-style `KEY=value` lines, private key blocks, long base64 blobs, the local part of email addresses, and your home folder path. Anything read from, written to or `cat`-ed out of secret-looking files (`.env`, `.env.*`, `*.pem`, `id_rsa`, `credentials*`, `.npmrc` and so on) is hidden entirely.
-- **Stream-safe mode** (header toggle, top right) also hides prompts, replies, code, command output in the record, project names in the roster and bubble text. First names stay visible, the bus that brings helpers can show the project name, and the Activity list and the record can still show project names, session titles, file names, commands and the last line of a failed command. Redaction is pattern based and cannot catch everything, so turn stream-safe on whenever others can see your screen.
+- **Stream-safe mode** (header toggle, top right) also hides prompts, replies, code, command output in the record, project names in the roster and bubble text. File names, commands and session titles in the Activity list and the record are hidden too, and so is the project on the bus. First names stay visible. Redaction is pattern based and cannot catch everything, so turn stream-safe on whenever others can see your screen.
 - **Optional "needs you" hook.** Off unless you install it. It listens only to Claude Code's `Notification` and `SessionEnd` events, which cannot approve, deny or block anything.
 - **Nothing starts on its own.** Claude Code is only launched after you pick a folder or confirm a resume. Talking to an agent only types into that session's terminal, pastes into the Claude Code chat panel for you to send, or copies the text. The extension is disabled in Restricted Mode (untrusted workspaces).
 

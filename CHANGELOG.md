@@ -23,6 +23,8 @@ Everyone in the office is redrawn in an anime pixel style.
 
 - **The boss is no longer hidden behind furniture** when standing right up against it.
 - **Reset in the Look panel gives back the hair the person had.**
+- **Stream-safe mode hides more.** The Activity list, the record and the sign on the bus could still show project names, file names, commands and session titles.
+- The lobby wall shows the name Pixel Coworkers instead of the old one.
 
 ## 1.0.2 - 2026-12-15
 

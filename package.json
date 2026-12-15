@@ -1,6 +1,6 @@
 {
   "name": "bullpen",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "private": true,
   "description": "A living pixel office that turns your coding-agent sessions into animated coworkers.",
   "license": "MIT",
