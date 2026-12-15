@@ -1,4 +1,5 @@
 import { DOOR, insideFloor } from '../core/building';
+import { BODY_R } from './boss-motion';
 import type { Item } from './iso-proj';
 import { BUILDING, streetDepth } from './street-layout';
 
@@ -13,6 +14,17 @@ export interface Walker extends Item {
   readonly at: readonly [number, number];
   /** Lies flat on the ground (a marker): under whoever stands there. */
   readonly flat?: boolean;
+}
+
+/** Standing on a tile of their own. */
+const STANDING = 0.45;
+/** A hair inside the body: touching a piece is not overlapping it, so whoever stands in front is drawn in front. */
+const ROAMING = BODY_R - 0.01;
+
+/** A person's footprint; someone off the middle of a tile (`roaming`) comes closer to furniture than a tile's own width. */
+export function footprint(x: number, y: number, roaming: boolean): NonNullable<Item['box']> {
+  const r = roaming ? ROAMING : STANDING;
+  return [x - r, y - r, x + r, y + r];
 }
 
 export type SiteLayer = 'office' | 'front' | 'back';

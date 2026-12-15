@@ -4,7 +4,7 @@ import type { BossView } from './boss-session';
 import { drawIsoPerson } from './iso-person';
 import { isoPoint, projectWorld } from './iso-proj';
 import { drawFeetShadow } from './iso-shadows';
-import type { Walker } from './outdoor-items';
+import { footprint, type Walker } from './outdoor-items';
 import { BOSS_PALETTE } from './person';
 import { bossDress } from './people/boss-look';
 
@@ -22,7 +22,7 @@ export function bossWalkItems(v: BossView, now: number): Walker[] {
   const body: Walker = {
     at: [tx, ty],
     depth: tx + ty,
-    box: [tx - 0.45, ty - 0.45, tx + 0.45, ty + 0.45],
+    box: footprint(tx, ty, !v.pose.seated),
     draw: (g) => {
       if (!v.pose.seated) drawFeetShadow(g, ...projectWorld(v.x, v.y));
       drawIsoPerson(g, figure, v.pose, now, () => undefined);

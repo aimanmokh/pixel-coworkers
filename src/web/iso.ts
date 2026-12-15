@@ -45,7 +45,7 @@ import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion, signsVersion } from './shown-plan';
 import { CachedLayer, groundKey } from './ground-layer';
 import { bossWalkItems } from './iso-boss';
-import { layerAt, splitOutdoors, type Walker } from './outdoor-items';
+import { footprint, layerAt, splitOutdoors, type Walker } from './outdoor-items';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 import { spineSignItems } from './spine-signs';
 import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, isLobbyRoom, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt, staffChairFace } from './iso-lobby';
@@ -437,7 +437,7 @@ function walkers(w: WorldState, people: IsoScene['people'], scene: IsoScene): Wa
         drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py));
         markDrawn(c.sid);
       };
-      return { at: [x, y], depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw };
+      return { at: [x, y], depth: x + y, box: footprint(x, y, pose.moving === true), draw };
     }),
   ];
 }
