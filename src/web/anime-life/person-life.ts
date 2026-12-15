@@ -53,15 +53,15 @@ export interface Surroundings {
   readonly talkedTo: boolean;
   /** Someone this person has company from (the boss: whoever they talk to). */
   readonly company: Point | null;
-  readonly sawBoss: Point | null;
-  readonly sawArrival: Point | null;
+  /** Whoever caught their eye (watch.ts). */
+  readonly watched: Point | null;
   readonly petting: boolean;
   readonly reduced: boolean;
   /** The wind where they stand; 0 indoors. */
   readonly wind: number;
 }
 
-export const ALONE: Surroundings = { boss: null, talkedTo: false, company: null, sawBoss: null, sawArrival: null, petting: false, reduced: false, wind: 0 };
+export const ALONE: Surroundings = { boss: null, talkedTo: false, company: null, watched: null, petting: false, reduced: false, wind: 0 };
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 const REST: HeadOffset = { turn: 0, nod: 0, tilt: 0 };
@@ -176,9 +176,8 @@ export class PersonLife {
       asleep,
       talkedTo: heard ? this.toward(around.boss) : null,
       viewer: asking,
-      boss: this.toward(around.sawBoss),
       partner: this.toward(this.partner(c, now, around)),
-      arrival: this.toward(around.sawArrival),
+      watched: this.toward(around.watched),
       idle: around.reduced || walking ? 0 : idleGlance(this.sid, now, (c.act?.() ?? null) !== null),
     });
     if (this.walking && !walking) this.stoppedAt = now;
@@ -193,7 +192,7 @@ export class PersonLife {
     return t < ASK_FIRST_MS || t % ASK_AGAIN.every < ASK_AGAIN.ms;
   }
 
-  /** Whoever they are turned to; a glance at the boss passing by is left to the noticer. */
+  /** Whoever they are turned to; a glance at the boss passing by is left to watch.ts. */
   private partner(c: AnimePerson, now: number, around: Surroundings): Point | null {
     if (around.company) return around.company;
     const g = c.glance;

@@ -4,8 +4,8 @@ import { HEAD_MAX } from './head-motion';
 
 /**
  * What a person looks at, most pressing first: the boss talking to them, you when they need you,
- * the boss walking by, whoever they talk to or who briefs them, someone who just arrived, a quiet
- * glance around, and otherwise straight ahead at their work. Angles are screen-ground degrees.
+ * whoever they talk to or who briefs them, whoever else caught their eye (watch.ts), a quiet glance
+ * around, and otherwise straight ahead at their work. Angles are screen-ground degrees.
  */
 
 export interface GazeInput {
@@ -20,10 +20,9 @@ export interface GazeInput {
   readonly talkedTo: number | null;
   /** They wait for you: look out of the screen. */
   readonly viewer: boolean;
-  /** The boss walking close by (noticer.ts decides who looks up). */
-  readonly boss: number | null;
   readonly partner: number | null;
-  readonly arrival: number | null;
+  /** Someone speaking, the boss close by, someone passing (watch.ts). */
+  readonly watched: number | null;
   /** A glance around, relative to the body (idleGlance). */
   readonly idle: number;
 }
@@ -53,9 +52,8 @@ export function pickGaze(g: GazeInput): Gaze {
   return (
     (g.talkedTo !== null ? toward(g, g.talkedTo, true, true) : null) ??
     (g.viewer ? toward(g, 0, false, true) : null) ??
-    (g.boss !== null ? toward(g, g.boss, false, false) : null) ??
     (g.partner !== null ? toward(g, g.partner, true, false) : null) ??
-    (g.arrival !== null ? toward(g, g.arrival, false, false) : null) ??
+    (g.watched !== null ? toward(g, g.watched, false, false) : null) ??
     (g.idle !== 0 ? { turn: g.idle, body: null } : AHEAD)
   );
 }

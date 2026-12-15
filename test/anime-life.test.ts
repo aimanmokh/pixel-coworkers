@@ -97,16 +97,28 @@ describe('people together', () => {
     expect(wrapDeg(o.run([a], 2500).at(-1)!.body - 315)).toBeCloseTo(0, 0);
   });
 
-  it('at most two people look up at the boss at once', () => {
+  it('people look at the boss who is near, also while they walk', () => {
     const o = office();
-    const people = Array.from({ length: 10 }, (_, i) => lead(`p${i}`, { x: 100 + i * 4, y: 100, dir: 'right', seated: true, act: 'type' }));
-    let most = 0;
-    for (let i = 0; i < 400; i++) {
-      o.run(people, 50, { x: 120, y: 90, moving: true });
-      most = Math.max(most, people.filter((p) => o.life.noticed(p.sid)).length);
+    const a = lead('a', { x: 100, y: 100, dir: 'right' });
+    a.walking = true;
+    const boss = { x: 130, y: 70, moving: true };
+    o.run([a], 100, boss);
+    let turned = 0;
+    for (let i = 0; i < 60; i++) {
+      a.x += 0.5;
+      boss.x += 0.5;
+      turned = Math.max(turned, o.run([a], FRAME, boss)[0]!.turn);
     }
-    expect(most).toBeGreaterThan(0);
-    expect(most).toBeLessThanOrEqual(2);
+    expect(turned).toBeGreaterThan(30);
+    expect(o.state(a).phase).not.toBeNull();
+  });
+
+  it('someone at work looks up at the boss for a moment, then goes back to it', () => {
+    const o = office();
+    const a = lead('a', { x: 100, y: 100, dir: 'right', seated: true, act: 'type', arms: 'type' });
+    const turns = o.run([a], 4000, { x: 130, y: 75, moving: false }).map((s) => s.turn);
+    expect(Math.max(...turns.slice(0, 120))).toBeGreaterThan(30);
+    expect(Math.abs(turns.at(-1)!)).toBeLessThan(30);
   });
 
   it('the cast has no clones and a man is never drawn as a woman', () => {

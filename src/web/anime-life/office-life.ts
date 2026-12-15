@@ -1,13 +1,13 @@
 import { TILE } from '../../core/office';
 import type { AnimeLook, AnimeState } from '../anime/types';
 import type { Effect } from '../character-types';
-import type { Look } from '../people/look';
+import { hash, type Look } from '../people/look';
 import type { Pose } from '../person';
 import { CastAllocator, type CastMember, type CastMemory, type Resolve } from './cast-allocator';
 import { effectEvent, type AnimeEvent } from './moods';
 import { sexOf } from './names';
-import { Noticer, type NoticeRules, type Onlooker, type Place } from './noticer';
 import { PersonLife, type AnimePerson, type Point, type Surroundings } from './person-life';
+import { BOSS_EYES, BUSY_EYES, FREE_EYES, Watch, type Reason, type Rules, type Seen } from './watch';
 
 /**
  * Everyone's anime life together: who has which look, who notices whom, and each person's state
@@ -31,10 +31,6 @@ export interface LifeFrame {
 }
 
 export const BOSS_SID = 'boss';
-const BOSS_RULES: NoticeRules = { reach: 3.2 * TILE, most: 2, coolMs: 12_000, delayMs: [150, 700], holdMs: [1100, 2100], busyShare: 0.4 };
-const ARRIVAL_RULES: NoticeRules = { reach: 2.6 * TILE, most: 2, coolMs: 15_000, delayMs: [200, 800], holdMs: [900, 1500], busyShare: 0.35 };
-/** Someone who stopped walking this recently has just arrived. */
-const ARRIVED_MS = 900;
 const PET_MS = 1600;
 /** Company at the boss's desk, and people sharing a joke, stand this close. */
 const VISIT_PX = 4 * TILE;
@@ -51,6 +47,18 @@ interface Known {
   readonly choice: CastMember['choice'];
 }
 
+/** Everyone takes a moment of their own to look up: at least this long, and up to this much more. */
+const LOOK_UP_MS = [80, 420] as const;
+
+const reasonToLook = (c: AnimePerson, now: number): Reason => (speaks(c, now) ? 'speaking' : c.isWaiting?.(now) ? 'waiting' : 'near');
+
+/** Talking out loud right now: to a teammate, in a meeting, or handing in a report. */
+function speaks(c: AnimePerson, now: number): boolean {
+  if (c.isTalking?.(now)) return true;
+  const act = c.act?.() ?? null;
+  return (act === 'speak' || act === 'message' || act === 'report') && c.intent?.arrivedAt != null;
+}
+
 export class AnimeLife {
   private readonly lives = new Map<string, PersonLife>();
   private readonly known = new Map<string, Known>();
@@ -58,10 +66,10 @@ export class AnimeLife {
   /** Looks of people who left, for a record still open on them. */
   private readonly gone = new Map<string, AnimeLook>();
   private readonly cast: CastAllocator;
-  private readonly bossNotice = new Noticer(BOSS_RULES);
-  private readonly arrivalNotice = new Noticer(ARRIVAL_RULES);
+  private readonly watches = new Map<string, Watch>();
+  private readonly watched = new Map<string, Point>();
   private readonly rooms = new Map<string, string | null>();
-  private boss: (BossFigure & Place) | null = null;
+  private boss: (BossFigure & { readonly id: string; readonly room: string | null }) | null = null;
   private visitor: Point | null = null;
   private petAt = -Infinity;
   private windOf: NonNullable<LifeFrame['windOf']> = () => 0;
@@ -82,10 +90,9 @@ export class AnimeLife {
     this.windOf = f.windOf ?? (() => 0);
     this.boss = f.boss ? { id: BOSS_SID, x: f.boss.x, y: f.boss.y, moving: f.boss.moving, room: f.roomOf(f.boss.x, f.boss.y) } : null;
     this.dress(f.people.map((p) => p.c));
-    const onlookers = f.people.filter(({ c }) => !c.isAsleep?.()).map(({ c }): Onlooker => this.onlooker(c, f.roomOf(c.x, c.y)));
-    this.bossNotice.update(f.now, this.boss?.moving ? [this.boss] : [], onlookers);
-    this.arrivalNotice.update(f.now, onlookers.filter((o) => f.now - (this.lives.get(o.id)?.stoppedAt ?? -Infinity) < ARRIVED_MS), onlookers);
+    for (const { c } of f.people) this.rooms.set(c.sid, f.roomOf(c.x, c.y));
     this.visitor = this.atBossDesk(f);
+    this.lookAround(f);
     this.tidy(f.now);
   }
 
@@ -129,10 +136,6 @@ export class AnimeLife {
     if (event) this.note(c.sid, event, now);
   }
 
-  noticed(sid: string): boolean {
-    return this.bossNotice.targetOf(sid) !== null;
-  }
-
   forget(sid: string): void {
     const look = this.passersBy.has(sid) ? undefined : this.cast.lookOf(sid);
     if (look) this.gone.set(sid, look);
@@ -142,8 +145,9 @@ export class AnimeLife {
     this.rooms.delete(sid);
     this.passersBy.delete(sid);
     this.cast.release(sid);
-    this.bossNotice.forget(sid);
-    this.arrivalNotice.forget(sid);
+    this.watches.delete(sid);
+    this.watched.delete(sid);
+    for (const w of this.watches.values()) w.forget(sid);
   }
 
   size(): number {
@@ -156,11 +160,6 @@ export class AnimeLife {
     return life;
   }
 
-  private onlooker(c: AnimePerson, room: string | null): Onlooker {
-    this.rooms.set(c.sid, room);
-    return { id: c.sid, x: c.x, y: c.y, room, busy: (c.act?.() ?? null) !== null };
-  }
-
   private around(c: AnimePerson, now: number): Surroundings {
     const isBoss = c.sid === BOSS_SID;
     const near = !isBoss && this.boss !== null && this.rooms.get(c.sid) === this.boss.room;
@@ -170,8 +169,7 @@ export class AnimeLife {
       boss: near || talking === c.sid ? this.boss : null,
       talkedTo: talking === c.sid,
       company: isBoss ? (spokenTo ?? this.visitor) : null,
-      sawBoss: this.bossNotice.targetOf(c.sid),
-      sawArrival: this.arrivalNotice.targetOf(c.sid),
+      watched: this.watched.get(c.sid) ?? null,
       petting: isBoss && now - this.petAt < PET_MS,
       reduced: this.reduced(),
       wind: this.windOf(c.x, c.y),
@@ -204,6 +202,32 @@ export class AnimeLife {
     if (!at) return null;
     const visit = f.people.find(({ c }) => (c.act?.() === 'report' || c.act?.() === 'ask') && c.intent?.arrivedAt != null && Math.hypot(c.x - at.x, c.y - at.y) < VISIT_PX);
     return visit ? this.lives.get(visit.c.sid)?.heading ?? null : null;
+  }
+
+  /** Whom each head turns to this frame: the coworkers', and the boss's own, on foot or at the desk. */
+  private lookAround(f: LifeFrame): void {
+    this.watched.clear();
+    const people = f.people.filter(({ c }) => !c.isAsleep?.());
+    const seen: Seen[] = people.map(({ c }) => ({ id: c.sid, x: c.x, y: c.y, room: this.rooms.get(c.sid) ?? null, reason: reasonToLook(c, f.now) }));
+    const at = this.lives.get(BOSS_SID)?.heading;
+    const boss = this.boss ?? (at ? { id: BOSS_SID, x: at.x, y: at.y, room: f.roomOf(at.x, at.y) } : null);
+    if (boss) {
+      this.watch(f.now, boss, BOSS_EYES, seen);
+      seen.push({ id: BOSS_SID, x: boss.x, y: boss.y, room: boss.room, reason: 'boss' });
+    }
+    for (const { c, pose } of people) {
+      const busy = pose.seated && (c.act?.() ?? null) !== null;
+      this.watch(f.now, { id: c.sid, x: c.x, y: c.y, room: this.rooms.get(c.sid) ?? null }, busy ? BUSY_EYES : FREE_EYES, seen);
+    }
+  }
+
+  private watch(now: number, me: Omit<Seen, 'reason'>, rules: Rules, seen: readonly Seen[]): void {
+    const facing = this.lives.get(me.id)?.heading.angle;
+    if (facing === undefined) return;
+    const w = this.watches.get(me.id) ?? new Watch(LOOK_UP_MS[0] + (hash(`${me.id}:look-up`) % LOOK_UP_MS[1]));
+    if (!this.watches.has(me.id)) this.watches.set(me.id, w);
+    const target = w.look(now, { ...me, facing }, rules, seen);
+    if (target) this.watched.set(me.id, target);
   }
 
   /** Whoever is listening to a joke smiles too. */
