@@ -27,7 +27,7 @@ export function traitsFor(sid: string): Traits {
   };
 }
 
-const FIRST_NAMES: readonly string[] = [
+export const FIRST_NAMES: readonly string[] = [
   'Aisyah', 'Danial', 'Mei Ling', 'Arjun', 'Farah', 'Hakim', 'Siti', 'Kumar', 'Nadia', 'Wei Jie',
   'Amir', 'Priya', 'Zara', 'Haris', 'Lina', 'Rizal', 'Sofia', 'Iqbal', 'Hana', 'Jason',
   'Alya', 'Faiz', 'Kavitha', 'Irfan', 'Yuki', 'Omar', 'Dina', 'Ravi', 'Sara', 'Adam',
