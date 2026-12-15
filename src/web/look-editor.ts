@@ -1,7 +1,7 @@
 import { CAST_OPTIONS, type LookChoice } from '../core/cast';
 import type { Pose } from './person';
 import type { AnimeLook } from './anime/types';
-import { asBody, styleOptions, wearOptions, type LookOption } from './look-anime';
+import { asBody, extraFits, ownColours, styleOptions, wearOptions, type LookOption } from './look-anime';
 import { animeOf, drawLookPreview, type Dressed } from './anime-life/stage';
 import { BOTTOMS, HAIRS, OUTERS, SCARVES, SHOES, SKINS, TEAM_HUES, withChoice, type Look, type Pair } from './people/look';
 
@@ -31,6 +31,8 @@ const PREVIEW_SCALE = 4;
 const POSE: Pose = { dir: 'down', step: 0, seated: false, arms: 'down', frame: 0, headDown: false, lift: 0, blink: false, face: 'happy' };
 
 type Field = keyof LookChoice;
+/** No swatch is marked. */
+const NOTHING: Pair = ['', ''];
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -121,16 +123,18 @@ export class LookEditor {
     const who = this.dressed(this.target);
     const { look } = who;
     const anime = animeOf(who);
+    const bottom = anime && !ownColours(anime) && this.choice.bottom === undefined ? NOTHING : look.bottom;
+    const shoe = anime && !ownColours(anime) && this.choice.shoe === undefined ? '' : look.shoe;
     const scarf = look.hair === 'tudung';
     this.rows.replaceChildren(
       ...(anime ? this.animeRows(anime) : this.classicRows(look)),
       this.swatches(scarf ? 'Scarf' : 'Hair colour', 'hairColour', scarf ? SCARVES : HAIRS, look.hairColour),
       this.swatches('Skin', 'skin', SKINS, look.skin),
       this.named(this.target.project === null ? 'Main colour' : 'Team colour', 'team', TEAM_HUES, (h) => h.top, look.top),
-      this.named('Trousers', 'bottom', BOTTOMS, (p) => p, look.bottom),
+      this.named('Trousers', 'bottom', BOTTOMS, (p) => p, bottom),
       ...(look.outfit === 'blazer' ? [this.named('Jacket', 'outer', OUTERS, (p) => p, look.outer)] : []),
-      this.swatches('Shoes', 'shoe', SHOES.map((s): Pair => [s, s]), [look.shoe, look.shoe]),
-      this.extras(look),
+      this.swatches('Shoes', 'shoe', SHOES.map((s): Pair => [s, s]), [shoe, shoe]),
+      this.extras(look, anime),
     );
   }
 
@@ -199,11 +203,11 @@ export class LookEditor {
     return row;
   }
 
-  private extras(look: Look): HTMLElement {
+  private extras(look: Look, anime: AnimeLook | null): HTMLElement {
     const [row, group] = this.row('Extras');
     const on = new Set(look.extras);
     group.append(
-      ...CAST_OPTIONS.extras.map((e) =>
+      ...CAST_OPTIONS.extras.filter((e) => anime === null || extraFits(e, anime)).map((e) =>
         this.button(e, on.has(e), () => {
           const now = CAST_OPTIONS.extras.filter((x) => on.has(x));
           this.set('extras', on.has(e) ? now.filter((x) => x !== e) : [...now, e]);

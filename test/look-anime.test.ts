@@ -5,7 +5,7 @@ import { animeLookFor } from '../src/web/anime/looks';
 import { TOP_IDS } from '../src/web/anime/outfits/tops';
 import type { AnimeLook, AnimeSex } from '../src/web/anime/types';
 import { sexOf } from '../src/web/anime-life/names';
-import { asBody, styleOptions, wearOptions } from '../src/web/look-anime';
+import { asBody, extraFits, styleOptions, wearOptions } from '../src/web/look-anime';
 import { BOSS_LOOK, BOTTOMS, lookFor, withChoice, type Look } from '../src/web/people/look';
 
 const draw = (base: Look, choice: LookChoice, who: string): AnimeLook => {
@@ -68,5 +68,26 @@ describe('man or woman', () => {
     const choice: LookChoice = { body: 'f', style: 'tudung', hair: 'tudung', hairColour: 6 };
     const bob = styleOptions(draw(BOSS_LOOK, choice, 'boss'), choice).find((o) => o.id === 'bob')!;
     expect(bob.choice.hairColour).toBeUndefined();
+  });
+});
+
+describe('picking without saying man or woman first', () => {
+  it.each(WHO)('%s stays who they were drawn as', (who, base) => {
+    const now = draw(base, {}, who);
+    for (const o of [...styleOptions(now, {}), ...wearOptions(now, {})]) expect(draw(base, o.choice, who).sex).toBe(now.sex);
+  });
+
+  it('offers only the extras that are drawn', () => {
+    for (const [who, base] of WHO) {
+      for (const body of BODIES) {
+        for (const style of styleOptions(draw(base, { body }, who), { body })) {
+          for (const extra of CAST_OPTIONS.extras) {
+            const now = draw(base, style.choice, who);
+            const worn = draw(base, { ...style.choice, extras: [extra] }, who);
+            expect(worn.extras.includes(extra)).toBe(extraFits(extra, now));
+          }
+        }
+      }
+    }
   });
 });

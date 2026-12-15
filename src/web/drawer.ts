@@ -30,7 +30,7 @@ function renderEntry(e: Entry, safe: boolean): HTMLElement {
   const head = el('div', 'entry-head');
   head.append(el('time', '', time(e.at)), el('b', '', e.kind === 'tool' ? (e.toolKind ?? 'Tool') : e.title));
   if (e.kind === 'tool') {
-    head.append(el('span', 'entry-label', e.title));
+    head.append(el('span', 'entry-label', safe ? '…' : e.title));
     head.append(el('span', 'entry-status', STATUS_TEXT[e.status ?? 'running'] ?? ''));
   }
   item.append(head);

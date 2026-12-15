@@ -26,9 +26,10 @@ import { drawEffect, type View } from './overlay';
 import { drawSceneOverlay, statusGlow } from './scene-overlay';
 import { drawBoardWriting } from './whiteboard-ink';
 import { bindLogLink, tells } from './tell-hub';
-import { appendLog, createNeedsBanner, focusLeads, renderProgress, renderRoster, rosterHovered, statusOf } from './panel';
+import { appendLog, createNeedsBanner, focusLeads, hideLog, renderProgress, renderRoster, rosterHovered, statusOf } from './panel';
 import { DebugView } from './debug';
 import { connectEditor, launchedSessions } from './editor';
+import { hideBusProjects } from './street-signs';
 import { busSignFor, streetDay, streetEvent } from './street-state';
 import { isSceneWorkday, sceneHour, sceneWeather } from './scene-clock';
 import { bindSceneSettings } from './scene-settings-ui';
@@ -191,6 +192,7 @@ ui.safe.checked = safe;
 ui.safe.addEventListener('change', () => {
   safe = ui.safe.checked;
   localStorage.setItem('bullpen.safe', safe ? '1' : '0');
+  if (safe) hideLog(ui.log);
   drawer.refresh(safe, true);
   if (safe) looks.close();
   awayCard.refresh();
@@ -506,6 +508,7 @@ function view(): View {
 
 function render(now: number, ws: WorldState): void {
   const people = [...chars.values()].filter((c) => !c.isHidden(now)).map((c) => ({ c, pose: c.pose(now) }));
+  hideBusProjects(safe);
   drawIsoWorld(ictx, ws, {
     people, dog, vehicles: traffic.vehicles, street,
     streetLife: streetDay.snapshot(ws.coats, [...chars.values()].filter((c) => c.isSubagent() && !c.isHidden(now)).length),

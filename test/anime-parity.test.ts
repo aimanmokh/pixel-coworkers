@@ -61,6 +61,7 @@ const faceAway = (a: Args): boolean => {
 /** Where the port is different on purpose. */
 const EXCEPTIONS: ReadonlyArray<{ readonly why: string; readonly applies: (a: Args, hash: string) => boolean }> = [
   { why: 'the prototype crashes on a one-column eye that looks straight at the viewer', applies: (_, hash) => hash === '------' },
+  { why: 'the worried and sad brows ran into the lashes and scowled, and the thinking and laughing signs read as glitches', applies: (a) => a.mood === 'worried' || a.mood === 'sad' || a.mood === 'think' || a.mood === 'laugh' },
   { why: 'nodding while facing away rubbed out the shoulders', applies: (a) => (a.nod ?? 0) > 0 && !a.tilt && faceAway(a) },
 ];
 

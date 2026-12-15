@@ -4,7 +4,7 @@ import { groundPoint } from './iso-proj';
 import { stepMix } from './pixel-light';
 import { SHELTER } from './street-layout';
 import { TINY_HEIGHT, tinyPixels, tinyWidth } from './tiny-font';
-import type { BusSign, Vehicle } from './traffic';
+import { DEFAULT_SIGN, type BusSign, type Vehicle } from './traffic';
 
 /**
  * Small lettering and screens on the street, drawn on the faces they sit on (sheared with the iso
@@ -101,16 +101,26 @@ export function ledColour(sign: BusSign): string {
   return stepMix(sign.colour, '#ffffff', 0.25);
 }
 
+let projectsHidden = false;
+
+/** Stream-safe: the bus goes by its usual sign instead of the project it brings helpers for. */
+export function hideBusProjects(hidden: boolean): void {
+  projectsHidden = hidden;
+}
+
+export const shownSign = (bus: Pick<Vehicle, 'sign'>): BusSign | null => (bus.sign && projectsHidden ? DEFAULT_SIGN : bus.sign);
+
 const SIGN_BAND = { from: 6.8, to: 10.3, top: 50 } as const;
 
 /** The destination in the bus's LED band (on its +y side over the front windows), centred, sheared with the side. */
 export function drawBusSign(ctx: CanvasRenderingContext2D, bus: Vehicle, x0: number, y0: number, wide: number): void {
-  if (!bus.sign) return;
+  const sign = shownSign(bus);
+  if (!sign) return;
   const room = Math.floor((SIGN_BAND.to - SIGN_BAND.from) * 16) - 2;
-  const text = bus.sign.text.slice(0, Math.floor((room + 1) / 4));
+  const text = sign.text.slice(0, Math.floor((room + 1) / 4));
   const start = Math.floor((room - tinyWidth(text)) / 2) + 1;
   const [bx, by] = groundPoint(x0 + SIGN_BAND.from, y0 + wide);
-  ctx.fillStyle = ledColour(bus.sign);
+  ctx.fillStyle = ledColour(sign);
   for (const [c, r] of tinyPixels(text)) {
     const col = start + c;
     ctx.fillRect(Math.round(bx) + col, Math.round(by + col / 2) - SIGN_BAND.top + r + (5 - TINY_HEIGHT), 1, 1);
