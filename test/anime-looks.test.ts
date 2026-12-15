@@ -3,35 +3,14 @@ import { HAIR_IDS, hairStyle, suits } from '../src/web/anime/hair/registry';
 import { animeLookFor } from '../src/web/anime/looks';
 import { renderAnime } from '../src/web/anime/person';
 import { ANIME_PRESETS } from '../src/web/anime/presets';
-import { ANIME_STILL, ANIME_W, type AnimeLook, type AnimePose, type AnimeState } from '../src/web/anime/types';
+import { ANIME_STILL, type AnimeLook, type AnimePose, type AnimeState } from '../src/web/anime/types';
+import { pieces } from './anime-pieces';
 import { BOSS_LOOK, lookFor, TEAM_HUES, type Look } from '../src/web/people/look';
 
 const HELD: readonly AnimePose[] = [
-  'phone', 'sit-phone', 'drink', 'sit-drink', 'eat', 'read', 'sit-read', 'carry', 'hold-paper', 'point', 'write-board', 'give', 'stretch',
+  'phone', 'sit-phone', 'drink', 'sit-drink', 'eat', 'sit-eat', 'read', 'sit-read', 'carry', 'hold-paper', 'point', 'write-board', 'give', 'stretch',
   'facepalm', 'sit-facepalm', 'think-chin', 'sit-think', 'pingpong', 'pet',
 ];
-
-/** How many separate groups of touching pixels there are, corners included. */
-function pieces(data: Uint32Array): number {
-  const seen = new Set<number>();
-  let count = 0;
-  for (let start = 0; start < data.length; start++) {
-    if (data[start] === 0 || seen.has(start)) continue;
-    count++;
-    const queue = [start];
-    seen.add(start);
-    while (queue.length > 0) {
-      const i = queue.pop()!;
-      for (const step of [-1, 1, -ANIME_W, ANIME_W, -ANIME_W - 1, -ANIME_W + 1, ANIME_W - 1, ANIME_W + 1]) {
-        const next = i + step;
-        if (!data[next] || seen.has(next) || Math.abs((next % ANIME_W) - (i % ANIME_W)) > 1) continue;
-        seen.add(next);
-        queue.push(next);
-      }
-    }
-  }
-  return count;
-}
 
 const ids = Array.from({ length: 400 }, (_, i) => `session-${i}`);
 const people = ids.map((id) => lookFor(id));
@@ -75,6 +54,8 @@ describe('anime looks', () => {
   });
 
   it('keeps the role cues', () => {
+    const explorers = ids.map((id) => lookFor(id, { kind: 'hire', type: 'Explore', team: '#3fb8a5' })).filter((l) => l.extras.includes('cap'));
+    for (const l of explorers) for (const sex of ['m', 'f'] as const) expect(hairStyle(animeLookFor(l, sex).hair).cap).toBe(true);
     expect(animeLookFor(hire('Plan'), 'f').tool).toBe('pencil');
     expect(animeLookFor(hire('code-reviewer'), 'm')).toMatchObject({ tool: 'pen' });
     expect(animeLookFor(hire('code-reviewer'), 'm').extras).toEqual(expect.arrayContaining(['glasses', 'lanyard']));
@@ -84,7 +65,7 @@ describe('anime looks', () => {
     const boss = animeLookFor(BOSS_LOOK, 'm');
     expect(boss).toMatchObject({ hair: 'messy', top: expect.arrayContaining(['8c5638']), accent: 'f0b43c', longSleeves: true });
     expect(boss.extras).toContain('tie');
-    expect(boss.hairColours[1]).toBe('d3cdc5');
+    expect(boss.hairColours[1]).toBe('e6e0d8');
   });
 
   it('uses every style and makes a varied office', () => {

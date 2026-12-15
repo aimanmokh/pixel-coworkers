@@ -10,14 +10,14 @@ export type PropName = 'phone' | 'mug' | 'bun' | 'book' | 'box' | 'paper' | 'she
 
 /** Letters a drawing is made of; S, s and D are the holder's skin, light to dark. */
 export const PROP_INKS: Readonly<Record<string, number>> = {
-  k: rgb('2b3140'), W: rgb('ffffff'), w: rgb('d5dbe6'), g: rgb('9aa6bb'),
+  k: rgb('2b3140'), e: rgb('dfe6f5'), C: rgb('8fdcff'), W: rgb('ffffff'), w: rgb('d5dbe6'), g: rgb('9aa6bb'),
   t: rgb('e2574c'), T: rgb('b23c36'), o: rgb('5a3a28'), u: rgb('f0b35e'), U: rgb('c9853a'), n: rgb('7dbb5a'),
   b: rgb('3f76c4'), B: rgb('2d5795'), p: rgb('fbf3df'), P: rgb('ddcfae'),
   x: rgb('d9a871'), X: rgb('b9854e'), y: rgb('8f6238'), z: rgb('f0dcae'), h: rgb('c99a5e'),
 };
 
 export const PROPS: Readonly<Record<PropName, PropArt>> = {
-  phone: { front: ['kg', 'kk', 'kk'], side: ['kg', 'kk', 'kk'] },
+  phone: { front: ['ek', 'ek', 'ek'], side: ['eke', 'eCe', 'eke'] },
   mug: { front: ['ooo.', 'WWwg', 'WWwg', 'WWw.'], side: ['.ooo', 'gWWw', 'gWWw', '.WWw'] },
   bun: { front: ['.uu.', 'uuuU', 'nnnn', 'UUUU'], side: ['.uu.', 'uuuU', 'nnnn', 'UUUU'] },
   book: { front: ['bppPppB', 'bppPppB', 'bppPppB', 'BBBBBBB'], side: ['pB.', 'pbB', 'pbB', '.BB'] },

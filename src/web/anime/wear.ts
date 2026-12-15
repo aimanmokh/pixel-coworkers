@@ -1,115 +1,146 @@
 import type { EyeSpot } from './face';
 import type { HeadView } from './head-view';
 import { crownOf } from './hair/style';
-import { CX, glow, rgb, rnd } from './pixels';
+import { CX, glow, rgb, rnd, wrap } from './pixels';
+import type { PixelRun } from './hair/draw-hair';
+import type { AnimeSkin } from './types';
 
-/** What is worn on the head: beard, glasses, cap, headphones and a pencil, from any angle. */
+/** What is worn on the head: glasses, cap, headset, hair clip and a pencil, from any angle. */
 
 /** Frames that stand out on the skin under them. */
-const FRAMES = { fair: rgb('46558a'), tan: rgb('3a4674'), brown: rgb('dba63f'), deep: rgb('dba63f') } as const;
-const BAND = rgb('343848');
-const BAND_LIGHT = rgb('5b6178');
-const PENCIL = [rgb('5a3a28'), rgb('f5c84c'), rgb('e0a93a'), rgb('ee8f9c')] as const;
+const FRAMES: Readonly<Record<AnimeSkin, number>> = { fair: rgb('6d3550'), tan: rgb('4b2540'), brown: rgb('35182c'), deep: rgb('cf9a52') };
 
-/** A colour taken toward black. */
-function dim(colour: number, k: number): number {
-  const down = (shift: number): number => Math.trunc(((colour >>> shift) & 255) * k) << shift;
-  return ((0xff << 24) | down(16) | down(8) | down(0)) >>> 0;
+/** Whether hair lies over every column of an eye. */
+function hidden(near: PixelRun | null, cols: readonly number[]): boolean {
+  const covered = (x: number): boolean => {
+    for (let i = 0; near !== null && i < near.length; i += 3) if (near[i] === x && near[i + 1] === 11) return true;
+    return false;
+  };
+  return cols.every(covered);
 }
 
-/** A short beard along the jaw, in the hair's shade; drawn on the skin, before the mouth. */
-export function beard(v: HeadView): void {
-  const [, , shade, deep] = v.colours.hair;
-  if (v.profile) {
-    for (let x = 6; x <= 8; x++) v.facing(x, 12, shade);
-    for (let x = 7; x <= 9; x++) v.facing(x, 13, shade);
-    for (let x = 8; x <= 10; x++) v.facing(x, 14, shade);
-    v.facing(9, 15, deep);
-    v.facing(8, 15, deep);
-    return;
-  }
-  const shift = rnd(1.9 * v.sin);
-  const [from, to] = [3 + shift, 10 + shift];
-  for (const x of [from, to]) v.paint(x, 12, shade);
-  for (const x of [from, from + 1, to - 1, to]) v.paint(x, 13, shade);
-  v.row(14, from + 1, to - 1, shade);
-  v.row(15, from + 3, to - 3, deep);
-}
+/** Whether an eye's outer side of the frame shows. */
+const outerShows = (v: HeadView, side: 1 | -1, out: number, wide: boolean): boolean =>
+  Math.abs(v.sin) < 0.3 || side * v.sin < 0 || (wide && Math.abs(out - CX) < 5.6);
 
-/** Round glasses: the lower rims, the bridge, and the arm back to the ear. */
-export function glasses(v: HeadView, spots: readonly EyeSpot[]): void {
-  if (v.away) return;
+/**
+ * A rim under each lens, a short side and a bridge; the eye itself stays clear. `near` is the hair
+ * over the face, null when a mood is drawn over the fringe.
+ */
+export function glasses(v: HeadView, spots: readonly EyeSpot[], near: PixelRun | null): void {
   const frame = FRAMES[v.look.skin];
-  if (v.profile) {
-    for (const [x, y] of [[9, 13], [10, 13], [8, 12], [8, 11], [7, 11]] as const) v.facing(x, y, frame);
+  if (v.away) {
+    if (Math.abs(v.sin) > 0.34 && v.cos > -0.72) v.facing(11, 11, frame);
     return;
   }
+  if (v.profile) {
+    for (const [x, y] of [[7, 11], [8, 11], [11, 11], [9, 13], [8, 13]] as const) v.facing(x, y, frame);
+    return;
+  }
+  const busy = v.mood !== null || v.mouth === 'open';
   for (const { cols, side } of spots) {
-    const out = side < 0 ? cols[0]! - 1 : cols[cols.length - 1]! + 1;
-    for (const x of cols) v.paint(x, 13, frame);
-    if (cols.length > 1) for (const y of [11, 12]) v.paint(out, y, frame);
+    if (hidden(near, cols)) continue;
+    const last = cols[cols.length - 1]!;
+    const out = side < 0 ? cols[0]! - 1 : last + 1;
+    const inner = side < 0 ? last : cols[0]!;
+    for (const x of cols) if (!busy || x !== inner || cols.length < 2) v.paint(x, 13, frame);
+    if (!outerShows(v, side, out, cols.length > 1)) continue;
+    v.paint(out, 11, frame);
+    v.paint(out, 12, frame);
+    if (v.look.glasses === 'square') v.paint(out, 13, frame);
   }
   const [left, right] = spots;
-  if (!left || !right) return;
-  v.row(11, left.cols[left.cols.length - 1]! + 1, right.cols[0]! - 1, frame);
+  if (left && right) v.row(11, left.cols[left.cols.length - 1]! + 1, right.cols[0]! - 1, frame);
 }
 
-/** Half widths of the cap from its top row (1) down to the band (6). */
-const CAP_HALF = [0, 3.4, 5, 5.8, 6.2, 6.4, 6.4] as const;
-const BRIM_SPREAD = 0.85;
+/** Half widths of the cap from its top row (1) down to the band (7). */
+const CAP_HALF = [0, 3, 4.7, 5.6, 6, 6.2, 6.3, 6.3] as const;
 
-function brim(v: HeadView, light: number, dark: number): void {
-  if (v.cos < -0.15) return;
-  const ends = [-BRIM_SPREAD, 0, BRIM_SPREAD].map((f) => f + v.angle).filter((t) => Math.cos(t) > -0.3).map((t) => CX + (6.4 + 2 * Math.abs(v.sin)) * Math.sin(t));
-  const [from, to] = [rnd(Math.min(...ends)), rnd(Math.max(...ends))];
-  v.row(6, from, to, light);
-  v.row(7, from, to, dark);
+/** The hair a cap presses flat. */
+function flatten(v: HeadView): void {
+  for (let y = -4; y < 7; y++) for (let x = -4; x < 18; x++) if (y < 1 || Math.abs(x - CX) > CAP_HALF[y]!) v.paint(x, y, 0);
 }
 
-/** A baseball cap over the hair; the brim points where the head does. */
+function capPixel(v: HeadView, x: number, y: number, u: number): number {
+  const [a, b, m, d] = v.colours.cap;
+  const f = wrap(Math.asin(u) - v.angle);
+  const seam = Math.abs(wrap(f - 0.8)) < 0.1 || Math.abs(wrap(f + 0.8)) < 0.1;
+  if (y === 7 && Math.abs(wrap(f - Math.PI)) < 0.5) return d;
+  if (y === 7 || u > 0.6 || (seam && y > 1)) return m;
+  if (y === 3 && u > -0.6 && u < -0.1) return glow(a, 0.2);
+  return u < -0.35 && y < 6 ? a : b;
+}
+
+/** A soft cap over the crown with a short peak in front. */
 export function cap(v: HeadView): void {
-  const base = v.colours.accent;
-  const [light, shade] = [glow(base, 0.3), dim(base, 0.72)];
-  for (let y = -3; y < 1; y++) {
-    for (let x = -4; x < 18; x++) {
-      v.paint(x, y, 0);
-      v.behind.px(x, y + v.drop, 0);
+  flatten(v);
+  for (let y = 1; y < 8; y++) {
+    for (let x = -3; x < 17; x++) {
+      const u = (x - CX) / CAP_HALF[y]!;
+      if (Math.abs(u) <= 1) v.paint(x, y, capPixel(v, x, y, u));
     }
   }
-  for (let y = 1; y <= 6; y++) {
-    const half = Math.max(CAP_HALF[y]!, y > 2 ? v.style.widths[y] ?? 0 : 0);
-    for (let x = Math.ceil(CX - half); x <= CX + half; x++) {
-      const u = (x - CX) / half;
-      v.paint(x, y, y === 6 || u > 0.6 ? shade : u < -0.15 && y > 1 && y < 5 && u > -0.75 ? light : base);
-    }
+  if (v.cos < -0.45) return;
+  const [a, , m, d] = v.colours.cap;
+  const middle = CX + 5.6 * v.sin;
+  const half = 4.6 * Math.abs(v.cos) + 2.4 * Math.abs(v.sin);
+  for (let x = -4; x < 19; x++) {
+    const out = Math.abs(x - middle);
+    if (out <= half) v.paint(x, 8, v.cos > 0.5 || v.cos < 0.2 || x > middle + half - 1.2 ? d : m);
+    if (out <= half - 0.8 && v.cos > 0.5) v.paint(x, 7, x < middle - 1 ? glow(a, 0.25) : a);
   }
-  brim(v, base, shade);
 }
 
-/** Cups over the ears and a band across the top. */
-export function headphones(v: HeadView): void {
-  const rise = 10 - crownOf(v.style);
-  for (let k = 0; k <= 24; k++) {
-    const a = (Math.PI * k) / 24;
-    const out = 6.6 * Math.cos(a);
-    if (-out * v.sin < -3) continue;
-    v.paint(rnd(CX + out * v.cos - 0.01), rnd(9 - rise * Math.sin(a)), Math.abs(out) < 3.5 ? BAND_LIGHT : BAND);
-  }
-  const base = v.colours.accent;
-  const shade = dim(base, 0.7);
-  for (const side of [-1, 1] as const) {
-    if (-side * v.sin < -0.35) continue;
-    const wide = Math.abs(v.sin) > 0.5 ? 3 : 2;
-    const left = rnd(CX + side * 6.4 * v.cos - (wide - 1) / 2);
+/** The cup over one ear: round from the side, thin from the front. */
+function cup(v: HeadView, sideways: number, facing: number): void {
+  const [light, dark] = v.colours.headset;
+  const x = CX + 5.9 * sideways;
+  if (facing > 0.8) {
+    const left = rnd(x - 0.5) - 1;
     for (let y = 8; y < 12; y++) {
-      for (let i = 0; i < wide; i++) {
-        if (wide === 3 && i !== 1 && (y === 8 || y === 11)) continue;
-        v.paint(left + i, y, i === wide - 1 || y === 11 ? shade : base);
-      }
+      for (let i = 0; i < 3; i++) if (i === 1 || y === 9 || y === 10) v.paint(left + i, y, i === 1 && (y === 9 || y === 10) ? light : dark);
     }
+    return;
+  }
+  const cols = Math.abs(facing) < 0.35 ? [rnd(CX + (sideways > 0 ? 6 : -6))] : [rnd(x - 0.5), rnd(x + 0.5)];
+  for (let y = 9; y < 12; y++) for (const q of cols) v.paint(q, y, q === cols[0] && y < 11 ? light : dark);
+}
+
+/** A band over the crown, a cup on each ear, and a short boom toward the mouth. */
+export function headset(v: HeadView): void {
+  const [, dark] = v.colours.headset;
+  const top = crownOf(v.style);
+  const width = (y: number): number => v.style.widths[y] ?? 0;
+  const half = Math.max(1.2, Math.abs(v.cos) * width(top));
+  v.row(top - 1, rnd(CX - half), rnd(CX + half), dark);
+  for (const f of [Math.PI / 2, -Math.PI / 2]) {
+    const sideways = Math.sin(f + v.angle);
+    const facing = Math.cos(f + v.angle);
+    if (facing < -0.2) continue;
+    for (let y = top; y < 9; y++) v.paint(rnd(CX + Math.min(6.6, width(y) + 0.4) * sideways), y, dark);
+    cup(v, sideways, facing);
+  }
+  if (v.cos <= -0.1) return;
+  for (const [f, y] of [[1.25, 12], [0.95, 13]] as const) {
+    if (Math.cos(f + v.angle) > -0.1) v.paint(rnd(CX + 5 * Math.sin(f + v.angle) + 0.8 * v.sin), y, dark);
   }
 }
 
+const CLIP_AT = -0.78;
+/** A small clip in the fringe. */
+export function clip(v: HeadView): void {
+  const { clip: colours } = v.colours;
+  const facing = Math.cos(CLIP_AT + v.angle);
+  if (!colours || facing < 0.12) return;
+  const x = rnd(CX + (v.style.widths[6] ?? 0) * 0.97 * Math.sin(CLIP_AT + v.angle) - (facing > 0.5 ? 0.5 : 0));
+  v.paint(x, 6, colours[0]);
+  v.paint(x, 7, colours[1]);
+  if (facing <= 0.5) return;
+  v.paint(x + 1, 6, colours[1]);
+  v.paint(x + 1, 7, colours[2]);
+}
+
+const PENCIL = [rgb('5a3a28'), rgb('f5c84c'), rgb('e0a93a'), rgb('ee8f9c')] as const;
 /** The planner's pencil tucked over the near ear. */
 export function pencil(v: HeadView): void {
   const x = rnd(CX + 6.2 * Math.sin(v.angle - v.dir * 1.35));

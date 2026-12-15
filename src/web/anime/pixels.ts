@@ -19,6 +19,12 @@ export class PixelGrid {
     const fy = Math.trunc(y) + ORIGIN;
     if (fx >= 0 && fx < ANIME_W && fy >= 0 && fy < ANIME_H) this.data[fy * ANIME_W + fx] = colour;
   }
+  /** Where a model position is in `data`, or -1 outside the frame. */
+  index(x: number, y: number): number {
+    const fx = Math.trunc(x) + ORIGIN;
+    const fy = Math.trunc(y) + ORIGIN;
+    return fx >= 0 && fx < ANIME_W && fy >= 0 && fy < ANIME_H ? fy * ANIME_W + fx : -1;
+  }
   /** The colour at a model position (0 outside the frame). */
   at(x: number, y: number): number {
     const fx = x + ORIGIN;
@@ -28,6 +34,13 @@ export class PixelGrid {
   row(y: number, from: number, to: number, colour: number): void {
     for (let x = from; x <= to; x++) this.px(x, y, colour);
   }
+}
+
+/** Every layer with nothing on it is this one, so kept layers cost no memory for it. */
+const EMPTY = new PixelGrid();
+export function orEmpty(grid: PixelGrid): PixelGrid {
+  for (let i = 0; i < grid.data.length; i++) if (grid.data[i] !== 0) return grid;
+  return EMPTY;
 }
 
 /** '#rrggbb' or 'rrggbb' to a packed colour. */
@@ -44,6 +57,15 @@ export function glow(colour: number, k = 0.45): number {
   };
   return ((0xff << 24) | up(16) | up(8) | up(0)) >>> 0;
 }
+
+/** `a` moved toward `b` by `k`, rounded per channel. */
+export function mix(a: number, b: number, k: number): number {
+  const at = (shift: number): number => Math.trunc(((a >>> shift) & 255) * (1 - k) + ((b >>> shift) & 255) * k + 0.5) << shift;
+  return ((0xff << 24) | at(16) | at(8) | at(0)) >>> 0;
+}
+
+/** A colour taken toward black, keeping `k` of it. */
+export const dim = (colour: number, k: number): number => mix(0xff000000, colour, k);
 
 /** Round half up, also for negatives. */
 export const rnd = (v: number): number => Math.floor(v + 0.5);

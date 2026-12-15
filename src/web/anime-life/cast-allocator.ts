@@ -40,7 +40,7 @@ export interface CastMemory {
   save(picks: SavedPicks): void;
 }
 
-export type Resolve = (look: Look, sex: AnimeSex) => AnimeLook;
+export type Resolve = (look: Look, sex: AnimeSex, who?: string) => AnimeLook;
 
 interface Entry {
   readonly member: CastMember;
@@ -59,7 +59,7 @@ const NATURAL = 6;
 const FREE_EXTRAS: readonly Extra[] = ['glasses', 'headphones', 'beard'];
 const MAX_SAVED = 200;
 /** Rolls to try before two people may share a head. */
-const ROLLS = 8;
+const ROLLS = 24;
 
 export const headKey = (l: AnimeLook): string => `${l.hair}|${l.hairColours.join()}`;
 
@@ -75,6 +75,9 @@ export function signature(l: AnimeLook): string {
 const coloursOf = (hair: Hair): readonly Pair[] => (hair === 'tudung' ? SCARVES : HAIRS);
 const hairsOf = (sex: AnimeSex, styles: readonly Hair[]): Hair[] => styles.filter((h) => HAIR_SEX[h] === sex || HAIR_SEX[h] === 'any');
 const indexOf = (list: readonly Pair[], p: Pair): number => list.findIndex((q) => q[0] === p[0]);
+
+/** What settles the engine's own variety for a person: their id, so it outlasts a change of clothes. */
+const seedOf = (id: string, pick?: CastPick): string => (pick?.roll ? `${id}#${pick.roll}` : id);
 
 function wearing(look: Look, pick: CastPick): Look {
   const extras = [...look.extras.filter((e) => !FREE_EXTRAS.includes(e)), ...pick.extras];
@@ -107,7 +110,8 @@ function manualPick(m: CastMember, own: CastPick, was: CastPick | undefined): Ca
   const hair = c?.hair ?? was.hair;
   const sameList = (hair === 'tudung') === (was.hair === 'tudung');
   const colour = c?.hairColour !== undefined || !sameList ? own.colour : was.colour;
-  return { hair, colour, skin: c?.skin !== undefined ? own.skin : was.skin, extras: c?.extras !== undefined ? own.extras : was.extras };
+  const roll = was.roll ? { roll: was.roll } : {};
+  return { hair, colour, skin: c?.skin !== undefined ? own.skin : was.skin, extras: c?.extras !== undefined ? own.extras : was.extras, ...roll };
 }
 
 /** Every head open to a person: their own first, then the rest in an order of their own, dyed hair last. */
@@ -171,6 +175,11 @@ export class CastAllocator {
   /** The person's own look with what the allocator gave them, for the Look panel to start from. */
   wornBy(id: string): Look | null {
     return this.entries.get(id)?.look ?? null;
+  }
+
+  /** The `who` this person is drawn with, so a preview matches them. */
+  seedOf(id: string): string {
+    return seedOf(id, this.entries.get(id)?.pick);
   }
 
   release(id: string): void {
@@ -244,7 +253,7 @@ export class CastAllocator {
 
   private entry(member: CastMember, pick: CastPick, restored: boolean): Entry {
     const look = wearing(dressed(member), pick);
-    const anime = this.resolve(look, member.sex);
+    const anime = this.resolve(look, member.sex, seedOf(member.id, pick));
     return { member, pick, look, anime, head: headKey(anime), signature: signature(anime), restored };
   }
 
@@ -261,7 +270,7 @@ export class CastAllocator {
 }
 
 /** Keys to try when counting: enough to meet every bold colour the engine gives to a few. */
-const COUNT_KEYS = 60;
+const COUNT_KEYS = 400;
 
 /** How many different heads there are for men or women, with the engine as it is. */
 export function distinctHeads(sex: AnimeSex, resolve: Resolve, styles: readonly Hair[] = CAST_OPTIONS.hair): number {

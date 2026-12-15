@@ -5,6 +5,7 @@ import { drawSprite, frameCount, hasSprite, type DrawOptions, type Recolor } fro
 import type { Character } from './character';
 import type { OfficeDog } from './dog';
 import type { Vehicle } from './traffic';
+import { windAt } from './anime-life/engine';
 import { LIFE } from './anime-life/stage';
 import { drawIsoPerson } from './iso-person';
 import { drawsAnime } from './people/pack-draw';
@@ -44,7 +45,7 @@ import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion, signsVersion } from './shown-plan';
 import { CachedLayer, groundKey } from './ground-layer';
 import { bossWalkItems } from './iso-boss';
-import { splitOutdoors, type Walker } from './outdoor-items';
+import { layerAt, splitOutdoors, type Walker } from './outdoor-items';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 import { spineSignItems } from './spine-signs';
 import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, isLobbyRoom, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt, staffChairFace } from './iso-lobby';
@@ -490,12 +491,14 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, hour: number, used: Readonl
 function liveFrame(w: WorldState, scene: IsoScene): void {
   const b = w.bossWalk;
   const plan = shownPlan();
+  const wind = windAt(scene.now / 1000, weatherNow() === 'rain' ? 1 : 0);
   LIFE.frame({
     now: scene.now,
     people: scene.people,
     boss: b ? { x: b.x, y: b.y, moving: b.pose.moving === true } : null,
     petAt: scene.dog.petAt,
     roomOf: (x, y) => roomAt(plan, Math.floor(x / TILE), Math.floor((y - 6) / TILE)),
+    windOf: (x, y) => (layerAt(x / TILE, (y - 6) / TILE) === 'office' ? 0 : wind),
   });
 }
 

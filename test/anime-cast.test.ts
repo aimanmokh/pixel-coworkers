@@ -25,7 +25,8 @@ describe('no clones in the office', () => {
     const people = ids(heads + 12, `full-${sex}`).map((id) => person(id, sex));
     const cast = made();
     cast.admit(people);
-    expect(new Set(all(cast, people, headKey)).size).toBe(heads);
+    // A cap or headset rules out some cuts, which opens a few heads the plain count does not see.
+    expect(new Set(all(cast, people, headKey)).size).toBeGreaterThanOrEqual(heads);
     expect(new Set(all(cast, people, signature)).size).toBe(people.length);
   });
 
@@ -98,7 +99,7 @@ describe('a look stays', () => {
 
 describe('a look picked by hand', () => {
   const choice: LookChoice = { hair: 'tudung', hairColour: 2, skin: 1 };
-  const plain = (p: CastMember): string => headKey(animeLookFor(p.look, p.sex));
+  const plain = (p: CastMember): string => headKey(animeLookFor(p.look, p.sex, p.id));
 
   it('is never moved, and others go round it', () => {
     const cast = made();
@@ -127,6 +128,28 @@ describe('a look picked by hand', () => {
     cast.admit([picked]);
     expect(headKey(cast.lookOf(picked.id)!)).toBe(plain(picked));
     expect(all(cast, people.slice(1), signature)).toEqual(before);
+  });
+});
+
+describe('a change of clothes', () => {
+  it('keeps the hairstyle, its colour and the face', () => {
+    const cast = made();
+    const people = mixed(20, 'clothes');
+    cast.admit(people);
+    for (const p of people) {
+      const was = cast.lookOf(p.id)!;
+      const look = withChoice(p.look, { shoe: 2, team: 'teal' });
+      cast.admit([{ ...p, look: { ...look, key: `${look.key}|new` } }]);
+      expect(headKey(cast.lookOf(p.id)!)).toBe(headKey(was));
+      expect(cast.lookOf(p.id)!.iris).toBe(was.iris);
+    }
+  });
+
+  it('is drawn the same in a preview made with their seed', () => {
+    const cast = made();
+    const people = mixed(40, 'preview');
+    cast.admit(people);
+    for (const p of people) expect(headKey(animeLookFor(cast.wornBy(p.id)!, p.sex, cast.seedOf(p.id)))).toBe(headKey(cast.lookOf(p.id)!));
   });
 });
 

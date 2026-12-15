@@ -17,8 +17,8 @@ import { ANIME_FEET, ANIME_H, ANIME_STILL, ANIME_W, type AnimeLook, type AnimeMo
 
 /** About 4 KB of pixels each: 6 MB of frames at most. */
 const FRAMES_MAX = 1500;
-/** About 7.5 KB each: 6 MB of layers at most. */
-const LAYERS_MAX = 400;
+/** Mostly 4 KB each, of heads and of bodies: 8 to 12 MB at most. */
+const LAYERS_MAX = 1200;
 const PORTRAITS_MAX = 400;
 
 const frames = new Lru<HTMLCanvasElement>(FRAMES_MAX);
@@ -43,7 +43,7 @@ function toCanvas(grid: PixelGrid): HTMLCanvasElement {
 
 /** The outlined frame for a state, from the cache or stacked from its layers. */
 function frameOf(look: AnimeLook, state: AnimeState): HTMLCanvasElement {
-  const s = quantise(state);
+  const s = quantise(look, state);
   const head = headKey(look, s, bobOf(look, s));
   const body = bodyKey(look, s);
   return frames.get(`${head}#${body}#${s.tilt}`, () =>
@@ -69,7 +69,7 @@ export interface AnimeHead {
 const HEAD_ROW = 8;
 
 export function animeHead(state: AnimeState, look: AnimeLook): AnimeHead {
-  const s = quantise(state);
+  const s = quantise(look, state);
   const [dx, dy] = headShift(s);
   const down = bobOf(look, s) + s.nod + dy + ORIGIN - ANIME_FEET.y;
   const style = hairStyle(look.hair);

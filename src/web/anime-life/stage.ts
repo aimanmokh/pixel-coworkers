@@ -72,7 +72,7 @@ function streetLook(c: AnimePerson, b: PasserBy): AnimeLook {
   const hit = streetLooks.get(look.key);
   if (hit) return hit;
   if (streetLooks.size > 300) streetLooks.clear();
-  const made = animeLookFor(look, sexOf({ id: b.id, name: null, look: worn }));
+  const made = animeLookFor(look, sexOf({ id: b.id, name: null, look: worn }), LIFE.seedOf(b.id));
   streetLooks.set(look.key, made);
   return made;
 }
@@ -101,6 +101,6 @@ const PREVIEW_BODY = 20;
 /** The Look panel's preview of a look not saved yet. */
 export function drawLookPreview(ctx: CanvasRenderingContext2D, who: { readonly sid: string; readonly name: string; readonly look: Look; readonly choice: LookChoice }, classic: Pose, now: number, x: number, y: number): void {
   if (!drawsAnime()) return void drawLayered(ctx, { sid: who.sid, look: who.look }, classic, now, x, y);
-  const look = animeLookFor(who.look, sexOf({ id: who.sid, name: who.name, look: who.look, choice: who.choice }));
+  const look = animeLookFor(who.look, sexOf({ id: who.sid, name: who.name, look: who.look, choice: who.choice }), LIFE.seedOf(who.sid));
   drawAnime(ctx, look, { ...ANIME_STILL, body: PREVIEW_BODY, blink: blinking(who.sid, now) }, x, y);
 }

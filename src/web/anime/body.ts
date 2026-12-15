@@ -4,7 +4,7 @@ import { heldAfter, heldBefore, isHandPose } from './held';
 import { clothes, torso } from './clothes';
 import { legs, skirt } from './legs';
 import { coloursOf } from './palette';
-import { CX, rnd, type PixelGrid } from './pixels';
+import { CX, orEmpty, rnd, type PixelGrid } from './pixels';
 import type { AnimeLook } from './types';
 
 /** The body as two layers: under the head, and arms or things held in front of it. */
@@ -39,5 +39,5 @@ export function drawBody(look: AnimeLook, pose: BodyPose): BodyLayers {
   nearArms(b);
   neckShadow(b);
   raisedArms(b);
-  return { under: b.under, over: b.over };
+  return { under: b.under, over: orEmpty(b.over) };
 }

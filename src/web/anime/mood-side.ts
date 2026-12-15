@@ -10,7 +10,8 @@ const EYE = [10, 9, 8] as const;
 const LIPS = [11, 10, 9] as const;
 
 function closedEye(v: HeadView, light: number, rows: readonly [number, number, number]): void {
-  for (const x of EYE) for (let y = 10; y < 13; y++) v.facing(x, y, light);
+  const { lid } = v.colours.moods;
+  for (const x of EYE) for (let y = 10; y < 13; y++) v.facing(x, y, y === 10 && lid !== null ? lid : light);
   EYE.forEach((x, i) => v.facing(x, rows[i]!, INK));
 }
 
@@ -57,6 +58,11 @@ function eye(v: HeadView, mood: AnimeMood, light: number): void {
     p(9, 8, brow);
     p(8, 8, brow);
     p(11, 10, INK);
+  } else if (mood === 'shy') {
+    for (const [x, y] of [[10, 11], [9, 11], [10, 12]] as const) p(x, y, WHITE);
+    p(9, 12, INK);
+    p(8, 13, blush);
+    p(7, 13, blush);
   } else if (mood === 'sad' || mood === 'worried') {
     p(10, 8, brow);
     p(9, 9, brow);
@@ -65,7 +71,7 @@ function eye(v: HeadView, mood: AnimeMood, light: number): void {
 }
 
 function mouth(v: HeadView, mood: AnimeMood, light: number): void {
-  const { lip } = v.colours;
+  const { lip } = v.colours.moods;
   const p: Paint = v.facing;
   if (mood === 'happy' || mood === 'love' || mood === 'wink') {
     for (const x of LIPS) p(x, 13, lip);
@@ -85,7 +91,7 @@ function mouth(v: HeadView, mood: AnimeMood, light: number): void {
     p(11, 13, WHITE);
     p(10, 13, WHITE);
     p(11, 14, lip);
-  } else if (mood === 'think' || mood === 'sleepy' || mood === 'sleep') p(11, 13, lip);
+  } else if (mood === 'think' || mood === 'sleepy' || mood === 'sleep' || mood === 'shy') p(11, 13, lip);
 }
 
 function talking(v: HeadView): void {

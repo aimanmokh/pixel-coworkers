@@ -6,6 +6,7 @@
  */
 
 import type { HairId } from './hair/registry';
+import type { Beard } from './hair/style';
 
 export type AnimeSex = 'm' | 'f';
 /** Every style in the hair registry (hair/registry.ts): adding one there adds it here. */
@@ -37,6 +38,17 @@ export interface AnimeLook {
   readonly strap?: string;
   /** Varies the fringe and locks between people with the same hairstyle; 0 is the drawn original. */
   readonly seed?: number;
+  /** The shape of the glasses; round when left out. */
+  readonly glasses?: 'round' | 'square';
+  /** The cut of the beard; short when left out. */
+  readonly beard?: Beard;
+  /** The edge of a scarf in a second colour. */
+  readonly trim?: string;
+  /** A small clip in the fringe. */
+  readonly clip?: Ramp3;
+  /** Cap and headset in their own colours; from the accent when left out. */
+  readonly capColours?: Ramp4;
+  readonly headsetColours?: readonly [light: string, dark: string];
   /** The planner's pencil behind the ear, or the reviewer's red pen on the chest. */
   readonly tool?: 'pencil' | 'pen';
 }
@@ -49,7 +61,7 @@ export type AnimeMouth = 'closed' | 'half' | 'open';
 
 export type AnimePose =
   | 'stand' | 'sit' | 'type' | 'sit-type' | 'hand' | 'sit-hand' | 'cheer' | 'phone' | 'sit-phone' | 'drink' | 'sit-drink'
-  | 'eat' | 'read' | 'sit-read' | 'carry' | 'hold-paper' | 'point' | 'write-board' | 'give' | 'bow' | 'stretch'
+  | 'eat' | 'sit-eat' | 'read' | 'sit-read' | 'carry' | 'hold-paper' | 'point' | 'write-board' | 'give' | 'bow' | 'stretch'
   | 'facepalm' | 'sit-facepalm' | 'think-chin' | 'sit-think' | 'pingpong' | 'pet';
 
 /** Everything about how a person looks at one instant. */
@@ -72,6 +84,18 @@ export interface AnimeState {
   readonly nod: number;
   /** Head lean, -1 to 1. */
   readonly tilt: number;
+  /** Loose things trailing behind a movement, in whole pixels (motion/); all 0 when left out. Sideways is screen right. */
+  readonly hairSway?: number;
+  /** Hair ends thrown up by a landing, 0 or 1. */
+  readonly hairLift?: number;
+  /** Skirt hem and the loose end of a scarf, -2 to 2. */
+  readonly clothSway?: number;
+  /** Tie and lanyard, -1 to 1. */
+  readonly dangle?: number;
+  /** Upper body into a start, against a stop, -1 to 1. */
+  readonly lean?: number;
+  /** Upper body down on landing or sitting, 0 or 1. */
+  readonly dip?: number;
 }
 
 export const ANIME_STILL: AnimeState = {

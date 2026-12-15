@@ -92,7 +92,7 @@ export function skirt(b: BodyView): void {
     const t = (y - 21) / (last - 21);
     const w = 4 + 1.1 * t;
     const half = Math.sqrt((w * b.cos) ** 2 + ((w - 0.9) * b.sin) ** 2);
-    const from = rnd(CX - half + b.swing * 1.1 * t * b.sin + 0.01);
+    const from = rnd(CX - half + b.swing * 1.1 * t * b.sin + b.clothSway * t ** 1.25 + 0.01);
     const to = from + rnd(2 * half) - 1;
     for (let x = from; x <= to; x++) {
       const fold = (x - from) % 3 === 2 && y > 22;

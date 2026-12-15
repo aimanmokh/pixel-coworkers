@@ -7,6 +7,7 @@ import type { Bubble } from '../character-types';
 import { hash, type Look } from '../people/look';
 import type { Activity } from '../people/poses';
 import type { Pose } from '../person';
+import { NO_MOTION, PersonMotion } from './engine';
 import { idleGlance, pickGaze } from './gaze';
 import { talkSway, type HeadOffset } from './gestures';
 import { HEAD_MAX, HeadMotion } from './head-motion';
@@ -56,9 +57,11 @@ export interface Surroundings {
   readonly sawArrival: Point | null;
   readonly petting: boolean;
   readonly reduced: boolean;
+  /** The wind where they stand; 0 indoors. */
+  readonly wind: number;
 }
 
-export const ALONE: Surroundings = { boss: null, talkedTo: false, company: null, sawBoss: null, sawArrival: null, petting: false, reduced: false };
+export const ALONE: Surroundings = { boss: null, talkedTo: false, company: null, sawBoss: null, sawArrival: null, petting: false, reduced: false, wind: 0 };
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 const REST: HeadOffset = { turn: 0, nod: 0, tilt: 0 };
@@ -86,6 +89,8 @@ export class PersonLife {
   stoppedAt = -Infinity;
   private readonly head = new HeadMotion();
   private readonly watcher = new Watcher();
+  /** Hair, clothes and body trailing behind what they do. */
+  private readonly swing = new PersonMotion();
   private readonly state: Writable<AnimeState> = { ...ANIME_STILL };
   private waitingSince: number | null = null;
   private heardAt = -Infinity;
@@ -105,7 +110,15 @@ export class PersonLife {
     const asleep = p.headDown && p.seated && c.isAsleep !== undefined;
     this.turn(c, p, now, dt, around, asleep);
     this.express(c, p, now, around, asleep, bubble);
+    this.trail(c, p, gap / 1000, around);
     return this.state;
+  }
+
+  private trail(c: AnimePerson, p: Pose, dt: number, around: Surroundings): void {
+    const s = this.state;
+    if (around.reduced) this.swing.rest();
+    const values = around.reduced ? NO_MOTION : this.swing.step(dt, { x: c.x, y: c.y, body: s.body, turn: s.turn, phase: s.phase, seated: p.seated, wind: around.wind });
+    Object.assign(s, values);
   }
 
   react(event: AnimeEvent, now: number): void {

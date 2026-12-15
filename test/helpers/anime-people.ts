@@ -72,6 +72,8 @@ const FRAME = 1000 / 60;
 export interface TestOffice {
   readonly life: AnimeLife;
   now: number;
+  /** The wind everywhere; 0 to begin with. */
+  wind: number;
   /** Run for `ms`; the states of the first person, one per frame. */
   run(people: readonly OfficePerson[], ms: number, boss?: { x: number; y: number; moving?: boolean }): AnimeState[];
   state(p: OfficePerson): AnimeState;
@@ -82,12 +84,13 @@ export function office(reduced = false): TestOffice {
   const o: TestOffice = {
     life,
     now: 1000,
+    wind: 0,
     run(people, ms, boss) {
       const seen: AnimeState[] = [];
       const at: BossFigure | null = boss ? { x: boss.x, y: boss.y, moving: boss.moving ?? false } : null;
       for (const end = o.now + ms; o.now < end - 0.01; ) {
         o.now += FRAME;
-        life.frame({ now: o.now, people: people.map((c) => ({ c, pose: c.pose() })), boss: at, petAt: -Infinity, roomOf: () => 'studio' });
+        life.frame({ now: o.now, people: people.map((c) => ({ c, pose: c.pose() })), boss: at, petAt: -Infinity, roomOf: () => 'studio', windOf: () => o.wind });
         const states = people.map((c) => life.stateOf(c, c.pose(), o.now));
         if (states[0]) seen.push({ ...states[0] });
       }

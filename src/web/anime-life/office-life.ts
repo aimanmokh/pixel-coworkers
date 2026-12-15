@@ -26,6 +26,8 @@ export interface LifeFrame {
   /** When the boss last petted the dog. */
   readonly petAt: number;
   roomOf(x: number, y: number): string | null;
+  /** The wind at a point of the site; none indoors. */
+  windOf?(x: number, y: number): number;
 }
 
 export const BOSS_SID = 'boss';
@@ -64,6 +66,7 @@ export class AnimeLife {
   private boss: (BossFigure & Place) | null = null;
   private visitor: Point | null = null;
   private petAt = -Infinity;
+  private windOf: NonNullable<LifeFrame['windOf']> = () => 0;
   private talk: { readonly sid: string; readonly until: number } | null = null;
   private now = 0;
 
@@ -78,6 +81,7 @@ export class AnimeLife {
   frame(f: LifeFrame): void {
     this.now = f.now;
     this.petAt = f.petAt;
+    this.windOf = f.windOf ?? (() => 0);
     this.boss = f.boss ? { id: BOSS_SID, x: f.boss.x, y: f.boss.y, moving: f.boss.moving, room: f.roomOf(f.boss.x, f.boss.y) } : null;
     this.dress(f.people.map((p) => p.c));
     const onlookers = f.people.filter(({ c }) => !c.isAsleep?.()).map(({ c }): Onlooker => this.onlooker(c, f.roomOf(c.x, c.y)));
@@ -111,6 +115,11 @@ export class AnimeLife {
   /** The look the Look panel starts from: what they wear now, before any hand-picked change. */
   wornBy(sid: string): Look | null {
     return this.cast.wornBy(sid);
+  }
+
+  /** What settles the open details of their look, for drawing them in other clothes. */
+  seedOf(sid: string): string {
+    return this.cast.seedOf(sid);
   }
 
   note(sid: string, event: AnimeEvent, now: number): void {
@@ -167,6 +176,7 @@ export class AnimeLife {
       sawArrival: this.arrivalNotice.targetOf(c.sid),
       petting: isBoss && now - this.petAt < PET_MS,
       reduced: this.reduced(),
+      wind: this.windOf(c.x, c.y),
     };
   }
 
