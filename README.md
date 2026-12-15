@@ -9,7 +9,7 @@
 
 Pixel Coworkers opens a small isometric office in VS Code or in your browser. Every Claude Code session on your machine walks in as a coworker and acts out what it is doing: it reads at the filing cabinet, types the real diff at its desk, runs commands and raises a hand when it needs you. Subagents come in from the street as new hires and bring their reports back.
 
-![Animated isometric pixel-art office beside a street. Anime-style coworkers work at the engineering desks while a bus pulls up outside. A line of new helpers gets off, walks through the revolving door and the lobby, past a wall sign reading PIXEL COWORKERS, and gathers around the long boardroom table, where their lead says "Great, everyone is here!". Short speech bubbles and a small code card pop up.](extension/media/hero.gif)
+![A pixel-art office seen from above. A lead splits a checkout review into 14 checks. Fourteen helpers arrive by bus, walk through the lobby past a wall sign reading PIXEL COWORKERS, and fill the boardroom table. Cards show their briefs, a code edit and findings such as "Payment tests: 42 pass, 1 fails.", while one helper reports to the lead and the whiteboard ticks off a task.](extension/media/hero.gif)
 
 It is a toy first and a monitor second: pleasant to keep open on a second screen, and useful when you want to know at a glance who is working, who is stuck and who is waiting on you. It runs on your machine, with no telemetry.
 
@@ -43,7 +43,7 @@ Hair, scarves, skirts, ties and lanyards swing as people walk, stop and turn, an
 
 Mouths move while people speak. Those nearby turn their heads to whoever is talking, look up when the boss walks by, and then go back to work.
 
-![Pixel-art coworkers with colourful anime-style hair sit around a long boardroom table with laptops. The white-haired boss in a brown jacket walks around the table and the people facing us turn their heads to look at him. Two coworkers also speak in turn, with speech bubbles reading "The menu is ready!" and "Shall we open on Friday?", and their neighbours turn towards them.](extension/media/heads-turn.gif)
+![Pixel-art coworkers with colourful anime-style hair sit around a long boardroom table with laptops. One has a card reading "Brief from lead: Load test: try 500 checkouts at once." Two others speak in turn, "Session expiry: logs out mid-payment." and "Payment tests: reproduced. Adding a test.", and their neighbours turn towards them. The white-haired boss in a brown jacket walks around the table and people look at him.](extension/media/heads-turn.gif)
 
 ### Walk and run as the boss
 
@@ -91,7 +91,7 @@ Start as many sessions and subagents as you like and watch the rooms fill up. Th
 
 Up close, every team is a small scene of its own.
 
-![Closer view of the pixel-art office: anime-style coworkers with pink, silver, red and brown hair sit with laptops around a long boardroom table, more share a studio table behind them, and others walk past while short speech bubbles such as "Nice, that worked." pop up.](extension/media/meeting.gif)
+![Closer view of the pixel-art office: a lead stands at the head of a long boardroom table while helpers with laptops review a checkout. One gets a card reading "Brief from lead: Refund flow: check retries and double charges." and then edits refund.ts. Others report "Security review: refund.ts:88 charges twice.", "Payment tests: 41 ok, 1 fails." and "Coupon rules: all good." More helpers share a studio table behind them.](extension/media/meeting.gif)
 
 Helpers work at spare desks, in the studio and around the boardroom table, and report to their lead. People with nothing to do take a break.
 
@@ -99,7 +99,7 @@ Helpers work at spare desks, in the studio and around the boardroom table, and r
 <tr>
 <td width="50%">
 
-![Pixel-art boardroom seen from above: a dark-haired lead in a pink top stands near a big screen while a grey-haired helper tells him "Launch notes are ready!". Eleven more helpers in different coloured clothes sit around a long wooden table with laptops, and six more people work at a table in the next room.](extension/media/boardroom.png)
+![Pixel-art boardroom seen from above: a dark-haired lead in a pink top stands near a big screen while a grey-haired helper tells him "Security review: 2 high risks, both in refund.ts". At the long wooden table a red-haired helper has a card reading "Brief from lead: Refund flow: check retries and double charges." Ten more helpers sit around the table with laptops, and six more people work at a table in the next room.](extension/media/boardroom.png)
 
 </td>
 <td width="50%">
