@@ -10,7 +10,7 @@ import { drawsAnime } from '../people/pack-draw';
 import type { Activity } from '../people/poses';
 import type { Pose } from '../person';
 import type { CastMemory, SavedPicks } from './cast-allocator';
-import { animeLookFor, ANIME_SEAT, drawAnime } from './engine';
+import { AnimeFigure, animeLookFor, ANIME_SEAT, drawAnime } from './engine';
 import { sexOf } from './names';
 import { AnimeLife } from './office-life';
 import type { AnimePerson, Point } from './person-life';
@@ -40,7 +40,22 @@ const browserMemory: CastMemory = {
 const motion = typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-reduced-motion: reduce)');
 const reducedMotion = (): boolean => motion?.matches ?? false;
 
-export const LIFE = new AnimeLife(animeLookFor, browserMemory, reducedMotion);
+/** The people move in pixel-art frames, about 18 a second; where they stand follows the screen. */
+const STEP_MS = 56;
+
+export const LIFE = new AnimeLife(animeLookFor, browserMemory, reducedMotion, STEP_MS);
+
+const figures = new Map<string, AnimeFigure>();
+const MAX_FIGURES = 200;
+
+function figureOf(sid: string): AnimeFigure {
+  const hit = figures.get(sid);
+  if (hit) return hit;
+  if (figures.size >= MAX_FIGURES) figures.clear();
+  const made = new AnimeFigure();
+  figures.set(sid, made);
+  return made;
+}
 
 /** Draw someone with their feet at screen (x, y). */
 export function drawAnimePerson(ctx: CanvasRenderingContext2D, c: AnimePerson, p: Pose, now: number, x: number, y: number): void {
@@ -51,7 +66,7 @@ function paint(ctx: CanvasRenderingContext2D, look: AnimeLook, c: AnimePerson, p
   const state = LIFE.stateOf(c, p, now);
   const hop = p.lift >= 2 && !reducedMotion() ? p.lift : 0;
   const [sx, sy] = p.seated ? ANIME_SEAT : [0, 0];
-  drawAnime(ctx, look, state, Math.round(x) + sx, Math.round(y) + sy - hop);
+  figureOf(c.sid).draw(ctx, look, state, LIFE.stampOf(c.sid), Math.round(x) + sx, Math.round(y) + sy - hop);
 }
 
 export interface PasserBy extends Point {

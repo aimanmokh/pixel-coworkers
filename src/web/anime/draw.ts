@@ -22,7 +22,15 @@ const FRAMES_MAX = 1500;
 const LAYERS_MAX = 1200;
 const PORTRAITS_MAX = 400;
 
-const frames = new Lru<HTMLCanvasElement>(FRAMES_MAX);
+/** A finished frame; its canvas is painted over for another once the cache is full. */
+interface Frame {
+  readonly canvas: HTMLCanvasElement;
+  readonly ctx: CanvasRenderingContext2D;
+  /** Goes up each time the canvas is painted over. */
+  version: number;
+}
+
+const frames = new Lru<Frame>(FRAMES_MAX);
 const heads = new Lru<HeadLayers>(LAYERS_MAX);
 const bodies = new Lru<BodyLayers>(LAYERS_MAX);
 const portraits = new Lru<string>(PORTRAITS_MAX);
@@ -36,25 +44,52 @@ function makeCanvas(w: number, h: number): readonly [HTMLCanvasElement, CanvasRe
   return [canvas, ctx];
 }
 
-function toCanvas(grid: PixelGrid): HTMLCanvasElement {
+function newFrame(): Frame {
   const [canvas, ctx] = makeCanvas(ANIME_W, ANIME_H);
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(grid.data.buffer), ANIME_W, ANIME_H), 0, 0);
-  return canvas;
+  return { canvas, ctx, version: 0 };
+}
+
+function toFrame(grid: PixelGrid, spare: Frame | undefined): Frame {
+  const frame = spare ?? newFrame();
+  frame.version += 1;
+  frame.ctx.putImageData(new ImageData(new Uint8ClampedArray(grid.data.buffer), ANIME_W, ANIME_H), 0, 0);
+  return frame;
 }
 
 /** The outlined frame for a state, from the cache or stacked from its layers. */
-function frameOf(look: AnimeLook, state: AnimeState): HTMLCanvasElement {
+function frameOf(look: AnimeLook, state: AnimeState): Frame {
   const s = quantise(look, state);
   const head = headKey(look, s, bobOf(look, s));
   const body = bodyKey(look, s);
-  return frames.get(`${head}#${body}#${s.tilt}`, () =>
-    toCanvas(outlined(stackLayers(bodies.get(body, () => bodyLayers(look, s)), heads.get(head, () => headLayers(look, s)), s, coloursOf(look).skin))),
+  return frames.get(`${head}#${body}#${s.tilt}`, (spare) =>
+    toFrame(outlined(stackLayers(bodies.get(body, () => bodyLayers(look, s)), heads.get(head, () => headLayers(look, s)), s, coloursOf(look).skin)), spare),
   );
 }
 
 /** Draw a person with their feet at (x, y) in world pixels. */
 export function drawAnime(ctx: CanvasRenderingContext2D, look: AnimeLook, state: AnimeState, x: number, y: number): void {
-  ctx.drawImage(frameOf(look, state), Math.round(x) - ANIME_FEET.x, Math.round(y) - ANIME_FEET.y);
+  at(ctx, frameOf(look, state), x, y);
+}
+
+const at = (ctx: CanvasRenderingContext2D, frame: Frame, x: number, y: number): void => ctx.drawImage(frame.canvas, Math.round(x) - ANIME_FEET.x, Math.round(y) - ANIME_FEET.y);
+
+/** One person's picture, kept while their state is: most pictures of the office change nobody. */
+export class AnimeFigure {
+  private frame: Frame | null = null;
+  private version = 0;
+  private look = '';
+  private stamp = NaN;
+
+  /** `stamp` changes whenever `state` does. */
+  draw(ctx: CanvasRenderingContext2D, look: AnimeLook, state: AnimeState, stamp: number, x: number, y: number): void {
+    const kept = this.frame !== null && this.frame.version === this.version && this.stamp === stamp && this.look === look.key;
+    const frame = kept ? this.frame! : frameOf(look, state);
+    this.frame = frame;
+    this.version = frame.version;
+    this.stamp = stamp;
+    this.look = look.key;
+    at(ctx, frame, x, y);
+  }
 }
 
 /** Where the head is, in pixels from the feet (up is negative). */
@@ -92,7 +127,7 @@ export function animePortrait(look: AnimeLook, mood: AnimeMood | null = null): s
     const left = ANIME_FEET.x - PORTRAIT_CROP / 2;
     const top = Math.max(0, animeHead(state, look).top + ANIME_FEET.y + 1);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(frameOf(look, state), -left * PORTRAIT_SCALE, -top * PORTRAIT_SCALE, ANIME_W * PORTRAIT_SCALE, ANIME_H * PORTRAIT_SCALE);
+    ctx.drawImage(frameOf(look, state).canvas, -left * PORTRAIT_SCALE, -top * PORTRAIT_SCALE, ANIME_W * PORTRAIT_SCALE, ANIME_H * PORTRAIT_SCALE);
     return canvas.toDataURL('image/png');
   });
 }

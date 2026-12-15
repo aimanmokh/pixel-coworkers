@@ -4,17 +4,24 @@ export class Lru<T> {
 
   constructor(private readonly limit: number) {}
 
-  get(key: string, make: () => T): T {
+  /** `make` is handed the entry that has to go once the cache is full, to use again. */
+  get(key: string, make: (spare?: T) => T): T {
     const hit = this.entries.get(key);
     if (hit !== undefined) {
       this.entries.delete(key);
       this.entries.set(key, hit);
       return hit;
     }
-    const made = make();
+    const made = make(this.entries.size >= this.limit ? this.oldest() : undefined);
     this.entries.set(key, made);
-    if (this.entries.size > this.limit) this.entries.delete(this.entries.keys().next().value!);
     return made;
+  }
+
+  private oldest(): T | undefined {
+    const key = this.entries.keys().next().value!;
+    const entry = this.entries.get(key);
+    this.entries.delete(key);
+    return entry;
   }
 
   get size(): number {

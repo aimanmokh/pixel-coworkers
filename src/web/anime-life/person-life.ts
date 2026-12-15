@@ -102,11 +102,26 @@ export class PersonLife {
   private heardAt = -Infinity;
   private line: { readonly text: string; readonly since: number } | null = null;
 
-  constructor(private readonly sid: string) {}
+  private readonly offset: number;
 
-  /** How they look now; worked out once a frame however often they are drawn. */
+  /** `stepMs`: how long each state is held, every person on a beat of their own; 0 for a new one every frame. */
+  constructor(private readonly sid: string, private readonly stepMs = 0) {
+    this.offset = stepMs > 0 ? hash(`${sid}:beat`) % stepMs : 0;
+  }
+
+  /** The state as it was last worked out. */
+  get current(): AnimeState {
+    return this.state;
+  }
+
+  /** Whether it is time for a new state. */
+  due(now: number): boolean {
+    if (now === this.at) return false;
+    return this.stepMs === 0 || now < this.at || Math.floor((now + this.offset) / this.stepMs) !== Math.floor((this.at + this.offset) / this.stepMs);
+  }
+
+  /** How they look now; call when `due`. */
   step(c: AnimePerson, p: Pose, now: number, around: Surroundings, told: (e: AnimeEvent) => void): AnimeState {
-    if (now === this.at) return this.state;
     const gap = now - this.at;
     this.at = now;
     if (gap > GAP_MS) this.heading.lift();
