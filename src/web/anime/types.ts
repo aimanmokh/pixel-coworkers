@@ -5,8 +5,11 @@
  * right of the screen, 180 away, 270 the left.
  */
 
+import type { HairId } from './hair/registry';
+
 export type AnimeSex = 'm' | 'f';
-export type AnimeHair = 'messy' | 'curly' | 'ponytail' | 'tudung' | 'long' | 'spiky';
+/** Every style in the hair registry (hair/registry.ts): adding one there adds it here. */
+export type AnimeHair = HairId;
 export type AnimeSkin = 'fair' | 'tan' | 'brown' | 'deep';
 export type AnimeLegs = 'trousers' | 'skirt' | 'long-skirt';
 /** Light to dark. */
@@ -28,6 +31,14 @@ export interface AnimeLook {
   readonly legs: AnimeLegs;
   readonly shoes: readonly [light: string, dark: string];
   readonly extras: readonly AnimeExtra[];
+  /** Tie, cap and headphones; the tie's coral when left out. */
+  readonly accent?: string;
+  /** Lanyard strap; blue when left out. */
+  readonly strap?: string;
+  /** Varies the fringe and locks between people with the same hairstyle; 0 is the drawn original. */
+  readonly seed?: number;
+  /** The planner's pencil behind the ear, or the reviewer's red pen on the chest. */
+  readonly tool?: 'pencil' | 'pen';
 }
 export type AnimeExtra = 'tie' | 'lanyard' | 'collar' | 'hood' | 'glasses' | 'beard' | 'headphones' | 'cap' | 'bow';
 
