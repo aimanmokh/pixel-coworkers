@@ -1,5 +1,6 @@
 import { onPlanApplied } from '../../core/building';
-import { CROSSING } from '../street-layout';
+import { CENTRE_LINE_Y, CROSSING, FAR_PAVEMENT, KERB_Y, ROAD } from '../street-layout';
+import { GIVE_WAY_X } from '../traffic';
 import type { Mode, VehicleView } from './types';
 
 /**
@@ -40,6 +41,21 @@ export function threatens(v: VehicleView): boolean {
 
 /** Safe to step onto the zebra now. */
 export const safeToCross = (vehicles: readonly VehicleView[]): boolean => !vehicles.some(threatens);
+
+/** On the zebra or stepping onto it (tiles): on the stripes, or on either kerb at their end. The boss and the dog hold the traffic there. */
+export function atZebra(p: { readonly x: number; readonly y: number }): boolean {
+  return p.x >= CROSSING.from && p.x < CROSSING.to + 1 && p.y >= KERB_Y && p.y < FAR_PAVEMENT.from + 1;
+}
+
+/** Out on the road itself, past the kerb. */
+export const onStripes = (p: { readonly y: number }): boolean => p.y >= ROAD.from - 0.3 && p.y < ROAD.to + 1.3;
+
+/** Whether tile (x, y) is on the zebra in a lane a vehicle is already driving over: past the give-way line it no longer stops. */
+export function laneShut(vehicles: readonly VehicleView[], x: number, y: number): boolean {
+  if (x < CROSSING.from || x > CROSSING.to || y < ROAD.from || y > ROAD.to) return false;
+  const near = y < CENTRE_LINE_Y;
+  return vehicles.some((v) => v.y < CENTRE_LINE_Y === near && v.x + v.len / 2 > GIVE_WAY_X + 0.01 && v.x - v.len / 2 < CROSSING.to + 1);
+}
 
 /** Modes in which a civilian holds the crossing. */
 export const HOLDS_CROSSING: ReadonlySet<Mode> = new Set<Mode>(['kerb', 'cross']);

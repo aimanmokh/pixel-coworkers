@@ -341,7 +341,9 @@ export function doorFrame(now: number, someoneNear: boolean): number {
 /** The revolving door in two layers round the people inside it, the drum centred on the facade line. */
 export function revolvingDoorItems(entrance: Tile, w: WorldState): Item[] {
   const { x, y } = entrance;
-  const near = w.lobby.people.some((p) => p.x >= x - 0.6 && p.x <= x + 2.6 && p.y >= y - 0.9 && p.y <= y + 1.9);
+  const by = (px: number, py: number): boolean => px >= x - 0.6 && px <= x + 2.6 && py >= y - 0.9 && py <= y + 1.9;
+  const boss = w.bossWalk;
+  const near = w.lobby.people.some((p) => by(p.x, p.y)) || (!!boss && by(boss.x / TILE, (boss.y - 6) / TILE));
   const frame = doorFrame(w.t, near);
   const anchor = (): [number, number] => isoPoint(x, y + 0.5);
   return [

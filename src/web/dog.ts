@@ -1,13 +1,15 @@
-import { GRID, FLOORS } from '../core/building';
+import { GRID, FLOORS, insideFloor } from '../core/building';
 import { TILE } from '../core/office';
-import { findPath, type Tile } from '../core/path';
+import { findPath, type Grid, type Tile } from '../core/path';
+import { bossGround, isOutside } from './boss-ground';
 import { hashString } from './person';
 
 /**
  * The office dog. It naps in its bed, then wanders off to visit someone,
  * sits by them wagging its tail for a while, maybe visits another, and goes
  * back to bed. It never blocks anyone: it steps around people visually only.
- * In Walk as Boss, the boss can pet it: it sits and wags, then trots at the boss's heel for a while.
+ * In Walk as Boss, the boss can pet it: it sits and wags, then trots at the boss's heel for a while,
+ * out of the street door too; when the follow runs out there, it walks home to bed.
  */
 
 type DogState = 'sleep' | 'walk' | 'sit';
@@ -45,6 +47,13 @@ function bed(): Tile {
 /** The dog may also walk onto its own bed. */
 const DOG_GRID = { ...GRID, blocked: (x: number, y: number) => !(x === bed().x && y === bed().y) && GRID.blocked(x, y) };
 
+const siteBlocked = (x: number, y: number): boolean => (insideFloor(x, y) ? DOG_GRID.blocked(x, y) : !bossGround().passable(x, y));
+
+/** The floor for a walk indoors; the whole site when either end of it is outside. */
+function gridFor(from: Tile, to: Tile): Grid {
+  return isOutside(from) || isOutside(to) ? { ...bossGround().grid, blocked: siteBlocked } : DOG_GRID;
+}
+
 const between = (range: readonly [number, number], seed: number): number => range[0] + (seed % 1000) / 1000 * (range[1] - range[0]);
 
 export class OfficeDog {
@@ -67,6 +76,9 @@ export class OfficeDog {
   private heelFrom = 0;
   private heelUntil = 0;
   private heelGoal: Tile | null = null;
+
+  /** `laneShut`: a vehicle is driving over this zebra tile, so the dog waits at the kerb. */
+  constructor(private readonly laneShut: (x: number, y: number) => boolean = () => false) {}
 
   /** The office was rearranged: back to bed for a nap, wherever the bed is now. */
   reset(now: number): void {
@@ -146,11 +158,13 @@ export class OfficeDog {
     this.goTo(this.heelGoal, now);
   }
 
-  /** The follow is over: back to the usual naps and visits soon. */
+  /** The follow is over: back to the usual naps and visits soon, or straight home if it ended outside. */
   private endHeel(now: number): void {
     this.heelUntil = 0;
     this.heelGoal = null;
-    this.until = Math.min(this.until, now + 2000);
+    const out = isOutside(this);
+    if (out) this.visitsLeft = 0;
+    this.until = Math.min(this.until, out ? now : now + 2000);
   }
 
   /** A free tile next to the boss on the dog's side of them, so it trails a tile behind. */
@@ -160,7 +174,7 @@ export class OfficeDog {
     const sy = Math.sign(Math.floor(this.y) - b.y);
     const around = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ x: b.x + dx, y: b.y + dy })));
     const score = (t: Tile): number => Math.abs(t.x - b.x - sx) + Math.abs(t.y - b.y - sy) + (t.x !== b.x && t.y !== b.y ? 0.5 : 0);
-    const free = around.filter((t) => !(t.x === b.x && t.y === b.y) && !DOG_GRID.blocked(t.x, t.y));
+    const free = around.filter((t) => !(t.x === b.x && t.y === b.y) && !siteBlocked(t.x, t.y));
     return free.sort((p, q) => score(p) - score(q))[0] ?? b;
   }
 
@@ -185,7 +199,7 @@ export class OfficeDog {
 
   private goTo(target: Tile, now: number): void {
     const from = { x: Math.floor(this.x), y: Math.floor(this.y) };
-    const path = findPath(DOG_GRID, from, target);
+    const path = findPath(gridFor(from, target), from, target);
     if (!path || path.length === 0) return this.arrive(now);
     this.path = path;
     this.state = 'walk';
@@ -195,6 +209,7 @@ export class OfficeDog {
     let budget = (this.following(now) && !this.comforting ? HEEL_TILES_PER_SEC : WALK_TILES_PER_SEC) * dt;
     while (budget > 0 && this.path.length > 0) {
       const next = this.path[0]!;
+      if (this.laneShut(next.x, next.y) && !this.laneShut(Math.floor(this.x), Math.floor(this.y))) return void (this.step = 0);
       const dx = next.x + 0.5 - this.x;
       const dy = next.y + 0.5 - this.y;
       const dist = Math.hypot(dx, dy);

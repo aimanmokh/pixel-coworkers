@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   clampCentre,
   easeTo,
+  takingIn,
   followScale,
   FOLLOW_ZOOM,
   nextFollowZoom,
@@ -78,6 +79,16 @@ describe('pan', () => {
     const lost = clampCentre(cam({ scale: 2, cx: -5000, cy: 9000 }), STAGE.w, STAGE.h, CANVAS, BUILDING);
     expect(lost.cx).toBeGreaterThanOrEqual(BUILDING.x);
     expect(lost.cy).toBeLessThanOrEqual(BUILDING.y + BUILDING.h);
+  });
+
+  it('lets a follow centre on someone outside the building, still inside the scene', () => {
+    const boss: [number, number] = [60, 760];
+    const centre = (keep: typeof BUILDING): Cam => clampCentre(cam({ scale: 6, cx: boss[0], cy: boss[1] }), STAGE.w, STAGE.h, CANVAS, keep);
+    expect(centre(BUILDING).cy).toBe(BUILDING.y + BUILDING.h);
+    const c = centre(takingIn(BUILDING, [boss]));
+    expect(c.cy).toBeCloseTo(750);
+    expect(c.cx).toBeCloseTo(1000 / 2 / 6);
+    expect(takingIn(BUILDING, [[500, 400]])).toEqual(BUILDING);
   });
 
   it('never shows past the edge of the scene when it is bigger than the screen', () => {

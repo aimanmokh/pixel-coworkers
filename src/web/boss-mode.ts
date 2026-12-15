@@ -1,18 +1,23 @@
-import { BOSS_SEAT, FLOOR_WALLS, FLOORS, GRID, insideFloor, noWaiting, SLOTS } from '../core/building';
+import { BOSS_SEAT, FLOOR_WALLS, noWaiting, SLOTS } from '../core/building';
 import type { Crowd } from '../core/crowd';
+import { TILE } from '../core/office';
 import type { Tile } from '../core/path';
+import { besideWall, bossGround, doorApproach, isOutside } from './boss-ground';
 import { seeWorkOf, type BossAction } from './boss-interact';
+import type { Point } from './boss-motion';
 import { quietWhileTalking } from './boss-prompt';
 import { heartsRising } from './dog-hearts';
 import { BossSession, type BossView, type Coworker } from './boss-session';
+import type { BossAt } from './boss-visit';
 import type { BossFloor } from './boss-walk';
 import { passedThreshold } from './camera';
 import type { Character } from './character';
+import { BossWhereabouts } from './door-wait';
 import { projectWorld, tileAt } from './iso-proj';
 
 /**
  * Walk as Boss on the page (docs: README "Walk as Boss"): the B key and the top-bar button toggle
- * the mode; in it, a click on the floor walks the boss there (straight where nothing is in the way),
+ * the mode; in it, a click on the floor or the ground outside walks the boss there (straight where nothing is in the way),
  * WASD and the arrows walk them smoothly in eight directions (instead of panning), E acts on what is next to them
  * (next to an agent: talk, Q: see their work), and the camera follows them. Only the talk box reaches a session,
  * through the editor and only into the VS Code terminal running that session (boss-talk.ts).
@@ -34,6 +39,8 @@ export interface BossHost {
   editing(): boolean;
   /** The office dog (tiles, fractional), which the boss can pet. */
   readonly dog: { readonly x: number; readonly y: number; readonly petAt: number; pet(now: number, boss: { x: number; y: number }): void };
+  /** The street outside (npc/population): its passers-by, and whether a vehicle is driving over a tile of the zebra. */
+  readonly street: { passersBy(): readonly Point[]; laneShut(x: number, y: number): boolean };
   /** The talk box (boss-talk.ts): E opens it next to an agent; while open the boss's keys stand down. */
   readonly talk: { open(who: Character): void; isOpen(): boolean };
 }
@@ -44,10 +51,12 @@ export interface BossMode {
   step(dt: number, now: number): [number, number] | null;
   view(now: number): BossView | null;
   holds(tile: Tile): boolean;
-  /** The boss's tile while walking the office in the mode (agents come there to report), else null. */
-  away(): Tile | null;
+  /** Where agents with a report or a question go while the boss is on foot in the mode: their tile, or the street door while they are outside. Else null. */
+  away(): BossAt | null;
   /** Where the boss stands while on foot (for the boss's speech bubble), else null. */
   at(): { x: number; y: number; seated: boolean } | null;
+  /** Where the boss is (tiles) while on foot outside the building, in the mode or on the way back to the desk: traffic and passers-by heed them. Else null. */
+  outdoors(): Point | null;
   /** Where the boss stands in tiles while on foot in the mode (the petted dog follows), else null. */
   onFoot(): { x: number; y: number } | null;
 }
@@ -55,24 +64,33 @@ export interface BossMode {
 /** The camera centres on the middle of a figure, this far above the feet (main.ts FIGURE_MID). */
 const FIGURE_MID = 16;
 
-/** The office as the boss walks it: no walls or furniture, no chairs, no loitering in doorways. */
-export function officeFloor(): BossFloor {
-  const chair = (t: Tile): boolean => [...FLOORS[0]!.seats, ...FLOORS[0]!.desks.map((d) => d.seat)].some((s) => s.x === t.x && s.y === t.y);
-  const passable = (t: Tile): boolean => !GRID.blocked(t.x, t.y) && !chair(t);
-  return { grid: GRID, passable, standable: (t) => passable(t) && !noWaiting(t.x, t.y), seat: () => BOSS_SEAT, wall: wallAt };
+/** The office and the ground outside it as the boss walks them (boss-ground.ts): no walls, furniture or chairs, no loitering in doorways. */
+export function officeFloor(street: Pick<BossFloor, 'shut' | 'others'> = {}): BossFloor {
+  const passable = (t: Tile): boolean => bossGround().passable(t.x, t.y);
+  return {
+    get grid() {
+      return bossGround().grid;
+    },
+    passable,
+    standable: (t) => passable(t) && !noWaiting(t.x, t.y) && !doorApproach(t.x, t.y),
+    seat: () => BOSS_SEAT,
+    wall: wallAt,
+    ...street,
+  };
 }
 
 let wallCache: { walls: unknown; keys: ReadonlySet<string> } = { walls: null, keys: new Set() };
 
-/** A solid wall (not a doorway) on this tile, or the outside of the office. */
+/** A solid wall (not a doorway) on this tile, or the strip along the building's outer walls. */
 function wallAt(x: number, y: number): boolean {
   const walls = FLOOR_WALLS[0] ?? [];
   if (wallCache.walls !== walls) wallCache = { walls, keys: new Set(walls.filter((w) => !w.door).map((w) => `${w.x},${w.y}`)) };
-  return !insideFloor(x, y) || wallCache.keys.has(`${x},${y}`);
+  return besideWall(x, y) || wallCache.keys.has(`${x},${y}`);
 }
 
 export function wireBossMode(host: BossHost): BossMode {
-  const session = new BossSession(officeFloor(), host.crowd, () => SLOTS, () => ({ x: host.dog.x, y: host.dog.y }));
+  const session = new BossSession(officeFloor({ shut: (x, y) => host.street.laneShut(x, y), others: () => peopleOnStreet(host) }), host.crowd, () => SLOTS, () => ({ x: host.dog.x, y: host.dog.y }));
+  const whereabouts = new BossWhereabouts();
   const people = (): Coworker[] => [...host.chars.values()];
   const setActive = (on: boolean): void => {
     session.setActive(on);
@@ -87,6 +105,7 @@ export function wireBossMode(host: BossHost): BossMode {
     step(dt, now) {
       if (session.active && host.editing()) setActive(false);
       session.tick(dt, now, people());
+      whereabouts.update(session.away(), session.walker.isMoving() || session.walker.isBusy(), now);
       const p = session.followPoint();
       if (!p) return null;
       if (!host.camera.isTracking()) host.camera.track('You');
@@ -95,10 +114,17 @@ export function wireBossMode(host: BossHost): BossMode {
     },
     view: (now) => quietWhileTalking(session.view(now, people()), host.talk.isOpen() || heartsRising(host.dog.petAt, now)),
     holds: (t) => session.holds(t),
-    away: () => session.away(),
+    away: () => whereabouts.at,
+    outdoors: () => (!session.walker.seated && isOutside(session.walker.pos()) ? session.walker.pos() : null),
     at: () => (session.walker.seated ? null : { x: session.walker.x, y: session.walker.y, seated: false }),
     onFoot: () => session.onFoot(),
   };
+}
+
+/** Everyone on the street who holds no office tile: passers-by, and hires walking to or from the bus. */
+function peopleOnStreet(host: BossHost): Point[] {
+  const hires = [...host.chars.values()].filter((c) => c.street !== null).map((c) => ({ x: c.x / TILE, y: (c.y - 6) / TILE }));
+  return [...host.street.passersBy(), ...hires];
 }
 
 const typing = (e: Event): boolean => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');

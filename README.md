@@ -61,6 +61,7 @@ Press `B` (or click **Walk as Boss** in the header) to get up from the boss desk
 | `B` | Start or stop walking (stopping walks you back to sit at your desk) |
 | `W` `A` `S` `D` / arrow keys | Walk, in 8 directions: `W` / `↑` is straight up the screen, `D` / `→` straight right, and two keys together (`W`+`D`, `S`+`A`...) walk the screen diagonal at the same pace |
 | Click the floor | Walk there through the real corridors and doorways, straight across a room when nothing is in the way and cutting clean diagonals round furniture. A small marker shows where you are headed; clicking someone still opens their record |
+| Click the ground outside | Walk out of the street door to the pavement, the garden or the bus stop, and over the zebra crossing; click inside to walk back in |
 | `E` next to an agent | Talk to them (`E: answer` when their hand is up) |
 | `Q` next to an agent | See their work (opens their record) |
 | `E` next to the dog | Pet the dog: hearts, a happy boof, and it follows you for a while |
@@ -68,6 +69,8 @@ Press `B` (or click **Walk as Boss** in the header) to get up from the boss desk
 | `Esc` | Close the talk box or record; with nothing open, go back to your desk |
 
 Stand next to something and a small `E: …` prompt appears over your head. In the mode these keys move you instead of the camera, and `E` interacts instead of opening the editor. Walking into a wall slides you along it. You hold the tile under your feet like everyone else: you never walk through people or furniture, agents wait or go round you rather than squeezing past, and the ones you pass glance up. When agents hand in a report or come to ask you something, they walk to wherever you are standing.
+
+The street door works for you too. Outside, the road is closed except on the zebra crossing, where cars, the bus and the taxi stop for you, and passers-by step round you. Agents who need you wait inside by the door with a hand up until you come back in. A dog you have just petted follows you out, and walks itself home when it has had enough.
 
 ## Talking to agents
 

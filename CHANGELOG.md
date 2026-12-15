@@ -4,7 +4,7 @@
 
 ### Added
 
-- **The boss can walk outside.** In Walk as Boss, step out to the forecourt, the pavement, the garden and over the zebra crossing.
+- **Walk out of the office.** In Walk as Boss the street door now works for you: walk or click out to the pavement, the garden and the bus stop, and cross the road on the zebra (traffic stops for you). Passers-by step round you, the camera follows, and a dog you petted comes along. Agents who need you wait inside by the door with a hand up until you are back. It works in any office layout, whichever way the building faces.
 - **Send Feedback.** A new command, and a small link at the bottom of the Scene panel, open the issue page on GitHub in your browser. Nothing is sent from Pixel Coworkers itself.
 
 ### Changed

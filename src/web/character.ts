@@ -20,15 +20,12 @@ export { typingMs, type Bubble, type Card, type Effect, type SimContext } from '
 import { personBubble, personCard } from './character-bubble';
 import { feet, key, type Reaction } from './character-geometry';
 import { spotAside, spotAtDesk, spotBeside, spotByBoss } from './character-spots';
-import { nextVisit } from './boss-visit';
+import { nextVisit, waitsAtDoor, type BossAt } from './boss-visit';
 import { pointFeet, stepAlong } from './character-walk';
 import { Footing } from './character-footing';
 import type { Rider, StreetWalk } from './commute';
 export { preferredName, uniqueName } from './crew';
 import type { Activity } from './people/poses';
-
-/** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
-
 import {
   COFFEE_STAY_MS, LEAVE_AFTER_MS, LUNCH_AFTER_IDLE_MS, LUNCH_LENGTH_MS,
   STRETCH_EVERY_MS, WALK_EASE_S, WALK_FRAMES, WALK_PX_PER_FRAME, WALK_TILES_PER_SEC, type IdlePhase,
@@ -39,6 +36,7 @@ const SUBAGENT_GIVE_UP_MS = 90_000;
 /** Context this full (90%) and they are worn out: a beanbag nap beckons. */
 const TIRED_SHARE = 0.9;
 
+/** One coworker: a Director deciding what to do, plus a body that walks there and does it. */
 export class Character implements Rider {
   palette: Palette;
   /** Who this person looks like (docs/CHARACTERS.md): from the id, role and team, or the project's chosen look. */
@@ -488,7 +486,6 @@ export class Character implements Rider {
     return !!i && (i.act === 'speak' || i.act === 'message') && i.arrivedAt !== null;
   }
 
-
   private claimAndGo(station: SlotStation, seated: boolean, now: number, sim: SimContext): void {
     const claim = sim.res.claim(station, this.sid);
     if (!claim) return this.skipMissing(now);
@@ -525,7 +522,9 @@ export class Character implements Rider {
   }
 
   /** The boss tile an errand to the boss on foot set out for (boss-visit.ts); null at the desk. */
-  private bossVisit: Tile | null = null;
+  private bossVisit: BossAt | null = null;
+  /** At the street door with a hand up, waiting for the boss to come back in. */
+  private handUp = false;
 
   /** On an errand to the boss: follow the boss on foot, or go back to the desk once they sit. */
   private followBoss(now: number, sim: SimContext): void {
@@ -539,7 +538,7 @@ export class Character implements Rider {
   }
 
   /** Walk to a free tile beside the boss on foot, facing them; false (nowhere to stand) leaves the errand as it is. */
-  private goToBoss(boss: Tile | null, now: number, sim: SimContext): boolean {
+  private goToBoss(boss: BossAt | null, now: number, sim: SimContext): boolean {
     const spot = boss && spotByBoss(boss, this.foot.tile, (t) => sim.occupied(t, this.sid));
     if (!boss || !spot) return false;
     sim.res.release(this.sid);
@@ -594,7 +593,7 @@ export class Character implements Rider {
 
   /** Squeezed onto a tile someone already stands on: finish on the nearest free one instead. */
   private stepAside(now: number, sim: SimContext): void {
-    const free = spotAside(this.foot.tile, (t) => sim.crowd.isOccupied(t, this.sid));
+    const free = spotAside(this.foot.tile, (t) => sim.crowd.isOccupied(t, this.sid), this.bossVisit?.outside);
     if (free) this.goTo({ ...free, face: this.foot.dest!.face }, false, now);
   }
 
@@ -608,7 +607,8 @@ export class Character implements Rider {
       if (this.seated && this.desk !== null && this.bootedAt === 0) this.bootedAt = now;
       if (this.job.using && !this.queuedFor) this.arriveAt(this.job.using, now);
     }
-    if (this.intent && this.intent.arrivedAt === null && !this.queuedFor) this.director.arrive(now);
+    this.handUp = waitsAtDoor({ boss: sim.bossAway?.() ?? null, visiting: this.bossVisit, act: this.act(), pending: this.intent?.pending.size ?? 0, backlog: this.director.backlog() });
+    if (this.intent && this.intent.arrivedAt === null && !this.queuedFor && !this.handUp) this.director.arrive(now);
   }
 
   private idle(now: number, sim: SimContext): void {
@@ -778,7 +778,7 @@ export class Character implements Rider {
   private arms(walking: boolean, now: number): Arms {
     const sipping = this.idlePhase === 'sit' && now - this.lastCoffeeAt < 20_000;
     const use = walking ? null : this.usePoseNow(now);
-    return bodyArms({ walking, act: this.act(), carry: this.job.carry, sipping, waiting: this.isWaiting(now), use: use?.arms ?? null, atCoffee: this.isAtCoffee(), seated: this.seated });
+    return bodyArms({ walking, act: this.act(), carry: this.job.carry, sipping, waiting: this.handUp || this.isWaiting(now), use: use?.arms ?? null, atCoffee: this.isAtCoffee(), seated: this.seated });
   }
 
   bubble(now: number): Bubble | null {
