@@ -37,7 +37,9 @@ export interface HeadView extends HeadPose {
   readonly behind: PixelGrid;
   /** Paint on the head at a model position, moved with the head. */
   paint(x: number, y: number, colour: number): void;
-  /** The same, with x given as if the head faced right. */
+  /** A run of one row. */
+  row(y: number, from: number, to: number, colour: number): void;
+  /** The same as paint, with x given as if the head faced right. */
   facing(x: number, y: number, colour: number): void;
   /** Hang something behind the head and body (a ponytail seen from the front): shows only where nothing covers it. */
   hang(x: number, y: number, colour: number): void;
@@ -68,6 +70,7 @@ export function headView(look: AnimeLook, colours: LookColours, pose: HeadPose):
     front,
     behind,
     paint,
+    row: (y, from, to, colour) => front.row(y + drop, from, to, colour),
     facing: (x, y, colour) => paint(dir > 0 ? x : 13 - x, y, colour),
     hang: (x, y, colour) => {
       if (front.at(x, y + drop) === 0) behind.px(x, y + drop, colour);

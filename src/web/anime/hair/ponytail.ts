@@ -50,6 +50,7 @@ function ribbon(v: HeadView, x: number, small: boolean): void {
 /** A parted fringe with locks to the chin, tied up high. */
 export const PONYTAIL: HairStyle = {
   sexes: 'f',
+  standsFor: ['ponytail', 'bun', 'swept', 'buzz'],
   locks: 14,
   widths: [0, 0, 3.6, 4.8, 5.4, 5.7, 5.9, 5.9, 5.9, 5.8, 5.6, 5.4, 5.2, 5, 4.6],
   edge,

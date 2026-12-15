@@ -12,6 +12,7 @@ function edge(p: LockPoint): number {
 /** Short and tousled: a long pointed fringe with one lock between the eyes. */
 export const MESSY: HairStyle = {
   sexes: 'both',
+  standsFor: ['short', 'swept', 'bob'],
   locks: 15,
   widths: [0, 2.8, 4.5, 5.4, 5.9, 6, 6, 6, 5.9, 5.7, 5.4, 5.1, 4.6, 3.9, 2.8],
   edge,

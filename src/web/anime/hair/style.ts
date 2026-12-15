@@ -1,3 +1,4 @@
+import type { Hair } from '../../people/look';
 import type { HeadView } from '../head-view';
 import { mod, noise } from '../pixels';
 
@@ -43,6 +44,8 @@ export type SideRow = readonly [y: number, from: number, to: number, shade: 'bas
 export interface HairStyle {
   /** Who it suits; looks are only given styles that suit them. */
   readonly sexes: 'm' | 'f' | 'both';
+  /** The classic people's hair this can stand in for, when a look is turned into an anime one. */
+  readonly standsFor: readonly Hair[];
   /** A scarf: covers the neck and ears, and takes scarf colours instead of hair colours. */
   readonly scarf?: boolean;
   /** How many pointed locks go round the head. */

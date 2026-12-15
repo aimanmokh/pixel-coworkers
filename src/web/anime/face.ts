@@ -48,7 +48,7 @@ export function skinFront(v: HeadView): void {
   }
 }
 
-/** The profile: brow, nose and chin, the jaw running back to the neck, and the mouth. */
+/** The profile: brow, nose and chin, the jaw running back to the neck. */
 export function skinSide(v: HeadView): void {
   const [light, mid, dark] = v.colours.skin;
   for (let y = 6; y < 15; y++) {
@@ -58,6 +58,9 @@ export function skinSide(v: HeadView): void {
   }
   for (let y = 12; y < 16; y++) for (const x of NECK_COLUMNS) v.paint(x, y, y > 14 ? dark : mid);
   for (let x = 7; x <= 10; x++) v.facing(x, 14, mid);
+}
+
+export function sideMouth(v: HeadView): void {
   const { lip } = v.colours;
   v.facing(11, 13, v.mouth === 'closed' ? lip : MOUTH);
   v.facing(10, 13, v.mouth === 'closed' ? lip : MOUTH);

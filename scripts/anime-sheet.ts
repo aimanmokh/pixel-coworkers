@@ -3,7 +3,9 @@ import { join, resolve } from 'node:path';
 import { HAIR_IDS, suits } from '../src/web/anime/hair/registry';
 import { outlined, renderAnime } from '../src/web/anime/person';
 import { ANIME_PRESETS } from '../src/web/anime/presets';
-import { ANIME_H, ANIME_STILL, ANIME_W, type AnimeLook, type AnimeMood, type AnimePose, type AnimeState } from '../src/web/anime/types';
+import { ANIME_H, ANIME_STILL, ANIME_W, type AnimeExtra, type AnimeLook, type AnimeMood, type AnimePose, type AnimeState } from '../src/web/anime/types';
+import { animeLookFor } from '../src/web/anime/looks';
+import { BOSS_LOOK, lookFor } from '../src/web/people/look';
 import { Img, png, text } from './sheet-lib';
 
 /**
@@ -63,11 +65,29 @@ function styles(): Img {
   })));
 }
 
+const ROLES = [{ kind: 'none' }, { kind: 'lead' }, { kind: 'hire', type: 'Explore', team: '#3fb8a5' }, { kind: 'hire', type: 'Plan', team: '#ff9b8a' }, { kind: 'hire', type: 'code-reviewer', team: '#5ea8f0' }] as const;
+
+function crowd(): Img {
+  const people = Array.from({ length: 40 }, (_, i) => animeLookFor(i === 0 ? BOSS_LOOK : lookFor(`person-${i * 7919}`, ROLES[i % ROLES.length]), i % 2 ? 'f' : 'm'));
+  const rows = [0, 10, 20, 30].flatMap((from) => [20, 135].map((body) => ({ label: `${from + 1}+`, cells: people.slice(from, from + 10).map((look) => ({ look, state: { body } })) })));
+  return sheet(rows);
+}
+
+function worn(): Img {
+  const extras: ReadonlyArray<readonly AnimeExtra[]> = [['glasses'], ['cap'], ['headphones'], ['beard'], ['tie', 'glasses', 'beard'], ['lanyard', 'headphones']];
+  const rows = extras.flatMap((worn) => ANIME_PRESETS.filter((p) => p.sex === 'm' || !worn.includes('beard')).slice(0, 4).map((base) => ({
+    label: worn.join(' '),
+    cells: ANGLES.map((body) => ({ look: { ...base, key: `${base.key}-${worn.join()}`, extras: worn, accent: 'f0b43c' }, state: { body } })),
+  })));
+  const tools = (['pencil', 'pen'] as const).map((tool, i) => ({ label: tool, cells: ANGLES.map((body) => ({ look: { ...ANIME_PRESETS[i * 5]!, key: tool, tool }, state: { body } })) }));
+  return sheet([...rows, ...tools], 3);
+}
+
 function main(): void {
   const dir = resolve(process.argv[2] ?? 'docs/art');
   mkdirSync(dir, { recursive: true });
   const half = Math.ceil(POSES.length / 2);
-  const sheets: Readonly<Record<string, () => Img>> = { angles, 'poses-1': () => poses(POSES.slice(0, half)), 'poses-2': () => poses(POSES.slice(half)), moods, styles };
+  const sheets: Readonly<Record<string, () => Img>> = { angles, 'poses-1': () => poses(POSES.slice(0, half)), 'poses-2': () => poses(POSES.slice(half)), moods, styles, crowd, worn };
   for (const [name, make] of Object.entries(sheets)) {
     const file = join(dir, `anime-${name}.png`);
     writeFileSync(file, png(make()));

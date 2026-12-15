@@ -38,6 +38,7 @@ function framing(v: HeadView): void {
 /** The headscarf. */
 export const TUDUNG: HairStyle = {
   sexes: 'f',
+  standsFor: ['tudung'],
   scarf: true,
   locks: 12,
   widths: [0, 0, 3.6, 4.9, 5.6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5.8, 5.5, 5, 3.8, 2],

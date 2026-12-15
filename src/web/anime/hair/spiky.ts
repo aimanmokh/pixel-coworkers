@@ -11,6 +11,7 @@ function edge(p: LockPoint): number {
 /** Standing up and pointed all round. */
 export const SPIKY: HairStyle = {
   sexes: 'm',
+  standsFor: ['buzz', 'swept', 'bald'],
   locks: 15,
   widths: [2.2, 3.8, 4.7, 5.2, 5.5, 5.7, 5.8, 5.8, 5.6, 5.3, 5, 4.6, 4, 3],
   edge,

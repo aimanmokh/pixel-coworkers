@@ -21,6 +21,7 @@ function curls(p: HairPoint): number {
 /** A round cloud of curls. */
 export const CURLY: HairStyle = {
   sexes: 'both',
+  standsFor: ['curly'],
   locks: 13,
   widths: [0, 3.2, 4.9, 5.8, 6.3, 6.5, 6.6, 6.6, 6.5, 6.3, 6, 5.6, 5, 4.2, 3.2],
   edge,

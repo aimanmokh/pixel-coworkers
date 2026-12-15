@@ -28,6 +28,7 @@ function bow(v: HeadView): void {
 /** Long and straight past the shoulders, with a full fringe. */
 export const LONG: HairStyle = {
   sexes: 'f',
+  standsFor: ['long', 'bob', 'bald'],
   locks: 15,
   widths: [0, 0, 3.7, 4.9, 5.6, 5.9, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5.8, 5.2, 3.8, 2],
   edge,

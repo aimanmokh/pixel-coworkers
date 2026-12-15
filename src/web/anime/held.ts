@@ -44,14 +44,14 @@ function taste(name: PropName): Pose {
 }
 
 const PINGPONG: ReadonlyArray<{ readonly hand: Spot; readonly elbow: Spot }> = [
-  { hand: [6, 3, 16], elbow: [5.6, 1, 18] },
-  { hand: [7.5, 1, 14], elbow: [6, 0, 17.5] },
-  { hand: [5, 6, 14], elbow: [5.5, 3, 17] },
-  { hand: [1.5, 6, 13], elbow: [4.5, 4, 16.5] },
+  { hand: [6, 5, 18], elbow: [5.6, 1.5, 18.5] },
+  { hand: [7, 0.6, 17], elbow: [6, 0, 18] },
+  { hand: [4.5, 8, 17], elbow: [5.5, 4, 18] },
+  { hand: [1.5, 7, 15.5], elbow: [4.5, 4, 17.5] },
 ];
 
 const HOLD: Readonly<Record<string, Pose>> = {
-  phone: (m) => ({ arms: [one(m, [5.4, 0.8, 12.5], [6.4, 1, 16.5], true), idle(-m as Side)], things: [{ name: 'phone', at: [m * 5.4, 0.8, 11], toFace: true }] }),
+  phone: (m) => ({ arms: [one(m, [5.4, -0.2, 12.5], [6.4, 1, 16.5], true), idle(-m as Side)], things: [{ name: 'phone', at: [m * 5.4, -0.6, 10.5], toFace: true }] }),
   drink: taste('mug'),
   eat: taste('bun'),
   read: () => ({ arms: both([3, 4.2, 18.5], [5, 1.5, 18.5]), things: [{ name: 'book', at: [0, 5, 17.5] }] }),
@@ -60,16 +60,16 @@ const HOLD: Readonly<Record<string, Pose>> = {
   point: (m) => ({ arms: [one(m, [4.5, 7.5, 15], [5, 3, 16]), idle(-m as Side)], things: [{ name: 'finger', at: [m * 4.5, 9, 15] }] }),
   'write-board': (m, tick) => {
     const x = 4.6 + [0, 0.8, 1.4, 0.8][tick]!;
-    const y = 10 + [0, 1, 0, -1][tick]!;
-    return { arms: [one(m, [x, 5, y], [5.6, 2, 15]), idle(-m as Side)], things: [{ name: 'marker', at: [m * x, 6, y - 2] }] };
+    const y = 9 + [0, 1, 0, -1][tick]!;
+    return { arms: [one(m, [x, 8, y], [5.6, 4, 15]), idle(-m as Side)], things: [{ name: 'marker', at: [m * x, 8.5, y - 2] }] };
   },
   give: () => ({ arms: both([1.8, 6.2, 17], [4.6, 2.5, 17.5]), things: [{ name: 'folder', at: [0, 7.8, 16] }] }),
-  stretch: (_, tick) => ({ arms: both([1.2 + [0, 0, 0.6, 0.6][tick]!, 0.5, -2], [6.8, 0.5, 5]), things: [] }),
-  facepalm: (m) => ({ arms: [one(m, [1.2, 5, 14], [4.4, 3.5, 17.5], true), idle(-m as Side)], things: [{ name: 'palm', at: [m * 0.8, 5, 11.5], toFace: true }] }),
+  stretch: (_, tick) => ({ arms: both([1.2 + [0, 0, 0.6, 0.6][tick]!, -1, -2], [6.8, -2.5, 5]), things: [] }),
+  facepalm: (m) => ({ arms: [one(m, [1.2, 5, 14], [4.4, 3.5, 17.5], true), idle(-m as Side)], things: [{ name: 'palm', at: [0, 3.6, 11], toFace: true }] }),
   think: (m) => ({ arms: [one(-m as Side, [-2, 3.6, 18.5], [5, 2, 18.5]), one(m, [1.4, 4.6, 14.5], [3.8, 3.6, 18], true)], things: [] }),
   pingpong: (m, tick) => {
     const { hand, elbow } = PINGPONG[tick]!;
-    return { arms: [one(m, hand, elbow), one(-m as Side, [4.6, 3, 17.5], [5.2, 1, 18])], things: [{ name: 'paddle', at: [m * hand[0], hand[1] + 1, hand[2] - 2.5] }] };
+    return { arms: [one(m, hand, elbow), one(-m as Side, [4.6, 3, 17.5], [5.2, 1, 18])], things: [{ name: 'paddle', at: [m * hand[0], hand[1], hand[2] - 2] }] };
   },
   pet: (m, tick) => ({ arms: [one(m, [2.5 + [0, 0.8, 0, -0.8][tick]!, 6.5, 22], [4, 3.5, 19]), idle(-m as Side)], things: [] }),
 };
@@ -147,11 +147,12 @@ function drawThing(pass: Pass, thing: HeldThing): void {
   const wide = art[0]!.length;
   const left = rnd(at.x - wide / 2 + 0.5);
   const top = rnd(at.y - art.length / 2);
-  const [skin, skinMid] = b.colours.skin;
+  const [S, s, D] = b.colours.skin;
+  const inks: Readonly<Record<string, number>> = { S, s, D };
   art.forEach((row, j) => {
     for (let i = 0; i < wide; i++) {
       const ch = row[sin < -0.1 ? wide - 1 - i : i]!;
-      if (ch !== '.') put(left + i, top + j, ch === 'S' ? skin : ch === 's' ? skinMid : PROP_INKS[ch]!);
+      if (ch !== '.') put(left + i, top + j, inks[ch] ?? PROP_INKS[ch]!);
     }
   });
 }
