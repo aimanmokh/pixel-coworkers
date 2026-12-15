@@ -39,7 +39,7 @@ import { doorTiles, drawFloor, drawSlabs, drawThresholds, drawLeftWallDecor, lef
 import { drawFeetShadow, drawStaticShadows, drawStatusGlow } from './iso-shadows';
 import { weatherNow } from './weather';
 import { BOSS_PALETTE, type Pose } from './person';
-import { BOSS_LOOK } from './people/look';
+import { bossDress } from './people/boss-look';
 import { blinking } from '../core/mood';
 import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion, signsVersion } from './shown-plan';
@@ -376,7 +376,7 @@ function bossItems(plan: FloorPlan, w: WorldState, now: number): Item[] {
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   if (!chair) return [];
   const { x: bx, y: by } = chair.rect;
-  const boss = { sid: 'boss', dir: 'down' as const, look: BOSS_LOOK, palette: BOSS_PALETTE, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
+  const boss = { sid: 'boss', dir: 'down' as const, ...bossDress(), palette: BOSS_PALETTE, x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE + 6 };
   const pose: Pose = {
     dir: w.bossLook === 'right' ? 'right' : 'down',
     step: 0,

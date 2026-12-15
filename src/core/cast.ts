@@ -6,6 +6,8 @@
  */
 
 export const CAST_OPTIONS = {
+  /** Drawn as a man or a woman; left out, it follows their name. */
+  body: ['m', 'f'],
   build: ['slim', 'average', 'broad'],
   outfit: ['tee', 'shirt', 'hoodie', 'blazer', 'dress', 'skirt'],
   hair: ['short', 'long', 'bun', 'curly', 'bob', 'buzz', 'tudung', 'bald', 'ponytail', 'swept'],
@@ -25,6 +27,7 @@ export const CAST_OPTIONS = {
 type Of<K extends keyof typeof CAST_OPTIONS> = (typeof CAST_OPTIONS)[K] extends readonly (infer T)[] ? T : never;
 
 export interface LookChoice {
+  readonly body?: Of<'body'>;
   readonly build?: Of<'build'>;
   readonly outfit?: Of<'outfit'>;
   readonly hair?: Of<'hair'>;
@@ -40,6 +43,8 @@ export interface LookChoice {
 export interface CastFile {
   readonly version: 1;
   readonly looks: Readonly<Record<string, LookChoice>>;
+  /** You, the boss. */
+  readonly boss?: LookChoice;
 }
 
 export const MAX_PROJECTS = 200;
@@ -51,6 +56,7 @@ const oneOf = (list: readonly string[], v: unknown): boolean => typeof v === 'st
 const index = (count: number, v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0 && (v as number) < count;
 
 const FIELDS: Readonly<Record<keyof LookChoice, (v: unknown, look: Record<string, unknown>) => boolean>> = {
+  body: (v) => oneOf(CAST_OPTIONS.body, v),
   build: (v) => oneOf(CAST_OPTIONS.build, v),
   outfit: (v) => oneOf(CAST_OPTIONS.outfit, v),
   hair: (v) => oneOf(CAST_OPTIONS.hair, v),
@@ -71,11 +77,13 @@ function validLook(v: unknown): v is LookChoice {
 /** The cast file if every part of it is valid, else null (it is then ignored, never half-used). */
 export function validateCast(doc: unknown): CastFile | null {
   if (!isRecord(doc) || doc.version !== 1 || !isRecord(doc.looks)) return null;
-  if (Object.keys(doc).some((k) => k !== 'version' && k !== 'looks')) return null;
+  if (Object.keys(doc).some((k) => k !== 'version' && k !== 'looks' && k !== 'boss')) return null;
+  if (doc.boss !== undefined && !validLook(doc.boss)) return null;
   const entries = Object.entries(doc.looks);
   if (entries.length > MAX_PROJECTS) return null;
   const ok = entries.every(([name, look]) => PROJECT_NAME.test(name) && !RESERVED.has(name) && validLook(look));
-  return ok ? { version: 1, looks: Object.fromEntries(entries) as Record<string, LookChoice> } : null;
+  if (!ok) return null;
+  return { version: 1, looks: Object.fromEntries(entries) as Record<string, LookChoice>, ...(doc.boss !== undefined ? { boss: doc.boss } : {}) };
 }
 
 /** The chosen look for a project, if any (own keys only, so "constructor" and friends are never matched). */
@@ -86,5 +94,10 @@ export function castLookFor(cast: CastFile | null, project: string): LookChoice 
 /** A new cast with one project's look set, or removed when `look` is null. */
 export function withProjectLook(cast: CastFile | null, project: string, look: LookChoice | null): CastFile {
   const looks = Object.fromEntries(Object.entries(cast?.looks ?? {}).filter(([name]) => name !== project));
-  return { version: 1, looks: look ? { ...looks, [project]: look } : looks };
+  return { ...cast, version: 1, looks: look ? { ...looks, [project]: look } : looks };
+}
+
+/** A new cast with the boss's look set, or removed when `look` is null. */
+export function withBossLook(cast: CastFile | null, look: LookChoice | null): CastFile {
+  return { version: 1, looks: cast?.looks ?? {}, ...(look ? { boss: look } : {}) };
 }

@@ -29,6 +29,7 @@ export function sexOfName(name: string): AnimeSex {
 
 /** What a hand-picked look says, if anything: long hair or a colour alone leaves it to the name. */
 function sexOfChoice(c: LookChoice): AnimeSex | null {
+  if (c.body) return c.body;
   if (c.extras?.includes('beard') || c.hair === 'buzz' || c.hair === 'bald') return 'm';
   if (c.hair === 'tudung' || c.hair === 'bun' || c.outfit === 'dress' || c.outfit === 'skirt') return 'f';
   return null;

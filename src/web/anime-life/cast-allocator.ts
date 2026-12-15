@@ -193,7 +193,8 @@ export class CastAllocator {
 
   private place(m: CastMember): void {
     const present = this.entries.get(m.id);
-    const was = present?.pick ?? this.saved.get(m.id);
+    const reset = present !== undefined && isManual(present.member) && !isManual(m);
+    const was = reset ? undefined : (present?.pick ?? this.saved.get(m.id));
     const own = ownPick(m, this.styles);
     const entry = isManual(m) ? this.entry(m, manualPick(m, own, was), true) : (this.keep(m, was, present !== undefined) ?? this.choose(m));
     this.entries.set(m.id, entry);

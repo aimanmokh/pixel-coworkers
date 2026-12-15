@@ -39,8 +39,9 @@ import { configOf, onConfig, receiveConfig, saveConfig } from './config';
 import { LookEditor } from './look-editor';
 import { PackPicker, showPackNotice } from './pack-picker';
 import { applyCharacters, figureHeadLift, onPackNotice, packList } from './people/pack-draw';
-import { castLookFor, validateCast, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
-import { freeLeadHue, type TeamHue } from './people/look';
+import { castLookFor, validateCast, withBossLook, withProjectLook, type CastFile, type LookChoice } from '../core/cast';
+import { setBossChoice } from './people/boss-look';
+import { BOSS_LOOK, freeLeadHue, type TeamHue } from './people/look';
 import '../core/layout-register';
 import { wireLayouts } from './layout-live-wire';
 import { freeDeskFor, freeHireSpotFor } from './seating';
@@ -103,7 +104,12 @@ const records = new History();
 const codeboard = new CodeBoard();
 const engWorld = new EngWorld();
 const editor = connectEditor();
-const looks = new LookEditor($('look-editor'), { save: (project, choice) => saveConfig('cast', withProjectLook(cast, project, choice)) });
+const looks = new LookEditor($('look-editor'), { save: (project, choice) => saveConfig('cast', project === null ? withBossLook(cast, choice) : withProjectLook(cast, project, choice)) });
+$('boss-look').addEventListener('click', () => {
+  if (looks.isOpen()) return looks.close();
+  looks.open({ sid: 'boss', project: null, name: null, base: BOSS_LOOK, choice: cast?.boss });
+  void packPicker.refresh();
+});
 const packPicker = new PackPicker(document.querySelector<HTMLElement>('[data-look-packs]')!, {
   list: packList,
   current: () => configOf('characters'),
@@ -202,6 +208,7 @@ function name(ch: Character): void {
 let cast: CastFile | null = null;
 onConfig('cast', (doc) => {
   cast = validateCast(doc);
+  setBossChoice(cast?.boss ?? null);
   for (const c of chars.values()) c.applyChoice(lookChoice(c.sid, c.project));
 });
 

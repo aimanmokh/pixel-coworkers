@@ -9,6 +9,7 @@ import type { Look } from '../people/look';
 import { drawsAnime } from '../people/pack-draw';
 import type { Activity } from '../people/poses';
 import type { Pose } from '../person';
+import type { AnimeSex } from '../anime/types';
 import type { CastMemory, SavedPicks } from './cast-allocator';
 import { animeLookFor, ANIME_SEAT, drawAnime } from './engine';
 import { sexOf } from './names';
@@ -98,8 +99,19 @@ export function panelLook(c: { readonly sid: string; generatedLook(): Look }): L
 
 const PREVIEW_BODY = 20;
 
+/** Someone in the Look panel, dressed in what is picked so far. */
+export interface Dressed {
+  readonly sid: string;
+  readonly name: string | null;
+  readonly look: Look;
+  readonly choice: LookChoice;
+}
+
+/** Man or woman, or null with the classic people, who are neither. */
+export const bodyOf = (who: Dressed): AnimeSex | null => (drawsAnime() ? sexOf({ id: who.sid, name: who.name, look: who.look, choice: who.choice }) : null);
+
 /** The Look panel's preview of a look not saved yet. */
-export function drawLookPreview(ctx: CanvasRenderingContext2D, who: { readonly sid: string; readonly name: string; readonly look: Look; readonly choice: LookChoice }, classic: Pose, now: number, x: number, y: number): void {
+export function drawLookPreview(ctx: CanvasRenderingContext2D, who: Dressed, classic: Pose, now: number, x: number, y: number): void {
   if (!drawsAnime()) return void drawLayered(ctx, { sid: who.sid, look: who.look }, classic, now, x, y);
   const look = animeLookFor(who.look, sexOf({ id: who.sid, name: who.name, look: who.look, choice: who.choice }), LIFE.seedOf(who.sid));
   drawAnime(ctx, look, { ...ANIME_STILL, body: PREVIEW_BODY, blink: blinking(who.sid, now) }, x, y);

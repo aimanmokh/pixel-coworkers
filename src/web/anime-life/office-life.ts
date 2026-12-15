@@ -1,7 +1,7 @@
 import { TILE } from '../../core/office';
 import type { AnimeLook, AnimeState } from '../anime/types';
 import type { Effect } from '../character-types';
-import { BOSS_LOOK, type Look } from '../people/look';
+import type { Look } from '../people/look';
 import type { Pose } from '../person';
 import { CastAllocator, type CastMember, type CastMemory, type Resolve } from './cast-allocator';
 import { effectEvent, type AnimeEvent } from './moods';
@@ -39,8 +39,6 @@ const PET_MS = 1600;
 /** Company at the boss's desk, and people sharing a joke, stand this close. */
 const VISIT_PX = 4 * TILE;
 const FORGET_MS = 5000;
-/** The boss's own hair is never given to anyone to change. */
-const BOSS_CHOICE = { hair: 'short' } as const;
 
 const MAX_GONE = 30;
 
@@ -195,7 +193,7 @@ export class AnimeLife {
     this.known.set(c.sid, { look: c.look, name, choice: c.choice });
     this.gone.delete(c.sid);
     if (outside) this.passersBy.add(c.sid);
-    const choice = c.look === BOSS_LOOK ? BOSS_CHOICE : c.choice;
+    const choice = c.choice;
     const own = { id: c.sid, look: c.look, ...(choice ? { choice } : {}) };
     return { ...own, sex: sexOf({ ...own, name }), outside };
   }

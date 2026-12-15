@@ -1,19 +1,20 @@
 import { CAST_OPTIONS, type LookChoice } from '../core/cast';
 import type { Pose } from './person';
-import { drawLookPreview } from './anime-life/stage';
+import { bodyOf, drawLookPreview, type Dressed } from './anime-life/stage';
 import { BOTTOMS, HAIRS, OUTERS, SCARVES, SHOES, SKINS, TEAM_HUES, withChoice, type Look, type Pair } from './people/look';
 
 /**
- * "Look" panel: choose how a project's lead looks (hair, skin, outfit, colours, accessories),
+ * "Look" panel: choose how a project's lead, or the boss, looks (hair, skin, outfit, colours, accessories),
  * with a live preview. Saving writes the project's entry in cast.json; Reset removes it so the
  * generated look comes back. Built from DOM nodes only (no HTML strings).
  */
 
 export interface LookTarget {
   readonly sid: string;
-  readonly project: string;
-  /** Their first name: who is drawn as a man or a woman follows it. */
-  readonly name: string;
+  /** The project the look is for, or null for the boss. */
+  readonly project: string | null;
+  /** Their first name: who is drawn as a man or a woman follows it, unless picked. */
+  readonly name: string | null;
   /** The generated look, before any choice. */
   readonly base: Look;
   /** The project's current choice, if any. */
@@ -21,7 +22,7 @@ export interface LookTarget {
 }
 
 export interface LookEditorActions {
-  readonly save: (project: string, choice: LookChoice | null) => Promise<void>;
+  readonly save: (project: string | null, choice: LookChoice | null) => Promise<void>;
 }
 
 const PREVIEW_SCALE = 4;
@@ -63,8 +64,8 @@ export class LookEditor {
   open(target: LookTarget): void {
     this.target = target;
     this.choice = { ...(target.choice ?? {}) };
-    this.title.textContent = `Look for ${target.project}`;
-    this.status.textContent = 'Every session in this project will look like this.';
+    this.title.textContent = target.project === null ? 'Your look' : `Look for ${target.project}`;
+    this.status.textContent = target.project === null ? 'You, the boss. Press B to walk around the office.' : 'Every session in this project will look like this.';
     this.root.hidden = false;
     this.render();
   }
@@ -87,8 +88,11 @@ export class LookEditor {
     ctx.clearRect(0, 0, this.preview.width, this.preview.height);
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(PREVIEW_SCALE, 0, 0, PREVIEW_SCALE, 0, 0);
-    const look = withChoice(this.target.base, this.choice);
-    drawLookPreview(ctx, { sid: this.target.sid, name: this.target.name, look, choice: this.choice }, POSE, now, this.preview.width / PREVIEW_SCALE / 2, this.preview.height / PREVIEW_SCALE - 2);
+    drawLookPreview(ctx, this.dressed(this.target), POSE, now, this.preview.width / PREVIEW_SCALE / 2, this.preview.height / PREVIEW_SCALE - 2);
+  }
+
+  private dressed({ sid, name, base }: LookTarget): Dressed {
+    return { sid, name, look: withChoice(base, this.choice), choice: this.choice };
   }
 
   private async commit(choice: LookChoice | null): Promise<void> {
@@ -110,12 +114,14 @@ export class LookEditor {
 
   private render(): void {
     if (!this.target) return;
-    const look = withChoice(this.target.base, this.choice);
+    const who = this.dressed(this.target);
+    const { look } = who;
+    const body = bodyOf(who);
     const scarf = look.hair === 'tudung';
     this.rows.replaceChildren(
-      this.words('Build', 'build', CAST_OPTIONS.build, look.build),
+      body === null ? this.words('Build', 'build', CAST_OPTIONS.build, look.build) : this.person(body),
       this.words('Outfit', 'outfit', CAST_OPTIONS.outfit, look.outfit),
-      this.words('Hair', 'hair', CAST_OPTIONS.hair, look.hair),
+      this.words('Hair', 'hair', CAST_OPTIONS.hair.filter((h) => body !== 'm' || h !== 'tudung'), look.hair),
       this.swatches(scarf ? 'Scarf' : 'Hair colour', 'hairColour', scarf ? SCARVES : HAIRS, look.hairColour),
       this.swatches('Skin', 'skin', SKINS, look.skin),
       this.named('Team colour', 'team', TEAM_HUES, (h) => h.top, look.top),
@@ -146,6 +152,20 @@ export class LookEditor {
     }
     b.addEventListener('click', onClick);
     return b;
+  }
+
+  /** Man or woman; what only the other wears is taken off. */
+  private person(body: 'm' | 'f'): HTMLElement {
+    const [row, group] = this.row('Person');
+    const pick = (to: 'm' | 'f') => (): void => {
+      const { hair, outfit, hairColour, ...rest } = this.choice;
+      const scarf = to === 'm' && hair === 'tudung';
+      const dress = to === 'm' && (outfit === 'dress' || outfit === 'skirt');
+      this.choice = { ...rest, ...(hair && !scarf ? { hair } : {}), ...(hairColour !== undefined && !scarf ? { hairColour } : {}), ...(outfit && !dress ? { outfit } : {}), body: to };
+      this.render();
+    };
+    group.append(this.button('man', body === 'm', pick('m')), this.button('woman', body === 'f', pick('f')));
+    return row;
   }
 
   private words<F extends 'build' | 'outfit' | 'hair'>(label: string, field: F, options: readonly NonNullable<LookChoice[F]>[], current: string): HTMLElement {

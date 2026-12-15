@@ -6,7 +6,7 @@ import { isoPoint, projectWorld } from './iso-proj';
 import { drawFeetShadow } from './iso-shadows';
 import type { Walker } from './outdoor-items';
 import { BOSS_PALETTE } from './person';
-import { BOSS_LOOK } from './people/look';
+import { bossDress } from './people/boss-look';
 
 /**
  * The boss on foot in the iso scene (Walk as Boss): the figure with its walk cycle, a marker where
@@ -18,7 +18,7 @@ const MARKER = '#f2c14e';
 export function bossWalkItems(v: BossView, now: number): Walker[] {
   const tx = v.x / TILE;
   const ty = (v.y - 6) / TILE;
-  const figure = { sid: 'boss', look: BOSS_LOOK, palette: BOSS_PALETTE, x: v.x, y: v.y };
+  const figure = { sid: 'boss', ...bossDress(), palette: BOSS_PALETTE, x: v.x, y: v.y };
   const body: Walker = {
     at: [tx, ty],
     depth: tx + ty,

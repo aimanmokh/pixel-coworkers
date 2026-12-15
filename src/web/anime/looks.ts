@@ -92,8 +92,8 @@ const TRIMS = ['f4e3c4', 'fbd3cf', 'c6e2f8', 'a7e0d0', 'c191c0'] as const;
 
 const toneAt = <T>(list: readonly T[], pairs: readonly Pair[], pair: Pair): T | undefined => list[pairs.findIndex((p) => p[0] === pair[0])];
 
-function hairColours(look: Look, hair: HairId, pick: Choose): Ramp4 {
-  if (look.key === BOSS_LOOK.key) return BOSS_WHITE;
+function hairColours(look: Look, hair: HairId, pick: Choose, boss: boolean): Ramp4 {
+  if (boss && look.hair !== 'tudung' && look.hairColour[0] === BOSS_LOOK.hairColour[0]) return BOSS_WHITE;
   if (hairStyle(hair).scarf) return toneAt(SCARF_TONES, SCARVES, look.hairColour) ?? ramp4(look.hairColour);
   // A classic scarf says nothing about the hair under it.
   const tone = look.hair === 'tudung' ? HAIR_TONES[pick('hair-colour', 5)] : toneAt(HAIR_TONES, HAIRS, look.hairColour);
@@ -176,11 +176,14 @@ function detailsOf(sex: AnimeSex, hair: HairId, extras: readonly AnimeExtra[], p
 /** How many versions of each hairstyle there are, the drawn original included. */
 const SEEDS = 7;
 
+/** The boss keeps their own hair and white whatever else they wear. */
+const BOSS_WHO = 'boss';
+
 /** `who` settles what the look leaves open (which cut of their hair, the tone, a clip), so it stays when their clothes change. */
 export function animeLookFor(look: Look, sex: AnimeSex, who: string = look.key): AnimeLook {
   const pick: Choose = (salt, n) => hash(`${who}:${sex}:${salt}`) % n;
-  const boss = look.key === BOSS_LOOK.key;
-  const hair: HairId = boss && sex === 'm' ? 'messy' : hairOf(look, sex, pick);
+  const boss = who === BOSS_WHO || look.key === BOSS_LOOK.key;
+  const hair: HairId = boss && sex === 'm' && look.hair === BOSS_LOOK.hair && look.extras.every((e) => e !== 'cap') ? 'messy' : hairOf(look, sex, pick);
   const skin = skinOf(look.skin);
   const extras = extrasOf(look, sex, hair, pick);
   const { marks, ...clothes } = clothesOf(look, sex, hairStyle(hair).scarf === true, pick);
@@ -191,7 +194,7 @@ export function animeLookFor(look: Look, sex: AnimeSex, who: string = look.key):
     skin,
     iris: IRISES[skin][pick('iris', IRISES[skin].length)]!,
     hair,
-    hairColours: hairColours(look, hair, pick),
+    hairColours: hairColours(look, hair, pick, boss),
     ...clothes,
     shoes: [lighter(look.shoe, 0.12), darker(look.shoe, 0.25)],
     extras: [...extras, ...marks],
