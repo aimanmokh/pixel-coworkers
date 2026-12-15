@@ -22,6 +22,9 @@ export type Role =
   /** A subagent: `type` is the agent type (Explore, Plan, code-reviewer, ...), `team` the lead's shirt colour. */
   | { readonly kind: 'hire'; readonly type: string; readonly team: string };
 
+/** What was picked by hand for the anime people, beyond the classic traits. */
+export type Picked = Pick<LookChoice, 'style' | 'wear' | 'bottom' | 'shoe'>;
+
 export interface Look {
   /** Stable cache key: equal keys mean identical pixels. */
   readonly key: string;
@@ -29,6 +32,7 @@ export interface Look {
   readonly outfit: Outfit;
   readonly hair: Hair;
   readonly extras: readonly Extra[];
+  readonly picked?: Picked;
   readonly skin: Pair;
   /** Hair colour, or the scarf colour for a tudung. */
   readonly hairColour: Pair;
@@ -216,7 +220,7 @@ function traits(pick: (salt: string) => number): Traits {
 }
 
 const keyOf = (l: Omit<Look, 'key'>): string =>
-  [l.build, l.outfit, l.hair, [...l.extras].sort().join('+'), l.skin[0], l.hairColour[0], l.top.join(''), l.bottom[0], l.outer[0], l.shoe, l.accent, l.strap, l.legs].join('|');
+  [l.build, l.outfit, l.hair, [...l.extras].sort().join('+'), l.skin[0], l.hairColour[0], l.top.join(''), l.bottom[0], l.outer[0], l.shoe, l.accent, l.strap, l.legs, ...(l.picked ? [`${l.picked.style ?? ''}/${l.picked.wear ?? ''}/${l.picked.bottom ?? ''}/${l.picked.shoe ?? ''}`] : [])].join('|');
 
 const withKey = (l: Omit<Look, 'key'>): Look => ({ ...l, key: keyOf(l) });
 
@@ -342,13 +346,20 @@ function chosenHairColour(base: Look, choice: LookChoice, hair: Hair): Pair {
   return base.hairColour;
 }
 
+function pickedOf({ style, wear, bottom, shoe }: LookChoice): Picked | null {
+  const picked = { ...(style ? { style } : {}), ...(wear ? { wear } : {}), ...(bottom ? { bottom } : {}), ...(shoe !== undefined ? { shoe } : {}) };
+  return Object.keys(picked).length > 0 ? picked : null;
+}
+
 /** A project's chosen look (the cast file) over the generated one; whatever is not chosen stays. */
 export function withChoice(base: Look, choice: LookChoice | undefined): Look {
   if (!choice) return base;
   const hair = choice.hair ?? base.hair;
   const hue = choice.team ? TEAM_HUES[choice.team] : null;
+  const picked = pickedOf(choice);
   return withKey({
     ...base,
+    ...(picked ? { picked } : {}),
     build: choice.build ?? base.build,
     outfit: choice.outfit ?? base.outfit,
     hair,

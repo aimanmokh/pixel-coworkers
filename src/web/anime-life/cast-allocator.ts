@@ -64,7 +64,7 @@ const ROLLS = 24;
 export const headKey = (l: AnimeLook): string => `${l.hair}|${l.hairColours.join()}`;
 
 /** Told apart by nobody at a glance: names for the drawing, and the small variation in the locks. */
-const NOT_A_DIFFERENCE: ReadonlySet<string> = new Set(['key', 'seed']);
+const NOT_A_DIFFERENCE: ReadonlySet<string> = new Set(['key', 'seed', 'wears']);
 
 /** Equal only for people drawn alike, whatever the engine puts in a look. */
 export function signature(l: AnimeLook): string {

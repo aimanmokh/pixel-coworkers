@@ -6,6 +6,7 @@
  */
 
 import type { HairId } from './hair/registry';
+import type { TopId } from './outfits/tops';
 import type { AnimeOutfit } from './outfits/outfit';
 import type { Beard } from './hair/style';
 
@@ -41,6 +42,8 @@ export interface AnimeLook {
   readonly seed?: number;
   /** What they have on; left out, the plain clothes above, as the approved six wear them. */
   readonly outfit?: AnimeOutfit;
+  /** The top they have on, for showing what is picked; the drawing goes by the fields above. */
+  readonly wears?: TopId;
   /** The shape of the glasses; round when left out. */
   readonly glasses?: 'round' | 'square';
   /** The cut of the beard; short when left out. */

@@ -51,7 +51,10 @@ describe('no clones in the office', () => {
     for (const p of people) {
       const plain = animeLookFor(p.look, p.sex);
       expect(cast.lookOf(p.id)!.top).toEqual(plain.top);
-      expect(cast.lookOf(p.id)!.extras.includes('lanyard')).toBe(plain.extras.includes('lanyard'));
+      // A scarf takes the lanyard's place (anime/outfits/pairing.ts).
+      const scarf = [cast.lookOf(p.id)!, plain].some((l) => ['tudung', 'shawl', 'sporty-tudung'].includes(l.hair));
+      const strap = (l: typeof plain): boolean => l.extras.includes('lanyard') || (l.outfit?.accessories.includes('lanyard') ?? false);
+      if (!scarf) expect(strap(cast.lookOf(p.id)!)).toBe(strap(plain));
     }
   });
 });

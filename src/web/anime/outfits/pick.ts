@@ -22,8 +22,12 @@ export interface OutfitWish {
   readonly main: Ramp3;
   /** The classic clothes to stay close to; anything goes when left out. */
   readonly like?: ClassicOutfit;
+  /** The top picked by hand, worn whenever it suits the person. */
+  readonly top?: TopId;
   /** A named colour for the bottoms, worn when it goes with the rest. */
   readonly bottoms?: RampId;
+  /** The bottoms' colour was picked by hand: it is worn whatever the rest. */
+  readonly bottomsPicked?: boolean;
   /** Accessories they must have for their role; only tops that take them are picked, if any suit. */
   readonly needs?: readonly AccessoryId[];
   /** The lanyard's strap. */
@@ -62,6 +66,7 @@ function topsFor(w: OutfitWish): readonly TopId[] {
 }
 
 function weightedTop(w: OutfitWish): TopId {
+  if (w.top !== undefined && suitsTop(w.top, w.sex, w.hair) && bottomsFor(w.top, w.sex, w.hair).length > 0) return w.top;
   const tops = topsFor(w);
   const weights = tops.map((id) => topOf(id).weight ?? 1);
   let left = ((hash(`${w.seed}:top`) % 10_000) / 10_000) * weights.reduce((a, b) => a + b, 0);
@@ -90,6 +95,7 @@ const GOLD_OVER_WHITE: ReadonlySet<TopId> = new Set<TopId>(['batik', 'suit', 'sh
 function bottomColour(w: OutfitWish, scheme: SchemeId, top: TopId, bottom: BottomId, choose: Choose): RampId {
   const own = topOf(top).bottomColour as RampId | undefined;
   if (own) return own;
+  if (w.bottomsPicked && w.bottoms) return w.bottoms;
   if (bottom === 'jeans') return scheme === 'blue' || scheme === 'navy' ? 'charcoal' : 'denim';
   const open = schemeOf(scheme).bottoms.filter((id) => id !== scheme);
   const wished = w.bottoms !== undefined && open.includes(w.bottoms) ? w.bottoms : choose('bottom-colour', open);

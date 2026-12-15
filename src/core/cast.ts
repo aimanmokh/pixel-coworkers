@@ -17,6 +17,17 @@ export const CAST_OPTIONS = {
   team: ['coral', 'mustard', 'teal', 'sky', 'lavender', 'pink', 'leaf'],
   bottom: ['denim', 'navy', 'charcoal', 'khaki', 'brown', 'black'],
   outer: ['walnut', 'navy', 'grey', 'olive', 'camel', 'plum'],
+  /** The anime people's hairstyles (anime/hair/registry.ts); `hair` stays the nearest classic one. */
+  style: [
+    'messy', 'curly', 'spiky', 'neat', 'curtains', 'crew', 'man-bun', 'wavy', 'side-fringe', 'locs', 'shaved',
+    'ponytail', 'tudung', 'long', 'bob', 'low-tails', 'braid', 'messy-bun', 'pixie', 'waves', 'puff', 'shawl', 'sporty-tudung',
+  ],
+  /** Their tops and full outfits (anime/outfits/tops.ts); `outfit` stays the nearest classic one. */
+  wear: [
+    'classic-blazer', 'classic-hoodie', 'classic-tee', 'classic-long', 'classic-polo', 'rolled-shirt', 'shirt-tie', 'open-jacket', 'knit-vest',
+    'striped-tee', 'cardigan', 'denim-jacket', 'bomber', 'hoodie', 'puffer-vest', 'dungarees', 'bow-blouse', 'raglan', 'apron', 'batik',
+    'baju-kurung', 'baju-melayu', 'dress', 'maxi-dress', 'suit',
+  ],
   skins: 6,
   /** Hair colours; with a tudung the colour picks from the scarves instead. */
   hairColours: 8,
@@ -35,6 +46,8 @@ export interface LookChoice {
   readonly team?: Of<'team'>;
   readonly bottom?: Of<'bottom'>;
   readonly outer?: Of<'outer'>;
+  readonly style?: Of<'style'>;
+  readonly wear?: Of<'wear'>;
   readonly skin?: number;
   readonly hairColour?: number;
   readonly shoe?: number;
@@ -60,6 +73,8 @@ const FIELDS: Readonly<Record<keyof LookChoice, (v: unknown, look: Record<string
   build: (v) => oneOf(CAST_OPTIONS.build, v),
   outfit: (v) => oneOf(CAST_OPTIONS.outfit, v),
   hair: (v) => oneOf(CAST_OPTIONS.hair, v),
+  style: (v) => oneOf(CAST_OPTIONS.style, v),
+  wear: (v) => oneOf(CAST_OPTIONS.wear, v),
   team: (v) => oneOf(CAST_OPTIONS.team, v),
   bottom: (v) => oneOf(CAST_OPTIONS.bottom, v),
   outer: (v) => oneOf(CAST_OPTIONS.outer, v),

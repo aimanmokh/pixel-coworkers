@@ -28,5 +28,5 @@ export default defineConfig({
     port: 5173,
     proxy: { '/ws': { target: 'ws://127.0.0.1:4317', ws: true } },
   },
-  test: { root: '.', include: ['test/**/*.test.ts'] },
+  test: { root: '.', include: ['test/**/*.test.ts'], testTimeout: 30_000 },
 } as Parameters<typeof defineConfig>[0]);

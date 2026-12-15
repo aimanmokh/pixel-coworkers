@@ -1,6 +1,8 @@
 import { CAST_OPTIONS, type LookChoice } from '../core/cast';
 import type { Pose } from './person';
-import { bodyOf, drawLookPreview, type Dressed } from './anime-life/stage';
+import type { AnimeLook } from './anime/types';
+import { asBody, styleOptions, wearOptions, type LookOption } from './look-anime';
+import { animeOf, drawLookPreview, type Dressed } from './anime-life/stage';
 import { BOTTOMS, HAIRS, OUTERS, SCARVES, SHOES, SKINS, TEAM_HUES, withChoice, type Look, type Pair } from './people/look';
 
 /**
@@ -108,7 +110,9 @@ export class LookEditor {
   }
 
   private set<F extends Field>(field: F, value: LookChoice[F]): void {
-    this.choice = { ...this.choice, [field]: value };
+    const { style, wear, ...rest } = this.choice;
+    const kept = { ...rest, ...(style && field !== 'hair' ? { style } : {}), ...(wear && field !== 'outfit' ? { wear } : {}) };
+    this.choice = { ...kept, [field]: value };
     this.render();
   }
 
@@ -116,12 +120,10 @@ export class LookEditor {
     if (!this.target) return;
     const who = this.dressed(this.target);
     const { look } = who;
-    const body = bodyOf(who);
+    const anime = animeOf(who);
     const scarf = look.hair === 'tudung';
     this.rows.replaceChildren(
-      body === null ? this.words('Build', 'build', CAST_OPTIONS.build, look.build) : this.person(body),
-      this.words('Outfit', 'outfit', CAST_OPTIONS.outfit, look.outfit),
-      this.words('Hair', 'hair', CAST_OPTIONS.hair.filter((h) => body !== 'm' || h !== 'tudung'), look.hair),
+      ...(anime ? this.animeRows(anime) : this.classicRows(look)),
       this.swatches(scarf ? 'Scarf' : 'Hair colour', 'hairColour', scarf ? SCARVES : HAIRS, look.hairColour),
       this.swatches('Skin', 'skin', SKINS, look.skin),
       this.named('Team colour', 'team', TEAM_HUES, (h) => h.top, look.top),
@@ -154,17 +156,26 @@ export class LookEditor {
     return b;
   }
 
-  /** Man or woman; what only the other wears is taken off. */
-  private person(body: 'm' | 'f'): HTMLElement {
-    const [row, group] = this.row('Person');
-    const pick = (to: 'm' | 'f') => (): void => {
-      const { hair, outfit, hairColour, ...rest } = this.choice;
-      const scarf = to === 'm' && hair === 'tudung';
-      const dress = to === 'm' && (outfit === 'dress' || outfit === 'skirt');
-      this.choice = { ...rest, ...(hair && !scarf ? { hair } : {}), ...(hairColour !== undefined && !scarf ? { hairColour } : {}), ...(outfit && !dress ? { outfit } : {}), body: to };
+  private classicRows(look: Look): HTMLElement[] {
+    return [
+      this.words('Build', 'build', CAST_OPTIONS.build, look.build),
+      this.words('Outfit', 'outfit', CAST_OPTIONS.outfit, look.outfit),
+      this.words('Hair', 'hair', CAST_OPTIONS.hair, look.hair),
+    ];
+  }
+
+  private animeRows(now: AnimeLook): HTMLElement[] {
+    const bodies = (['m', 'f'] as const).map((body): LookOption => ({ id: body, label: body === 'm' ? 'man' : 'woman', on: body === now.sex, choice: asBody(body, now, this.choice) }));
+    return [this.options('Person', bodies), this.options('Hair', styleOptions(now, this.choice)), this.options('Outfit', wearOptions(now, this.choice))];
+  }
+
+  private options(label: string, options: readonly LookOption[]): HTMLElement {
+    const [row, group] = this.row(label);
+    const pick = (choice: LookChoice) => (): void => {
+      this.choice = choice;
       this.render();
     };
-    group.append(this.button('man', body === 'm', pick('m')), this.button('woman', body === 'f', pick('f')));
+    group.append(...options.map((o) => this.button(o.label, o.on, pick(o.choice))));
     return row;
   }
 

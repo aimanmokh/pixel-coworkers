@@ -108,6 +108,9 @@ function hairColours(look: Look, hair: HairId, pick: Choose, boss: boolean): Ram
   return ramps[pick('tone', ramps.length)]!;
 }
 
+/** A hairstyle picked by hand may leave no room for a cap or headset. */
+const fitsHead = (e: AnimeExtra, hair: HairId): boolean => (e !== 'cap' || hairStyle(hair).cap === true) && (e !== 'headphones' || hairStyle(hair).headset !== false);
+
 /** Whether a cap or headset this person's role or look gives them fits the style. */
 function fits(look: Look, id: HairId): boolean {
   const style = hairStyle(id);
@@ -116,6 +119,8 @@ function fits(look: Look, id: HairId): boolean {
 
 /** A style that suits the person, fits what they wear, and stands in for their classic hair if any does. */
 function hairOf(look: Look, sex: AnimeSex, pick: Choose): HairId {
+  const picked = look.picked?.style;
+  if (picked && suits(picked, sex)) return picked;
   const scarf = sex === 'f' && look.hair === 'tudung';
   const suitable = HAIR_IDS.filter((id) => suits(id, sex) && (hairStyle(id).scarf === true) === scarf && (scarf || fits(look, id)));
   const close = suitable.filter((id) => hairStyle(id).standsFor.includes(look.hair));
@@ -126,12 +131,14 @@ function hairOf(look: Look, sex: AnimeSex, pick: Choose): HairId {
 /** Their own clothes as plain fields: what the boss and the approved six are drawn from. */
 type Plain = Pick<AnimeLook, 'top' | 'longSleeves' | 'bottoms' | 'legs' | 'shoes'>;
 
+const shoesOf = (look: Look): Plain['shoes'] => [lighter(look.shoe, 0.12), darker(look.shoe, 0.25)];
+
 const bossClothes = (look: Look): Plain => ({
   top: cloth(look.outer),
   longSleeves: true,
   bottoms: cloth(look.bottom),
   legs: 'trousers',
-  shoes: [lighter(look.shoe, 0.12), darker(look.shoe, 0.25)],
+  shoes: shoesOf(look),
 });
 
 /** The anime colour for each of the classic trousers. */
@@ -142,18 +149,22 @@ const bottomName = (look: Look): RampId | undefined => BOTTOM_NAMES[Object.keys(
 const likeOf = (look: Look, sex: AnimeSex): Look['outfit'] => (sex === 'm' && (look.outfit === 'skirt' || look.outfit === 'dress') ? 'shirt' : look.outfit);
 
 /** The outfit a look turns into: its main colour is the look's own, and a role's lanyard stays on. */
-function outfitOf(look: Look, sex: AnimeSex, hair: HairId, extras: readonly AnimeExtra[]): AnimeOutfit {
-  return pickOutfit({
-    seed: `${look.key}:${sex}`,
+function outfitOf(look: Look, sex: AnimeSex, hair: HairId, extras: readonly AnimeExtra[], who: string): AnimeOutfit {
+  const { picked } = look;
+  const outfit = pickOutfit({
+    seed: `${who}:${sex}`,
     sex,
     hair,
     main: cloth(look.outfit === 'blazer' ? look.outer : look.top),
     like: likeOf(look, sex),
+    ...(picked?.wear ? { top: picked.wear } : {}),
     bottoms: bottomName(look),
+    bottomsPicked: picked?.bottom !== undefined,
     needs: extras.includes('lanyard') ? ['lanyard'] : [],
     strap: plain(look.strap),
     headwear: extras.includes('cap') || extras.includes('headphones'),
   });
+  return picked?.shoe === undefined ? outfit : { ...outfit, colours: { ...outfit.colours, shoes: shoesOf(look) } };
 }
 
 const ORIGINAL_EXTRAS: Readonly<Record<NonNullable<Top['original']>, readonly AnimeExtra[]>> = { tie: ['tie'], hoodie: ['lanyard', 'hood'], polo: ['collar'], tee: [], long: [] };
@@ -171,15 +182,15 @@ export function wearOutfit(look: AnimeLook, outfit: AnimeOutfit): AnimeLook {
     shoes: colours.shoes,
   };
   const { outfit: _before, ...person } = look;
-  if (!top.original) return { ...person, ...plainClothes, outfit, key: `${look.key}|${outfitKey(outfit)}` };
-  return { ...person, ...plainClothes, extras: [...look.extras, ...ORIGINAL_EXTRAS[top.original]], key: `${look.key}|${outfitKey(outfit)}` };
+  if (!top.original) return { ...person, ...plainClothes, outfit, wears: outfit.top, key: `${look.key}|${outfitKey(outfit)}` };
+  return { ...person, ...plainClothes, extras: [...look.extras, ...ORIGINAL_EXTRAS[top.original]], wears: outfit.top, key: `${look.key}|${outfitKey(outfit)}` };
 }
 
 const CARRIED: readonly AnimeExtra[] = ['glasses', 'beard', 'headphones', 'cap', 'lanyard', 'tie'];
 
 function extrasOf(look: Look, sex: AnimeSex, hair: HairId, pick: Choose): readonly AnimeExtra[] {
   const scarf = hairStyle(hair).scarf === true;
-  const kept = CARRIED.filter((e) => (look.extras as readonly string[]).includes(e) && !(e === 'beard' && sex === 'f') && !((e === 'cap' || e === 'headphones' || e === 'lanyard') && scarf));
+  const kept = CARRIED.filter((e) => (look.extras as readonly string[]).includes(e) && !(e === 'beard' && sex === 'f') && !((e === 'cap' || e === 'headphones' || e === 'lanyard') && scarf) && fitsHead(e, hair));
   const bow = sex === 'f' && !scarf && !kept.includes('cap') && pick('bow', 100) < 50;
   return bow ? [...kept, 'bow'] : kept;
 }
@@ -209,7 +220,7 @@ const BOSS_WHO = 'boss';
 export function animeLookFor(look: Look, sex: AnimeSex, who: string = look.key): AnimeLook {
   const pick: Choose = (salt, n) => hash(`${who}:${sex}:${salt}`) % n;
   const boss = who === BOSS_WHO || look.key === BOSS_LOOK.key;
-  const hair: HairId = boss && sex === 'm' && look.hair === BOSS_LOOK.hair && look.extras.every((e) => e !== 'cap') ? 'messy' : hairOf(look, sex, pick);
+  const hair: HairId = boss && !look.picked?.style && sex === 'm' && look.hair === BOSS_LOOK.hair && look.extras.every((e) => e !== 'cap') ? 'messy' : hairOf(look, sex, pick);
   const skin = skinOf(look.skin);
   const extras = extrasOf(look, sex, hair, pick);
   const tool = look.extras.includes('pencil') ? 'pencil' : look.extras.includes('pen') ? 'pen' : null;
@@ -228,7 +239,10 @@ export function animeLookFor(look: Look, sex: AnimeSex, who: string = look.key):
     seed: boss ? 0 : pick('seed', SEEDS),
     ...(tool ? { tool } : {}),
   };
-  return boss ? person : wearOutfit(person, outfitOf(look, sex, hair, extras));
+  // The boss has clothes of their own until another outfit is picked; their tie goes with those.
+  if (boss && !look.picked?.wear) return { ...person, wears: 'classic-blazer' };
+  const bare = boss ? { ...person, extras: extras.filter((e) => e !== 'tie') } : person;
+  return wearOutfit(bare, outfitOf(look, sex, hair, bare.extras, who));
 }
 
 export { ANIME_PRESETS } from './presets';
