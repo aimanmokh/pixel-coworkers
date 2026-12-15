@@ -1,0 +1,113 @@
+import { drawBody, type BodyLayers } from './body';
+import { leanOf } from './body-view';
+import { drawHead, type HeadLayers } from './head';
+import { OUTLINE } from './palette';
+import { ORIGIN, PixelGrid, radians, rnd } from './pixels';
+import { ANIME_H, ANIME_W, type AnimeLook, type AnimeState } from './types';
+
+/**
+ * One anime person as whole pixels: a pure function of the look and the state. The head and the
+ * body are separate layers, so the canvas side can keep each and only stack them again.
+ */
+
+/** Below this frame row a leaning head stays behind the body. */
+const SHOULDER_ROW = 16 + ORIGIN;
+const TURN_MAX = 85;
+
+/** Rows everyone's upper body is down: women stand a row shorter, and each step lifts by one. */
+export function bobOf(look: AnimeLook, state: AnimeState): number {
+  const step = state.phase !== null && Math.abs(Math.cos(state.phase * 2 * Math.PI)) > 0.7 ? -1 : 0;
+  return step + (look.sex === 'f' ? 1 : 0);
+}
+
+const headAngle = (state: AnimeState): number => radians(state.body) + radians(Math.max(-TURN_MAX, Math.min(TURN_MAX, state.turn)));
+
+export function headLayers(look: AnimeLook, state: AnimeState): HeadLayers {
+  return drawHead(look, {
+    angle: headAngle(state),
+    glance: state.glance,
+    blink: state.blink,
+    mood: state.mood,
+    mouth: state.mouth,
+    drop: bobOf(look, state) + state.nod,
+    swing: state.phase === null ? 0 : state.phase * 2 * Math.PI,
+  });
+}
+
+export function bodyLayers(look: AnimeLook, state: AnimeState): BodyLayers {
+  return drawBody(look, { angle: radians(state.body), headAngle: headAngle(state), pose: state.pose, phase: state.phase, tick: state.tick, bob: bobOf(look, state) });
+}
+
+/** How far the head sits from its usual place: forward and down in a bow. */
+export function headShift(state: AnimeState): readonly [dx: number, dy: number] {
+  const lean = leanOf(state.pose);
+  return lean ? [rnd(lean.reach * 1.25 * Math.sin(radians(state.body))), lean.drop + 1] : [0, 0];
+}
+
+function copyOver(out: Uint32Array, src: Uint32Array): void {
+  for (let i = 0; i < out.length; i++) if (src[i] !== 0) out[i] = src[i]!;
+}
+
+/** The head over the body, leaning: each row slides a little more toward the top. */
+function leaningHead(out: Uint32Array, head: HeadLayers, tilt: number): void {
+  for (let y = 0; y < ANIME_H; y++) {
+    const dx = rnd((14 + ORIGIN - y) * 0.11 * tilt);
+    for (let x = Math.max(0, -dx); x < ANIME_W && x + dx < ANIME_W; x++) {
+      const i = y * ANIME_W + x;
+      const colour = head.front.data[i] || head.behind.data[i]!;
+      if (colour !== 0 && !(y > SHOULDER_ROW && out[i + dx] !== 0)) out[i + dx] = colour;
+    }
+  }
+}
+
+function shifted(src: PixelGrid, dx: number, dy: number): PixelGrid {
+  const out = new PixelGrid();
+  for (let y = 0; y < ANIME_H; y++) {
+    for (let x = 0; x < ANIME_W; x++) {
+      const colour = src.data[y * ANIME_W + x]!;
+      if (colour !== 0) out.px(x - ORIGIN + dx, y - ORIGIN + dy, colour);
+    }
+  }
+  return out;
+}
+
+/** Stack the layers: hair hanging behind, the body, the head, then raised arms and things held up. */
+export function stackLayers(body: BodyLayers, head: HeadLayers, state: AnimeState): PixelGrid {
+  const grid = new PixelGrid();
+  const out = grid.data;
+  const [dx, dy] = headShift(state);
+  const placed = dx === 0 && dy === 0 ? head : { front: shifted(head.front, dx, dy), behind: shifted(head.behind, dx, dy) };
+  const bentAway = dy > 0 && Math.cos(radians(state.body)) < -0.2;
+  if (bentAway) {
+    copyOver(out, placed.behind.data);
+    copyOver(out, placed.front.data);
+    copyOver(out, body.under.data);
+  } else if (state.tilt !== 0) {
+    copyOver(out, body.under.data);
+    leaningHead(out, placed, state.tilt);
+  } else {
+    copyOver(out, placed.behind.data);
+    copyOver(out, body.under.data);
+    copyOver(out, placed.front.data);
+  }
+  copyOver(out, body.over.data);
+  return grid;
+}
+
+/** A person without the outline, at exactly the given angles. */
+export function renderAnime(look: AnimeLook, state: AnimeState): PixelGrid {
+  return stackLayers(bodyLayers(look, state), headLayers(look, state), state);
+}
+
+/** The dark line round everything, filling empty pixels beside painted ones. */
+export function outlined(src: PixelGrid, ink: number = OUTLINE): PixelGrid {
+  const out = new PixelGrid();
+  const s = src.data;
+  for (let y = 0, i = 0; y < ANIME_H; y++) {
+    for (let x = 0; x < ANIME_W; x++, i++) {
+      if (s[i] !== 0) out.data[i] = s[i]!;
+      else if ((x + 1 < ANIME_W && s[i + 1]) || (x > 0 && s[i - 1]) || (y + 1 < ANIME_H && s[i + ANIME_W]) || (y > 0 && s[i - ANIME_W])) out.data[i] = ink;
+    }
+  }
+  return out;
+}
