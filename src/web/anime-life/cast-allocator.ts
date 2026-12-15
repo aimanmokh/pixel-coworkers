@@ -30,6 +30,8 @@ export interface CastPick {
   readonly colour: number;
   readonly skin: number;
   readonly extras: readonly Extra[];
+  /** Another roll of the engine's own variety (rare bold hair colours follow from the key). */
+  readonly roll?: number;
 }
 export type SavedPicks = Readonly<Record<string, CastPick>>;
 
@@ -56,12 +58,18 @@ interface Entry {
 const NATURAL = 6;
 const FREE_EXTRAS: readonly Extra[] = ['glasses', 'headphones', 'beard'];
 const MAX_SAVED = 200;
+/** Rolls to try before two people may share a head. */
+const ROLLS = 8;
 
 export const headKey = (l: AnimeLook): string => `${l.hair}|${l.hairColours.join()}`;
 
-/** Equal only for people drawn exactly alike. */
+/** Told apart by nobody at a glance: names for the drawing, and the small variation in the locks. */
+const NOT_A_DIFFERENCE: ReadonlySet<string> = new Set(['key', 'seed']);
+
+/** Equal only for people drawn alike, whatever the engine puts in a look. */
 export function signature(l: AnimeLook): string {
-  return [headKey(l), l.sex, l.skin, l.iris, l.top.join(), l.longSleeves, l.bottoms.join(), l.legs, l.shoes.join(), [...l.extras].sort().join()].join('|');
+  const fields = Object.entries(l).filter(([k]) => !NOT_A_DIFFERENCE.has(k));
+  return JSON.stringify(fields.map(([k, v]) => [k, Array.isArray(v) && k === 'extras' ? [...v].sort() : v]).sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)));
 }
 
 const coloursOf = (hair: Hair): readonly Pair[] => (hair === 'tudung' ? SCARVES : HAIRS);
@@ -70,7 +78,7 @@ const indexOf = (list: readonly Pair[], p: Pair): number => list.findIndex((q) =
 
 function wearing(look: Look, pick: CastPick): Look {
   const extras = [...look.extras.filter((e) => !FREE_EXTRAS.includes(e)), ...pick.extras];
-  const key = `${look.key}|${pick.hair}${pick.colour}s${pick.skin}${pick.extras.join('+')}`;
+  const key = `${look.key}|${pick.hair}${pick.colour}s${pick.skin}${pick.extras.join('+')}${pick.roll ? `r${pick.roll}` : ''}`;
   return { ...look, hair: pick.hair, hairColour: coloursOf(pick.hair)[pick.colour] ?? look.hairColour, skin: SKINS[pick.skin] ?? look.skin, extras, key };
 }
 
@@ -128,6 +136,7 @@ function validPick(v: unknown): v is CastPick {
   if (!isRecord(v) || !CAST_OPTIONS.hair.some((h) => h === v.hair) || !Array.isArray(v.extras)) return false;
   const colours = coloursOf(v.hair as Hair).length;
   const within = (n: unknown, max: number): boolean => Number.isInteger(n) && (n as number) >= 0 && (n as number) < max;
+  if (v.roll !== undefined && !within(v.roll, ROLLS)) return false;
   return within(v.colour, colours) && within(v.skin, SKINS.length) && v.extras.every((e) => FREE_EXTRAS.includes(e as Extra));
 }
 
@@ -159,12 +168,13 @@ export class CastAllocator {
     return this.entries.get(id)?.anime;
   }
 
-  release(id: string): void {
-    this.entries.delete(id);
+  /** The person's own look with what the allocator gave them, for the Look panel to start from. */
+  wornBy(id: string): Look | null {
+    return this.entries.get(id)?.look ?? null;
   }
 
-  ids(): IterableIterator<string> {
-    return this.entries.keys();
+  release(id: string): void {
+    this.entries.delete(id);
   }
 
   private settled(m: CastMember): boolean {
@@ -210,9 +220,11 @@ export class CastAllocator {
     for (const r of rivals) worn.set(r.head, (worn.get(r.head) ?? 0) + 1);
     const own = ownPick(m, this.styles);
     const options = headOptions(m, own, this.styles);
-    for (const pick of options) {
-      const e = this.entry(m, pick, false);
-      if (!worn.has(e.head)) return e;
+    for (let roll = 0; roll < ROLLS; roll++) {
+      for (const pick of options) {
+        const e = this.entry(m, roll ? { ...pick, roll } : pick, false);
+        if (!worn.has(e.head)) return e;
+      }
     }
     return this.tellApart(m, options, worn, new Set(rivals.map((r) => r.signature))) ?? this.entry(m, own, false);
   }
@@ -248,10 +260,18 @@ export class CastAllocator {
   }
 }
 
+/** Keys to try when counting: enough to meet every bold colour the engine gives to a few. */
+const COUNT_KEYS = 60;
+
 /** How many different heads there are for men or women, with the engine as it is. */
 export function distinctHeads(sex: AnimeSex, resolve: Resolve, styles: readonly Hair[] = CAST_OPTIONS.hair): number {
-  const heads = hairsOf(sex, styles).flatMap((hair) => coloursOf(hair).map((hairColour, i) => headKey(resolve({ ...PLAIN, hair, hairColour, key: `head|${hair}|${i}` }, sex))));
-  return new Set(heads).size;
+  const heads = new Set<string>();
+  for (const hair of hairsOf(sex, styles)) {
+    coloursOf(hair).forEach((hairColour, i) => {
+      for (let k = 0; k < COUNT_KEYS; k++) heads.add(headKey(resolve({ ...PLAIN, hair, hairColour, key: `head|${hair}|${i}|${k}` }, sex)));
+    });
+  }
+  return heads.size;
 }
 
 const PLAIN: Look = {

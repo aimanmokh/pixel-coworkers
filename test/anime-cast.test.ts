@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hash, lookFor, withChoice, type Look } from '../src/web/people/look';
+import { hash, lookFor, withChoice } from '../src/web/people/look';
 import type { LookChoice } from '../src/core/cast';
 import type { AnimeSex } from '../src/web/anime/types';
 import { animeLookFor } from '../src/web/anime-life/engine';
@@ -155,8 +155,8 @@ describe('passers-by', () => {
   });
 });
 
-it('counts new hairstyles as soon as the list has them', () => {
-  const wider = (look: Look, sex: AnimeSex): ReturnType<typeof animeLookFor> => ({ ...animeLookFor(look, sex), iris: look.hair });
-  expect(distinctHeads('m', wider)).toBeGreaterThan(0);
-  expect(distinctHeads('m', animeLookFor, ['curly'])).toBe(8);
+it('a longer list of hairstyles gives more heads', () => {
+  expect(distinctHeads('m', animeLookFor, ['curly'])).toBeGreaterThanOrEqual(8);
+  expect(distinctHeads('m', animeLookFor, ['curly', 'short'])).toBeGreaterThan(distinctHeads('m', animeLookFor, ['curly']));
+  expect(distinctHeads('m', animeLookFor, ['tudung'])).toBe(0);
 });

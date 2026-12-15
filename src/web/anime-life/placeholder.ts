@@ -40,7 +40,7 @@ export function animeLookFor(look: Look, sex: AnimeSex): AnimeLook {
 const sits = (s: AnimeState): boolean => s.pose === 'sit' || s.pose.startsWith('sit-') || s.pose === 'eat';
 
 /** The top of the head, from the feet (y up is negative). */
-export function animeHead(state: AnimeState, _look: AnimeLook): { readonly x: number; readonly y: number } {
+function animeHead(state: AnimeState, _look: AnimeLook): { readonly x: number; readonly y: number } {
   return { x: 0, y: -30 + state.nod + (sits(state) ? 1 : 0) };
 }
 
