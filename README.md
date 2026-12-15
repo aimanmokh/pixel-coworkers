@@ -7,122 +7,187 @@
 
 **Your Claude Code sessions, as coworkers in a pixel-art office.**
 
-Pixel Coworkers opens an isometric pixel office in VS Code (or in your browser). Every Claude Code session on your machine walks in as a coworker and acts out what it is doing: it reads at the filing cabinet, types the real diff at its desk, runs commands at the terminal and raises its hand when it needs you. Subagents walk in from the street as new hires in their lead's team colour, work in the boardroom and bring their reports back. Walk the floor as the boss, talk to your agents, and build your own office. It all runs on your machine.
+Pixel Coworkers opens a small isometric office in VS Code or in your browser. Every Claude Code session on your machine walks in as a coworker and acts out what it is doing: it reads at the filing cabinet, types the real diff at its desk, runs commands and raises a hand when it needs you. Subagents come in from the street as new hires and bring their reports back.
 
-It is a toy first and a monitor second: pleasant to keep open on a second screen, and useful when you want to know at a glance who is working, who is stuck and who is waiting on you.
+![Animated isometric pixel-art office beside a street. Anime-style coworkers work at the engineering desks while a bus pulls up outside. A line of new helpers gets off, walks through the revolving door and the lobby, and gathers around the long boardroom table, where their lead says "Great, everyone is here!". Short speech bubbles and a small code card pop up.](extension/media/hero.gif)
 
-![Pixel Coworkers: a busy isometric pixel office, with agents walking between desks, the filing cabinets and the boardroom while others type at their monitors](extension/media/hero.gif)
+It is a toy first and a monitor second: pleasant to keep open on a second screen, and useful when you want to know at a glance who is working, who is stuck and who is waiting on you. It runs on your machine, with no telemetry.
 
-| | |
-|---|---|
-| ![The office by day: agents at their desks, a meeting in the boardroom and the street outside the narrow front of the building](extension/media/office-day.png) | ![The same office at night, with the lights on inside and the street lamps lit](extension/media/office-night.png) |
-| ![Following one agent: the camera is zoomed in on them and their record panel lists prompts, diffs and commands](extension/media/follow.png) | ![Walk as Boss: the boss stands next to an agent under an "E: talk · Q: see work" prompt, with the talk box open over the agent's head](extension/media/boss-talk.png) |
-| ![The boss petting the office dog, with pixel hearts rising over the dog](extension/media/dog.png) | ![The office editor: the furniture catalog with a search box on one side and the inspector for the selected piece on the other](extension/media/editor.png) |
-| ![The editor's template gallery with small plans of Blank, Classic office, Small studio and Big open office, or a building turned on its site](extension/media/editor-templates.png) | ![The Scene settings panel with time of day, time speed, weather, season and chat bubbles](extension/media/scene.png) |
-| ![Rain falling on the street in front of the office](extension/media/weather.png) | ![The roster: each agent with a pixel portrait, a status pip, a context meter and their hired helpers](extension/media/roster.png) |
+**Get started:**
 
-## What you'll see
+1. Install **Pixel Coworkers** from the Extensions view.
+2. Run **Pixel Coworkers: Open Office** from the Command Palette and use Claude Code as usual.
+3. No session running? **Pixel Coworkers: Play Demo** shows you around.
 
-| When Claude Code... | ...in the office |
-|---|---|
-| gets a prompt | A note lands on the agent's desk and they read it |
-| is thinking | They swivel in their chair with a `…` bubble, for as long as the model is working |
-| replies | A chat bubble with the real text |
-| reads files (`Read`, `Grep`, `Glob`) | They walk to the filing cabinet (`×7` for seven files in a row) |
-| edits files (`Edit`, `Write`) | They type at their desk; the monitor card shows the real diff |
-| runs a command (`Bash`) | They go to the terminal; the card shows the command and its output |
-| passes or fails tests | A fist pump and a green ✓, or a facepalm and a red ✗ |
-| searches the web or uses a skill (`WebSearch`, `WebFetch`, skills) | A trip to the bookshelf |
-| calls an MCP tool | A visit to the mail room |
-| writes a todo list | The plan goes up on the big whiteboard, every task in full, with a progress bar |
-| starts subagents | New hires walk in from the street wearing their lead's team colour and a team badge. They fill the boardroom, then the round meeting pod, the lounge, the canteen and the terrace; they hand in their reports and leave |
-| sends a message to another agent (`SendMessage`) | They walk over and talk |
-| waits for your permission | Hand up, amber bubble, and the tab title reads `(1) needs you` |
-| compacts its context | Files boxed up and carried to the archive |
-| goes idle | Coffee, then now and then a longer break (ping-pong, the arcade, a snack, the terrace), then dozing at the desk. The office dog may come over to say hello |
+More in the [Quick start](#quick-start), or go straight to [Privacy](#privacy).
 
-The **roster** on the side lists everyone on the floor with a pixel portrait, a status pip and their hired helpers. A meter shows how full each agent's **context window** is (also a thin bar under their name tag: green, amber from 60%, red from 85%), and each session shows its **progress**: tasks done and left, and how many hired agents have finished. Click anyone to open their record and have the camera follow them.
+New in 1.1.0: every person is redrawn in an anime pixel style, you can choose how the boss looks, and the boss can run. See the [changelog](https://github.com/aimanmokh/pixel-coworkers/blob/main/CHANGELOG.md).
 
-**Look:** click someone and choose **Look** to pick how that project's agent appears (build, outfit, hair or tudung, skin, team colour, trousers, shoes, glasses and more, with a live preview). Every session in that project then looks the same; **Reset** brings back the generated look. Choices are saved in `~/.bullpen/cast.json`. You can also pick a sprite pack there (see Sprite packs below).
+## A short tour
 
-**Also in the office:**
+### Everyone has a look of their own
 
-- **Sound** (header toggle, off by default): synthesised office sounds and status cues, such as a chime when someone needs you and a ding when tests pass, with a mixer (Status, Office, Breaks, Street, Ambience) and an "Important only" switch.
-- **Radio** (header toggle, off by default): a quiet chiptune loop, bright by day and mellow at night, with a new song every three hours.
-- **Snapshot** (top right): saves a picture with prompts and code hidden.
-- **While you were away:** come back after a while and a small card tells you what happened.
+There are 23 hairstyles, three of them headscarves, and 25 tops and full outfits: office wear, casual wear, baju kurung, baju Melayu and batik. No two people in the office share the same hairstyle and colour until the combinations run out, unless you picked their looks yourself. Here are forty of the looks, drawn with the office's own character art.
 
-## Walk as Boss
+![Forty pixel-art coworkers in four rows on a beige floor, each with a different look: hoodies, suits, dresses, dungarees, tudung, baju kurung, baju Melayu and batik shirts. Most are smiling; some wave or laugh, one carries a box, one is on the phone and one has a pink heart above her.](extension/media/wardrobe.png)
 
-Press `B` (or click **Walk as Boss** in the header) to get up from the boss desk and walk the office yourself. The camera follows you; zooming keeps the follow, and a pan or `1` snaps back to you while the mode is on.
+Faces change with the moment.
 
-| Key | What it does |
-|---|---|
-| `B` | Start or stop walking (stopping walks you back to sit at your desk) |
-| `W` `A` `S` `D` / arrow keys | Walk, in 8 directions: `W` / `↑` is straight up the screen, `D` / `→` straight right, and two keys together (`W`+`D`, `S`+`A`...) walk the screen diagonal at the same pace |
-| Hold `Shift` | Run. `Shift` + click runs to where you clicked |
-| Click the floor | Walk there through the real corridors and doorways, straight across a room when nothing is in the way and cutting clean diagonals round furniture. A small marker shows where you are headed; clicking someone still opens their record |
-| Click the ground outside | Walk out of the street door to the pavement, the garden or the bus stop, and over the zebra crossing; click inside to walk back in |
-| `E` next to an agent | Talk to them (`E: answer` when their hand is up) |
-| `Q` next to an agent | See their work (opens their record) |
-| `E` next to the dog | Pet the dog: hearts, a happy boof, and it follows you for a while |
-| `E` at the boss chair, coffee counter, whiteboard or sofa | Sit, get a coffee, use the whiteboard, sit on the sofa |
-| `Esc` | Close the talk box or record; with nothing open, go back to your desk |
+![Eight pixel-art coworkers side by side, each on a coloured card with a label: happy in a teal tudung, laughing with arms up, thinking with arms folded and looking aside, amazed with an open mouth and an exclamation mark, excited with a star, worried with a drop of sweat, in love with a heart, and asleep with closed eyes and a Z.](extension/media/expressions.png)
 
-Stand next to something and a small `E: …` prompt appears over your head. In the mode these keys move you instead of the camera, and `E` interacts instead of opening the editor. Walking into a wall slides you along it. You hold the tile under your feet like everyone else: you never walk through people or furniture, agents wait or go round you rather than squeezing past, and the ones you pass glance up. When agents hand in a report or come to ask you something, they walk to wherever you are standing.
+Hair, scarves, skirts, ties and lanyards swing as people walk, stop and turn, and move in the wind outside. If your system is set to reduced motion, they hang still.
 
-The street door works for you too. Outside, the road is closed except on the zebra crossing, where cars, the bus and the taxi stop for you, and passers-by step round you. Agents who need you wait inside by the door with a hand up until you come back in. A dog you have just petted follows you out, and walks itself home when it has had enough.
+![Four pixel-art coworkers on a green office carpet walk right, stop and smile, turn round and walk back left: one with long blonde hair and a blue dress, one with an orange ponytail and a navy pleated skirt, one in a mint tudung and lilac baju kurung, and one with pink low tails, a teal cardigan and a mustard skirt. Their hair, scarf and skirts swing behind them and settle when they stop.](extension/media/hair-sway.gif)
 
-## Talking to agents
+### They talk, and heads turn
 
-Stand next to an agent and press `E`. A small text box opens over their head. `Enter` sends, `Shift+Enter` adds a line, `Esc` closes. The box says up front where your words will go:
+Mouths move while people speak. Those nearby turn their heads to whoever is talking, look up when the boss walks by, and then go back to work.
 
-- **Sessions running in VS Code terminals** (in the extension): the text goes straight into that session's terminal as your next prompt.
-- **Any other session, or the browser view:** the message is copied to the clipboard for you to paste.
+![Pixel-art coworkers with colourful anime-style hair sit around a long boardroom table with laptops. The white-haired boss in a brown jacket walks around the table and the people facing us turn their heads to look at him. Two coworkers also speak in turn, with speech bubbles reading "The menu is ready!" and "Shall we open on Friday?", and their neighbours turn towards them.](extension/media/heads-turn.gif)
 
-Talking only types a message. It never approves, denies or answers a permission prompt. Everything else in Walk as Boss stays in your browser, and you are back at your desk after a reload.
+### Walk and run as the boss
 
-## Office editor
+Press `B` to leave your desk and walk the floor. Hold `Shift` to run. Stand next to someone and press `E` to type them a message, or `Q` to see their work. The boss looks the way you choose, so the pictures on this page show more than one.
 
-Click **Edit office** (or press `E` when you are not walking) to change the building and everything in it.
+<table>
+<tr>
+<td width="50%">
 
-- **Templates:** start from Blank, Classic office, Small studio or Big open office, from **New layout**.
-- **Building:** draw the outline, rooms, walls, doorways, windows, floor paint and the street entrance. Turn the whole building on its site.
-- **Furniture:** a searchable catalog. Turn any piece 4 ways; select it to drag it around.
-- **Try it:** let the agents use your draft before you save it.
-- **Problems list:** the editor checks as you go that the office still works (enough desks, every station the agents use, everything reachable from the entrance). Errors block Save and Try it.
-- **Undo and redo**, and **File:** import and export JSON, revert, save as the default, or go back to the default.
-- **One layout per project**, in `~/.bullpen/layouts/<project-key>.json`, plus `default.json` for projects without their own. Every open view updates at once.
-- A short **tour** the first time you open it. Press `?` for every shortcut.
+![Pixel-art isometric office: the boss, with a white ponytail and a brown blazer, runs around a boardroom table where twelve coworkers sit with laptops, goes out into a corridor past a pink-haired coworker named Farah, then turns and runs back into the room.](extension/media/boss-run.gif)
 
-| Key | What it does |
-|---|---|
-| `V` `B` `M` `W` `D` `N` `F` `P` `E` | Tools: select, building outline, rooms, walls, doorways, windows, floor paint, furniture, street entrance |
-| `R` or `.` / `Shift+R` or `Q` | Turn the selected piece clockwise / the other way |
-| `O` | Turn the building on its site (choose the street side) |
-| `T` | Try it |
-| Arrow keys | Nudge the selection one tile (`Shift`: five) |
-| `Delete` | Remove the selection |
-| `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) | Undo / redo |
-| `Ctrl+D`, `Ctrl+C`, `Ctrl+V`, `Ctrl+A` | Duplicate, copy, paste, select all |
-| `Ctrl+S` | Save |
-| `Space`+drag, or middle-drag | Pan the view |
+</td>
+<td width="50%">
 
-See [docs/EDITOR.md](https://github.com/aimanmokh/pixel-coworkers/blob/main/docs/EDITOR.md) for the details.
+![Pixel-art office studio: the boss, with a white ponytail and a brown blazer, stands beside a brown-haired coworker named Dina, who turns to her from a table shared with five others. An open text box above them, labelled "You → Dina", reads "Great work on this! When you are done, could you check the mobile layout too?"](extension/media/boss-talk.png)
 
-## Scene settings
+</td>
+</tr>
+</table>
 
-The gear button in the header (next to Radio, showing the scene time) sets the world outside:
+### Choose how you look
 
-- **Time of day:** Auto follows your clock, or pick Dawn, Day, Dusk, Night, or any hour on the slider in 15-minute steps.
-- **Time speed:** real time, or a whole day in 24, 12, 6 or 2 minutes, running on from the scene time and past midnight.
-- **Weather:** Auto rolls it by the date, or Clear, Cloudy, Rain or Snow.
-- **Season:** Auto follows the month, or Spring, Summer, Autumn or Winter.
-- **Chat bubbles:** Always (the default) shows everyone's words in full; Auto and Important only show less when the office is busy.
+Click **My look** in the header to pick the boss's hairstyle, outfit, colours and extras, as a man or a woman. The same panel dresses the agent of each project. In the animation, the preview is enlarged and the art switch is left out.
 
-Lighting, sky, street lamps, the office day (reception hours, lunch, the canteen), traffic and rush hour, people on the street, trees, the wall clocks and the sound all follow the scene; a jump in the hour fades over a second and a half. **Reset to Auto** puts everything back. The panel is keyboard friendly (arrows within a group, `Esc` closes) and remembered per machine (`localStorage`, `bullpen.scene`).
+<table>
+<tr>
+<td width="45%">
 
-URL previews (`?hour=13`, `?weather=rain`, `?month=10`, `?day=sat`) win over the panel for demos and screenshots, and lock those controls.
+![The "Your look" panel in Pixel Coworkers, with a large preview of a pixel-art boss beside buttons for person, hair, outfit and colours. As a cursor clicks, the boss changes from look to look, among them a curly-haired man in a denim jacket and in a teal batik shirt, a woman in a pink tudung and baju kurung, and a woman with long pink low tails and a coral bomber jacket.](extension/media/my-look.gif)
+
+</td>
+<td width="55%">
+
+![The "Your look" panel open over a pixel-art office. A preview shows a boss with long wavy auburn hair, glasses, an olive cardigan and a blue skirt, beside buttons for person, hair and outfit, colour swatches for hair, skin, clothes and shoes, and extras such as glasses and headphones. To the right of the panel, the same boss sits at her desk with a dog on the rug.](extension/media/my-look.png)
+
+</td>
+</tr>
+</table>
+
+### Room for a full house
+
+Start as many sessions and subagents as you like and watch the rooms fill up. The default office has 12 desks for sessions and room for about fifty people; anyone else waits at the door until a place is free, and a bigger layout holds more. There are about fifty agents in this picture.
+
+![Isometric pixel-art office seen from above with its roof off and about fifty small anime-style coworkers inside. They type at engineering desks, fill a long boardroom table, sit around canteen and studio tables, read in the library, meet in a round glass pod, and play ping-pong or watch TV in the game lounge. Small terminal icons float over some of them. Pink blossom trees, a street with a crossing and a city skyline surround the building.](extension/media/full-house.png)
+
+Up close, every team is a small scene of its own.
+
+![Closer view of the pixel-art office: anime-style coworkers with pink, silver, red and brown hair sit with laptops around a long boardroom table, more share a studio table behind them, and others walk past while short speech bubbles such as "Nice, that worked." pop up.](extension/media/meeting.gif)
+
+Helpers work at spare desks, in the studio and around the boardroom table, and report to their lead. People with nothing to do take a break.
+
+<table>
+<tr>
+<td width="50%">
+
+![Pixel-art boardroom seen from above: a dark-haired lead in a pink top stands near a big screen while a grey-haired helper tells him "Launch notes are ready!". Eleven more helpers in different coloured clothes sit around a long wooden table with laptops, and six more people work at a table in the next room.](extension/media/boardroom.png)
+
+</td>
+<td width="50%">
+
+![Pixel-art office canteen: six anime-style coworkers sit in pairs at three tables eating sandwiches. One wears a blue cap over silver hair; the others have blond, brown, long silver, dark brown and long pink hair. A tan dog stands between the tables. A coworker with purple hair sits on the wooden terrace beyond the glass doors, and two small chat bubbles float above people.](extension/media/canteen.png)
+
+</td>
+</tr>
+</table>
+
+### See who needs you
+
+An agent waiting for you raises a hand under an amber bubble, and a banner says who it is. Press `N` to jump to them.
+
+![A pixel-art coworker in a pink jacket stands in an office studio with one hand raised and a tan dog sitting beside him. A bubble above him reads "Waiting 0:43, Show prices in USD or EUR?", an amber banner at the top says "Danial needs you", and his entry is highlighted in amber at the top of a side list of eight coworkers. Two colleagues sit at a table nearby.](extension/media/needs-you.png)
+
+The roster lists everyone with their status and how full their context window is. Click someone and the camera follows them, with their prompts, diffs and commands beside the office.
+
+<table>
+<tr>
+<td width="33%">
+
+![The "On the floor" roster panel: four agents, and three of the six helpers one of them hired, each with a pixel portrait, a coloured status pip and a context meter. Rizal on landing-page is outlined in amber as "needs you" with a 0:13 timer, and helper Aisyah shows a failed command in red.](extension/media/roster.png)
+
+</td>
+<td width="67%">
+
+![Close view of a pixel-art office. Siti, a coworker with long silver hair, sits at her desk under a purple marker, with four coworkers at the desks around her. Beside the office, her session record shows the prompt "Add undo to the note editor, with Ctrl+Z.", her reply, code edits with added and removed lines, a new test file, and an npm test run with 15 tests passed.](extension/media/follow.png)
+
+</td>
+</tr>
+</table>
+
+### Build your own office
+
+Start from a template or change the office you have: rooms, walls, windows, floors and furniture. Each project can have its own layout.
+
+<table>
+<tr>
+<td width="57%">
+
+![The Pixel Coworkers office editor: a long boardroom table is selected with a green floor grid, and panels on the right show its size, rotation, Duplicate and Delete buttons above a furniture catalog. Around it, pixel-art coworkers sit at the boardroom and studio tables, work at engineering desks and walk the corridor.](extension/media/editor.png)
+
+</td>
+<td width="43%">
+
+![The editor's New layout dialog with five cards, each showing a small top-down floor plan: Blank, Classic office with 12 desks, Small studio with 4 desks, Big open office with 16 desks (highlighted), and Duplicate current with 105 pieces.](extension/media/editor-templates.png)
+
+</td>
+</tr>
+</table>
+
+### Day, night and weather
+
+The office follows your clock, so the lights come on in the evening. You can also set the hour, the weather and the season yourself.
+
+<table>
+<tr>
+<td width="50%">
+
+![Pixel-art isometric office on a sunny autumn day: anime-style coworkers with name tags at the engineering desks and others reading in the library. Outside are orange trees, fallen leaves and a city skyline under a bright sun.](extension/media/office-day.png)
+
+</td>
+<td width="50%">
+
+![The same pixel-art office and the same coworkers at night: the rooms glow warmly, the windows are lit, the trees are dark and the city skyline shows lit windows under the stars.](extension/media/office-night.png)
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+![Pixel-art isometric office at sunset with the Scene settings panel open. The panel has buttons for time of day, weather, season and chat bubbles, an hour slider set to 18:30 and a time speed menu; Dusk, Clear, Autumn and Important only are selected. Around it, coworkers with name tags sit at engineering desks, two more groups sit around meeting tables, a boss sits in a private office and a dog sleeps in its bed. An orange sky glows behind a city skyline and an autumn tree.](extension/media/scene.png)
+
+</td>
+<td width="50%">
+
+![Pixel-art office on a rainy evening: coworkers walk along the pavement and through a revolving door into a warm, bright lobby, while passers-by with umbrellas, a lit bus and a yellow taxi share the wet street.](extension/media/weather.png)
+
+</td>
+</tr>
+</table>
+
+### Say hello to the dog
+
+Press `E` next to the office dog to pet it. It follows you around for a while afterwards.
+
+![Pixel-art close-up of the boss, with silver hair and a brown jacket, smiling with closed eyes and pink cheeks beside the tan office dog, which sits in a purple dog bed with small hearts rising above it.](extension/media/dog.png)
 
 ## Quick start
 
@@ -163,16 +228,127 @@ npm start -- uninstall-hooks
 npm start -- --help
 ```
 
-## In Antigravity or VS Code
+## Privacy
 
-To build the extension from source instead of installing it:
+- **Runs entirely on your machine. No telemetry.** Pixel Coworkers makes no requests to the internet; nothing is sent anywhere. The office page may only connect to its own local server.
+- **What it reads:** Claude Code's transcripts in `~/.claude/projects`. It never changes them. When you talk to an agent or open its terminal, the extension also looks at the running processes and at Claude Code's session files in `~/.claude/sessions` to find the right terminal. None of that is stored or sent.
+- **What it writes:** your own choices in `~/.bullpen/` (looks, office layouts, character art). It writes to `~/.claude/settings.json` only if you install the optional hook, and backs that file up first.
+- **Token-protected local server** on `127.0.0.1` only, with a new random token each time it starts.
+- **Secrets are redacted before they are drawn:** API keys and tokens (Anthropic, OpenAI, AWS, GitHub, Slack, Stripe, Google, npm, JWTs), bearer and basic auth, credentials in URLs, `password=` / `token=` style values, env-style `KEY=value` lines, private key blocks, long base64 blobs, the local part of email addresses, and your home folder path. Anything read from, written to or `cat`-ed out of secret-looking files (`.env`, `.env.*`, `*.pem`, `id_rsa`, `credentials*`, `.npmrc` and so on) is hidden entirely.
+- **Stream-safe mode** (header toggle, top right) also hides prompts, replies, code, command output in the record, project names in the roster and bubble text. First names stay visible, the bus that brings helpers can show the project name, and the Activity list and the record can still show project names, session titles, file names, commands and the last line of a failed command. Redaction is pattern based and cannot catch everything, so turn stream-safe on whenever others can see your screen.
+- **Optional "needs you" hook.** Off unless you install it. It listens only to Claude Code's `Notification` and `SessionEnd` events, which cannot approve, deny or block anything.
+- **Nothing starts on its own.** Claude Code is only launched after you pick a folder or confirm a resume. Talking to an agent only types into that session's terminal, pastes into the Claude Code chat panel for you to send, or copies the text. The extension is disabled in Restricted Mode (untrusted workspaces).
 
-```bash
-npm run build
-cd extension && npm install && npm run package
-```
+## What you'll see
 
-Then install `extension/pixel-coworkers.vsix` (Extensions view → `…` → *Install from VSIX*) and run **Pixel Coworkers: Open Office** from the Command Palette.
+| When Claude Code... | ...in the office |
+|---|---|
+| gets a prompt | A note lands on the agent's desk and they read it |
+| is thinking | They swivel in their chair with a `…` bubble, for as long as the model is working |
+| replies | A chat bubble with the real text |
+| reads files (`Read`, `Grep`, `Glob`) | They walk to the filing cabinet (`×7` for seven files in a row) |
+| edits files (`Edit`, `Write`) | They type at their desk; the monitor card shows the real diff |
+| runs a command (`Bash`) | They run it at their desk; tests and builds go to the whiteboard or the build terminal, servers and deploys to the server room. A card shows the command and its output |
+| passes or fails tests | A fist pump and a green ✓, or a facepalm and a red ✗ |
+| searches the web or uses a skill (`WebSearch`, `WebFetch`, skills) | A trip to the bookshelf; web searches also use the browser kiosk |
+| calls an MCP tool | A visit to the mail room. Browser tools use the kiosk, design tools the studio, and published pages come out of the printer |
+| writes a todo list | The plan goes up on the big whiteboard, every task in full, with a progress bar |
+| starts subagents | New hires walk in from the street, each in their own clothes, most with a lanyard in their lead's team colour. They take spare desks, then the studio, the boardroom, the round meeting pod, the library, the canteen and the terrace; they hand in their reports and leave |
+| sends a message to another agent (`SendMessage`) | They walk over and talk |
+| waits for your permission | Hand up, amber bubble, and the tab title reads `(1) needs you` |
+| compacts its context | Files boxed up and carried to the archive |
+| goes idle | Coffee, then now and then a longer break (ping-pong, the arcade, a snack, the terrace), then dozing at the desk. The office dog may come over to say hello |
+
+The **roster** on the side lists everyone on the floor with a pixel portrait and their hired helpers. Click anyone to open their record and have the camera follow them.
+
+- **Status:** a coloured pip and a short line say what each one is doing.
+- **Context window:** a meter shows how full it is: blue, paler from 60%, striped with a white outline from 85%. A thin bar under their name tag shows the same and turns white above 85%.
+- **Progress:** each session shows its tasks done and left, and how many hired agents have finished.
+
+**Look:** click a session's agent and choose **Look** to pick how that project's agent appears; the hairstyles and outfits on offer are those that suit the person. Every session in that project then looks the same, **My look** in the header does it for you, the boss, and **Reset** brings back the generated look. Choices are saved in `~/.bullpen/cast.json`.
+
+**Art (all)**, at the top of the same panel, switches everyone at once: **Anime** (the default), **Classic** (the characters from before 1.1.0) or a sprite pack of your own (see Sprite packs below).
+
+**Also in the office:**
+
+- **Sound** (header toggle, off by default): synthesised office sounds and status cues, such as a chime when someone needs you and a ding when tests pass, with a mixer (Status, Office, Breaks, Street, Ambience) and an "Important only" switch.
+- **Radio** (header toggle, off by default): a quiet chiptune loop, bright by day and mellow at night, with a new song every three hours.
+- **Snapshot** (top right): takes a picture with prompts and code hidden. The browser saves it as a PNG; in the editor it is copied to the clipboard.
+- **While you were away:** come back after a while and a small card tells you what happened.
+
+## Walk as Boss
+
+Press `B` (or click **Walk as Boss** in the header) to get up from the boss desk and walk the office yourself. The camera follows you; zooming keeps the follow, and a pan or `1` snaps back to you while the mode is on.
+
+| Key | What it does |
+|---|---|
+| `B` | Start or stop walking (stopping walks you back to sit at your desk) |
+| `W` `A` `S` `D` / arrow keys | Walk, in 8 directions: `W` / `↑` is straight up the screen, `D` / `→` straight right, and two keys together (`W`+`D`, `S`+`A`...) walk the screen diagonal at the same pace |
+| Hold `Shift` | Run. `Shift` + click runs to where you clicked |
+| Click the floor | Walk there through the real corridors and doorways, straight across a room when nothing is in the way and cutting clean diagonals round furniture. A small marker shows where you are headed; clicking someone still opens their record |
+| Click the ground outside | Walk out of the street door to the pavement, the garden or the bus stop, and over the zebra crossing; click inside to walk back in |
+| `E` next to an agent | Talk to them (`E: answer` when their hand is up) |
+| `Q` next to an agent | See their work (opens their record) |
+| `E` next to the dog | Pet the dog: hearts, a happy boof, and it follows you for a while |
+| `E` at the boss chair, coffee counter, whiteboard or sofa | Sit, get a coffee, use the whiteboard, sit on the sofa |
+| `Esc` | Close the talk box or record; with nothing open, go back to your desk |
+
+Stand next to something and a small `E: …` prompt appears over your head. While you walk, these keys move you instead of the camera.
+
+- You never walk through people or furniture: agents wait or go round you, and turn their heads as you pass.
+- When agents hand in a report or come to ask you something, they walk to wherever you are standing.
+- The street door works for you too. Cross the road on the zebra crossing, where the traffic stops for you. Agents who need you wait inside by the door until you come back.
+
+## Talking to agents
+
+Stand next to an agent and press `E`. A small text box opens beside them. `Enter` sends, `Shift+Enter` adds a line, `Esc` closes. The box says up front where your words will go:
+
+- **Sessions in a VS Code terminal** (in the extension): typed into that session's terminal as your next prompt. If several terminals could be the right one, it asks you which.
+- **Sessions in the Claude Code chat panel** (in the extension): pasted into the panel, and you press `Enter` there. If that is not possible, the message is copied instead.
+- **Anything else, hired helpers, or the browser view:** copied to the clipboard for you to paste.
+
+Talking only types a message. It never approves, denies or answers a permission prompt. Everything else in Walk as Boss stays in your browser, and you are back at your desk after a reload.
+
+## Office editor
+
+Click **Edit office** (or press `E` when you are not walking) to change the building and everything in it.
+
+- **Templates:** start from Blank, Classic office, Small studio or Big open office, or from a copy of the current layout, under **New layout**.
+- **Building:** draw the outline, rooms, walls, doorways, windows, floor paint and the street entrance. Turn the whole building on its site.
+- **Furniture:** a searchable catalog. Turn any piece 4 ways; select it to drag it around.
+- **Try it:** let the agents use your draft before you save it.
+- **Problems list:** the editor checks as you go that the office still works (enough desks, every station the agents use, everything reachable from the entrance). Errors block Save and Try it.
+- **Undo and redo**, and **File:** import and export JSON, revert, save as the default, or go back to the default.
+- **One layout per project**, in `~/.bullpen/layouts/<project-key>.json`, plus `default.json` for projects without their own. Every open view updates at once.
+- A short **tour** the first time you open it. Press `?` for every shortcut.
+
+| Key | What it does |
+|---|---|
+| `V` `B` `M` `W` `D` `N` `F` `P` `E` | Tools: select, building outline, rooms, walls, doorways, windows, floor paint, furniture, street entrance |
+| `R` or `.` / `Shift+R` or `Q` | Turn the selected piece clockwise / the other way |
+| `O` | Turn the building on its site (choose the street side) |
+| `[` / `]` | Turn the building, in the Building tool |
+| `T` | Try it |
+| Arrow keys | Nudge the selection one tile (`Shift`: five) |
+| `Delete` | Remove the selection |
+| `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) | Undo / redo |
+| `Ctrl+D`, `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A` | Duplicate, copy, cut, paste, select all |
+| `Ctrl+S` | Save |
+| `Space`+drag, or middle-drag | Pan the view |
+
+See [docs/EDITOR.md](https://github.com/aimanmokh/pixel-coworkers/blob/main/docs/EDITOR.md) for the details.
+
+## Scene settings
+
+The gear button in the header (next to Radio, showing the scene time) sets the world outside:
+
+- **Time of day:** Auto follows your clock, or pick Dawn, Day, Dusk, Night, or any hour on the slider in 15-minute steps.
+- **Time speed:** real time, or a whole day in 24, 12, 6 or 2 minutes, running on from the scene time and past midnight.
+- **Weather:** Auto rolls it by the date, or Clear, Cloudy, Rain or Snow.
+- **Season:** Auto follows the month, or Spring, Summer, Autumn or Winter.
+- **Chat bubbles:** Always (the default) shows everyone's words in full; Auto and Important only show less when the office is busy.
+
+Lighting, traffic, people and sound all follow the scene, and your choices are remembered on this machine. **Reset to Auto** puts everything back.
 
 ## Camera and office keys
 
@@ -231,18 +407,7 @@ The hooks point at one port (4317 by default). If several editor windows each ru
 
 ## Sprite packs
 
-Pixel Coworkers can draw its people with a character sprite pack you own. Packs stay in `~/.bullpen/characters/` and are never uploaded or bundled. Pick one in any agent's **Look** panel. See [the sprite pack guide](https://github.com/aimanmokh/pixel-coworkers/blob/main/docs/SPRITE-PACKS.md) for the format.
-
-## Privacy
-
-- **Runs entirely on your machine. No telemetry.** Pixel Coworkers makes no requests to the internet; nothing is sent anywhere. The office page may only connect to its own local server.
-- **What it reads:** Claude Code's transcripts in `~/.claude/projects`. It never changes them.
-- **What it writes:** your own choices in `~/.bullpen/` (looks, office layouts, sprite pack choice). It writes to `~/.claude/settings.json` only if you install the optional hook, and backs that file up first.
-- **Token-protected local server** on `127.0.0.1` only, with a new random token each time it starts.
-- **Secrets are redacted before they are drawn:** API keys and tokens (Anthropic, OpenAI, AWS, GitHub, Slack, Stripe, Google, npm, JWTs), bearer and basic auth, credentials in URLs, `password=` / `token=` style values, env-style `KEY=value` lines, private key blocks, long base64 blobs, the local part of email addresses, and your home folder path. Anything read from, written to or `cat`-ed out of secret-looking files (`.env*`, `*.pem`, `id_rsa`, `credentials*`, `.npmrc` and so on) is hidden entirely.
-- **Stream-safe mode** (header toggle, top right) also hides prompts, replies, code, names and bubble text. Redaction is pattern based and cannot catch everything, so turn stream-safe on whenever others can see your screen.
-- **Optional "needs you" hook.** Off unless you install it. It listens only to Claude Code's `Notification` and `SessionEnd` events, which cannot approve, deny or block anything.
-- **Nothing starts on its own.** Claude Code is only launched after you pick a folder or confirm a resume. Talking to an agent only types into a terminal Pixel Coworkers is allowed to use, or copies the text. The extension is disabled in Restricted Mode (untrusted workspaces).
+Pixel Coworkers can draw its people with a character sprite pack you own. Packs stay in `~/.bullpen/characters/` and are never uploaded or bundled. Pick one under **Art (all)** in the **Look** panel. See [the sprite pack guide](https://github.com/aimanmokh/pixel-coworkers/blob/main/docs/SPRITE-PACKS.md) for the format.
 
 ## Requirements
 
@@ -260,7 +425,7 @@ Pixel Coworkers can draw its people with a character sprite pack you own. Packs 
 - `src/core/parse.ts` turns transcript lines into a small set of events. The format is undocumented, so unknown lines are ignored rather than trusted.
 - `src/core/director.ts` is the heart of it: it turns a bursty event stream into a calm, readable sequence. Bursts are merged into one trip, every action is held long enough to see, characters only leave a station once the real tool has finished, and a big backlog speeds everyone up.
 - `src/core/floors/main.ts` is the office plan (rooms, walls, furniture, stations, seats); `src/core/building.ts` turns it into the walkable grid.
-- `src/web/` draws the office in 2:1 isometric with plain Canvas 2D. All art is original text pixel maps (see [ASSETS.md](https://github.com/aimanmokh/pixel-coworkers/blob/main/ASSETS.md)).
+- `src/web/` draws the office in 2:1 isometric with plain Canvas 2D. All art is original, made of text pixel maps and drawing code (see [ASSETS.md](https://github.com/aimanmokh/pixel-coworkers/blob/main/ASSETS.md)).
 
 ## FAQ
 
@@ -268,13 +433,27 @@ Pixel Coworkers can draw its people with a character sprite pack you own. Packs 
 No. Pixel Coworkers has no telemetry and makes no internet requests. Everything is read from disk and drawn locally.
 
 **Can my message approve a permission prompt?**
-No. Talking only types text into the session's terminal, or copies it for you. Permission prompts are always yours to answer in the terminal.
+No. Talking only types text into the session's terminal, pastes it into the Claude Code chat panel for you to send, or copies it for you. Permission prompts are always yours to answer in Claude Code.
 
 **Why is the office empty?**
 Pixel Coworkers shows sessions active in the last 30 minutes. Start or continue a Claude Code session and your agent walks in. With `bullpen.sessions` set to `workspace`, only this window's folders appear. To see it in action right away, run **Pixel Coworkers: Play Demo** (or `npm run demo`).
 
+**Can I have the old characters back?**
+Yes. Click **My look** (or **Look** on an agent) and choose **Classic** next to **Art (all)**.
+
 **Does it slow my editor down?**
 The office draws in its own webview and does nothing until you open it. Still parts of the scene are drawn once and reused, and Pixel Coworkers only reads the new lines Claude Code appends to its transcripts.
+
+## Build the extension from source
+
+To build it yourself instead of installing it:
+
+```bash
+npm run build
+cd extension && npm install && npm run package
+```
+
+Then install `extension/pixel-coworkers.vsix` (Extensions view → `…` → *Install from VSIX*) and run **Pixel Coworkers: Open Office** from the Command Palette.
 
 ## Development
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.1.0 - Unreleased
+
+Everyone in the office is redrawn in an anime pixel style.
+
+### Added
+
+- **New characters.** Agents, the boss, the clerks and the passers-by can face any angle and turn smoothly. There are 23 hairstyles (11 for men, 12 for women, three of them headscarves) and 25 tops and full outfits with matching bottoms and shoes: office wear, casual wear, baju kurung, baju Melayu with sampin and songkok, and batik. No two coworkers in the office share a hairstyle and colour until the combinations run out, unless you picked their looks yourself, and each keeps their look after a reload.
+- **Faces and talking.** People show how they feel, and their mouths move while their words are typed into the bubble.
+- **Heads turn.** People look at whoever is speaking, at the boss and, when they are not busy, at someone passing. At work they look up for a moment and go back to it.
+- **Hair and clothes that move.** Hair, scarves, skirts, ties and lanyards swing as people walk, stop and turn, and in the wind outside. They hang still when your system is set to reduced motion.
+- **Run as the boss.** Hold `Shift` while you walk, or `Shift` + click to run to a spot.
+- **My look.** A button in the header lets you choose how the boss looks.
+- **More in the Look panel.** Draw anyone as a man or a woman and pick from the hairstyles and outfits that suit them, for the boss and for each project.
+
+### Changed
+
+- **The old characters are still there.** Choose **Classic** next to **Art (all)** in the Look panel to bring them back. **Anime** is the default, and a sprite pack you chose stays on.
+- The README has new pictures and starts with a short tour. The reference tables are further down.
+
+### Fixed
+
+- **The boss is no longer hidden behind furniture** when standing right up against it.
+- **Reset in the Look panel gives back the hair the person had.**
+
 ## 1.0.2 - 2026-12-15
 
 ### Added
