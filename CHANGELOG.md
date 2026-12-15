@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.2 - Unreleased
+
+### Added
+
+- **The boss can walk outside.** In Walk as Boss, step out to the forecourt, the pavement, the garden and over the zebra crossing.
+- **Send Feedback.** A new command, and a small link at the bottom of the Scene panel, open the issue page on GitHub in your browser. Nothing is sent from Pixel Coworkers itself.
+
+### Changed
+
+- The README shows store badges and links both stores: the VS Code Marketplace and Open VSX.
+
 ## 1.0.1 - 2026-12-14
 
 ### Fixed
