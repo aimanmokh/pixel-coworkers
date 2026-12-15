@@ -1,4 +1,4 @@
-import { clampCentre, easeTo, fitScale, fitWithin, FOLLOW_ZOOM, followCentre, followScale, growBy, lowestScale, MIN_SCALE, openAround, nextFollowZoom, offsetOf, panBy, passedThreshold, toAuto, usableInsets, wheelFactor, zoomAbout, type Cam, type Insets, type Rect } from './camera';
+import { clampCentre, easeTo, fitScale, fitWithin, FOLLOW_ZOOM, followCentre, followScale, growBy, lowestScale, MIN_SCALE, openAround, nextFollowZoom, offsetOf, panBy, passedThreshold, takingIn, toAuto, usableInsets, wheelFactor, zoomAbout, type Cam, type Insets, type Rect } from './camera';
 import { cameraLabel } from './camera-label';
 import { editorSubject, FrameHold, framedSubject, onEditorFrame } from './editor-frame';
 import { stageCover } from './stage-cover';
@@ -95,7 +95,8 @@ export class CameraControl {
     const [tx, ty] = follow ? followCentre(follow, target, stage.width, stage.height, visible) : [framed.cx, framed.cy];
     const k = Math.min(1, dt * FOLLOW_EASE);
     const eased = { ...this.cam, scale: easeTo(this.cam.scale, target, k), cx: easeTo(this.cam.cx, tx, k), cy: easeTo(this.cam.cy, ty, k) };
-    this.cam = this.clamped(eased);
+    // The boss may be out on the street: centre on them there, and ease back without a jump afterwards
+    this.cam = this.clamped(eased, [[this.cam.cx, this.cam.cy], ...(follow ? [follow] : [])]);
   }
 
   /**
@@ -214,9 +215,10 @@ export class CameraControl {
 
   /**
    * Keep the view on the scene and never zoom out past its width. While the editor's panels or a
-   * page overlay cover the stage's edges, the scene only has to fill the part they leave free.
+   * page overlay cover the stage's edges, the scene only has to fill the part they leave free. The
+   * centre stays over the building, or reaches out to `also` (someone followed outside).
    */
-  private clamped(c: Cam): Cam {
+  private clamped(c: Cam, also: readonly (readonly [number, number])[] = []): Cam {
     const { stage } = this.host;
     const { building, scene: whole, fit } = this.host.frames();
     // in the editor only the building has to stay in view: zooms stay anchored and panels may change size (R1, R3)
@@ -224,7 +226,7 @@ export class CameraControl {
     const ins = usableInsets(stage.width, stage.height, this.insets);
     const [w, h] = [stage.width - ins.l - ins.r, stage.height - ins.t - ins.b];
     const scale = Math.max(c.scale, lowestScale(w, scene, fitScale(w, h, fit)));
-    return clampCentre({ ...c, scale }, stage.width, stage.height, growBy(scene, ins, scale), building);
+    return clampCentre({ ...c, scale }, stage.width, stage.height, growBy(scene, ins, scale), takingIn(building, also));
   }
 
   private load(): Cam {

@@ -130,6 +130,15 @@ export function clampCentre(c: Cam, stageW: number, stageH: number, scene: Rect,
   };
 }
 
+/** `r` grown just enough to take in these points: where the stage centre may go while following someone outside the building. */
+export function takingIn(r: Rect, points: readonly (readonly [number, number])[]): Rect {
+  const x0 = Math.min(r.x, ...points.map((p) => p[0]));
+  const y0 = Math.min(r.y, ...points.map((p) => p[1]));
+  const x1 = Math.max(r.x + r.w, ...points.map((p) => p[0]));
+  const y1 = Math.max(r.y + r.h, ...points.map((p) => p[1]));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 export function passedThreshold(dx: number, dy: number): boolean {
   return Math.hypot(dx, dy) >= DRAG_PX;
 }

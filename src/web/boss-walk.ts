@@ -27,6 +27,10 @@ export interface BossFloor {
   seat(): Tile;
   /** A wall stands on this tile (the boss cannot reach the dog through it); none when absent. */
   wall?(x: number, y: number): boolean;
+  /** Shut just now (a vehicle is on this bit of the zebra): the boss waits, or slides along it. */
+  shut?(x: number, y: number): boolean;
+  /** People who hold no tile (passers-by outside, tiles, fractional): the boss goes round them. */
+  others?(): readonly Point[];
 }
 
 /** What the boss is using after an E: the station, the way they face, and a perch offset (a sofa). */
@@ -48,6 +52,8 @@ const DETOUR_SLACK = 8;
 const CLICK_REACH = 3;
 /** Moving less than this (tiles) in a frame is standing still: no walk cycle. */
 const STILL = 1e-4;
+/** Passers-by within this are steered round, in tiles (either axis). */
+const NEARBY = 1.5;
 /** World y of a tile-space point (feet sit 6 px below the floor point, as in feet()). */
 const FEET_DY = 6;
 
@@ -56,10 +62,10 @@ const centre = (t: Tile): Point => ({ x: t.x + 0.5, y: t.y + 0.5 });
 const tileOf = (p: Point): Tile => ({ x: Math.floor(p.x), y: Math.floor(p.y) });
 
 /** A Solid that asks each tile once (line-of-sight checks ask the same few tiles many times). */
-export function memo(solid: Solid, w: number): Solid {
+export function memo(solid: Solid, { w, origin = { x: 0, y: 0 } }: Grid): Solid {
   const seen = new Map<number, boolean>();
   return (x, y) => {
-    const k = (y + 2) * (w + 4) + (x + 2);
+    const k = (y - origin.y + 2) * (w + 4) + (x - origin.x + 2);
     const hit = seen.get(k);
     if (hit !== undefined) return hit;
     const v = solid(x, y);
@@ -232,11 +238,12 @@ export class BossWalker {
     if (dist > 1e-9) this.moveBy({ x: ((target.x - p.x) / dist) * step, y: ((target.y - p.y) / dist) * step }, { x: target.x - p.x, y: target.y - p.y });
     const now = this.pos();
     const left = Math.hypot(target.x - now.x, target.y - now.y);
+    const goingRound = this.nearby().length > 0 && Math.hypot(now.x - p.x, now.y - p.y) >= step * 0.5;
     if (left < 1e-6) {
       this.reach(target);
       return step;
     }
-    return dist - left < step * 0.5 ? -1 : step;
+    return dist - left < step * 0.5 && !goingRound ? -1 : step;
   }
 
   /** A route point reached: on to the next, or the walk is done (and the boss sits if sent to). */
@@ -264,7 +271,7 @@ export class BossWalker {
   /** Slide the body by `delta` tiles, claiming each tile it steps into; face the way it went. */
   private moveBy(delta: Point, heading: Point): void {
     const from = this.pos();
-    const to = slide(from, delta, BODY_R, this.solid(true));
+    const to = slide(from, delta, BODY_R, this.solid(true), this.nearby());
     if (!this.enter(tileOf(to))) {
       this.moved = false;
       return;
@@ -295,13 +302,21 @@ export class BossWalker {
   /** Grid steps as route points: string-pulled from where the boss stands, against the same solids. */
   private pull(tiles: readonly Tile[], avoidPeople: boolean): Point[] {
     if (tiles.length === 0) return [];
-    return stringPull([this.pos(), ...tiles.map(centre)], BODY_R, memo(this.solid(avoidPeople), this.floor.grid.w)).slice(1);
+    return stringPull([this.pos(), ...tiles.map(centre)], BODY_R, memo(this.solid(avoidPeople), this.floor.grid)).slice(1);
+  }
+
+  /** Passers-by close enough to go round. */
+  private nearby(): Point[] {
+    const p = this.pos();
+    return (this.floor.others?.() ?? []).filter((o) => Math.abs(o.x - p.x) < NEARBY && Math.abs(o.y - p.y) < NEARBY);
   }
 
   /** What the body may not overlap: walls, furniture and chairs, off the floor, and (with `people`) anyone else. */
   private solid(people: boolean): Solid {
-    const { w, h } = this.floor.grid;
-    return (x, y) => x < 0 || y < 0 || x >= w || y >= h || !this.floor.passable({ x, y }) || (people && this.crowd.isOccupied({ x, y }, BOSS_ID));
+    const { w, h, origin = { x: 0, y: 0 } } = this.floor.grid;
+    const off = (x: number, y: number): boolean => x < origin.x || y < origin.y || x >= origin.x + w || y >= origin.y + h;
+    const held = (x: number, y: number): boolean => this.crowd.isOccupied({ x, y }, BOSS_ID) || (this.floor.shut?.(x, y) ?? false);
+    return (x, y) => off(x, y) || !this.floor.passable({ x, y }) || (people && held(x, y));
   }
 
   /** The path grid for the boss: walls, furniture and chairs, and (with `people`) anyone else. */

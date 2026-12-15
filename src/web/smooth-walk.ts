@@ -53,7 +53,7 @@ export function walkSolid(grid: Grid, start: Tile, path: readonly Tile[]): Solid
 
 /** The route from `start` (where the feet are, standing on `startTile`) along a tile path. Once per path. */
 export function planRoute(start: Point, startTile: Tile, path: readonly Tile[], grid: Grid): Route {
-  const solid = memo(walkSolid(grid, startTile, path), grid.w);
+  const solid = memo(walkSolid(grid, startTile, path), grid);
   const steps = [start, ...path.map(centre)];
   const pts = roundCorners(stringPull(steps, BODY_R, solid), solid);
   const xs = Float64Array.from(pts, (p) => p.x);

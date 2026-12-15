@@ -42,6 +42,7 @@ import { isNight, type WorldState } from './world';
 import { shownPlan, shownVersion, signsVersion } from './shown-plan';
 import { CachedLayer, groundKey } from './ground-layer';
 import { bossWalkItems } from './iso-boss';
+import { splitOutdoors, type Walker } from './outdoor-items';
 import { armchairLook, bossReaction, drawBackroomGlow, drawBackroomProps, rugLook } from './iso-backrooms';
 import { spineSignItems } from './spine-signs';
 import { drawDaylight, drawLobbyOverlay, drawSwayingPlant, isLobbyRoom, lobbyDrawOptions, lobbyFrame, mailSignItems, matItem, entranceMatItem, receptionistItems, revolvingDoorItems, roomAt, staffChairFace } from './iso-lobby';
@@ -165,9 +166,10 @@ function drawDogBed(ctx: CanvasRenderingContext2D, f: Furniture): void {
 }
 
 /** The office dog: asleep in its bed, trotting about, or sitting by someone wagging its tail. */
-function dogItem(dog: OfficeDog, now: number): Item {
+function dogItem(dog: OfficeDog, now: number): Walker {
   const { x, y } = dog;
   return {
+    at: [x, y],
     depth: x + y,
     box: [x - 0.3, y - 0.3, x + 0.3, y + 0.3],
     draw: (ctx) => {
@@ -367,7 +369,7 @@ function chairItem(x: number, y: number, face: Dir, shift?: number): Item {
 
 /** The boss at their desk: a full person with face and hair, turning toward whoever comes to report. */
 function bossItems(plan: FloorPlan, w: WorldState, now: number): Item[] {
-  if (w.bossWalk) return bossWalkItems(w.bossWalk, now);
+  if (w.bossWalk) return [];
   const chair = plan.furniture.find((f) => f.kind === 'bossChair');
   if (!chair) return [];
   const { x: bx, y: by } = chair.rect;
@@ -418,6 +420,25 @@ function xrayTargets(scene: IsoScene): XrayTarget[] {
 /** Floor-local tile position of a person, and their storey. */
 const tileOf = (c: Character): [number, number] => [c.x / TILE, (c.y - 6) / TILE];
 
+/** Everyone on foot and the dog: sorted with the office, or with the street once outside (outdoor-items). */
+function walkers(w: WorldState, people: IsoScene['people'], scene: IsoScene): Walker[] {
+  return [
+    ...(w.bossWalk ? bossWalkItems(w.bossWalk, scene.now) : []),
+    dogItem(scene.dog, scene.now),
+    ...people.map(({ c, pose }): Walker => {
+      const [x, y] = tileOf(c);
+      const draw = (g: CanvasRenderingContext2D): void => {
+        const glow = scene.glow?.(c);
+        if (glow) drawStatusGlow(g, ...projectWorld(c.x, c.y), glow);
+        if (!pose.seated) drawFeetShadow(g, ...projectWorld(c.x, c.y));
+        drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py));
+        markDrawn(c.sid);
+      };
+      return { at: [x, y], depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw };
+    }),
+  ];
+}
+
 function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'], scene: IsoScene, night: boolean): Item[] {
   return [
     ...outerWallItems(night, people.map(({ c }) => tileOf(c)), people.filter(({ c }) => c.isWaiting(scene.now)).map(({ c }) => tileOf(c)), scene.now, sceneWeather() === 'snow'),
@@ -427,24 +448,12 @@ function officeItems(plan: FloorPlan, w: WorldState, people: IsoScene['people'],
     ...interiorWallItems(people.map(({ c }) => tileOf(c))),
     ...serverDoorItems(people.map(({ c }) => tileOf(c))),
     ...bossItems(plan, w, scene.now),
-    dogItem(scene.dog, scene.now),
     ...sillItems(sceneWeather() === 'snow'),
     ...(plan.entrance ? [...revolvingDoorItems(plan.entrance, w), entranceMatItem(plan.entrance, w)] : []),
     ...receptionistItems(plan, w),
     ...mailSignItems(plan),
     ...spineSignItems(plan),
     ...roomPlateItems(),
-    ...people.map(({ c, pose }) => {
-      const [x, y] = tileOf(c);
-      const draw = (g: CanvasRenderingContext2D): void => {
-        const glow = scene.glow?.(c);
-        if (glow) drawStatusGlow(g, ...projectWorld(c.x, c.y), glow);
-        if (!pose.seated) drawFeetShadow(g, ...projectWorld(c.x, c.y));
-        drawIsoPerson(g, c, pose, scene.now, (px, py) => scene.drawPerson(g, c, pose, px, py));
-        markDrawn(c.sid);
-      };
-      return { depth: x + y, box: [x - 0.45, y - 0.45, x + 0.45, y + 0.45] as const, draw };
-    }),
   ];
 }
 
@@ -497,8 +506,9 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
   const byDepth = (p: { depth: number }, q: { depth: number }): number => p.depth - q.depth;
   const ground = groundWeatherAt(w.hour);
   const street = timed('street items', () => streetItems({ night, t: w.t, now: scene.now, month: sceneMonth(), weather, wet: ground.wet, lamps: grade.lamps, life: scene.streetLife ?? QUIET_STREET, vehicles: scene.vehicles }));
+  const onFoot = splitOutdoors(walkers(w, here, scene));
   // Street behind the building, graded for night as one layer (Stream B), lamps from the street plan (Stream A).
-  timed('street back', () => drawOutside(ctx, street.filter((i) => !i.front).sort(byDepth), night));
+  timed('street back', () => drawOutside(ctx, [...street.filter((i) => !i.front), ...onFoot.back].sort(byDepth), night));
   const plan = shownPlan();
   beginXray(xrayTargets(scene), scene.now);
   const decor: Item[] = [
@@ -506,7 +516,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
     { depth: 30, box: leftDecorBox(), draw: (g) => drawLeftWallDecor(g, w) },
   ];
   resetBoardOcclusion();
-  const sorted = timed('items build+sort', () => sortItems([...officeItems(plan, w, here, scene, night), ...decor, ...paneItems(night)]));
+  const sorted = timed('items build+sort', () => sortItems([...officeItems(plan, w, here, scene, night), ...onFoot.office, ...decor, ...paneItems(night)]));
   timed('items draw', () => drawOfficeItems(ctx, sorted, night, trackBoardOcclusion));
   if (night) {
     timed('night', () => {
@@ -517,7 +527,7 @@ export function drawIsoWorld(ctx: CanvasRenderingContext2D, w: WorldState, scene
     });
   }
   // Street in front of the building and everything that moves, after the indoor light so it is never tinted as indoors.
-  timed('street front', () => drawOutside(ctx, [...street.filter((i) => i.front), ...(scene.street?.items(scene.now) ?? [])].sort(byDepth), night));
+  timed('street front', () => drawOutside(ctx, [...street.filter((i) => i.front), ...onFoot.front, ...(scene.street?.items(scene.now) ?? [])].sort(byDepth), night));
   timed('grade', () => finishGrade(sky, grade, indoorMaskKey(), drawIndoorMask));
   timed('precip', () => drawPrecipitation(sky, weather, scene.now, ground.autumn, grade));
 }

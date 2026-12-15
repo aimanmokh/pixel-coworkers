@@ -2,8 +2,9 @@ import { GRID, noWaiting } from '../core/building';
 import type { Slot } from '../core/office';
 import { nearestFree } from '../core/occupancy';
 import type { Tile } from '../core/path';
-import { bossSideSpot } from './boss-visit';
+import { bossSideSpot, type BossAt } from './boss-visit';
 import { NEIGHBOURS } from './character-geometry';
+import { doorWaitSpot } from './door-wait';
 import { besideSomeone, isChair, nearSpot, spotFacing } from './near-spot';
 
 /**
@@ -28,12 +29,14 @@ export function spotAtDesk(seat: Tile, occupied: Occupied): Slot | null {
   return spotFacing(seat, wall, unfit(occupied), occupied);
 }
 
-/** A free tile beside the boss on foot, facing them (boss-visit.ts). */
-export function spotByBoss(boss: Tile, from: Tile, occupied: Occupied): Slot | null {
+/** A free tile beside the boss on foot, facing them (boss-visit.ts), or by the street door while they are outside. */
+export function spotByBoss(boss: BossAt, from: Tile, occupied: Occupied): Slot | null {
+  if (boss.outside) return doorWaitSpot(occupied);
   return bossSideSpot(boss, from, wall, unfit(occupied));
 }
 
-/** The nearest free tile to step aside onto. */
-export function spotAside(from: Tile, occupied: Occupied): Tile | null {
+/** The nearest free tile to step aside onto; waiting for the boss by the street door, another place to wait there. */
+export function spotAside(from: Tile, occupied: Occupied, byDoor = false): Tile | null {
+  if (byDoor) return doorWaitSpot(occupied);
   return nearestFree(from, wall, unfit(occupied));
 }

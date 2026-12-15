@@ -128,7 +128,7 @@ if (editor) {
   newAgent.addEventListener('click', () => editor({ type: 'newAgent' }));
 }
 const effects: Effect[] = [];
-const dog = new OfficeDog();
+const dog = new OfficeDog((x, y) => street.laneShut(x, y));
 const canteen = new CanteenLife();
 const away = new AwayLog();
 const awayCard = new AwayCard($('away'), away, () => safe);
@@ -565,7 +565,7 @@ function step(dt: number, now: number): void {
   traffic.crossingOccupied = street.crossingOccupied();
   // Hold the doors for exactly as long as someone is still stepping aboard (holdBus adds up, to 15 s).
   if (street.boarding() + commute.boarding() > 0 && traffic.busAtStop()) traffic.holdBus(dt * 1000);
-  street.update(now, { hour: sceneHour(), vehicles: traffic.vehicles, agents: outsideTiles(now), dog });
+  street.update(now, { hour: sceneHour(), vehicles: traffic.vehicles, agents: outsideTiles(now), dog, boss: bossMode.outdoors() });
   const company = dogCompany(now);
   dog.update(
     dt,
@@ -601,7 +601,7 @@ const camera = new CameraControl({
 const follow = { sid: '', until: 0 };
 const bossTalk = wireBossTalk({ stage, chars, view, editor, launched: launchedSessions(), boss: () => bossMode.at(), chime: () => playUi(audio, 'mouse-click', view()),
   say: (text, to) => (bossLine = noteFor(text, { firstName: () => to }, performance.now())) });
-const bossMode = wireBossMode({ stage, button: $<HTMLButtonElement>('boss-walk'), camera, drawer, chars, crowd: sim.crowd, safe: () => safe, hovered: () => hovered, toIso, editing: () => layoutEditor.isOpen(), dog, talk: bossTalk });
+const bossMode = wireBossMode({ stage, button: $<HTMLButtonElement>('boss-walk'), camera, drawer, chars, crowd: sim.crowd, safe: () => safe, hovered: () => hovered, toIso, editing: () => layoutEditor.isOpen(), dog, street, talk: bossTalk });
 
 /** How long the camera stays on someone you jumped to. */
 const FOLLOW_MS = 10_000;
