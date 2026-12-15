@@ -126,7 +126,7 @@ export class LookEditor {
       ...(anime ? this.animeRows(anime) : this.classicRows(look)),
       this.swatches(scarf ? 'Scarf' : 'Hair colour', 'hairColour', scarf ? SCARVES : HAIRS, look.hairColour),
       this.swatches('Skin', 'skin', SKINS, look.skin),
-      this.named('Team colour', 'team', TEAM_HUES, (h) => h.top, look.top),
+      this.named(this.target.project === null ? 'Main colour' : 'Team colour', 'team', TEAM_HUES, (h) => h.top, look.top),
       this.named('Trousers', 'bottom', BOTTOMS, (p) => p, look.bottom),
       ...(look.outfit === 'blazer' ? [this.named('Jacket', 'outer', OUTERS, (p) => p, look.outer)] : []),
       this.swatches('Shoes', 'shoe', SHOES.map((s): Pair => [s, s]), [look.shoe, look.shoe]),
