@@ -4,16 +4,15 @@ import type { AnimeState } from '../src/web/anime/types';
 import { lead, office, type OfficePerson, type TestOffice } from './helpers/anime-people';
 
 const STEP_MS = 1000 / 60;
-/** World pixels a second to the right of the screen. */
+/** World pixels a second. */
 const PACE = 70;
 
-/** Walk to the right of the screen frame by frame, as a coworker does. */
+/** Walk down the screen's right diagonal frame by frame, the way `dir: 'right'` faces, so stopping needs no turn. */
 function walk(o: TestOffice, who: OfficePerson, ms: number): AnimeState[] {
   who.walking = true;
   const seen: AnimeState[] = [];
   for (let t = 0; t < ms; t += STEP_MS) {
-    who.x += (PACE / 60) * Math.SQRT1_2;
-    who.y -= (PACE / 60) * Math.SQRT1_2;
+    who.x += PACE / 60;
     seen.push(...o.run([who], STEP_MS));
   }
   who.walking = false;
@@ -24,7 +23,7 @@ const loose = ({ hairSway, hairLift, clothSway, dangle, lean, dip }: AnimeState)
 describe('hair and clothes swinging in the office', () => {
   it('trail behind a walk, swing on past the stop and settle', () => {
     const o = office();
-    const a = lead('a', { x: 100, y: 300 });
+    const a = lead('a', { x: 100, y: 300, dir: 'right' });
     o.run([a], 500);
     const walked = walk(o, a, 2000);
     expect(walked.at(-1)!.hairSway).toBeLessThan(0);
@@ -51,7 +50,7 @@ describe('hair and clothes swinging in the office', () => {
   it('never move with reduced motion', () => {
     const o = office(true);
     o.wind = 1.2;
-    const a = lead('a', { x: 100, y: 300 });
+    const a = lead('a', { x: 100, y: 300, dir: 'right' });
     expect(walk(o, a, 1500).every((s) => JSON.stringify(loose(s)) === JSON.stringify(NO_MOTION))).toBe(true);
   });
 });
