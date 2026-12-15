@@ -5,6 +5,7 @@ import type { Tile } from '../core/path';
 import type { AgentEvent } from '../core/types';
 import type { Weather } from '../core/routes';
 import type { BossAt } from './boss-visit';
+import type { BossPush } from './give-way';
 import type { Character } from './character';
 
 /** Shapes a coworker shares with the rest of the page: effects, bubbles, cards and the simulation context. */
@@ -44,6 +45,8 @@ export interface SimContext {
   readonly weather: Weather;
   /** Where the boss stands while walking the office (Walk as Boss): errands to the boss go there, or to the street door while they are outside. Null while seated. */
   bossAway?(): BossAt | null;
+  /** The way ahead of a boss on foot whom someone is holding up: whoever is in it steps aside (give-way.ts). */
+  bossPush?(): BossPush | null;
   /** An idle colleague who could join `who` for a two-person break (ping-pong). */
   partnerFor?(who: Character, now: number): Character | undefined;
 }

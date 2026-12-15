@@ -11,6 +11,11 @@
 
 - The README shows store badges and links both stores: the VS Code Marketplace and Open VSX.
 
+### Fixed
+
+- **Agents no longer box you in.** In Walk as Boss, anyone holding you up in a doorway or a narrow passage steps aside within a second or two while you hold the keys or have a click walk under way, then comes back. Agents who want you also wait where they leave you a way out.
+- The camera badge keeps saying it follows you when you open an agent's record from the roster in Walk as Boss.
+
 ## 1.0.1 - 2026-12-14
 
 ### Fixed

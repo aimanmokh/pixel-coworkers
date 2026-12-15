@@ -30,7 +30,7 @@ describe('where an agent stands to see the boss on foot', () => {
     expect(f.blocked(spot) || f.taken(spot) || same(spot, noWait)).toBe(false);
   });
 
-  it('several people fan out round the boss, one to a tile, then queue further out', () => {
+  it('several people fan out round the boss, one to a tile, then queue further out, and leave the boss a way out', () => {
     const boss = at(5, 5);
     const people: Tile[] = [boss];
     for (let i = 0; i < 6; i++) {
@@ -40,14 +40,15 @@ describe('where an agent stands to see the boss on foot', () => {
       expect(people.some((p) => same(p, spot!))).toBe(false);
       people.push(spot!);
     }
-    expect(people.slice(1, 5).every((p) => steps(p, boss) === 1)).toBe(true);
+    expect(people.slice(1, 4).every((p) => steps(p, boss) === 1)).toBe(true);
+    expect(people.slice(4).some((p) => steps(p, boss) === 1)).toBe(false);
     const faceOk = (p: Tile & { face?: string }): boolean => p.face !== undefined;
     expect(people.slice(1).every(faceOk)).toBe(true);
   });
 
   it('turns to face the boss from wherever it stands', () => {
     const boss = at(5, 5);
-    const f = floor([boss, at(5, 6), at(5, 4), at(6, 5)]);
+    const f = floor([boss, at(5, 6)]);
     expect(bossSideSpot(boss, at(1, 5), f.blocked, f.taken)).toEqual({ x: 4, y: 5, face: 'right' });
   });
 });

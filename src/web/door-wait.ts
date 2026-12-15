@@ -3,7 +3,7 @@ import type { Slot } from '../core/office';
 import { nearestFree } from '../core/occupancy';
 import { findPath, type Tile } from '../core/path';
 import { faceToward, type BossAt } from './boss-visit';
-import { besideSomeone, isChair, pinched } from './near-spot';
+import { besideSomeone, isChair, keepsWayOpen, pinched } from './near-spot';
 
 /**
  * Agents who need the boss while the boss is out on the street (Walk as Boss) wait just inside the
@@ -77,34 +77,13 @@ function nearDoor(): Tile[] {
   return out;
 }
 
-/** The eight tiles round one, in order round it. */
-const ROUND = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]] as const;
-
-/** Someone standing on `t` leaves its open neighbours joined to each other round it, so no way through is closed. */
-function leavesWayRound(t: Tile, open: (t: Tile) => boolean): boolean {
-  const free = ROUND.map(([dx, dy]) => open({ x: t.x + dx, y: t.y + dy }));
-  // Walks take no diagonal steps: a run of open tiles round `t` counts once if it has a side neighbour (the even ones)
-  const start = free.indexOf(false);
-  if (start < 0) return true;
-  let runs = 0;
-  let side = false;
-  for (let i = 1; i <= ROUND.length; i++) {
-    const at = (start + i) % ROUND.length;
-    if (free[at] && at % 2 === 0) side = true;
-    if (free[at]) continue;
-    if (side) runs += 1;
-    side = false;
-  }
-  return runs <= 1;
-}
-
 /** The tiles, best first, that can all be stood on at once without closing a way through. */
 function togetherClear(tiles: readonly Tile[]): Tile[] {
   const taken = new Set<string>();
   const floor = (t: Tile): boolean => !GRID.blocked(t.x, t.y) && !taken.has(key(t));
   return tiles.filter((t) => {
     // Coworkers may walk over an empty chair, the boss never does: the way stays open for both
-    const ok = leavesWayRound(t, floor) && leavesWayRound(t, (n) => floor(n) && !isChair(n));
+    const ok = keepsWayOpen(t, floor) && keepsWayOpen(t, (n) => floor(n) && !isChair(n));
     if (ok) taken.add(key(t));
     return ok;
   });

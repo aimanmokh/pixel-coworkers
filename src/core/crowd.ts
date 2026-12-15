@@ -42,6 +42,11 @@ export class Crowd {
     this.hold(id, key(tile));
   }
 
+  /** Not stepping into the tile claimed after all. */
+  unclaim(id: string): void {
+    this.dropClaim(id);
+  }
+
   release(id: string): void {
     this.dropClaim(id);
     this.leaveTile(id);

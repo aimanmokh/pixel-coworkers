@@ -54,3 +54,24 @@ export function spotFacing(target: Tile, blocked: (t: Tile) => boolean, taken: (
   const face: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
   return { ...spot, face };
 }
+
+/** The eight tiles round one, in order round it. */
+const ROUND = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]] as const;
+
+/** Someone standing on `t` leaves its open neighbours joined to each other round it, so no way through is closed. */
+export function keepsWayOpen(t: Tile, open: (t: Tile) => boolean): boolean {
+  const free = ROUND.map(([dx, dy]) => open({ x: t.x + dx, y: t.y + dy }));
+  // Walks take no diagonal steps: a run of open tiles round `t` counts once if it has a side neighbour (the even ones)
+  const start = free.indexOf(false);
+  if (start < 0) return true;
+  let runs = 0;
+  let side = false;
+  for (let i = 1; i <= ROUND.length; i++) {
+    const at = (start + i) % ROUND.length;
+    if (free[at] && at % 2 === 0) side = true;
+    if (free[at]) continue;
+    if (side) runs += 1;
+    side = false;
+  }
+  return runs <= 1;
+}

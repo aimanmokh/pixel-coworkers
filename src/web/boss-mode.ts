@@ -13,6 +13,7 @@ import type { BossFloor } from './boss-walk';
 import { passedThreshold } from './camera';
 import type { Character } from './character';
 import { BossWhereabouts } from './door-wait';
+import type { BossPush } from './give-way';
 import { projectWorld, tileAt } from './iso-proj';
 
 /**
@@ -26,7 +27,7 @@ import { projectWorld, tileAt } from './iso-proj';
 export interface BossHost {
   readonly stage: HTMLCanvasElement;
   readonly button: HTMLButtonElement;
-  readonly camera: { track(name?: string): void; untrack(): void; isTracking(): boolean; consumeClick(): boolean };
+  readonly camera: { track(name?: string): void; untrack(): void; isTracking(name?: string): boolean; consumeClick(): boolean };
   readonly drawer: { open(ch: Character): void; refresh(safe: boolean, force?: boolean): void; isOpen(): boolean };
   readonly chars: ReadonlyMap<string, Character>;
   readonly crowd: Crowd;
@@ -53,6 +54,8 @@ export interface BossMode {
   holds(tile: Tile): boolean;
   /** Where agents with a report or a question go while the boss is on foot in the mode: their tile, or the street door while they are outside. Else null. */
   away(): BossAt | null;
+  /** The way ahead that whoever is holding the boss up is asked to clear, else null. */
+  push(): BossPush | null;
   /** Where the boss stands while on foot (for the boss's speech bubble), else null. */
   at(): { x: number; y: number; seated: boolean } | null;
   /** Where the boss is (tiles) while on foot outside the building, in the mode or on the way back to the desk: traffic and passers-by heed them. Else null. */
@@ -91,6 +94,7 @@ function wallAt(x: number, y: number): boolean {
 export function wireBossMode(host: BossHost): BossMode {
   const session = new BossSession(officeFloor({ shut: (x, y) => host.street.laneShut(x, y), others: () => peopleOnStreet(host) }), host.crowd, () => SLOTS, () => ({ x: host.dog.x, y: host.dog.y }));
   const whereabouts = new BossWhereabouts();
+  let push: BossPush | null = null;
   const people = (): Coworker[] => [...host.chars.values()];
   const setActive = (on: boolean): void => {
     session.setActive(on);
@@ -105,16 +109,18 @@ export function wireBossMode(host: BossHost): BossMode {
     step(dt, now) {
       if (session.active && host.editing()) setActive(false);
       session.tick(dt, now, people());
+      push = session.push();
       whereabouts.update(session.away(), session.walker.isMoving() || session.walker.isBusy(), now);
       const p = session.followPoint();
       if (!p) return null;
-      if (!host.camera.isTracking()) host.camera.track('You');
+      if (!host.camera.isTracking('You')) host.camera.track('You');
       const [fx, fy] = projectWorld(p.x, p.y);
       return [fx, fy - FIGURE_MID];
     },
     view: (now) => quietWhileTalking(session.view(now, people()), host.talk.isOpen() || heartsRising(host.dog.petAt, now)),
     holds: (t) => session.holds(t),
     away: () => whereabouts.at,
+    push: () => push,
     outdoors: () => (!session.walker.seated && isOutside(session.walker.pos()) ? session.walker.pos() : null),
     at: () => (session.walker.seated ? null : { x: session.walker.x, y: session.walker.y, seated: false }),
     onFoot: () => session.onFoot(),

@@ -154,8 +154,9 @@ export class CameraControl {
     this.paintIndicator();
   }
 
-  isTracking(): boolean {
-    return this.tracking;
+  /** Following someone (the one named, if given). */
+  isTracking(name = this.trackName): boolean {
+    return this.tracking && this.trackName === name;
   }
 
   /** True once after a press that turned into a drag, so the click that ends it selects nothing. */

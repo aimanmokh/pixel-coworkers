@@ -51,3 +51,22 @@ describe('making way for the boss', () => {
     for (const t of [0, 700, 1600, 4000, 20_000]) expect(claimNext(y, me, { x: 11, y: 15 }, t, sim).ok).toBe(false);
   });
 });
+
+describe('a tile claimed and not stepped into after all', () => {
+  it('is free again for the boss once the walk is dropped', () => {
+    const crowd = new Crowd();
+    crowd.place('me', { x: 10, y: 15 });
+    expect(crowd.tryStep('me', { x: 11, y: 15 })).toBe(true);
+    crowd.unclaim('me');
+    expect(crowd.tryStep(BOSS_ID, { x: 11, y: 15 })).toBe(true);
+    expect(crowd.isOccupied({ x: 10, y: 15 }, BOSS_ID)).toBe(true);
+  });
+
+  it('someone sharing a tile after a squeeze still never steps onto the boss', () => {
+    const crowd = new Crowd();
+    for (const [id, x] of [['me', 10], ['third', 10], [BOSS_ID, 11]] as const) crowd.place(id, { x, y: 15 });
+    const sim = { crowd, locate: () => undefined } as unknown as SimContext;
+    const me = { sid: 'me', tile: { x: 10, y: 15 }, path: [{ x: 11, y: 15 }], lookAt: () => undefined };
+    expect(claimNext({ blockedSince: null, rerouted: 0 }, me, { x: 11, y: 15 }, 0, sim).ok).toBe(false);
+  });
+});

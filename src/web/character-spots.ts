@@ -2,8 +2,10 @@ import { GRID, noWaiting } from '../core/building';
 import type { Slot } from '../core/office';
 import { nearestFree } from '../core/occupancy';
 import type { Tile } from '../core/path';
-import { bossSideSpot, type BossAt } from './boss-visit';
+import { reachableFrom } from '../core/plan-grid';
+import { bossSideSpot, faceToward, type BossAt } from './boss-visit';
 import { NEIGHBOURS } from './character-geometry';
+import { gridRound } from './character-walk';
 import { doorWaitSpot } from './door-wait';
 import { besideSomeone, isChair, nearSpot, spotFacing } from './near-spot';
 
@@ -32,7 +34,17 @@ export function spotAtDesk(seat: Tile, occupied: Occupied): Slot | null {
 /** A free tile beside the boss on foot, facing them (boss-visit.ts), or by the street door while they are outside. */
 export function spotByBoss(boss: BossAt, from: Tile, occupied: Occupied): Slot | null {
   if (boss.outside) return doorWaitSpot(occupied);
-  return bossSideSpot(boss, from, wall, unfit(occupied));
+  const open = (t: Tile): boolean => !wall(t) && !isChair(t) && ((t.x === boss.x && t.y === boss.y) || !occupied(t));
+  // On their own side of the boss: nobody walks through the boss to a spot beyond them
+  const near = reachableFrom(gridRound(boss), from);
+  const beyond = (t: Tile): boolean => unfit(occupied)(t) || !near.has(`${t.x},${t.y}`);
+  return bossSideSpot(boss, from, wall, beyond, open) ?? bossSideSpot(boss, from, wall, unfit(occupied), open);
+}
+
+/** Already next to the boss: see them from here (when the way to a better spot leads through them); else null. */
+export function besideBoss(boss: BossAt, at: Tile): Slot | null {
+  if (boss.outside || Math.abs(boss.x - at.x) + Math.abs(boss.y - at.y) !== 1 || unfit(() => false)(at)) return null;
+  return { ...at, face: faceToward(at, boss) };
 }
 
 /** The nearest free tile to step aside onto; waiting for the boss by the street door, another place to wait there. */

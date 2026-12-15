@@ -76,7 +76,8 @@ function scene(): { s: Scene; now: number } {
   const office = officeSim();
   const boss = new BossSession(officeFloor(), office.sim.crowd, () => ({}));
   const where = new BossWhereabouts();
-  Object.assign(office.sim, { bossAway: () => where.at });
+  const { occupied } = office.sim;
+  Object.assign(office.sim, { bossAway: () => where.at, bossPush: () => boss.push(), occupied: (t: Tile, who: string) => occupied(t, who) || boss.holds(t) });
   const s = { office, boss, where, leads: ['a', 'b', 'c'].map((sid) => office.lead(sid, 0, true)) };
   boss.setActive(true);
   expect(boss.click({ x: DOOR.x, y: PAVEMENT.from })).toBe(true);

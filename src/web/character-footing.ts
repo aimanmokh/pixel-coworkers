@@ -4,7 +4,7 @@ import { entrySpot } from '../core/occupancy';
 import type { Tile } from '../core/path';
 import type { SimContext } from './character-types';
 import { feet } from './character-geometry';
-import { claimNext, type Yielding } from './character-walk';
+import { BOSS_ID, claimNext, gridRound, type Yielding } from './character-walk';
 import { Pacer, planRoute, sampleAt, walkFacing, type Route, type RoutePoint } from './smooth-walk';
 
 /**
@@ -32,6 +32,8 @@ const CLAIM_AHEAD = 0.5;
 /** World y of a tile-space point (feet stand 6 px below the floor point, as in feet()). */
 const FEET_DY = 6;
 const EPS = 1e-9;
+/** Held up by the boss for longer than this: on an errand to them, see them from this side instead. */
+const BOSS_PATIENCE_MS = 600;
 /** A held-up walker shuffles back to the middle of their tile at this share of their pace. */
 const HELD_DRIFT = 0.5;
 
@@ -47,6 +49,7 @@ export class Footing {
   /** The tiles still to cross; setting a new path plans a new route on the next step. */
   private tiles: Tile[] = [];
   private route: Route | null = null;
+  private avoid: Tile | null = null;
   /** Distance along the route (tiles), the next tile to enter, and whether it is claimed. */
   private s = 0;
   private k = 0;
@@ -73,6 +76,13 @@ export class Footing {
   set path(p: Tile[]) {
     this.tiles = p;
     this.route = null;
+    this.avoid = null;
+  }
+
+  /** Take this path without cutting a corner back over `avoid` (the tile of whoever is being walked round). */
+  goRound(p: Tile[], avoid: Tile): void {
+    this.path = p;
+    this.avoid = avoid;
   }
 
   arrived(): boolean {
@@ -82,6 +92,12 @@ export class Footing {
   /** Not going anywhere right now: standing at a spot, or waiting for someone to move. */
   stillOrStuck(): boolean {
     return this.path.length === 0 || this.yielding.blockedSince !== null;
+  }
+
+  /** Waited this long now behind the boss, who may well stay where they are. */
+  heldByBoss(sid: string, now: number, sim: SimContext): boolean {
+    const since = this.yielding.blockedSince;
+    return since !== null && now - since > BOSS_PATIENCE_MS && this.tiles.length > 0 && sim.crowd.blockerAt(this.tiles[0]!, sid) === BOSS_ID;
   }
 
   /** Leave the floor (lunch, the street): the tile is free for others. */
@@ -119,7 +135,7 @@ export class Footing {
    * easing in and out over `ramp` px, claiming each tile the feet cross before entering it.
    */
   walk(who: Mover, budget: number, now: number, sim: SimContext, ramp: number): void {
-    if (this.tiles.length === 0) return;
+    if (this.tiles.length === 0) return this.letGo(who, sim);
     this.who = who;
     this.sim = sim;
     this.now = now;
@@ -140,6 +156,12 @@ export class Footing {
     this.place(who, r);
   }
 
+  /** The walk was dropped with the next tile already claimed: leave it to others. */
+  private letGo(who: Mover, sim: SimContext): void {
+    if (this.claimed) sim.crowd.unclaim(who.sid);
+    this.claimed = false;
+  }
+
   /** Handle whatever is due where the feet are now; or the distance of the next thing due. */
   private event(r: Route): number | 'held' | 'rerouted' | 'stepped' | 'done' {
     const k = this.k;
@@ -156,13 +178,15 @@ export class Footing {
 
   /** Plan the route from where the feet are (once per path). */
   private begin(who: Mover, ramp: number): Route {
-    const r = planRoute({ x: who.x / TILE, y: (who.y - FEET_DY) / TILE }, this.tile, this.tiles, GRID);
+    const floor = this.avoid ? gridRound(this.avoid) : GRID;
+    const r = planRoute({ x: who.x / TILE, y: (who.y - FEET_DY) / TILE }, this.tile, this.tiles, floor);
     this.route = r;
     this.tiles = [...r.tiles];
     this.s = 0;
     this.k = 0;
     const first = r.tiles[0];
     this.claimed = this.granted !== null && first !== undefined && first.x === this.granted.x && first.y === this.granted.y;
+    if (!this.claimed) this.sim!.crowd.unclaim(who.sid);
     this.granted = null;
     this.held = false;
     this.cursor.i = 0;
@@ -244,7 +268,7 @@ export class Footing {
     const who = this.who!;
     const me = { sid: who.sid, tile: this.tile, path: this.tiles, lookAt: (x: number, y: number, ms: number, t: number) => who.lookAt(x, y, ms, t) };
     const r = claimNext(this.yielding, me, target, this.now, this.sim!);
-    if (r.path) this.path = r.path;
+    if (r.path) this.goRound(r.path, target);
     return r.ok;
   }
 }

@@ -9,6 +9,7 @@ import { facingFor, heldVector, isSteerKey } from './boss-steer';
 import { BossWalker, type BossFloor } from './boss-walk';
 import { WALK_FRAMES, WALK_PX_PER_FRAME } from './character-pace';
 import { BOSS_ID } from './character-walk';
+import type { BossPush } from './give-way';
 import type { Arms, Pose } from './person';
 
 /**
@@ -137,6 +138,11 @@ export class BossSession {
   /** Where agents coming to see the boss go: the boss's tile while on foot in the mode, null while seated or heading back to the desk. */
   away(): Tile | null {
     return this.active && !this.walker.seated ? { ...this.walker.tile } : null;
+  }
+
+  /** The way ahead that people are asked to clear, while someone holds the boss up (give-way.ts), else null. */
+  push(): BossPush | null {
+    return this.walker.push();
   }
 
   /** Where the boss stands (tiles, fractional) while on foot in the mode, else null: the petted dog follows this. */

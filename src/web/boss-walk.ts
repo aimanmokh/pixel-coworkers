@@ -2,11 +2,12 @@ import type { Crowd } from '../core/crowd';
 import { nearestFree } from '../core/occupancy';
 import { TILE, type Dir } from '../core/office';
 import { findPath, type Grid, type Tile } from '../core/path';
-import type { BossStation } from './boss-interact';
+import { nearTiles, type BossStation } from './boss-interact';
 import { BODY_R, slide, stringPull, type Point, type Solid } from './boss-motion';
 import { facingFor } from './boss-steer';
 import { WALK_TILES_PER_SEC } from './character-pace';
 import { BOSS_ID } from './character-walk';
+import type { BossPush } from './give-way';
 
 /**
  * The boss on foot (Walk as Boss): a body that moves smoothly anywhere on the floor (boss-motion.ts),
@@ -46,8 +47,19 @@ const SPEED = WALK_TILES_PER_SEC;
 const REROUTE_MS = 900;
 /** Held up this long on the walk back to the desk: slip into the chair anyway (never leave it empty). */
 const SIT_GIVE_UP_MS = 3000;
+/** Someone still on the clicked tile after this long: stop next to them. */
+const STOP_SHORT_MS = 1500;
 /** A detour may be this many tiles longer than the way that is blocked. */
 const DETOUR_SLACK = 8;
+/** Held up by someone this long (keys down or on a click walk): they are asked to make way. */
+const ASK_MS = 300;
+/** How far ahead the way asked for reaches, in tiles: along a click walk, and the way the keys point. */
+const ASK_AHEAD = 8;
+const KEYS_AHEAD = 3;
+/** Brushing a tile's edge by less than this is not being over it, in tiles. */
+const TOUCH = 0.01;
+/** The way ahead is sampled this finely, in tiles. */
+const AHEAD_STEP = 0.25;
 /** How far from a clicked tile to look for somewhere to stand. */
 const CLICK_REACH = 3;
 /** Moving less than this (tiles) in a frame is standing still: no walk cycle. */
@@ -93,6 +105,9 @@ export class BossWalker {
   private sitAtEnd = false;
   /** Held up since (not reset by a reroute), for giving up on the walk back to the chair. */
   private stuckSince: number | null = null;
+  /** How long the boss has been trying to walk and getting nowhere, in ms, and the keys' heading then (null: a click walk). */
+  private heldMs = 0;
+  private heading: Point | null = null;
   /** Where the boss stood before perching on a seat. */
   private rest: { x: number; y: number } | null = null;
 
@@ -167,10 +182,23 @@ export class BossWalker {
   drive(v: Point | null, dt: number): void {
     if (this.seated || !v) {
       this.moved = false;
+      this.heldMs = 0;
       return;
     }
+    const held = this.heldMs;
     this.halt();
+    const from = this.pos();
     this.moveBy({ x: v.x * SPEED * dt, y: v.y * SPEED * dt }, v);
+    const to = this.pos();
+    this.heading = v;
+    this.heldMs = Math.hypot(to.x - from.x, to.y - from.y) < SPEED * dt * 0.5 ? held + dt * 1000 : 0;
+  }
+
+  /** Held up by someone for a moment: the way ahead they are asked to clear (give-way.ts), else null. */
+  push(): BossPush | null {
+    if (this.seated || this.heldMs < ASK_MS) return null;
+    const way = this.heading ? this.keysAhead(this.heading) : this.routeAhead();
+    return way.some((t) => this.crowd.isOccupied(t, BOSS_ID)) ? { boss: this.tile, way } : null;
   }
 
   /** Put the boss on a tile next to them (to use a station there). False if someone holds it. */
@@ -206,9 +234,13 @@ export class BossWalker {
     let budget = SPEED * dt;
     while (budget > 1e-9 && this.route.length > 0) {
       const used = this.toward(this.route[0]!, budget);
-      if (used < 0) return this.heldUp(now);
+      if (used < 0) {
+        this.heldMs += dt * 1000;
+        return this.heldUp(now);
+      }
       budget -= used;
     }
+    this.heldMs = 0;
     this.blockedSince = null;
     this.stuckSince = null;
   }
@@ -261,11 +293,22 @@ export class BossWalker {
     this.blockedSince ??= now;
     this.stuckSince ??= now;
     if (this.sitAtEnd && now - this.stuckSince >= SIT_GIVE_UP_MS) return this.sit();
+    if (this.goal && !this.sitAtEnd && now - this.stuckSince >= STOP_SHORT_MS && this.crowd.isOccupied(this.goal, BOSS_ID)) return this.stopShort(this.goal);
     if (!this.goal || now - this.blockedSince < REROUTE_MS) return;
     const usual = findPath(this.paths(false), this.tile, this.goal);
     const detour = findPath(this.paths(true), this.tile, this.goal);
     if (detour && detour.length > 0 && detour.length <= (usual?.length ?? 0) + DETOUR_SLACK) this.route = this.pull(detour, true);
     this.blockedSince = now;
+  }
+
+  /** Someone stands where the click sent the boss and is not moving off: the nearest free tile to it will do. */
+  private stopShort(goal: Tile): void {
+    const spot = this.freeNear(goal, CLICK_REACH);
+    const route = spot && !same(spot, this.tile) ? this.plan(spot, true) : null;
+    this.halt();
+    if (!spot || !route || route.length === 0) return;
+    this.route = route;
+    this.goal = spot;
   }
 
   /** Slide the body by `delta` tiles, claiming each tile it steps into; face the way it went. */
@@ -303,6 +346,34 @@ export class BossWalker {
   private pull(tiles: readonly Tile[], avoidPeople: boolean): Point[] {
     if (tiles.length === 0) return [];
     return stringPull([this.pos(), ...tiles.map(centre)], BODY_R, memo(this.solid(avoidPeople), this.floor.grid)).slice(1);
+  }
+
+  /** The tiles the body crosses where the keys would take it with nobody in the way. */
+  private keysAhead(v: Point): Tile[] {
+    const solid = memo(this.solid(false), this.floor.grid);
+    const points = [this.pos()];
+    for (let d = 0; d < KEYS_AHEAD; d += AHEAD_STEP) points.push(slide(points.at(-1)!, { x: v.x * AHEAD_STEP, y: v.y * AHEAD_STEP }, BODY_R, solid));
+    return this.crossed(points);
+  }
+
+  /** The tiles the body crosses on the next stretch of the click walk. */
+  private routeAhead(): Tile[] {
+    const points = [this.pos()];
+    for (const to of this.route) {
+      const from = points.at(-1)!;
+      const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / AHEAD_STEP));
+      for (let i = 1; i <= n && points.length <= ASK_AHEAD / AHEAD_STEP; i++) points.push({ x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n });
+    }
+    return this.crossed(points);
+  }
+
+  /** Every open tile the body is over at these points, in order, less the one the boss holds. */
+  private crossed(points: readonly Point[]): Tile[] {
+    const out: Tile[] = [];
+    for (const t of points.flatMap((p) => nearTiles(p, BODY_R - TOUCH))) {
+      if (!same(t, this.tile) && this.floor.passable(t) && !out.some((o) => same(o, t))) out.push(t);
+    }
+    return out;
   }
 
   /** Passers-by close enough to go round. */
@@ -352,6 +423,8 @@ export class BossWalker {
     this.route = [];
     this.goal = null;
     this.sitAtEnd = false;
+    this.heldMs = 0;
+    this.heading = null;
     this.blockedSince = null;
     this.stuckSince = null;
     this.moved = false;

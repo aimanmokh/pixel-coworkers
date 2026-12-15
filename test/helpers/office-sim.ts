@@ -26,7 +26,7 @@ export function officeSim(hour = 10): OfficeSim {
     res: new Reservations({ ...SLOTS }, (x, y) => GRID.blocked(x, y), noWaiting),
     crowd: new Crowd(),
     live: false,
-    occupied: (tile, who) => sim.res.isTaken(tile, who) || [...chars.values()].some((c) => c.sid !== who && c.currentTile().x === tile.x && c.currentTile().y === tile.y),
+    occupied: (tile, who) => sim.res.isTaken(tile, who) || [...chars.values()].some((c) => c.sid !== who && c.takes(tile)),
     locate: (id) => chars.get(id),
     hour,
     weather: 'clear',

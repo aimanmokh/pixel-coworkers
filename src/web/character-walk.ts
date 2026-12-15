@@ -1,13 +1,16 @@
 import { GRID } from '../core/building';
 import { TILE, type Dir } from '../core/office';
 import type { StreetWalk } from './commute';
-import { findPath, type Tile } from '../core/path';
+import { findPath, type Grid, type Tile } from '../core/path';
 import type { SimContext } from './character-types';
 
 /** Making way on the floor: who waits, who goes round, and when someone finally squeezes past. */
 
 /** The boss's id in the crowd when you walk the office as the Boss: nobody squeezes past the boss. */
 export const BOSS_ID = 'boss';
+
+/** The office floor with one tile shut: where the boss stands. */
+export const gridRound = (shut: Tile): Grid => ({ ...GRID, blocked: (x, y) => (x === shut.x && y === shut.y) || GRID.blocked(x, y) });
 
 export interface Yielding {
   /** Since when the walker has been held up, null while the way is clear. */
@@ -44,17 +47,17 @@ export function claimNext(y: Yielding, me: Walker, target: Tile, now: number, si
   // Someone standing still or stuck themselves will not clear the way: look for another way
   // sooner, and squeeze past sooner, so one knot never jams the whole floor.
   const stuck = !other || other.isStillOrStuck();
+  const boss = sim.crowd.blockerAt(target, me.sid) === BOSS_ID;
   const rerouteAfter = stuck ? 600 : 1200;
   const squeezeAfter = stuck ? 1500 : 3500;
-  if (!sharing && waited > rerouteAfter * (y.rerouted + 1) && waited <= squeezeAfter && y.rerouted < 3) {
+  if ((!sharing || boss) && waited > rerouteAfter * (y.rerouted + 1) && waited <= squeezeAfter && y.rerouted < 3) {
     y.rerouted += 1;
     const goal = me.path.at(-1)!;
     const detour = findPath({ ...GRID, blocked: (x, yy) => GRID.blocked(x, yy) || (x === target.x && yy === target.y) }, me.tile, goal);
     const better = detour && detour.length > 0 && detour.length <= me.path.length + 8;
     return better ? { ok: false, path: detour } : { ok: false };
   }
-  const boss = sim.crowd.blockerAt(target, me.sid) === BOSS_ID;
-  if (sharing || (waited > squeezeAfter && !boss)) {
+  if (!boss && (sharing || waited > squeezeAfter)) {
     sim.crowd.force(me.sid, me.tile);
     y.blockedSince = null;
     return { ok: true };
