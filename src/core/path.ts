@@ -6,6 +6,8 @@ export interface Tile {
 export interface Grid {
   readonly w: number;
   readonly h: number;
+  /** The grid's top-left tile, when it is not (0, 0): the site round the office reaches left of it. */
+  readonly origin?: Tile;
   blocked(x: number, y: number): boolean;
   /** Extra one-hop neighbours, such as the same lift cab tile on another floor. */
   links?(x: number, y: number): readonly Tile[];
@@ -14,6 +16,8 @@ export interface Grid {
   /** Extra cost of stepping onto a tile (a chair: walked round when there is room); never charged for the goal. */
   stepCost?(x: number, y: number): number;
 }
+
+const ZERO: Tile = { x: 0, y: 0 };
 
 const DIRS: readonly Tile[] = [
   { x: 1, y: 0 },
@@ -30,7 +34,8 @@ export function findPath(grid: Grid, from: Tile, to: Tile): Tile[] | null {
   if (from.x === to.x && from.y === to.y) return [];
   if (grid.blocked(to.x, to.y)) return null;
 
-  const key = (x: number, y: number): number => y * grid.w + x;
+  const { x: x0, y: y0 } = grid.origin ?? ZERO;
+  const key = (x: number, y: number): number => (y - y0) * grid.w + (x - x0);
   const h = (x: number, y: number): number => Math.abs(x - to.x) + Math.abs(y - to.y);
   const cost = new Map<number, number>([[key(from.x, from.y), 0]]);
   const prev = new Map<number, number>();
@@ -39,13 +44,13 @@ export function findPath(grid: Grid, from: Tile, to: Tile): Tile[] | null {
 
   while (open.size > 0) {
     const cur = open.pop()!;
-    if (cur.x === to.x && cur.y === to.y) return rebuild(prev, cur.k, key(from.x, from.y), grid.w);
+    if (cur.x === to.x && cur.y === to.y) return rebuild(prev, cur.k, key(from.x, from.y), grid);
     const base = cost.get(cur.k)!;
     const extra = (x: number, y: number): number => (x === to.x && y === to.y ? 0 : (grid.stepCost?.(x, y) ?? 0));
     const steps = DIRS.map((d) => ({ x: cur.x + d.x, y: cur.y + d.y, g: base + 1 + extra(cur.x + d.x, cur.y + d.y) }));
     const hops = (grid.links?.(cur.x, cur.y) ?? []).map((t) => ({ x: t.x, y: t.y, g: base + (grid.linkCost ?? 1) }));
     for (const { x: nx, y: ny, g } of [...steps, ...hops]) {
-      if (nx < 0 || ny < 0 || nx >= grid.w || ny >= grid.h || grid.blocked(nx, ny)) continue;
+      if (nx < x0 || ny < y0 || nx >= x0 + grid.w || ny >= y0 + grid.h || grid.blocked(nx, ny)) continue;
       const nk = key(nx, ny);
       if (g >= (cost.get(nk) ?? Infinity)) continue;
       cost.set(nk, g);
@@ -56,10 +61,10 @@ export function findPath(grid: Grid, from: Tile, to: Tile): Tile[] | null {
   return null;
 }
 
-function rebuild(prev: ReadonlyMap<number, number>, end: number, start: number, w: number): Tile[] {
+function rebuild(prev: ReadonlyMap<number, number>, end: number, start: number, { w, origin = ZERO }: Grid): Tile[] {
   const out: Tile[] = [];
   for (let k: number | undefined = end; k !== undefined && k !== start; k = prev.get(k)) {
-    out.push({ x: k % w, y: Math.floor(k / w) });
+    out.push({ x: (k % w) + origin.x, y: Math.floor(k / w) + origin.y });
   }
   return out.reverse();
 }
