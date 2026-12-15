@@ -60,6 +60,7 @@ Press `B` (or click **Walk as Boss** in the header) to get up from the boss desk
 |---|---|
 | `B` | Start or stop walking (stopping walks you back to sit at your desk) |
 | `W` `A` `S` `D` / arrow keys | Walk, in 8 directions: `W` / `↑` is straight up the screen, `D` / `→` straight right, and two keys together (`W`+`D`, `S`+`A`...) walk the screen diagonal at the same pace |
+| Hold `Shift` | Run. `Shift` + click runs to where you clicked |
 | Click the floor | Walk there through the real corridors and doorways, straight across a room when nothing is in the way and cutting clean diagonals round furniture. A small marker shows where you are headed; clicking someone still opens their record |
 | Click the ground outside | Walk out of the street door to the pavement, the garden or the bus stop, and over the zebra crossing; click inside to walk back in |
 | `E` next to an agent | Talk to them (`E: answer` when their hand is up) |

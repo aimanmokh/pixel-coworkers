@@ -15,6 +15,7 @@ export class OfficePerson implements AnimePerson {
   dir: Dir = 'down';
   seated = false;
   walking = false;
+  running = false;
   waiting = false;
   arms: Arms = 'down';
   doing: Act | null = null;
@@ -59,7 +60,7 @@ export class OfficePerson implements AnimePerson {
     return this.bubbleNow;
   }
   pose(): Pose {
-    return { dir: this.dir, step: 0, seated: this.seated, arms: this.arms, frame: 0, headDown: false, lift: 0, blink: false, moving: this.walking };
+    return { dir: this.dir, step: 0, seated: this.seated, arms: this.arms, frame: 0, headDown: false, lift: 0, blink: false, moving: this.walking, running: this.running };
   }
 }
 

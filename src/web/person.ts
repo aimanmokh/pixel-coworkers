@@ -36,6 +36,8 @@ export interface Pose {
   readonly face?: Face;
   /** Walking right now (the sheet has separate walk cycles). */
   readonly moving?: boolean;
+  /** Moving at a run (the boss with Shift held). */
+  readonly running?: boolean;
 }
 
 export interface Palette {

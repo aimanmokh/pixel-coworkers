@@ -80,6 +80,12 @@ const WAVING: ReadonlySet<AnimePose> = new Set<AnimePose>(['hand', 'sit-hand', '
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
+/** A runner's upper body is ahead of the feet, as far as it shows from this side. */
+function runLean(body: number): number {
+  const aside = Math.sin((body * Math.PI) / 180);
+  return Math.abs(aside) < 0.35 ? 0 : Math.sign(aside);
+}
+
 export class PersonLife {
   readonly heading = new Heading();
   readonly reactions = new Reactions();
@@ -119,6 +125,7 @@ export class PersonLife {
     if (around.reduced) this.swing.rest();
     const values = around.reduced ? NO_MOTION : this.swing.step(dt, { x: c.x, y: c.y, body: s.body, turn: s.turn, phase: s.phase, seated: p.seated, wind: around.wind });
     Object.assign(s, values);
+    if (p.running) s.lean = runLean(s.body);
   }
 
   react(event: AnimeEvent, now: number): void {
@@ -176,7 +183,7 @@ export class PersonLife {
     });
     if (this.walking && !walking) this.stoppedAt = now;
     this.walking = walking;
-    this.heading.step(c.x, c.y, walking, gaze.body ?? base, dt);
+    this.heading.step(c.x, c.y, walking, gaze.body ?? base, dt, p.running);
     this.head.step(gaze.turn, now, dt);
   }
 

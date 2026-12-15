@@ -19,6 +19,8 @@ export const DIR_ANGLE: Readonly<Record<Dir, number>> = { right: 45, up: 135, le
 
 /** World pixels per two-step walk: a step a tile, so the legs keep up with the floor without a blur. */
 export const WALK_CYCLE_PX = 2 * TILE;
+/** A running step covers this much more ground. */
+const RUN_STRIDE = 1.4;
 /** 30 % of the way every 65 ms, as in the approved office scene (life.py), per second. */
 const TURN_RATE = 5.5;
 /** Further than this in one go is a jump, not a step. */
@@ -47,7 +49,7 @@ export class Heading {
     this.placed = false;
   }
 
-  step(x: number, y: number, walking: boolean, goal: number, dt: number): void {
+  step(x: number, y: number, walking: boolean, goal: number, dt: number, running = false): void {
     const dx = x - this.x;
     const dy = y - this.y;
     const moved = Math.hypot(dx, dy);
@@ -55,7 +57,7 @@ export class Heading {
     this.y = y;
     this.walking = walking;
     if (!this.placed || moved > TELEPORT_PX) return this.put(goal);
-    if (walking) this.walked += moved;
+    if (walking) this.walked += running ? moved / RUN_STRIDE : moved;
     if (!walking) this.course = null;
     else if (moved > MIN_MOVE_PX) this.course = worldAngle(dx, dy);
     this.turnTo(this.course ?? goal, dt);

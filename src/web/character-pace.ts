@@ -4,6 +4,8 @@ import type { Arms } from './person';
 /** How fast and how often people in the office do things: walking, breaks, lunch, stretching. */
 
 export const WALK_TILES_PER_SEC = 4.4;
+/** The boss with Shift held. */
+export const RUN_TILES_PER_SEC = 7.8;
 /** Seconds to ease up to walking pace from a standstill, and down again before stopping. */
 export const WALK_EASE_S = 0.2;
 /**

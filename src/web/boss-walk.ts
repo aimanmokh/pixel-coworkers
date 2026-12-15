@@ -5,7 +5,7 @@ import { findPath, type Grid, type Tile } from '../core/path';
 import { nearTiles, type BossStation } from './boss-interact';
 import { BODY_R, slide, stringPull, type Point, type Solid } from './boss-motion';
 import { facingFor } from './boss-steer';
-import { WALK_TILES_PER_SEC } from './character-pace';
+import { RUN_TILES_PER_SEC, WALK_TILES_PER_SEC } from './character-pace';
 import { BOSS_ID } from './character-walk';
 import type { BossPush } from './give-way';
 
@@ -41,8 +41,6 @@ export interface BossUse {
   readonly perch: { readonly dx: number; readonly dy: number } | null;
 }
 
-/** Walking pace, tiles a second (the same as everyone in the office). */
-const SPEED = WALK_TILES_PER_SEC;
 /** Held up this long on a click walk: look for another way round the one in the way. */
 const REROUTE_MS = 900;
 /** Held up this long on the walk back to the desk: slip into the chair anyway (never leave it empty). */
@@ -94,6 +92,8 @@ export class BossWalker {
   /** World px walked, for the walk cycle. */
   walked = 0;
   seated = true;
+  /** At a run (Shift) instead of everyone's walking pace. */
+  running = false;
   /** Where a click sent the boss (the marker), null for key walking. */
   goal: Tile | null = null;
   use: BossUse | null = null;
@@ -122,6 +122,11 @@ export class BossWalker {
   /** On a click walk. */
   isBusy(): boolean {
     return this.route.length > 0;
+  }
+
+  /** Tiles a second. */
+  private pace(): number {
+    return this.running ? RUN_TILES_PER_SEC : WALK_TILES_PER_SEC;
   }
 
   isMoving(): boolean {
@@ -186,12 +191,13 @@ export class BossWalker {
       return;
     }
     const held = this.heldMs;
+    const far = this.pace() * dt;
     this.halt();
     const from = this.pos();
-    this.moveBy({ x: v.x * SPEED * dt, y: v.y * SPEED * dt }, v);
+    this.moveBy({ x: v.x * far, y: v.y * far }, v);
     const to = this.pos();
     this.heading = v;
-    this.heldMs = Math.hypot(to.x - from.x, to.y - from.y) < SPEED * dt * 0.5 ? held + dt * 1000 : 0;
+    this.heldMs = Math.hypot(to.x - from.x, to.y - from.y) < far * 0.5 ? held + dt * 1000 : 0;
   }
 
   /** Held up by someone for a moment: the way ahead they are asked to clear (give-way.ts), else null. */
@@ -231,7 +237,7 @@ export class BossWalker {
   /** Follow the click walk for one frame. */
   update(dt: number, now: number): void {
     this.moved = false;
-    let budget = SPEED * dt;
+    let budget = this.pace() * dt;
     while (budget > 1e-9 && this.route.length > 0) {
       const used = this.toward(this.route[0]!, budget);
       if (used < 0) {

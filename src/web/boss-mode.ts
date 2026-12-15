@@ -141,11 +141,12 @@ const swallow = (e: Event): void => {
   e.stopImmediatePropagation();
 };
 
-/** B toggles; in the mode WASD / arrows walk, E acts, Q sees work, Esc (with no record open) leaves. Runs before the page's own keys. */
+/** B toggles; in the mode WASD / arrows walk (Shift: run), E acts, Q sees work, Esc (with no record open) leaves. Runs before the page's own keys. */
 function listenKeys(host: BossHost, session: BossSession, setActive: (on: boolean) => void): void {
   window.addEventListener(
     'keydown',
     (e) => {
+      session.setShift(e.shiftKey && !typing(e));
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e) || host.editing() || host.talk.isOpen()) return;
       const key = e.key.toLowerCase();
       const leave = e.key === 'Escape' && session.active && !host.drawer.isOpen();
@@ -159,7 +160,10 @@ function listenKeys(host: BossHost, session: BossSession, setActive: (on: boolea
     },
     { capture: true },
   );
-  window.addEventListener('keyup', (e) => session.release(e.key));
+  window.addEventListener('keyup', (e) => {
+    session.setShift(e.shiftKey);
+    session.release(e.key);
+  });
   window.addEventListener('blur', () => session.releaseAll());
 }
 
@@ -198,7 +202,7 @@ function listenClicks(host: BossHost, session: BossSession): void {
       const who = host.hovered();
       if (who) return openRecord(host, who);
       const [tx, ty] = tileAt(...host.toIso(e.clientX, e.clientY));
-      session.click({ x: Math.floor(tx), y: Math.floor(ty) });
+      session.click({ x: Math.floor(tx), y: Math.floor(ty) }, e.shiftKey);
     },
     { capture: true },
   );

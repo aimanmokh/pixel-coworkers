@@ -53,6 +53,9 @@ export class BossSession {
   active = false;
   readonly walker: BossWalker;
   private readonly held = new Set<string>();
+  private shift = false;
+  /** The click walk under way was asked for at a run. */
+  private runThere = false;
   private readonly glancedAt = new Map<string, number>();
 
   constructor(
@@ -92,10 +95,17 @@ export class BossSession {
 
   releaseAll(): void {
     this.held.clear();
+    this.shift = false;
   }
 
-  /** A click on the floor: walk there. */
-  click(tile: Tile): boolean {
+  /** Shift held: run instead of walk. */
+  setShift(down: boolean): void {
+    this.shift = down;
+  }
+
+  /** A click on the floor: walk there, or run. */
+  click(tile: Tile, run = false): boolean {
+    this.runThere = run;
     return this.active && this.walker.walkTo(tile);
   }
 
@@ -123,6 +133,7 @@ export class BossSession {
   tick(dt: number, now: number, people: readonly Coworker[]): void {
     const w = this.walker;
     const v = this.active ? heldVector(this.held) : null;
+    w.running = this.active && (this.shift || (v === null && this.runThere));
     if (v && w.standUp()) w.drive(v, dt);
     else w.update(dt, now);
     w.rescue();
@@ -223,6 +234,7 @@ export class BossSession {
       dir: w.dir,
       step: moving ? Math.floor(w.walked / WALK_PX_PER_FRAME) % WALK_FRAMES : 0,
       moving,
+      running: moving && w.running,
       seated: !moving && w.use?.perch != null,
       arms: moving ? 'swing' : (use ?? 'down'),
       frame: Math.floor(now / 200) % 2,
