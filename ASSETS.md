@@ -21,7 +21,8 @@ mostly by small generator scripts that build each piece from simple geometry and
 | Top-down fallback people (drawn only if a layered body were missing) and a design reference (`iso-life`) | `src/web/sprites/people.ts`, `iso-life.ts` | MIT (this repo) |
 | Low interior walls, sky, ground, night light | drawn in code (`src/web/iso-shell.ts`, `iso-outside.ts`) | MIT (this repo) |
 | Bubbles, cards, room signs, effects | `src/web/overlay.ts`, `src/web/main.ts` | MIT (this repo) |
-| Extension icon | `extension/icon.png`, generated from a 16x16 pixel map | MIT (this repo) |
+| People (anime, the default): 23 hairstyles, outfits, faces, expressions and poses drawn at any angle from data and small shape functions | `src/web/anime/`, moved by `src/web/anime-life/` | MIT (this repo) |
+| Extension icon | `extension/icon.png`, 64x64 pixel art made from a portrait supplied by the maintainer (AI generated), redrawn with a headset, hoodie and monitor | MIT (this repo) |
 | Fonts | The user's system monospace and UI fonts; nothing is shipped | n/a |
 
 When adding an asset, add a row here with its source and license. Only CC0 or self-made assets can go into paid packs.

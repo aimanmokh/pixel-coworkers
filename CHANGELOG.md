@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 - 2026-12-16
+
+### Changed
+
+- **A new icon.** One of the new coworkers, headset on, in front of her code, takes over from the desk lamp.
+
 ## 1.1.0 - 2026-12-16
 
 Everyone in the office is redrawn in an anime pixel style.

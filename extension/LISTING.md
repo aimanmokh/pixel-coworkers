@@ -41,13 +41,11 @@ Allowed values from the VS Code list. Recommended:
 
 ## galleryBanner
 
-Matches the icon's background (`#14111b`, also the office's loading screen) so the icon stands out:
+Applied. The deep blue edge of the icon:
 
 ```json
-"galleryBanner": { "color": "#14111b", "theme": "dark" }
+"galleryBanner": { "color": "#0b1c3d", "theme": "dark" }
 ```
-
-The current `#2a2233` also works; it is a step lighter than the icon.
 
 ## Social / blurb line
 
