@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2 - 2026-12-16
+
+### Changed
+
+- Clearer words on the store page. The app is the same as 1.1.1.
+
 ## 1.1.1 - 2026-12-16
 
 ### Changed
@@ -8,7 +14,7 @@
 
 ## 1.1.0 - 2026-12-16
 
-Everyone in the office is redrawn in an anime pixel style.
+Everyone in the office is redrawn.
 
 ### Added
 
@@ -22,7 +28,7 @@ Everyone in the office is redrawn in an anime pixel style.
 
 ### Changed
 
-- **The old characters are still there.** Choose **Classic** next to **Art (all)** in the Look panel to bring them back. **Anime** is the default, and a sprite pack you chose stays on.
+- **The old characters are still there.** Choose **Classic** next to **Art (all)** in the Look panel to bring them back. The new ones are the default, and a sprite pack you chose stays on.
 - The README has new pictures and starts with a short tour. The reference tables are further down.
 
 ### Fixed

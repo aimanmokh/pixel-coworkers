@@ -21,7 +21,7 @@ It is a toy first and a monitor second: pleasant to keep open on a second screen
 
 More in the [Quick start](#quick-start), or go straight to [Privacy](#privacy).
 
-New in 1.1.0: every person is redrawn in an anime pixel style, you can choose how the boss looks, and the boss can run. See the [changelog](https://github.com/aimanmokh/pixel-coworkers/blob/main/CHANGELOG.md).
+New in 1.1.0: every person is redrawn, you can choose how the boss looks, and the boss can run. See the [changelog](https://github.com/aimanmokh/pixel-coworkers/blob/main/CHANGELOG.md).
 
 ## A short tour
 
@@ -43,7 +43,7 @@ Hair, scarves, skirts, ties and lanyards swing as people walk, stop and turn, an
 
 Mouths move while people speak. Those nearby turn their heads to whoever is talking, look up when the boss walks by, and then go back to work.
 
-![Pixel-art coworkers with colourful anime-style hair sit around a long boardroom table with laptops. One has a card reading "Brief from lead: Load test: try 500 checkouts at once." Two others speak in turn, "Session expiry: logs out mid-payment." and "Payment tests: reproduced. Adding a test.", and their neighbours turn towards them. The white-haired boss in a brown jacket walks around the table and people look at him.](extension/media/heads-turn.gif)
+![Pixel-art coworkers with colourful hair sit around a long boardroom table with laptops. One has a card reading "Brief from lead: Load test: try 500 checkouts at once." Two others speak in turn, "Session expiry: logs out mid-payment." and "Payment tests: reproduced. Adding a test.", and their neighbours turn towards them. The white-haired boss in a brown jacket walks around the table and people look at him.](extension/media/heads-turn.gif)
 
 ### Walk and run as the boss
 
@@ -87,7 +87,7 @@ Click **My look** in the header to pick the boss's hairstyle, outfit, colours an
 
 Start as many sessions and subagents as you like and watch the rooms fill up. The default office has 12 desks for sessions and room for about fifty people; anyone else waits at the door until a place is free, and a bigger layout holds more. There are about fifty agents in this picture.
 
-![Isometric pixel-art office seen from above with its roof off and about fifty small anime-style coworkers inside. They type at engineering desks, fill a long boardroom table, sit around canteen and studio tables, read in the library, meet in a round glass pod, and play ping-pong or watch TV in the game lounge. Small terminal icons float over some of them. Pink blossom trees, a street with a crossing and a city skyline surround the building.](extension/media/full-house.png)
+![Isometric pixel-art office seen from above with its roof off and about fifty small coworkers inside. They type at engineering desks, fill a long boardroom table, sit around canteen and studio tables, read in the library, meet in a round glass pod, and play ping-pong or watch TV in the game lounge. Small terminal icons float over some of them. Pink blossom trees, a street with a crossing and a city skyline surround the building.](extension/media/full-house.png)
 
 Up close, every team is a small scene of its own.
 
@@ -104,7 +104,7 @@ Helpers work at spare desks, in the studio and around the boardroom table, and r
 </td>
 <td width="50%">
 
-![Pixel-art office canteen: six anime-style coworkers sit in pairs at three tables eating sandwiches. One wears a blue cap over silver hair; the others have blond, brown, long silver, dark brown and long pink hair. A tan dog walks past on the left. A coworker with purple hair sits on the wooden terrace beyond the glass doors, and a small chat bubble with a coffee cup floats above one table.](extension/media/canteen.png)
+![Pixel-art office canteen: six coworkers sit in pairs at three tables eating sandwiches. One wears a blue cap over silver hair; the others have blond, brown, long silver, dark brown and long pink hair. A tan dog walks past on the left. A coworker with purple hair sits on the wooden terrace beyond the glass doors, and a small chat bubble with a coffee cup floats above one table.](extension/media/canteen.png)
 
 </td>
 </tr>
@@ -160,7 +160,7 @@ The office follows your clock, so the lights come on in the evening. You can als
 <tr>
 <td width="50%">
 
-![Pixel-art isometric office on a sunny autumn day: anime-style coworkers with name tags at the engineering desks and others reading in the library. Outside are orange trees, fallen leaves and a city skyline under a bright sun.](extension/media/office-day.png)
+![Pixel-art isometric office on a sunny autumn day: coworkers with name tags at the engineering desks and others reading in the library. Outside are orange trees, fallen leaves and a city skyline under a bright sun.](extension/media/office-day.png)
 
 </td>
 <td width="50%">
@@ -267,7 +267,7 @@ The **roster** on the side lists everyone on the floor with a pixel portrait and
 
 **Look:** click a session's agent and choose **Look** to pick how that project's agent appears; the hairstyles and outfits on offer are those that suit the person. Every session in that project then looks the same, **My look** in the header does it for you, the boss, and **Reset** brings back the generated look. Choices are saved in `~/.bullpen/cast.json`.
 
-**Art (all)**, at the top of the same panel, switches everyone at once: **Anime** (the default), **Classic** (the characters from before 1.1.0) or a sprite pack of your own (see Sprite packs below).
+**Art (all)**, at the top of the same panel, switches everyone at once between the new characters (the default), **Classic** (the characters from before 1.1.0) or a sprite pack of your own (see Sprite packs below).
 
 **Also in the office:**
 

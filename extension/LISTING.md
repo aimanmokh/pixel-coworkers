@@ -12,7 +12,7 @@ subtitle helps search and the tile. The extension ID is `aimanmokh.pixel-coworke
 Applied (139 characters):
 
 ```
-See your Claude Code agents as anime pixel coworkers in an isometric office. Walk as the boss, talk to them, build your office. Local only.
+Watch your Claude Code agents work as pixel coworkers in an isometric office. Walk as the boss, talk to them, build your office. Local only.
 ```
 
 Shorter alternative (104 characters):
@@ -26,7 +26,7 @@ Watch your Claude Code agents work as pixel coworkers in a living isometric offi
 Applied, ten, most important first:
 
 ```json
-["claude", "claude code", "ai agents", "subagents", "pixel art", "anime", "pixel office", "isometric", "visualizer", "office editor"]
+["claude", "claude code", "ai agents", "subagents", "pixel art", "pixel office", "isometric", "visualizer", "office editor"]
 ```
 
 ## categories
